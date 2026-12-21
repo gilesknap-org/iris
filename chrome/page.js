@@ -1006,7 +1006,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     }
     element("div", content, choose
       ? "Click an entry or say “Click five” or “Open Files”. Use the number for duplicate labels."
-      : "Say “Back”, then “Iris click” + a label. For duplicates, answer first to fifth.");
+      : "Say “Back”, then “Iris click” + a label. If asked, say the number shown.");
     const columns = element("div", content);
     columns.style.cssText = "columns:3 310px;column-gap:16px;margin-top:14px";
     for (const { title, lines } of sections) {
@@ -1111,7 +1111,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Iris list projects", "Choices by region"],
         ["In dialogs only", ""],
         ["Click Delta Foxtrot", "Choose hint DF"],
-        ["Second", "Duplicates, first to fifth"],
+        ["Second", "Choose match 2"],
         ["Two", "List items 1–10"],
         ["Travel", "Match words in a list"],
         ["Yes", "Confirm within 10 seconds"],
@@ -1171,14 +1171,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ]],
         ["Visible destinations", [
           ["Open Notifications", "Use the label of a visible destination."],
-          ["Click Settings", "If asked, say “second”."],
+          ["Click Settings", "If asked, say the number shown."],
+          ["Iris choose atlas dot md", "Open atlas.md. Say “dot” before the extension."],
           ["Switch project to Atlas", "Match the name before a comma."],
           ["Open second project", "Use first through fifth in a uniform Projects region."],
         ]],
         ["Learning a route", [
           ["Open Notifications", "If invited, show the steps with the mouse or keyboard."],
           ["Done", "Finish demonstrating if Iris hasn’t detected the destination."],
-          ["Yes", "Save the previewed route. Say No to discard it."],
+          ["Yes", "Check the preview before saving. Say No to discard it."],
+        ]],
+        ["After an interruption", [
+          ["Open Notifications", "Check the page or toolbar message. Return to the intended view and repeat your original request once the page settles."],
         ]],
         ["Panes & settings", [
           ["Iris close popup", "Dismiss the active popup. Repeat for another layer."],
@@ -1201,7 +1205,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           ["Dollar tide table", "Insert $tide-table in an empty editor without sending."],
         ]],
         ["Pausing", [
-          ["Wait", "Say Wait, Hold on or Cancel send alone to keep the draft unsent."],
+          ["Wait", "Say Wait, Hold on or Cancel send to keep the draft. During the countdown, “Iris wait” works too."],
           ["Escape", "Press the key to interrupt the countdown."],
           ["See you tomorrow", "New dictation can restart the two-second timer, even after typing."],
         ]],
@@ -1249,13 +1253,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ]],
         ["Ask for choices", [
           ["Iris list buttons", "Ask for visible destinations by role or region."],
-          ["Iris list projects", "List destinations in a Projects region."],
+          ["Iris list projects", "Prioritize the Projects region and list up to ten visible choices in screen order."],
           ["Two", "Choose 1–10 within 20 seconds."],
           ["Travel", "Use consecutive words from a label or heading."],
           ["Stop", "Leave the list."],
         ]],
         ["Other replies", [
-          ["Second", "First through fifth for duplicate controls."],
+          ["Second", "For duplicate controls or files, say “second” or “number two” for the second match shown."],
           ["Scroll down", "Read more of a response."],
           ["Scroll up", "Return to earlier lines."],
           ["Close", "Dismiss a response."],
@@ -1270,7 +1274,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           ["Iris", "Wake. Click the toolbar icon while awake to release the microphone."],
         ]],
         ["Inside Help", [
-          ["Keyboard", "Say or click a topic. Examples stay inactive."],
+          ["Keyboard", "Say or click a topic. In Panes and Controls, click a live entry or say “Click” and its number."],
           ["Back", "Return to the overview. Back there closes Help."],
           ["Close help", "Leave the guide."],
         ]],
@@ -1395,8 +1399,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           note.style.marginBottom = "12px";
           element("h2", note, "When to say “Iris”");
           element("div", note, "Say the examples as shown. For long or sentence-like labels, start with “Iris” to distinguish a page command from dictation. Try “Iris click Plan and budget”.");
-          element("div", note, "Start general questions with Iris. Page requests may share visible text. Optional screenshots in Diagnostics also send visible pixels for assisted navigation. Try Iris choose map dot md.");
-          element("div", note, "Say draft commands like Wait, Cancel and Send it on their own.");
+          element("div", note, "Start general questions with Iris. Page requests may share visible text with Haiku. If you enable screenshots in Diagnostics, assisted navigation and lists can also send the visible tab.");
+          element("div", note, "Say Wait, Cancel and Send it on their own. During auto-send, you can also say “Iris hold on” or “Iris cancel send”.");
         }
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
       } else {

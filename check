@@ -3627,10 +3627,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if not fits or not content.startswith("Iris · " + topic.title()):
             raise SystemExit(f"Missing or clipped {topic} topic")
         if topic == "navigation" and not all(example in content for example in (
-                "Go back", "Go forward", "Scroll to start", "Scroll to end", "Learning a route", "Done")):
+                "Go back", "Go forward", "Scroll to start", "Scroll to end", "Learning a route", "Done",
+                "Iris choose atlas dot md", "After an interruption")):
             raise SystemExit("Incomplete navigation help")
+        if topic == "hints" and not all(example in content for example in (
+                "Projects region", "number two", "screen order")):
+            raise SystemExit("Incomplete numbered choice help")
         if topic == "aliases" and not all(example in content for example in (
-                "Iris show panels", "Hit F2", "Iris click Plan and budget", "Wait, Cancel and Send it")):
+                "Iris show panels", "Hit F2", "Iris click Plan and budget", "Wait, Cancel and Send it",
+                "Iris hold on", "screenshots in Diagnostics")):
             raise SystemExit("Missing alternative vocabulary")
         if any(text in content.replace("/plan", "") for text in ("/", "Library", "Iris show visible controls",
                                             "Iris give me a list", "Open a new browser tab")):
