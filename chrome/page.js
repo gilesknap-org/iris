@@ -1401,25 +1401,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     target = norm(rows[key].label);
     command = "click " + norm(rows[key].label);
   }
-  function choiceText(key) {
-    const { row, title, group } = entries[key - 1];
-    const heading = row.group?.replace(/^\d+\s*/, "");
-    const details = [
-      heading,
-      title,
-      row.current && "current",
-      row.selected && "selected",
-      row.on !== undefined && (row.on ? "on" : "off"),
-    ];
-    if (group?.matches("article,li,tr,[role=row],[role=listitem],[role=article]")) {
-      const nearby = entries.filter((item) =>
-        item.group === group && item.row.navigable === undefined &&
-        item.row.label !== heading,
-      );
-      details.push(...nearby.slice(0, 2).map((item) => item.row.label));
-    }
-    return [...new Set(details.filter(Boolean))].join(" · ");
-  }
   // “Show Watch list” and “show List of issues” can name controls.
   // Let normal navigation handle exact matches, including duplicates.
   if (
@@ -1715,12 +1696,38 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       opening,
       target,
     };
-    return question([
+    // Compare the same visible group text used for revalidation. Shared
+    // metadata can come before the status that distinguishes two rows.
+    const choices = keys.map((key) => {
+      const { group, row, title } = entries[key - 1];
+      const heading = row.group?.replace(/^\d+\s*/, "");
+      const nearby = JSON.parse(context.get(group) || "[]")
+        .filter((word) => word !== heading && word !== title);
+      return { row, title, heading, nearby };
+    });
+    const lines = choices.map(({ row, title, heading, nearby }, i) => {
+      const distinct = nearby.filter((word) =>
+        choices.some((other) => other.title === title && !other.nearby.includes(word)),
+      );
+      const details = [
+        heading,
+        title,
+        row.current && "current",
+        row.selected && "selected",
+        row.expanded !== undefined
+          ? (row.expanded ? "expanded" : "collapsed")
+          : row.on !== undefined && (row.on ? "on" : "off"),
+        ...(distinct.length ? distinct : nearby).slice(0, 2).map((word) => safe(word, 150)),
+        row.region,
+      ];
+      return (i + 1) + ". " + [...new Set(details.filter(Boolean))].join(" · ");
+    });
+    const message = [
       matches.length > 10 ? "Which one? (first 10)" : "Which one?",
-      ...keys.map((key, i) => (i + 1) + ". " + choiceText(key) +
-        (rows[key].region ? " · " + rows[key].region : "")),
+      ...lines,
       "Say a number or Back.",
-    ].join("\n"), category);
+    ].join("\n");
+    return { ...question(message, category), numbered: true };
   }
   if (selectedKey) return activate(selectedKey);
   if (!reply) {

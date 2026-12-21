@@ -2080,6 +2080,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
                  "Please repeat the request."]:
         clarification("Iris which thread needs review", "", note)
         phrase("back")
+    clarification("Iris which thread needs review", "", "Which project? 1. Alpha 2. Beta")
+    assert "Which project?\n1. Alpha\n2. Beta" in page.get_by_role("status").inner_text()
+    phrase("back")
     clarification("Iris find the working thread", "1,3", "Project 1 or Project 3?")
     phrase("first")
     page.get_by_role("status").filter(has_text="repeat the full request").wait_for(timeout=2000)
@@ -2143,6 +2146,18 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.locator("article").last.evaluate("el=>el.remove()")
     phrase("two", "?")
     assert page.title() == "B" and page.locator("textarea").input_value() == "Draft"
+
+    for tag in ("li", "section"):
+        page.set_content("<nav>" + "".join(
+            f"<{tag}><button onclick='document.title+={i}'>Atlas</button>"
+            f"<span>Fiction</span><span>2 minutes ago</span><span>{status}</span></{tag}>"
+            for i, status in enumerate(("Waiting", "Ready"), 1)
+        ) + "</nav>")
+        phrase("Iris open Atlas", "?")
+        choices = page.get_by_role("status").inner_text()
+        assert "1. Atlas · Waiting" in choices and "\n2. Atlas · Ready" in choices
+        phrase("two")
+        assert page.title() == "2"
 
     shared = "Atlas, " + "Expedition notes " * 10
     page.set_content(f"""
