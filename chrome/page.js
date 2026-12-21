@@ -1,6 +1,6 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
-function pageCommand(command, id, reply) {
+function pageCommand(command, id, reply, dialogue) {
   if (
     !document.hasFocus() ||
     document.hidden ||
@@ -47,6 +47,7 @@ function pageCommand(command, id, reply) {
     });
     return { text: command, keepNotice: true };
   }
+  const displayed = previous?.isConnected && previous === state.dialogue?.box;
   previous?.remove();
   const overlays = all(
     document,
@@ -244,8 +245,13 @@ function pageCommand(command, id, reply) {
         !el.matches("button[type=submit]") &&
         !el.form;
     }
-    const identity = JSON.stringify([row, title, el.closest("a")?.href]);
-    items.push({ el, row, rect, group, region, identity });
+    const identity = JSON.stringify([
+      row,
+      title,
+      el.closest("a")?.href,
+      el.getAttribute("aria-controls"),
+    ]);
+    items.push({ el, row, rect, group, region, identity, title });
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
   const chosen = items
@@ -429,6 +435,7 @@ function pageCommand(command, id, reply) {
   }
   if (
     id !== "hint" &&
+    !dialogue &&
     /^(which|what|list|show|tell me)\b/.test(command) &&
     /\b(controls|buttons|links|panes|panels)\b/.test(command) &&
     !/^(show links|show hints)$/.test(command)
@@ -437,7 +444,7 @@ function pageCommand(command, id, reply) {
       text: list(/\b(panes|panels)\b/.test(command) ? "panes" : "controls"),
       answer: true,
     };
-  let hintKey;
+  let selectedKey;
   // Vimium's private hint map is unavailable in this isolated world. Bind
   // spoken pairs to Iris's own eligible DOM nodes, never type hint letters.
   if (command === "show links" && id !== "hint") {
@@ -507,11 +514,162 @@ function pageCommand(command, id, reply) {
     const key = hints?.map.get(code);
     if (!key || !same(hints.snapshot) || !keys.includes(key))
       return notice("Hint unavailable. Say Iris show links again.", true);
-    hintKey = key;
+    selectedKey = key;
     target = norm(rows[key].label);
     command = "click " + norm(rows[key].label);
   }
+  // Only the worker can initiate a dialogue or deliver a selection. A model
+  // response may narrow the candidates, but can never activate one here.
+  if (dialogue) {
+    const eligible = keys.filter((key) => {
+      const row = rows[key];
+      const el = entries[Number(key) - 1].el;
+      const link = el.closest("a");
+      return (
+        !row.current &&
+        !row.selected &&
+        row.on === undefined &&
+        !el.matches("summary,[aria-pressed],[aria-checked],[role=switch]") &&
+        !panel.test(panelName(row.label)) &&
+        (!link || link.origin === location.origin)
+      );
+    });
+    // Keep the original control and spoken description even if rows move.
+    const choice = (key) => {
+      const { el, row, title } = entries[key - 1];
+      return {
+        key,
+        el,
+        title,
+        href: el.closest("a")?.href,
+        controls: el.getAttribute("aria-controls"),
+        text: [row.group?.replace(/^\d+\s*/, ""), row.label]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    };
+    const currentKey = (option) =>
+      eligible.find((key) => {
+        const item = entries[key - 1];
+        return (
+          item.el === option.el &&
+          item.title === option.title &&
+          item.el.closest("a")?.href === option.href &&
+          item.el.getAttribute("aria-controls") === option.controls
+        );
+      });
+    const present = (options, heading) => {
+      if (!options.length)
+        return notice("No matching visible destinations.", true);
+      const shown = options.slice(0, 10);
+      const menu = { id, options: shown, expires: Date.now() + 20000 };
+      state.dialogue = menu;
+      setTimeout(() => {
+        if (state.dialogue === menu) {
+          menu.box?.remove();
+          delete state.dialogue;
+        }
+      }, 20000);
+      return {
+        dialogue: menu.expires,
+        answer: true,
+        text: [
+          heading +
+            " Visible destinations" +
+            (options.length > 10 ? " (first 10)" : ""),
+          ...shown.map((option, i) => i + 1 + ". " + option.text),
+          "Say a number, a label or Cancel within 20 seconds.",
+        ].join("\n"),
+      };
+    };
+    if ("answer" in dialogue) {
+      const menu = state.dialogue;
+      delete state.dialogue;
+      if (!displayed || menu?.id !== id || Date.now() >= menu.expires)
+        return notice(
+          "Choices expired or page changed. Ask for a new list.",
+          true,
+        );
+      const { options } = menu;
+      const words = norm(dialogue.answer);
+      const number = words.replace(/^(?:number |option )/, "");
+      const names = "one two three four five six seven eight nine ten".split(
+        " ",
+      );
+      const ordinals =
+        "first second third fourth fifth sixth seventh eighth ninth tenth".split(
+          " ",
+        );
+      const index = /^\d+$/.test(number)
+        ? Number(number) - 1
+        : Math.max(
+            names.indexOf(number),
+            ordinals.indexOf(number.replace(/^the /, "").replace(/ one$/, "")),
+          );
+      const topic = words.replace(
+        /^(?:the )?one (?:about|with|called|for) /,
+        "",
+      );
+      const matches =
+        index >= 0 || /^\d+$/.test(number)
+          ? options.slice(index, index + 1)
+          : options.filter(
+              (option) =>
+                topic &&
+                (" " + norm(option.text) + " ").includes(" " + topic + " "),
+            );
+      if (matches.length !== 1)
+        return present(options, matches.length ? "Which one?" : "No match.");
+      selectedKey = currentKey(matches[0]);
+      if (!selectedKey)
+        return notice("Destination unavailable. Ask for a new list.", true);
+      target = norm(rows[selectedKey].label);
+      command = "click " + target;
+    } else {
+      delete state.choice;
+      if (reply) {
+        const prior = state.snapshot;
+        delete state.snapshot;
+        if (prior?.id !== id) return;
+        if (
+          reply[0] === "clarify" &&
+          reply[2].startsWith("Haiku unavailable")
+        ) {
+          const reason = reply[2].replace(
+            "Check CLAUDE_API_KEY in ~/.env.",
+            "Check Haiku configuration in ~/.env.",
+          );
+          return notice(
+            sensitive.test(reason) ? "Haiku unavailable." : reason,
+            true,
+          );
+        }
+        if (reply[0] !== "choices")
+          return notice(
+            "Couldn’t identify matching visible destinations.",
+            true,
+          );
+        const proposed = reply[1].split(",").map((k) => k.trim());
+        const options = prior.options.filter(
+          (option) => proposed.includes(option.key) && currentKey(option),
+        );
+        return present(options, "Choose one.");
+      }
+      const scope = norm(dialogue.scope);
+      const local = eligible.filter(
+        (k) =>
+          /^(?:destinations|options|choices|controls)$/.test(scope) ||
+          norm(rows[k].region || "").endsWith(" " + scope) ||
+          norm(rows[k].label) === scope ||
+          rows[k].role + "s" === scope,
+      );
+      if (local.length) return present(local.map(choice), "Choose one.");
+      snapshot.options = eligible.map(choice);
+      // Fall through to the bounded contextual lookup, never exact activation.
+    }
+  }
   const navigate =
+    (!reply || !/^show (?:me )?(?:a |the )?list of /.test(command)) &&
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );
@@ -574,7 +732,7 @@ function pageCommand(command, id, reply) {
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
-  if (hintKey) return activate(hintKey);
+  if (selectedKey) return activate(selectedKey);
   if (!reply) {
     const pending = state.choice;
     delete state.choice;
@@ -585,7 +743,7 @@ function pageCommand(command, id, reply) {
     }
     if (!entries.length)
       return notice("No visible controls or readable text.", true);
-    if (navigate) {
+    if (navigate && !dialogue) {
       const exact = Object.keys(rows).filter(
         (k) =>
           rows[k].navigable !== undefined &&
@@ -767,7 +925,7 @@ function pageCommand(command, id, reply) {
 }
 
 // Inject separately so browser and microphone feedback needs no page scan.
-function showNotice(text, brief) {
+function showNotice(text, brief, dialogueId) {
   if (document.hidden || !document.hasFocus() || !document.body) return false;
   const state = (globalThis.irisPage ||= {});
   state.notice?.remove();
@@ -791,6 +949,18 @@ function showNotice(text, brief) {
   document.body.append(box);
   box.showPopover();
   state.notice = box;
+  if (dialogueId && state.dialogue?.id === dialogueId) {
+    state.dialogue.box = box;
+    close.onclick = () => {
+      box.remove();
+      if (state.dialogue?.box !== box) return;
+      delete state.dialogue;
+      chrome.runtime
+        .sendMessage({ dismissedDialogue: dialogueId })
+        .catch(() => {});
+    };
+    return true;
+  }
   const timeout = brief
     ? 3000
     : Math.max(12000, text.split(/\s+/).length * 400);
