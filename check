@@ -1005,20 +1005,15 @@ def run(ctx, audio, haiku, keys):
           }))[0].result;
           const first = await run();
           if (!proposal) return first;
-          if (["documents", "duplicate", "unrelated"].includes(proposal)) {
-            const key = label => Object.keys(first.rows).find(k=>first.rows[k].label===label);
-            if (proposal === "duplicate") return run(["open",key("Files"),""]);
-            const other = proposal === "documents" ? "Folders" : "Toggle tools panel";
-            return run(["clarify",[key("Files"),key(other)].join(","),"Which one?"]);
-          }
-          if (proposal === "choices") {
-            const choices = Object.keys(first.rows).filter(k=>["Guide","Manual"].includes(first.rows[k].label));
-            return run(["clarify",choices.join(","),"Which one?"]);
-          }
-          const key = Object.keys(first.rows).find(k=>first.rows[k].label==="Toggle right panel");
-          return run([proposal, proposal==="open" ? key : "", "Which pane?"]);
+          const [verb, ...labels] = proposal;
+          const ids = labels.map(label => {
+            const key = Object.keys(first.rows).find(k => first.rows[k].label === label);
+            if (!key) throw Error("Missing fixture control: " + label);
+            return key;
+          });
+          return run([verb, ids.join(","), verb === "clarify" ? "Which one?" : ""]);
         }""", [command, proposal])
-    for proposal in ("open", "clarify"):
+    for proposal in (["open", "Toggle right panel"], ["clarify"]):
         result = panel_request("open files", proposal)
         if (result.get("category") != "destination-hidden" or
                 "open right panel" not in result["error"] or page.title()):
@@ -1099,6 +1094,59 @@ def run(ctx, audio, haiku, keys):
     if page.title() != "N":
         raise SystemExit("Confused pagination within a pane with opening the pane")
 
+    # “Open” must not reverse a disclosure, even on ordinary links.
+    for tag, label in [
+        ('a href="#"', "Hide comments"),
+        ('a href="?comments=0"', "Hide comments"),
+        ('a href="#c"', "Collapse comments"),
+        ('span role="link"', "Hide comments"),
+    ]:
+        page.set_content(f"""
+          <textarea>Draft</textarea>
+          <nav><{tag} onclick="event.preventDefault();document.title+='C'">{label}</{tag.split()[0]}></nav>
+          <div id="c">Discussion</div>
+        """)
+        page.locator("textarea").focus()
+        for command in ("open comments", "Iris view comments", "expand comments"):
+            phrase(command)
+        if page.title() or not page.evaluate("document.activeElement.value === 'Draft'"):
+            raise SystemExit(f"Opening comments activated {tag} or changed the editor")
+        phrase("click " + label.lower())
+        if page.title() != "C":
+            raise SystemExit("Explicit click on a safe disclosure link failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <nav>
+        <a href="#" onclick="event.preventDefault();document.title+='X'">Hide comments</a>
+        <span role="link" onclick="document.title+='X'">Collapse comments</span>
+        <a href="#filters" onclick="event.preventDefault();document.title+='T'">Toggle filters</a>
+        <span role="link" aria-expanded="true" onclick="document.title+='X'">Toggle tools</span>
+        <a href="#sort" aria-expanded="false"
+           onclick="event.preventDefault();document.title+='S';this.ariaExpanded=true">Toggle sorting</a>
+      </nav>
+      <aside id="filters">Options</aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("open comments", "?")
+    phrase("the second one")
+    result = panel_request("open discussion", ["open", "Hide comments"])
+    if "already open" not in result.get("text", ""):
+        raise SystemExit("Model proposal bypassed opening intent")
+    choices = ["clarify", "Hide comments", "Toggle filters"]
+    panel_request("open discussion", choices)
+    phrase("the first one")
+    panel_request("open discussion", choices)
+    phrase("the second one", "?")
+    if panel_request("open filters").get("category") != "unknown-state":
+        raise SystemExit("Stateless toggle link did not fail closed")
+    phrase("open tools")
+    phrase("open sorting")
+    phrase("open sorting")
+    phrase("click toggle filters")
+    if page.title() != "ST" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Opening or explicitly clicking a toggle link misfired")
+
     # Disclosure semantics can coexist with a real href. Opening a pane
     # twice must leave it open, while an explicit collapsed state permits a click.
     for label, attributes, fragment in [
@@ -1174,7 +1222,7 @@ def run(ctx, audio, haiku, keys):
     phrase("click delta foxtrot")
     phrase("open manual")
     phrase("open chat")
-    result = panel_request("open documentation", "choices")
+    result = panel_request("open documentation", ["clarify", "Guide", "Manual"])
     if not result.get("error"):
         raise SystemExit("Expected model clarification")
     phrase("the first one")
@@ -1250,15 +1298,16 @@ def run(ctx, audio, haiku, keys):
       <button aria-expanded="false" onclick="document.title+='X'">Toggle tools panel</button>
     """)
     page.locator("textarea").focus()
-    for proposal in ("documents", "duplicate"):
+    documents = ["clarify", "Files", "Folders"]
+    for proposal in (documents, ["open", "Files"]):
         if not panel_request("open documents", proposal).get("error"):
             raise SystemExit("Expected a choice of destinations")
         phrase("the first one")
-    panel_request("open documents", "documents")
+    panel_request("open documents", documents)
     phrase("the second one")
-    panel_request("open delete documents", "documents")
+    panel_request("open delete documents", documents)
     phrase("the second one", "?")
-    panel_request("open documents", "unrelated")
+    panel_request("open documents", ["clarify", "Files", "Toggle tools panel"])
     phrase("the second one", "?")
     if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("An ordinal lost the original opening request or its safeguards")

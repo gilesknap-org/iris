@@ -226,6 +226,7 @@ function pageCommand(command, id, reply, revealed) {
     for (let p = el; p; p = p.parentElement) if (tainted.has(p)) return true;
     return false;
   };
+  const closesPane = (value) => /^(hide|collapse)( |$)/.test(norm(value));
   const panelName = (value) =>
     norm(value)
       .replace(/^toggle (.+ )?details$/, "$& panel")
@@ -833,23 +834,26 @@ function pageCommand(command, id, reply, revealed) {
     const row = rows[key];
     const destination = controlled(el);
     const { paneControl } = entries[key - 1];
+    // Matching strips action verbs. Recheck the action on the chosen
+    // control, including ordinary links and model or ordinal choices.
+    if (opening && closesPane(row.label))
+      return { text: "That pane is already open" };
+    const toggleLabel = /^toggle( |$)/.test(norm(row.label));
     if (
       opening &&
-      paneControl &&
+      (paneControl || toggleLabel) &&
       !entries[key - 1].preference &&
       (row.on === true ||
         ((row.selected || row.current) &&
           row.on !== false &&
           (!destination || rendered(destination))) ||
-        /^(hide|collapse) /i.test(row.label) ||
         (el.matches("summary") && el.parentElement.open) ||
         controlsOpenPane(el, row, destination))
     )
       return { text: row.label + " is already open" };
     if (
       opening &&
-      paneControl &&
-      /^toggle /i.test(row.label) &&
+      toggleLabel &&
       row.on === undefined &&
       (!destination || destination.checkVisibility())
     )
@@ -939,7 +943,7 @@ function pageCommand(command, id, reply, revealed) {
           matches.some(
             (k) =>
               entries[k - 1].reason === "unverified" &&
-              /^(hide|collapse) /i.test(rows[k].label),
+              closesPane(rows[k].label),
           )
         )
           return { text: "That pane is already open" };
@@ -966,6 +970,7 @@ function pageCommand(command, id, reply, revealed) {
           const container = controlled(el);
           return (
             rows[k].on === false &&
+            !closesPane(rows[k].label) &&
             panel.test(panelName(rows[k].label)) &&
             el.matches("button,[role=button]") &&
             !el.closest("a,[aria-checked],[role=switch]") &&
@@ -1106,7 +1111,7 @@ function pageCommand(command, id, reply, revealed) {
         !rows[k].current &&
         !el.closest("a,[role=switch],[aria-checked]") &&
         el.matches("button,[role=button]") &&
-        !/^(hide|collapse) /i.test(rows[k].label)
+        !closesPane(rows[k].label)
       );
     });
     const names = panels
