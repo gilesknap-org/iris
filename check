@@ -616,16 +616,28 @@ def run(ctx, audio, haiku, keys):
     badge("OK")
     if len(page.evaluate("sent")) != 4:
         raise SystemExit("Equivalent caret after render blocked Enter")
-    rich.fill("")
-    phrase("fictional opening", "2s")
-    phrase("wait")
-    page.wait_for_timeout(2100)
-    if len(page.evaluate("sent")) != 4:
-        raise SystemExit("Wait failed")
+    for hold in ("Wait", "Cancel send", "Hold on."):
+        rich.fill("")
+        phrase("fictional opening", "2s")
+        phrase(hold)
+        page.wait_for_timeout(2100)
+        if rich.inner_text() != "fictional opening" or len(page.evaluate("sent")) != 4:
+            raise SystemExit(f"{hold} failed to keep the draft unsent")
     phrase("send it")
     phrase("send it", "?")
     if len(page.evaluate("sent")) != 5:
         raise SystemExit("Held draft must send once")
+    notes = page.locator("textarea")
+    notes.fill("")
+    phrase("Hold on to the receipt", "2s")
+    phrase("Right", "2s")
+    phrase("dictate hold on", "2s")
+    phrase("Hold on")
+    page.wait_for_timeout(2100)
+    if notes.input_value() != "Hold on to the receipt Right hold on":
+        raise SystemExit("Unexpected draft after prose, Right and literal dictation")
+    notes.fill("")
+    rich.focus()
     popup = page.get_by_role("listbox", include_hidden=True)
     for followup in ["send it", "additional words"]:
         rich.fill("")
