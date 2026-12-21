@@ -291,7 +291,18 @@ function editorAction(
     if (indirect || !globalThis.irisKeys?.valid(id))
       return "Focus or input changed";
     if (globalThis.irisCaret.initial !== read()) return "content changed";
+    if (field ? el.selectionStart !== el.selectionEnd : !selection.isCollapsed)
+      return "Deselect the text before saying Send it";
     if (!read().trim()) return "Editor is empty";
+    // Some editors render their hint as a non-editable child.
+    if (!field && el.querySelector("[contenteditable=false]")) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement.isContentEditable && node.data.trim()) break;
+      }
+      if (!node) return "Editor is empty";
+    }
     return prepareEnter();
   }
   const currentCaret = () => [
@@ -306,6 +317,9 @@ function editorAction(
   const caret = currentCaret();
   if (text == null && !focusName) {
     globalThis.irisCaret?.abort?.abort();
+    // A page can clear the editor without an input event before the next Tab.
+    const sent = globalThis.irisEnter;
+    if (sent?.el === el && sent.text !== read()) sent.release();
     const abort = new AbortController();
     globalThis.irisCaret = {
       id,

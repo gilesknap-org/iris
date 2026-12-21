@@ -343,7 +343,7 @@ def run(ctx, audio, haiku, keys):
     page.wait_for_timeout(2100)
     if page.evaluate("window.sent") != delays:
         raise SystemExit("Enter followed focus")
-    rich = page.locator("[contenteditable]")
+    rich = page.locator("[contenteditable=true]")
     rich.fill("")
     overlap(rich)
     check_covered_editor(rich)
@@ -537,6 +537,23 @@ def run(ctx, audio, haiku, keys):
     delays = page.evaluate("sent")
     notes = page.locator("textarea")
     notes.focus()
+    notes.evaluate("""el => {
+        window.suggest = event => {
+            if (event.key === "Tab" || event.key === "Enter") {
+                event.preventDefault();
+                el.value = event.key === "Tab" ? "Continue" : "";
+            }
+        };
+        el.addEventListener("keydown", window.suggest);
+    }""")
+    for _ in range(2):
+        phrase("hit tab")
+        if notes.input_value() != "Continue":
+            raise SystemExit("Expected scripted suggestion")
+        phrase("send it")
+        if notes.input_value():
+            raise SystemExit("Could not resubmit the same new suggestion")
+    notes.evaluate("el => el.removeEventListener('keydown', window.suggest)")
     page.keyboard.insert_text("Pasted notes")
     before = delivered
     phrase("send it")
@@ -555,6 +572,18 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Expected one Enter after Cancel")
     notes.fill("Other text")
     before = delivered
+    notes.select_text()
+    phrase("send it", "?")
+    if notes.input_value() != "Other text":
+        raise SystemExit("Enter replaced selected text")
+    notes.evaluate("el => el.setSelectionRange(0, 0)")
+    rich.evaluate("""el => {
+        el.innerHTML = '<span contenteditable="false">Write here</span>';
+        el.focus();
+        getSelection().collapse(el, 0);
+    }""")
+    phrase("send it", "?")
+    notes.focus()
     notes.evaluate("el => el.ariaLabel = 'Secret token'")
     phrase("send it", "?")
     notes.evaluate("el => el.ariaLabel = 'notes'")
