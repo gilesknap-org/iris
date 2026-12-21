@@ -313,6 +313,18 @@ def run(ctx, audio, haiku, keys):
         document.body.insertAdjacentHTML("beforeend",'<textarea aria-label="notes"></textarea>');
         form.firstChild.focus();
     }""")
+    composer = page.locator("[contenteditable]")
+    composer.evaluate('el => el.setAttribute("aria-placeholder", "Verification code canary")')
+    say("fictional private reply", "?")
+    warning = "Field protected by aria-placeholder. Focus a non-sensitive text box and repeat"
+    page.get_by_role("status").filter(has_text=warning).wait_for(timeout=2000)
+    options.get_by_text(warning, exact=True).wait_for(timeout=2000)
+    event = options.evaluate("async () => (await chrome.storage.local.get('events')).events[0]")
+    if (composer.inner_text() or event.get("response") != warning
+            or event.get("heard") != "[sensitive text withheld]"
+            or "canary" in str(event) or "private reply" in str(event)):
+        raise SystemExit("Protected composer changed or leaked text")
+    composer.evaluate('el => el.setAttribute("aria-placeholder", "Write a reply")')
     say("what do you think about this idea", "2s")
     badge("1s")
     if "Sending in" in page.locator("body").inner_text():
@@ -819,6 +831,15 @@ def run(ctx, audio, haiku, keys):
         document.querySelector("input").hidden = true;
         document.querySelector("main").insertAdjacentHTML("beforeend", "<textarea>Notes</textarea>");
     }""")
+    notes_box = page.locator("textarea")
+    notes_box.evaluate("""el => {
+        el.setAttribute("aria-labelledby", "first second");
+        el.insertAdjacentHTML("beforebegin", '<span id="first">Security</span><span id="second">code</span>');
+    }""")
+    target = worker.evaluate("captureEditor()")
+    if target["mode"] != "blocked" or "protected by aria-labelledby." not in target["reason"]:
+        raise SystemExit("Split security label was not protected")
+    notes_box.evaluate('el => el.removeAttribute("aria-labelledby")')
     say("this is a fictional draft", "OK")
     if not page.locator("textarea").input_value().startswith("Notes "):
         raise SystemExit("Expected dictation appended to library notes")
