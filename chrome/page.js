@@ -621,75 +621,325 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     panel.test(panelName(row.label)) ||
     row.role === "tab" ||
     row.expanded !== undefined;
+  const element = (tag, parent, value = "") => {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    parent?.append(node);
+    return node;
+  };
+  // Keep the grouping local. Never change snapshot order or choice numbering.
   const list = (topic) => {
     const regions = new Map();
+    const areas = landmarks + "," + paneLandmarks + ",[role=main]";
+    const titles = all(root, headings).filter(
+      (h) => text.has(h) && !privateNode(h) && !h.closest(controls),
+    );
     for (const k of keys) {
       const row = rows[k];
       if (topic === "panes" && !isPane(row)) continue;
-      const region = row.region || "Page";
-      const group = row.group?.replace(/^\d+\s*/, "");
-      const duplicate = keys.some(
-        (other) => other !== k && norm(rows[other].label) === norm(row.label),
-      );
-      const status =
-        row.on !== undefined
-          ? row.on
-            ? "open"
-            : "closed"
-          : row.selected
-            ? "selected"
-            : "";
-      const example = "click " + norm(row.label);
-      if (!norm(row.label) || danger.test(example)) continue;
-      if (!regions.has(region)) regions.set(region, []);
-      regions
-        .get(region)
-        .push(
-          (group ? group + " · " : "") +
-            "“" +
-            example +
-            "”" +
-            (status ? " · " + status : "") +
-            (duplicate ? " · choose by position" : ""),
-        );
+      const name = norm(row.label);
+      if (!name || danger.test(name)) continue;
+      const { el, rect } = entries[k - 1];
+      const landmark = el.closest(areas);
+      const bounds = landmark?.getBoundingClientRect();
+      const area = bounds && bounds.width < innerWidth * 0.75 ? bounds : rect;
+      const x = (Math.max(0, area.left) + Math.min(innerWidth, area.right)) / 2;
+      const side = innerWidth < 640 ? "" : x < innerWidth / 3 ? "Left" :
+        x > innerWidth * 2 / 3 ? "Right" : "Centre";
+      const caption = safe(label(landmark), 60) ||
+        safe(landmark?.getAttribute("role") || "", 20) || landmark?.localName || "Page";
+      // A heading may introduce several sibling controls without a section.
+      let context = row.group?.replace(/^\d+\s*/, "");
+      if (!context) {
+        const heading = titles.findLast((h) =>
+          (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          h.closest(areas) === landmark);
+        if (heading) context = safe(text.get(heading), 80);
+      }
+      const title = [side, caption, context && norm(context) !== norm(caption) && context]
+        .filter(Boolean).join(" · ");
+      if (!regions.has(title)) regions.set(title, { side, title, lines: [] });
+      const matches = keys.filter((other) => norm(rows[other].label) === name);
+      const status = [
+        row.on === undefined ? "" : row.on ? "open" : "closed",
+        row.selected && "selected",
+        row.current && "current",
+        matches.length > 1 && (matches.indexOf(k) + 1) + " of " + matches.length,
+      ].filter(Boolean).join(" · ");
+      regions.get(title).lines.push({ name, status });
     }
-    return (
-      [...regions]
-        .map(([region, lines]) => region + "\n" + lines.join("\n"))
-        .join("\n\n") || "No eligible " + topic + " in this view."
-    );
+    const order = ["Left", "Centre", "Right"];
+    return [...regions.values()].sort((a, b) => order.indexOf(a.side) - order.indexOf(b.side));
+  };
+  // Build the same non-interactive reference for Help and timed answers.
+  const directory = (topic, sections, exit) => {
+    const content = element("div");
+    if (!sections.length) {
+      content.textContent = "No eligible " + topic + " in this view.";
+      return content;
+    }
+    element("div", content, "Say “" + exit + "”, then “Click” + a label. For duplicates, answer by position.");
+    const columns = element("div", content);
+    columns.style.cssText = "columns:3 310px;column-gap:16px;margin-top:14px";
+    for (const { title, lines } of sections) {
+      const card = element("div", columns);
+      card.style.cssText = "break-inside:avoid;background:#322951;border-radius:10px;padding:12px 16px;margin-bottom:12px";
+      const heading = element("div", card, title);
+      heading.style.cssText = "color:#8cebdd;font-weight:650;margin-bottom:6px";
+      for (const { name, status } of lines) {
+        const line = element("div", card);
+        line.style.cssText = "display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #ffffff18;break-inside:avoid";
+        element("span", line, name);
+        if (status) element("span", line, status).style.cssText =
+          "color:#d4c8ff;font-size:0.9em;text-align:right";
+      }
+    }
+    return content;
+  };
+  const answerList = (topic) => {
+    const sections = list(topic);
+    const content = directory(topic, sections, "Back");
+    // Unlike Help, timed answers live outside the shadow root. Reset
+    // page layout rules before showNotice attaches this response.
+    for (const node of [content, ...all(content, "*")])
+      node.style.cssText = "all:revert;" + node.style.cssText;
+    state.directory = { id, content };
+    const summary = sections.map(({ title, lines }) =>
+      [title, ...lines.map(({ name, status }) => [name, status].filter(Boolean).join(" · "))].join("\n"));
+    return { text: summary.join("\n\n") || content.textContent, answer: true };
   };
   if (command === "guide refresh") return list(id);
   if (command === "help" && id !== "hint") {
+    // Each row pairs a speakable example with its effect. The overview is
+    // deliberately independent of the longer explanations on topic pages.
+    const overview = [
+      ["Navigation", ["Navigation", "Panes"], [
+        ["Open a new tab", "Blank browser tab"],
+        ["Open a new tab to example dot org", "Visit a domain"],
+        ["Next tab / Previous tab", "Switch tabs"],
+        ["Scroll up / down", "Move through a page"],
+        ["Open / Click / Select Library", "Use a label"],
+        ["Go to / Switch to / Expand Files", "Open a view"],
+        ["Iris show / view Files", "Reveal a view"],
+        ["Toggle side panel", "Reverse its state"],
+        ["Turn on / off dark mode", "Set a preference"],
+        ["Open second project", "By region order"],
+      ]],
+      ["Dictation & sending", ["Dictation"], [
+        ["Speak in a field", "Auto Enter after 2s if enabled"],
+        ["Dictate open Files", "Insert literal words"],
+        ["Wait / Cancel send", "Pause auto Enter"],
+        ["Cancel", "Remove recent dictation"],
+        ["Cancel all", "Ask to clear the field"],
+        ["Send it", "Enter in a nonempty field"],
+        ["Press Enter / Hit Enter", "Unchanged draft only"],
+      ], "Say draft commands alone, without “Iris”."],
+      ["Focus & targeting", ["Controls"], [
+        ["Iris show controls", "List clickable labels"],
+        ["Iris show panes", "List views and states"],
+        ["Iris what controls are visible", "Also “Tell me”"],
+        ["Iris which buttons are visible", "Also links or panels"],
+        ["Focus Notes / Focus on Notes", "Pick a field"],
+        ["Set focus to / on Notes", "Same by label"],
+        ["Iris dictate here", "Pin this field"],
+        ["Iris clear dictation target", "Forget defaults"],
+        ["Switch project to Atlas", "Name before a comma"],
+      ], "Prefix page requests with “Iris” while editing."],
+      ["Keyboard", ["Keyboard"], [
+        ["Tab / Shift Tab", "Next / previous focus"],
+        ["Arrow left / right / up / down", "Move"],
+        ["Page up / down", "Move a page"],
+        ["Press Home / End", "Jump to a boundary"],
+        ["Space / Backspace / Press Delete", "Edit"],
+        ["Enter / Escape (Esc)", "Direct keys"],
+        ["Press A / Hit 7 / Press F2", "A–Z, 0–9, F1–F12"],
+        ["Control C / Alt X / Shift A", "Modifier + key"],
+        ["Control plus Shift P", "Combine modifiers"],
+      ]],
+      ["Hints & choices", ["Hints"], [
+        ["Iris show links", "Hint codes for 15s"],
+        ["Iris list buttons", "Numbered choices"],
+        ["Iris show me a list of tabs", "By type or region"],
+        ["Iris give me a list of links", "Also “Iris show link list”"],
+        ["In dialogs only", ""],
+        ["Click Delta Foxtrot", "Choose hint DF"],
+        ["First … fifth", "Duplicate labels"],
+        ["Two / Option 2 / The second one", "List 1–10"],
+        ["Switch to two / One about Atlas", "Number or words"],
+        ["Yes / No", "Confirm or decline in 10s"],
+        ["Back / Cancel", "Leave or decline"],
+      ]],
+      ["Listening & help", ["Listening"], [
+        ["Iris / Hey Iris", "Wake from standby"],
+        ["Iris stop / Iris off", "Standby"],
+        ["Mic check / Microphone check", "Test speech"],
+        ["Help", "Open this guide"],
+        ["In dialogs only", ""],
+        ["Say a topic / Help", "Topic / overview"],
+        ["Scroll up / down", "Help or response"],
+        ["Back / Close help", "Return / dismiss"],
+        ["Escape", "Help, hints or response"],
+        ["Close", "Dismiss a response"],
+        ["Stop / Never mind", "Leave a numbered list"],
+      ]],
+    ];
     const topics = {
-      Panes: "",
-      Controls: "",
-      Navigation:
-        "Open a new tab · Next tab · Previous tab · Scroll down · Scroll up\nOpen Library · Click View details · Toggle side panel\nSay Iris before a request to avoid dictation in a field.",
-      Dictation:
-        "Set focus to Notes · Iris dictate here · Iris clear dictation target\nSpeak in an editor. Start with Dictate for literal text.\nDictating after typing restarts auto-send. Wait or Escape pauses it. Cancel removes recent dictation. Cancel all asks before clearing the field. Say Yes or No. Send it presses Enter once in the focused nonempty editor, even for typed or pasted text.",
-      Hints:
-        "Iris show links · Click Delta Foxtrot · Cancel\nIris labels controls and text fields for 15 seconds. A field hint only focuses it. Vimium hints are unavailable here.",
-      Keyboard:
-        "Tab · Hit Tab · Shift Tab · Control C · Control plus Shift P · Alt X · Press F2 · Arrow left · Page down · Space · Backspace\nShortcuts use the Linux keyboard. Enter presses the key directly. Press Enter or Hit Enter requires an unchanged draft.",
-      Listening:
-        "Microphone check · Iris stop · Hey Iris\nClick the toolbar icon while listening to release the microphone.",
+      Panes: null,
+      Controls: null,
+      Navigation: [
+        ["Browser tabs", [
+          ["Open a new browser tab", "Open a blank tab in this window."],
+          ["Open a new tab and go to example dot org", "One HTTPS domain, without a path."],
+          ["Next tab / Previous tab", "Switch to a neighbouring browser tab."],
+          ["Scroll up / Scroll down", "Move through a scrollable area."],
+        ]],
+        ["Visible destinations", [
+          ["Iris open Library", "Use a visible label. Try Show, View, Select, Go to or Switch to."],
+          ["Click View details", "If asked, say “the second one”."],
+          ["Switch project to Atlas", "Match the name before a comma."],
+          ["Open second project", "Use first through fifth in a uniform Projects region."],
+        ]],
+        ["Panes & settings", [
+          ["Expand Files", "Reveal a named view."],
+          ["Toggle side panel", "Change a panel’s current state."],
+          ["Turn on dark mode", "Try Turn off or Switch to light mode."],
+          ["Iris show panes", "Inspect available views before acting."],
+        ]],
+      ],
+      Dictation: [
+        ["Starting", [
+          ["Focus Notes", "Use a unique label. Set focus to Notes also works."],
+          ["Iris dictate here", "Pin the focused field for this site."],
+          ["Iris clear dictation target", "Forget pinned and learned targets."],
+          ["Dictate next tab", "Insert “next tab” literally."],
+        ]],
+        ["Pausing", [
+          ["Wait / Cancel send", "Keep the text and stop automatic Enter."],
+          ["Escape", "Press the key to interrupt the countdown."],
+          ["Continue speaking", "New dictation can restart the two-second timer, even after typing."],
+        ]],
+        ["Correcting", [
+          ["Cancel", "Remove unchanged recent dictation."],
+          ["Cancel all", "Request clearing everything, including typed text."],
+          ["Yes / No", "Answer within 10 seconds. Back or Cancel also declines."],
+        ]],
+        ["Sending", [
+          ["Send it", "Press Enter once in the focused nonempty editor, including typed or pasted text."],
+          ["Hit Enter / Press Enter", "Requires an unchanged tracked draft."],
+          ["Enter", "Direct keypress. Check what the page did before repeating."],
+        ]],
+      ],
+      Keyboard: [
+        ["Movement", [
+          ["Tab / Shift Tab", "Move focus forward or back."],
+          ["Arrow left / Right arrow", "Also Arrow up and Arrow down."],
+          ["Page up / Page down", "Move one page."],
+          ["Press Home / Hit End", "Move to a boundary."],
+        ]],
+        ["Editing", [
+          ["Space / Space bar", "Insert a space."],
+          ["Backspace / Press Delete", "Erase before or after the caret."],
+          ["Escape / Esc", "Send Escape."],
+          ["Enter", "Direct key. Press Enter and Hit Enter require an unchanged draft."],
+        ]],
+        ["Combinations", [
+          ["Press A / Hit 7 / Press F2", "Use Press or Hit for single letters, digits, F1–F12, Home, End and Delete."],
+          ["Ctrl C / Alt X / Shift A", "Add Control, Alt or Shift before a key."],
+          ["Control plus Shift P", "Combine modifiers. “Plus” is optional."],
+          ["Control W", "Closing shortcuts can ask for Yes or No. Keep the intended Linux window focused."],
+        ]],
+      ],
+      Hints: [
+        ["Point by code", [
+          ["Iris show links", "Show Iris codes on controls and fields for 15 seconds."],
+          ["Click Delta Foxtrot", "Choose DF. A field only receives focus."],
+          ["Back / Cancel / Escape", "Dismiss the hints."],
+        ]],
+        ["Ask for choices", [
+          ["Iris list buttons", "Ask for visible destinations by role or region."],
+          ["Iris give me a list of projects", "Also try Iris show project list."],
+          ["Option two / Switch to 2", "Choose 1–10 within 20 seconds."],
+          ["The one about Atlas", "Use consecutive words from a label or heading."],
+          ["Stop / Never mind", "Leave the list. Back and Cancel also work."],
+        ]],
+        ["Other replies", [
+          ["The second one", "First through fifth for duplicate controls."],
+          ["Scroll down / Scroll up", "Read a response."],
+          ["Close / Back / Cancel / Escape", "Dismiss a response."],
+          ["Yes / No", "Confirm or decline a shortcut or clearing text."],
+        ]],
+      ],
+      Listening: [
+        ["Microphone", [
+          ["Mic check / Microphone check", "Test recognition."],
+          ["Iris off / Iris stop", "Enter standby."],
+          ["Hey Iris / Iris", "Wake. Click the toolbar icon while awake to release the microphone."],
+        ]],
+        ["Inside Help", [
+          ["Keyboard", "Say or click a topic. Examples stay inactive."],
+          ["Back / Help", "Return to the overview. Back there closes Help."],
+          ["Close help / Cancel / Escape", "Leave the guide."],
+        ]],
+      ],
     };
-    const host = document.createElement("div");
+    const host = element("div");
     host.popover = "manual";
     host.style.cssText =
-      "all:initial;position:fixed;inset:0;margin:auto;width:min(460px,94vw);height:fit-content;max-height:96dvh;overflow:hidden;border-radius:14px;background:#241d40;color:white;box-shadow:0 6px 40px #0006";
+      "all:initial;position:fixed;inset:0;margin:auto;width:min(1460px,96vw);height:fit-content;max-height:96dvh;overflow:hidden;border-radius:18px;background:#201a37;color:white;box-shadow:0 12px 64px #09051c80";
     const shadow = host.attachShadow({ mode: "closed" });
-    const style = document.createElement("style");
-    style.textContent =
-      "section{display:flex;flex-direction:column;gap:8px;padding:12px;font:16px/1.4 system-ui;max-height:96dvh;box-sizing:border-box}nav{display:grid;grid-template-columns:1fr 1fr;gap:5px}button{background:#49397a;color:white;border:none;border-radius:6px;padding:6px;font:inherit;cursor:pointer}button:hover{background:#6450a0}article{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}header{font-weight:bold;color:#83ede1}";
+    element("style", shadow, `
+      section{display:flex;flex-direction:column;max-height:96dvh;font:15px/1.35 system-ui;color-scheme:dark;overflow-wrap:anywhere}
+      nav,header,h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      nav{justify-content:space-between;padding:12px 18px;background:#2b2248}
+      header{font-size:19px;font-weight:650;margin-right:auto}
+      button{background:#50417d;color:white;border:1px solid #7965ad;border-radius:7px;padding:5px 12px;font:600 14px system-ui;cursor:pointer}
+      button:hover,button:focus-visible{background:#6953a9}
+      article{overflow:auto;overscroll-behavior:contain;padding:12px 16px 16px}
+      main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px}
+      aside{background:#30274d;border-radius:12px;padding:12px 15px}
+      h2{font-size:17px;margin:0 0 7px;color:#8cebdd}
+      h2 span{margin-right:auto}
+      p{display:flex;justify-content:space-between;gap:12px;margin:0;padding:3px 0;border-top:1px solid #ffffff13}
+      b{font-weight:560} p span{color:#d2caea;text-align:right;font-size:.94em}
+      strong{display:block;color:#8cebdd;font-size:13px;margin:7px 0 3px}
+      footer,small{display:block;color:#d2caea;font-size:14px;margin-top:10px}
+      .detail:has(aside:nth-child(4)){grid-template-columns:repeat(auto-fit,minmax(min(100%,max(350px,40%)),1fr))}
+      .detail p{display:grid;gap:3px;padding:10px 0}
+      .detail p span{text-align:left}
+      @media(max-height:800px) and (min-width:1150px){
+        section{font-size:14px;line-height:1.25}p{padding:2px 0}aside{padding:9px 12px}
+        nav{padding:8px 16px}article{padding:8px 12px}footer{margin-top:6px}h2{margin-bottom:4px}main{gap:9px}
+      }
+      @media(max-width:540px){
+        header{width:100%;font-size:16px}nav{justify-content:flex-start}
+        article,nav,aside{padding:10px}p{display:grid;gap:2px;padding:6px 0}p span{text-align:left}
+      }
+    `);
     const original = document.activeElement;
-    const box = document.createElement("section"),
-      head = document.createElement("header"),
-      body = document.createElement("article"),
-      nav = document.createElement("nav");
-    shadow.append(style, box);
-    box.append(head, body, nav);
+    const box = element("section", shadow);
+    const nav = element("nav", box);
+    const head = element("header", nav);
+    const body = element("article", box);
+    function cards(groups, detail) {
+      const grid = element("main", body);
+      if (detail) grid.className = "detail";
+      for (const [title, names, lines, note] of groups) {
+        const card = element("aside", grid);
+        const heading = element("h2", card);
+        element("span", heading, title);
+        for (const name of names) button(heading, name);
+        for (const [phrase, effect] of lines) {
+          if (!effect) {
+            element("strong", card, phrase);
+            continue;
+          }
+          const row = element("p", card);
+          element("b", row, phrase);
+          element("span", row, effect);
+        }
+        if (note) element("small", card, note);
+      }
+    }
     let timer;
     const abort = new AbortController();
     function close() {
@@ -728,19 +978,25 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       }
       inTopic = !!topic;
       clearInterval(timer);
-      head.textContent = "Iris · " + (topic || "Say a topic");
+      head.textContent = "Iris · " + (topic || "Say a topic · Close help to try commands");
       body.replaceChildren();
       if (!topic) {
-        const menu = document.createElement("nav");
-        for (const name of Object.keys(topics)) button(menu, name);
-        body.append(menu);
-      } else if (topics[topic]) body.textContent = topics[topic];
-      else {
+        cards(overview, false);
+        element("footer", body, "Haiku · Try “Iris describe this page”, “Iris next project” or “Iris previous project”. Read, summarise, find, questions, Jump to, Take me to and unmatched requests may use Haiku.");
+      } else if (topics[topic]) {
+        cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
+      } else {
+        let previous;
         const refresh = () => {
           if (!host.isConnected) return close();
-          const value = pageCommand("guide refresh", word);
-          if (typeof value === "string" && value !== body.textContent)
-            body.textContent = value;
+          const sections = pageCommand("guide refresh", word);
+          if (!Array.isArray(sections)) return;
+          const signature = JSON.stringify(sections);
+          if (signature === previous) return;
+          previous = signature;
+          const scroll = body.scrollTop;
+          body.replaceChildren(directory(word, sections, "Close help"));
+          body.scrollTop = scroll;
         };
         refresh();
         timer = setInterval(refresh, 1000);
@@ -768,7 +1024,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   }
   // Panel toggles have a local state summary and are excluded from choices.
   if (/^(panes|panels)$/.test(dialogue?.scope))
-    return { text: list("panes"), answer: true };
+    return answerList("panes");
   if (
     id !== "hint" &&
     !dialogue &&
@@ -776,10 +1032,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     /\b(controls|buttons|links|panes|panels)\b/.test(command) &&
     !/^(show links|show hints)$/.test(command)
   )
-    return {
-      text: list(/\b(panes|panels)\b/.test(command) ? "panes" : "controls"),
-      answer: true,
-    };
+    return answerList(/\b(panes|panels)\b/.test(command) ? "panes" : "controls");
   let selectedKey;
   // Vimium's private hint map is unavailable in this isolated world. Bind
   // spoken pairs to Iris's own eligible DOM nodes, never type hint letters.
@@ -1495,7 +1748,12 @@ function showNotice(text, brief, responseId, prompt) {
   close.textContent = "×";
   close.style.cssText =
     "all:unset;float:right;position:sticky;top:0;padding:0 6px;margin-left:10px;background:#241d40;color:white;cursor:pointer;font:22px/1 system-ui";
-  box.append(close, "Iris · " + text);
+  if (responseId && state.directory?.id === responseId) {
+    box.style.width = "min(1240px, 94vw)";
+    box.style.whiteSpace = "normal";
+    box.append(close, state.directory.content);
+    delete state.directory;
+  } else box.append(close, "Iris · " + text);
   document.body.append(box);
   box.showPopover();
   state.notice = box;
