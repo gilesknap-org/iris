@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 import haiku
 
@@ -41,7 +41,7 @@ def host_request():
 
 def run(ctx):
     worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
-    ctx.route("**/*", lambda route: route.fulfill(content_type="text/html", body="<body>"))
+    ctx.route("https://**/*", lambda route: route.fulfill(content_type="text/html", body="<body>"))
     page = ctx.pages[0]
     page.goto("https://museum.test/")
     worker.evaluate("""() => {
@@ -324,6 +324,24 @@ def run(ctx):
     worker.evaluate("globalThis.tick = false")
     worker.evaluate("globalThis.recycle = true")
     case("click the flower at bottom right", [960, 480])
+    page.set_content("""<nav><button aria-label="Compass" onclick="document.title='C'">◆</button></nav>""")
+    options = ctx.new_page()
+    options.goto(worker.evaluate('chrome.runtime.getURL("diagnostics.html")'))
+    # The fixture pre-grants access. Detect removal even if this Chromium
+    # build refuses to drop a required permission in the test manifest.
+    options.evaluate("""() => {
+        globalThis.removed = false;
+        chrome.permissions.remove = async () => { globalThis.removed = true; return true; };
+    }""")
+    checkbox = options.locator("#screenshots")
+    expect(checkbox).to_be_checked()
+    checkbox.uncheck()
+    assert worker.evaluate("async () => (await chrome.storage.local.get('screenshots')).screenshots === false")
+    assert not options.evaluate("globalThis.removed")
+    page.bring_to_front()
+    case("click compass", None, "C", False, 0)
+    case("click the compass icon", "Compass", "C", False)
+    options.close()
     p95 = sorted(samples)[math.ceil(0.95 * len(samples)) - 1]
     print(f"{len(samples)} simulated combined requests passed, median {statistics.median(samples):.0f} ms, "
           f"nearest-rank p95 {p95:.0f} ms including execution")

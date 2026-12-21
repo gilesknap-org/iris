@@ -94,8 +94,9 @@ $("screenshots").onchange = async () => {
   const access = { origins: ["<all_urls>"] };
   const requested = $("screenshots").checked;
   const granted = requested && await chrome.permissions.request(access).catch(() => false);
+  // Removing <all_urls> can also revoke required HTTP(S) access until restart.
+  // The capture path checks this setting before and after taking the image.
   await chrome.storage.local.set({ screenshots: granted });
-  if (!requested) await chrome.permissions.remove(access);
   $("permission").textContent = requested && !granted ? "Permission denied. Screenshots remain off." : "";
   await render();
 };
