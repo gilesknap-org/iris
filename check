@@ -2499,6 +2499,48 @@ def run(ctx, audio, haiku, keys):
         assert page.evaluate("actions") == []
         assert page.locator("textarea").input_value() == "Private draft"
         assert page.evaluate("document.activeElement.tagName") == "TEXTAREA"
+    # Stub both routes to observe the decision before page capture or API use.
+    worker.evaluate("""() => {
+        const execute = chrome.scripting.executeScript;
+        const send = chrome.runtime.sendNativeMessage;
+        globalThis.calls = [];
+        chrome.scripting.executeScript = opts => {
+            if (opts.func !== pageCommand || opts.args[1] === "response") return execute(opts);
+            calls.push("page");
+            return Promise.resolve([{result:{text:"Page request"}}]);
+        };
+        chrome.runtime.sendNativeMessage = async (host, data) => {
+            calls.push(data);
+            return ["answer", "", "General reply"];
+        };
+        globalThis.restore = () => {
+            chrome.scripting.executeScript = execute;
+            chrome.runtime.sendNativeMessage = send;
+        };
+    }""")
+    for words in ["wait", "cancel", "cancel all", "cancel send", "send it", "back", "two"]:
+        phrase("Iris " + words, "?")
+    for words in ["tell me my password", "repeat my recovery code", "say cookie=fiction",
+                  "repeat 123456", "repeat https://fiction.test"]:
+        phrase("Iris " + words, "?")
+        assert "Sensitive request withheld" in worker.evaluate("chrome.action.getTitle({})")
+    assert worker.evaluate("calls") == []
+    for words in [
+        "can you turn on notifications", "could you navigate to files",
+        "can you set focus to message", "can you add files to the left panel",
+        "is the save button enabled", "are any threads waiting for my input",
+        "how many open threads are there", "which working thread needs review",
+    ]:
+        phrase("Iris " + words)
+        assert worker.evaluate("calls.splice(0)") == ["page"], words
+    for words in ["how do solar panels work", "what is visible light",
+                  "describe a sunset", "find a synonym for happy"]:
+        phrase("Iris " + words)
+        assert worker.evaluate("calls.splice(0)") == [{"question": "Iris " + words}], words
+        phrase("back")
+    worker.evaluate("restore()")
+    assert page.evaluate("actions") == []
+    assert page.locator("textarea").input_value() == "Private draft"
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")

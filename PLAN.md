@@ -10,7 +10,7 @@ Say “Iris dictate here” in a focused field to pin its structure across resta
 
 If Iris reports a protected label or attribute, check which field has focus. Click the intended non-sensitive editor and repeat. If it remains protected, type instead. The warning names the source of the match without quoting its contents.
 
-Say “Iris, respond with a short greeting” or “Iris, what is the capital of France?” for a short reply. Iris sends the spoken request alone to Haiku and displays the answer. Say “Back” to dismiss it before dictating. For questions about the browser, say “on this page” or name a visible control type. Iris uses the wording to decide whether to include page context.
+Say “Iris, respond with a short greeting” or “Iris, what is the capital of France?” for a short reply. Iris sends the spoken request alone to Haiku and displays the answer. Say “Back” to dismiss it before dictating. For questions about the browser, say “on this page” or name a visible control type. Iris uses wording to decide whether to include page context. Ambiguous requests can go either way. For example, “describe a sunset” gets a general answer while “describe the sunset on this page” uses visible page data. Iris withholds likely sensitive requests locally, but filtering is imperfect.
 
 ## Choosing a visible destination
 

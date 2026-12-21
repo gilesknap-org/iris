@@ -580,6 +580,8 @@ function toggle() {
             throw Error(frame?.result || "Focus changed");
           result = "Focused " + focus[1];
         } else if (addressed && phrase && generalQuestion(command, phrase)) {
+          if (sensitive.test(transcript) || sensitive.test(phrase))
+            throw Error("Sensitive request withheld");
           context.target = target.target;
           if (log) {
             log.entry.route = "Haiku";
@@ -790,18 +792,26 @@ function newTabDestination(transcript) {
 // Keep explicit page questions and polite commands on the page route.
 // Decide before pageCommand builds any visible rows.
 function generalQuestion(command, phrase) {
-  // A late numbered choice should fail locally after its list closes.
-  if (!command)
-    return !/^(?:(?:number|option) )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/.test(phrase);
-  if (!/^(which|what|what's|where|where's|who|how|is|are|do|does|tell|can you|could you) /.test(command))
+  if (!command) {
+    // Standalone draft controls and late dialog replies stay local.
+    return !/^(wait|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/.test(phrase);
+  }
+  const request = command.replace(/^(can|could) you (please )?/, "");
+  // Page references take priority over general descriptions and questions.
+  if (
+    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|is visible$|are visible$)\b/.test(command) ||
+    /\b(which|what(?! is | are )|this|the|my|current|these|those|any|how many) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar)\b/.test(request)
+  )
     return false;
-  if (/^(can|could) you (please )?(open|show|list|switch|click|select|find|read|scroll|focus|go|take|jump|expand|toggle|view|describe|summari[sz]e|give me (a |the )?list) /.test(command))
-    return false;
-  return !(
-    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|visible|selected|highlighted)\b/.test(command) ||
-    /\b(controls|buttons|links|panes|panels)\b/.test(command) ||
-    /\b(which|what|this|the|my|current|these|those|how many) (buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar)\b/.test(command)
-  );
+
+  if (/^find (me )?(a |an )?(synonym|antonym|rhyme|word|translation) (for|of|that) /.test(request))
+    return true;
+  if (/^(describe|summari[sz]e) (a|an) /.test(request)) return true;
+
+  // Preserve the existing page grammar, including polite action requests.
+  if (request !== command)
+    return !/^(open|show|list|switch|click|select|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|describe|summari[sz]e|give me (a |the )?list) /.test(request);
+  return /^(which|what|what's|where|where's|who|how|is|are|do|does|tell) /.test(command);
 }
 
 async function navigate(
