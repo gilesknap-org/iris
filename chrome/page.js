@@ -717,6 +717,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           0,
           (word === "scroll down" ? 1 : -1) * body.clientHeight * 0.8,
         );
+      if (word === "pains" || word === "panels") word = "panes";
       const topic = Object.keys(topics).find(
         (name) => name.toLowerCase() === word,
       );
