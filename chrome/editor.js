@@ -603,12 +603,26 @@ async function clearField(target) {
   }
 }
 
+function blockedEditor() {
+  return {
+    mode: "blocked",
+    reason: "Could not inspect the focused page. Check site access",
+  };
+}
+
 async function captureEditor() {
   const [tab] = await chrome.tabs.query({
     lastFocusedWindow: true,
     active: true,
-  });
-  if (!tab || !/^https?:/.test(tab.url || "")) return { mode: "unsupported" };
+  }).catch(() => []);
+  if (!tab) return blockedEditor();
+  // Browser commands need the original tab even when Chrome blocks injection.
+  const editor = await inspectEditor(tab).catch(blockedEditor);
+  return { sourceTabId: tab.id, ...editor };
+}
+
+async function inspectEditor(tab) {
+  if (!/^https?:/.test(tab.url || "")) return { mode: "unsupported" };
   const id = crypto.randomUUID();
   const origin = new URL(tab.url).origin;
   const site = "editor:" + origin;
