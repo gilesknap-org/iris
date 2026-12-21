@@ -669,6 +669,18 @@ def run(ctx, audio, haiku, keys):
     page.wait_for_timeout(2100)
     if page.evaluate("window.sent") != delays:
         raise SystemExit("Enter followed focus")
+    # Check the first automatic send before later speech fills the 200-event history.
+    events = options.evaluate("async () => (await chrome.storage.local.get('events')).events")
+    if not any(
+        e["route"] == "dictation"
+        and "think" in e["heard"]
+        and e["response"].startswith("Enter dispatched") and e.get("schedule") == "Enter scheduled"
+        for e in events
+    ):
+        raise SystemExit(
+            "Expected dictated words with send outcome"
+        )
+
     rich = page.locator("[contenteditable=true]")
     rich.fill("")
     overlap(rich)
@@ -1067,18 +1079,6 @@ def run(ctx, audio, haiku, keys):
     phrase("back")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
-    # Check the first automatic send before later speech fills the 200-event history.
-    events = options.evaluate("async () => (await chrome.storage.local.get('events')).events")
-    if not any(
-        e["route"] == "dictation"
-        and "think" in e["heard"]
-        and e["response"].startswith("Enter dispatched") and e.get("schedule") == "Enter scheduled"
-        for e in events
-    ):
-        raise SystemExit(
-            "Expected dictated words with send outcome"
-        )
-
     notes = page.locator("textarea")
     notes.fill("Existing draft")
     phrase("more words", "2s")
