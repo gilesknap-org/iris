@@ -2450,6 +2450,46 @@ def run(ctx, audio, haiku, keys):
     phrase("open radar")
     if page.title() != "W" or page.locator("main").inner_text() != "Weather notes":
         raise SystemExit("Panel navigation failed on the weather page")
+    for nested in (False, True):
+        style = "height:320px;overflow:auto" if nested else ""
+        page.set_content(f"""<!doctype html>
+          <main style="{style}">
+            <textarea style="position:sticky;top:0">Draft</textarea>
+            <article style="height:400vh"></article>
+          </main><footer style="height:150vh"></footer>""")
+        editor = page.locator("textarea")
+        editor.focus()
+        area = page.locator("main" if nested else "html")
+        before = delivered
+        for end, start in [
+            ("Scroll to end", "scroll to start"),
+            ("scroll to the bottom", "scroll to the top"),
+            ("scroll all the way down", "scroll all the way up"),
+            ("scroll right to the bottom", "scroll back to the start"),
+            ("scroll down to the bottom", "scroll up to the top"),
+            ("jump to the very end of the page", "go to the beginning"),
+            ("go to bottom", "jump to start"),
+        ]:
+            phrase(end)
+            if not area.evaluate("el => el.scrollTop === el.scrollHeight - el.clientHeight && el.scrollTop > 0"):
+                raise SystemExit(f"Missed bottom with {end}")
+            phrase(start)
+            if area.evaluate("el => el.scrollTop"):
+                raise SystemExit(f"Missed top with {start}")
+        phrase("scroll down")
+        wait(lambda: area.evaluate("el => el.scrollTop === el.clientHeight * 0.75"), "relative down")
+        phrase("scroll up")
+        wait(lambda: area.evaluate("el => el.scrollTop === 0"), "relative up")
+        if delivered != before or page.evaluate("scrollY") or not editor.evaluate(
+            "el => el === document.activeElement && el.value === 'Draft'"
+        ):
+            raise SystemExit("Scrolling changed focus, draft, outer position or sent a key")
+        editor.fill("")
+        sentence = "Please scroll to end when you finish"
+        phrase(sentence, "2s")
+        if editor.input_value() != sentence:
+            raise SystemExit("Scroll phrase interrupted dictation")
+        phrase("cancel")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")

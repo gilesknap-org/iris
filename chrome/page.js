@@ -33,6 +33,20 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         )
         .find((node) => node !== state.guide?.host),
     );
+  function scrollArea(el, word, fraction = 0.75, behavior = "auto") {
+    if (word === "scroll to top" || word === "scroll to bottom") {
+      el.scrollTo({
+        top: word === "scroll to top" ? 0 : el.scrollHeight,
+        behavior: "instant",
+      });
+    } else {
+      el.scrollBy({
+        top: el.clientHeight * (word === "scroll down" ? fraction : -fraction),
+        behavior,
+      });
+    }
+  }
+  const isScroll = (word) => /^scroll (up|down|to top|to bottom)$/.test(word);
   if (state.guide && command !== "guide refresh") {
     state.guide.render(command);
     return { text: "Help", keepNotice: true };
@@ -48,20 +62,21 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     const response = state.response;
     if (!response?.box.isConnected)
       return { text: "Response closed", keepNotice: true };
+    if (isScroll(command)) {
+      scrollArea(response.box, command);
+      return { text: command, keepNotice: true };
+    }
     if (!ordinal || !response.choice?.keys[position(ordinal[1])])
       return response.render(command);
     selectedChoice = response.choice;
     response.close();
   }
   if (
-    /^scroll (up|down)$/.test(command) &&
+    isScroll(command) &&
     previous?.isConnected &&
     previous.scrollHeight > previous.clientHeight
   ) {
-    previous.scrollBy({
-      top: previous.clientHeight * (command === "scroll down" ? 0.75 : -0.75),
-      behavior: "smooth",
-    });
+    scrollArea(previous, command, 0.75, "smooth");
     return { text: command, keepNotice: true };
   }
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
@@ -102,7 +117,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     error ? { error: text } : { text, answer: true };
   // A question owns speech even when it has no validated navigation targets.
   const question = (error, category) => ({ error, category, prompt: true });
-  if (/^scroll (up|down)$/.test(command)) {
+  if (isScroll(command)) {
     const panes = [root, ...all(root, "*")].filter(
       (el) =>
         el.scrollHeight > el.clientHeight &&
@@ -116,10 +131,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       panes.sort((a, b) => area(b) - area(a))[0] ||
       (root === document.body && document.scrollingElement);
     if (!pane) return { error: "No scrollable area" };
-    pane.scrollBy({
-      top: pane.clientHeight * (command === "scroll down" ? 0.75 : -0.75),
-      behavior: "smooth",
-    });
+    scrollArea(pane, command, 0.75, "smooth");
     return { text: command };
   }
 
@@ -712,11 +724,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     let inTopic = false;
     function render(word) {
       if (["close help", "escape", "cancel"].includes(word)) return close();
-      if (/^scroll (down|up)$/.test(word))
-        return body.scrollBy(
-          0,
-          (word === "scroll down" ? 1 : -1) * body.clientHeight * 0.8,
-        );
+      if (isScroll(word)) return scrollArea(body, word, 0.8);
       if (word === "pains" || word === "panels") word = "panes";
       const topic = Object.keys(topics).find(
         (name) => name.toLowerCase() === word,
@@ -1540,13 +1548,6 @@ function showNotice(text, brief, responseId, prompt) {
         if (["back", "cancel", "close", "escape"].includes(word)) {
           dismiss();
           return { text: "Response closed", keepNotice: true };
-        }
-        if (/^scroll (up|down)$/.test(word)) {
-          box.scrollBy(
-            0,
-            box.clientHeight * (word === "scroll down" ? 0.75 : -0.75),
-          );
-          return { text: word, keepNotice: true };
         }
         hint.textContent = choice
           ? "Say first, second or Back."

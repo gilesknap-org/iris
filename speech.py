@@ -49,6 +49,12 @@ COMMAND = re.compile(
 )
 
 
+SCROLL_ENDPOINT = re.compile(
+    r"(?:(?:scroll(?: (?:back|right|up|down))?|go|jump) to (?:the )?(?:very )?"
+    r"(top|start|beginning|bottom|end)(?: of the page)?|scroll all the way (up|down))"
+)
+
+
 def route(words, awake, transcript):
     # Parakeet sometimes joins "Iris off" into one word. Only allow this
     # recognition variant to end a session, never to wake or navigate.
@@ -69,6 +75,9 @@ def route(words, awake, transcript):
     command = re.sub(r"^please ", "", command)
     command = re.sub(r"^opened ", "open ", command)
     command = re.sub(r"^switched to ", "switch to ", command)
+    if endpoint := SCROLL_ENDPOINT.fullmatch(command):
+        direction = endpoint[1] or endpoint[2]
+        command = "scroll to top" if direction in ("top", "start", "beginning", "up") else "scroll to bottom"
     if command in ("mic check", "microphone check"):
         emit(check=True, transcript=transcript)
     elif words.startswith("dictate "):
