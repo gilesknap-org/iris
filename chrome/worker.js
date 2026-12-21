@@ -626,7 +626,7 @@ function toggle() {
             func: editorAction,
             args: [
               target.id,
-              transcript,
+              { transcript, literal: !phrase },
               autoSend,
               null,
               target.preferred,
@@ -642,7 +642,11 @@ function toggle() {
             replacement: "Selection replaced",
             moved: "Focus or destination changed during insertion",
             unverified: "Could not verify inserted text",
-            draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
+            draft: insert?.result?.prefixDraft
+              ? "Prefix inserted. Continue dictating"
+              : autoSend
+                ? "Existing text preserved"
+                : "Auto Enter disabled",
           }[statusCode];
           if (log) log.entry.schedule = schedule || "Insertion failed";
           if (!schedule)

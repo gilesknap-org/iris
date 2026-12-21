@@ -479,8 +479,6 @@ function editorAction(
     range.setStart(el, 0);
     before = range.toString();
   }
-  const prefix =
-    before && !/\s$/.test(before) && !/^[.,!?;:]/.test(text) ? " " : "";
   const initial =
     !field && !el.textContent && !el.querySelector(":not(br,p,div,span)")
       ? ""
@@ -494,11 +492,61 @@ function editorAction(
     !previous.recoveryOnly &&
     !previous.check() &&
     previous.end === before.length;
+  function spokenPrefix(transcript, pending) {
+    const words = pending ? pending + " " + transcript : transcript;
+    const match = words.trim().match(/^(slash|dollar)[.,!?:;]?(?:\s+(.+))?$/i);
+    if (!match) return null;
+    const dollar = match[1].toLowerCase() === "dollar";
+    const symbol = dollar ? "$" : "/";
+    let tail = match[2] || "";
+    const skill = tail.match(/^skill[.,!?:;]?(?:\s+|$)/i);
+    if (skill) tail = tail.slice(skill[0].length);
+    if (!tail)
+      return { value: symbol, pending: match[1] + (skill ? " skill" : "") };
+    if (!skill && /^the\b/i.test(tail)) return null;
+
+    // “Dollar skill” explicitly disambiguates names that sound like money.
+    if (dollar && !skill) {
+      const amount =
+        /^(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion)\b/i;
+      const currency = /^(?:and|is|was|for|stores?|bills?|coins?|amounts?|signs?|prices?|rates?|values?|cents?)\b/i;
+      if (amount.test(tail) || currency.test(tail)) return null;
+    }
+
+    // Take one command word, or up to three skill words. Punctuation,
+    // a question or “please” can start the instruction earlier.
+    const name = [];
+    while (name.length < (skill || dollar ? 3 : 1)) {
+      if (
+        name.length &&
+        /^(?:please|what|why|when|where|who|how|can|could|would|is|do)\b/i.test(tail)
+      )
+        break;
+      const word = tail.match(/^([a-z][\w-]*)([.,!?:;]?)(?:\s+|$)/i);
+      if (!word) break;
+      name.push(word[1].toLowerCase());
+      tail = tail.slice(word[0].length);
+      if (word[2]) break;
+    }
+    if (!name.length) return null;
+    // Keep the original instruction, including its final punctuation.
+    return { value: symbol + name.join("-") + (tail ? " " + tail : "") };
+  }
+
+  // Only an unchanged Iris draft can complete a previously spoken symbol.
+  const pending = continuing && previous.pendingPrefix;
+  const spoken = !text.literal && (!initial || pending)
+    ? spokenPrefix(text.transcript, pending)
+    : null;
+  const prefixDraft = !!(spoken || pending);
+  const words = spoken ? spoken.value : text.transcript;
+  const prefix =
+    before && !/\s$/.test(before) && !/^[.,!?;:]/.test(words) ? " " : "";
   const wholeDraft = continuing ? previous.wholeDraft : !initial;
   const begin = continuing ? previous.begin : before.length;
   previous?.cancel?.("draft replaced");
-  const addition = prefix + text;
-  if (!document.execCommand("insertText", false, addition))
+  const addition = pending && spoken ? words.slice(1) : prefix + words;
+  if (addition && !document.execCommand("insertText", false, addition))
     return "insertion rejected";
   const end = before.length + addition.length;
   const uncertain = (status) => {
@@ -519,7 +567,7 @@ function editorAction(
   if (background && !reuse) return "background";
   // A fresh, verified insertion in the focused editor starts its own timer.
   // Existing text in an indirectly selected editor still requires explicit send.
-  const armed = autoSend && (!indirect || wholeDraft);
+  const armed = autoSend && !prefixDraft && (!indirect || wholeDraft);
   // Rich editors can replace text nodes while preserving the same caret.
   const atEnd = (offset = end) => {
     if (field) return el.selectionStart === offset && el.selectionEnd === offset;
@@ -541,6 +589,7 @@ function editorAction(
     begin,
     end,
     wholeDraft,
+    pendingPrefix: spoken?.pending,
     highlight,
     check(explicit = false) {
       if (!el.isConnected || location.href !== draft.url)
@@ -686,6 +735,7 @@ function editorAction(
   setTimeout(() => draft.cancel("draft expired"), 120000);
   return {
     status: armed ? "pending" : "draft",
+    prefixDraft,
     continuing,
     // Recheck uniqueness after page input handlers have run.
     preference:
