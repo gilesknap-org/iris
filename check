@@ -635,6 +635,25 @@ def run(ctx, audio, haiku, keys):
     }""")
     phrase("Iris dictate here")
 
+    def new_tab(words, destination=None, spoken=False):
+        before = worker.evaluate("chrome.tabs.query({})")
+        origin = next(t for t in before if t["active"])
+        (say if spoken else phrase)(words, "OK")
+        after = worker.evaluate("chrome.tabs.query({})")
+        prior_ids = {t["id"] for t in before}
+        added = [t for t in after if t["id"] not in prior_ids]
+        if (len(after) != len(before) + 1 or len(added) != 1
+                or not added[0]["active"] or added[0]["windowId"] != origin["windowId"]):
+            raise SystemExit(f"Expected one new active browser tab for {words}")
+        if destination:
+            wait(
+                lambda: worker.evaluate("id => chrome.tabs.get(id)", added[0]["id"]).get("url")
+                == destination,
+                "new tab destination",
+            )
+        worker.evaluate("id => chrome.tabs.remove(id)", added[0]["id"])
+        page.bring_to_front()
+
     print("2. Local tab navigation")
     say("next tab", "OK")
     wait(lambda: active_tab() == 1, "next tab")
@@ -677,6 +696,36 @@ def run(ctx, audio, haiku, keys):
             "Expected command history and dictated words with send outcome"
         )
 
+    page.locator("textarea").focus()
+    new_tab("open a new tab", spoken=True)
+    new_tab("open a new browser tab")
+    new_tab("Iris open a new tab for me please")
+    new_tab("open a new browser tab and go to catalog dot test", "https://catalog.test/")
+    new_tab("open a new tab to https://catalog.test/", "https://catalog.test/")
+    for words in ["open a new tab for the library",
+                  "open a new tab and go to " + "somewhere " * 20,
+                  "open a new browser tab and go to the library or the shop",
+                  "open a new tab to javascript:alert(1)",
+                  "open a new tab for someone@catalog.test"]:
+        count = len(ctx.pages)
+        phrase(words, "?")
+        if len(ctx.pages) != count or "new browser tab" not in worker.evaluate(
+            "chrome.action.getTitle({})"
+        ):
+            raise SystemExit("Expected local new-tab clarification")
+    if page.locator("textarea").input_value():
+        raise SystemExit("New tab request entered the editor")
+    for words in ["I might open a new tab later", "dictate open a new browser tab"]:
+        phrase(words, "2s")
+        if page.locator("textarea").input_value() != words.removeprefix("dictate "):
+            raise SystemExit("New tab wording intercepted dictation")
+        phrase("cancel")
+    page.evaluate("""() => document.querySelector("main").insertAdjacentHTML(
+        "beforeend", '<button role="tab" onclick="this.textContent=123">Details tab</button>')""")
+    phrase("open Details tab")
+    if page.get_by_role("tab").inner_text() != "123":
+        raise SystemExit("Page tab was not selected")
+
     print("3. Visible controls and context")
     page.locator("main").evaluate("el=>el.remove()")
     say("open the second thread", "OK")
@@ -696,6 +745,7 @@ def run(ctx, audio, haiku, keys):
             "Haiku to select only the thread needing input",
         )
     page.goto("https://catalog.test/")
+    new_tab("could you open a new browser tab please")
     # Inspect the actual browser-to-model boundary before enabling the optional call.
     snapshot = worker.evaluate("""async () => {
       const [tab] = await chrome.tabs.query({active:true});
