@@ -260,7 +260,7 @@ def run(ctx, audio, haiku, keys):
         if side.input_value() != "Earlier":
             raise SystemExit("Cancelled dictation changed earlier text or sent Enter")
         side.evaluate("el => el.maxLength=7")
-        phrase("cannot fit")
+        phrase("cannot fit", "?")
         side.evaluate("el => el.removeAttribute('maxlength')")
         button.focus()
         phrase("back again")
