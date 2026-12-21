@@ -1699,8 +1699,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       .replace(/ [MADRU]$/, "").split(/[\\/]/).at(-1)
       .toLowerCase().match(/^(.+)\.([a-z0-9]*[a-z][a-z0-9]*)$/);
   }
-  const dotted = target.match(/^(.+)(?: dot |\.)([a-z0-9]+|[a-z](?: [a-z])+)$/);
-  const descriptive = target.includes(" about ") ||
+  // Match the same extensions as fileParts. Spoken menu descriptions
+  // and decimal versions still need ordinary page matching.
+  const dotted = !target.endsWith(" dot menu") &&
+    target.match(/^(.+)(?: dot |\.)([a-z0-9]*[a-z][a-z0-9]*|[a-z](?: [a-z])+)$/);
+  const descriptive = target.includes(" about ") || target.startsWith("link to ") ||
     /^(?:thread|project|conversation|chat) (?:with|in|for) /.test(target);
   function dottedPrefix({ title, row }) {
     if (row.role === "treeitem" || fileParts(title)) return false;
@@ -2072,7 +2075,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (dotted && !descriptive && !dottedPrefix(entries[key - 1]))
       return question("Please say the exact filename, including its extension.");
     const parts = fileParts(title);
-    if (parts && target.endsWith(" " + parts[2]) &&
+    if (!descriptive && parts && target.endsWith(" " + parts[2]) &&
         norm(parts[0]) !== target)
       return question("Please say the exact filename, including its extension.");
     const duplicates = keys.filter(

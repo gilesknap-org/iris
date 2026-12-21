@@ -121,6 +121,19 @@ def run(ctx):
             page.wait_for_timeout(550)
 
     page.set_content("""<nav>
+        <button aria-label="More options" onclick="document.title='O'">⋮</button>
+        <button onclick="document.title='V'">Version 2.0</button>
+        <button onclick="document.title='N'">Migrate to Node.js</button>
+        <button onclick="document.title='L'">Read more on example.com</button></nav>""")
+    case("click the three dot menu", "More options", "O", False)
+    case("click version 2 dot 0", "Version 2.0", "V", False)
+    case("open the thread about node js", "Migrate to Node.js", "N", False)
+    case("click the link to example.com", "Read more on example.com", "L", False)
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+        '<div role="treeitem" onclick="document.title=2">my-file.md</div>')""")
+    case("open the 3 dot menu", "More options", "O", False)
+
+    page.set_content("""<nav>
         <button aria-label="Settings" onclick="document.title='S'"><x-icon></x-icon></button>
         <x-button>Atlas</x-button>
         <button onclick="document.title='P'">Polka dot dress</button></nav>
