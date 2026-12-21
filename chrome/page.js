@@ -860,7 +860,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         (item) => item.row.navigable && (!inCollection || inCollection(item)),
       );
       const name = (item) => norm(item.row.label.split(",")[0]);
-      const candidates = [...new Set([request, subject, phrase])].filter(Boolean);
+      const candidates = [...new Set([request, subject, phrase].map(norm))].filter(Boolean);
       for (const words of candidates) {
         const exact = controls.filter((item) => name(item) === words);
         if (exact.length) return exact;
@@ -1700,7 +1700,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       .toLowerCase().match(/^(.+)\.([a-z0-9]*[a-z][a-z0-9]*)$/);
   }
   const dotted = target.match(/^(.+)(?: dot |\.)([a-z0-9]+|[a-z](?: [a-z])+)$/);
-  const descriptive = target.includes(" about ");
+  const descriptive = target.includes(" about ") ||
+    /^(?:thread|project|conversation|chat) (?:with|in|for) /.test(target);
   function dottedPrefix({ title, row }) {
     if (row.role === "treeitem" || fileParts(title)) return false;
     const name = target.replaceAll(" dot ", ".");
@@ -1715,12 +1716,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     // Join spoken words and internal separators, preserving punctuation
     // such as the first dot in “atlas.min.js” and leading underscores.
     const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
-    const wanted = stem(dotted[1].replaceAll(" dot ", "."));
+    // Include both readings so “file notes.md” cannot silently choose
+    // between file-notes.md and notes.md.
+    const literal = dotted[1].replaceAll(" dot ", ".");
+    const subject = command.startsWith("click on ")
+      ? literal.replace(/^on (?:the )?/, "") : literal;
+    const wanted = [literal, subject.replace(/^file (?:called |named )?/, "")].map(stem);
     const extension = dotted[2].replaceAll(" ", "");
     const files = controls.filter(({ title }) => fileParts(title));
     const exact = files.filter(({ title }) => {
       const [, name, suffix] = fileParts(title);
-      return suffix === extension && stem(name) === wanted;
+      return suffix === extension && wanted.includes(stem(name));
     });
     if (exact.length === 1) {
       const item = exact[0];

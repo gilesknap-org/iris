@@ -163,12 +163,19 @@ def run(ctx):
     case("choose map dot md", None, "", False, 0)
     case("select map.md", None, "", False, 0)
     page.set_content("""<nav aria-label="Projects">
+        <p>Working 12s</p>
         <button onclick="document.title='N'">Next.js, 3 threads</button>
         <button onclick="document.title='M'">Node.js migration</button>
         <button onclick="document.title='B'">Fix bug in page.js</button></nav>
         <div role="treeitem" aria-label="atlas.md, modified" onclick="document.title='A'">atlas.md</div>
         <div role="treeitem" onclick="document.title='X'">map.md</div>""")
+    worker.evaluate("globalThis.tick = true")
     case("open next.js", "Next.js, 3 threads", "N", False)
+    worker.evaluate("globalThis.tick = false")
+    case("open the thread with the bug in page.js", "Fix bug in page.js", "B", False)
+    for request in ["click on atlas.md", "open the file atlas.md", "open file atlas dot md"]:
+        case(request, None, "A", False, 0)
+    case("open file mast.md", None, "", False, 0)
     case("open node.js", "Node.js migration", "M", False)
     case("open thread about page.js", "Fix bug in page.js", "B", False)
     case("open next.js", "Node.js migration", "", False)
@@ -177,6 +184,9 @@ def run(ctx):
     case("select mast.md", None, "", False, 0)
     page.locator("[role=treeitem]").first.evaluate("el => el.ariaLabel='atlas.md M'")
     case("select atlas.md", None, "A", False, 0)
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+        '<div role="treeitem" onclick="document.title=2">file-atlas.md</div>')""")
+    case("open file atlas.md", None, "", False, 0)
     page.set_content("""<x-search></x-search>
         <button aria-expanded="false" aria-controls="tools" title="Forecast, Map"
             onclick="this.ariaExpanded=true;tools.hidden=false">Toggle tools panel</button>
