@@ -1,6 +1,6 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
-function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
+function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual) {
   if (
     !document.hasFocus() ||
     document.hidden ||
@@ -9,9 +9,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     return;
   const state = (globalThis.irisPage ||= {});
   const all = (root, selector) => Array.from(root.querySelectorAll(selector));
+  const parent = (el) => el.assignedSlot || el.parentElement || el.getRootNode().host;
+  function closest(el, selector) {
+    for (; el; el = parent(el)) if (el.matches(selector)) return el;
+    return null;
+  }
+  const roots = [document];
+  for (const tree of roots)
+    for (const el of all(tree, "*"))
+      if (el.shadowRoot) roots.push(el.shadowRoot);
   const rendered = (el) =>
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-    !el.closest("[inert],[hidden],[aria-hidden=true]");
+    !closest(el, "[inert],[hidden],[aria-hidden=true]");
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     return (
@@ -24,15 +33,19 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       rendered(el)
     );
   };
-  const hit = (el, r) =>
-    el.contains(
-      document
-        .elementsFromPoint(
-          (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
-          (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2,
-        )
-        .find((node) => node !== state.guide?.host),
-    );
+  function atPoint(x, y) {
+    let node = document.elementsFromPoint(x, y).find((el) => el !== state.guide?.host);
+    while (node?.shadowRoot) {
+      const child = node.shadowRoot.elementFromPoint(x, y);
+      if (!child || child === node) break;
+      node = child;
+    }
+    return node;
+  }
+  const hit = (el, r) => el.contains(atPoint(
+    (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
+    (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2,
+  ));
   function scrollArea(el, word, fraction = 0.75, behavior = "auto") {
     if (word === "scroll to top" || word === "scroll to bottom") {
       el.scrollTo({
@@ -81,10 +94,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   }
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
   if (id !== "route") previous?.remove();
-  const overlays = all(
-    document,
+  const overlays = roots.flatMap((tree) => all(
+    tree,
     "dialog[open],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[aria-modal=true],:popover-open",
-  ).filter(
+  )).filter(
     (el) =>
       el !== state.learning?.host &&
       el !== state.guide?.host &&
@@ -111,7 +124,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       pane.focus !== document.activeElement ||
       !root.contains(pane.trigger) ||
       pane.trigger.getAttribute("aria-controls") !== pane.container.id ||
-      document.getElementById(pane.container.id) !== pane.container ||
+      pane.trigger.getRootNode().getElementById(pane.container.id) !== pane.container ||
       !visible(pane.container) ||
       !visible(pane.trigger) ||
       !pane.trigger.matches("[aria-expanded=true],[aria-pressed=true]"))
@@ -161,11 +174,19 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
   const visibleText = new WeakSet();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const scopes = [root];
+  for (const tree of roots.slice(1))
+    if (scopes.some((scope) => scope.contains(tree.host))) scopes.push(tree);
+  function* textNodes() {
+    for (const scope of scopes) {
+      const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode());) yield node;
+    }
+  }
   const tainted = new Set();
-  for (let node; (node = walker.nextNode());) {
+  for (const node of textNodes()) {
     const el = node.parentElement;
-    if (!node.data.trim() || el.closest(excluded) || !visible(el)) continue;
+    if (!el || !node.data.trim() || closest(el, excluded) || !visible(el)) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const lines = [...range.getClientRects()];
@@ -183,9 +204,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       continue;
     visibleText.add(node);
     const owner =
-      el.closest(controls + "," + headings + ",[role=status],p,dt,dd") || el;
+      closest(el, controls + "," + headings + ",[role=status],p,dt,dd") || el;
     if (sensitive.test(node.data))
-      tainted.add(el.closest("p,li,tr,dl,label,div,section") || owner);
+      tainted.add(closest(el, "p,li,tr,dl,label,div,section") || owner);
     text.set(owner, clean((text.get(owner) || "") + " " + node.data));
   }
   // Never assemble a partial accessible name from the visible subset of
@@ -195,7 +216,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     if (!ids) return "";
     const parts = [];
     for (const id of ids.split(/\s+/)) {
-      const node = document.getElementById(id);
+      const node = el.getRootNode().getElementById(id);
       if (!node || privateNode(node)) return null;
       const descendants = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
       const words = [];
@@ -236,7 +257,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const unsafeReference = (el) => {
     const words = [];
     for (const id of clean(el.getAttribute("aria-labelledby")).split(/\s+/)) {
-      const node = document.getElementById(id);
+      const node = el.getRootNode().getElementById(id);
       if (!node) continue;
       if (
         danger.test(norm(node.textContent)) ||
@@ -258,7 +279,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       .replace(/\bpress (?:esc|escape) to cancel(?=[.!?]|$)/gi, "");
   };
   const privateNode = (el) => {
-    for (let p = el; p; p = p.parentElement) if (tainted.has(p)) return true;
+    for (let p = el; p; p = parent(p)) if (tainted.has(p)) return true;
     return false;
   };
   const closesPane = (value) => /^(hide|collapse)( |$)/.test(norm(value));
@@ -271,7 +292,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const panel = /^(?:(?:[a-z0-9]+) ){0,3}(?:panel|sidebar|drawer)$/;
   const theme = /^(?:dark|light) (?:mode|theme)$/;
   let target = command.replace(
-    /^(?:open|show|switch(?: \w+)? to|go to|click|view|select|toggle|expand|turn on|turn off) (?:the )?/,
+    /^(?:open|show|switch(?: \w+)? to|go to|click|view|choose|select|toggle|expand|turn on|turn off) (?:the )?/,
     "",
   );
   if (/^add /.test(command))
@@ -288,9 +309,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const opening =
     !hintScan &&
     (!!followup ||
-      /^(open|show|expand|switch to|view|select|go to) /.test(command));
+      /^(open|show|expand|switch to|view|choose|select|go to) /.test(command));
   const controlled = (el) =>
-    document.getElementById(el.getAttribute("aria-controls") || "");
+    el.getRootNode().getElementById(el.getAttribute("aria-controls") || "");
   const isPanel = (el) =>
     el?.matches(panelRoles) ||
     (el?.matches(namedSection) &&
@@ -327,14 +348,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const pairedView = (el, caption) =>
     el.matches("button,[role=button]") &&
     el.matches("[aria-pressed=true],[aria-pressed=false]") &&
-    !el.closest("a,form,[role=switch],[aria-checked]") &&
+    !closest(el, "a,form,[role=switch],[aria-checked]") &&
     !el.hasAttribute("aria-haspopup") &&
-    Array.from(el.parentElement.children).some(
+    Array.from(el.parentNode.children).some(
       (other) =>
         other !== el &&
         other.matches("button,[role=button]") &&
         visible(other) &&
-        !other.closest(excluded) &&
+        !closest(other, excluded) &&
         !privateNode(other) &&
         norm(label(other)) === "close " + norm(caption),
     );
@@ -343,9 +364,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const chooser = (el) =>
     el.matches("button,[role=button]") &&
     el.matches("[aria-haspopup=menu],[aria-haspopup=true]") &&
-    !el.closest("a,form,:disabled,[aria-disabled=true]") &&
+    !closest(el, "a,form,:disabled,[aria-disabled=true]") &&
     visible(el) &&
-    namedPane(el.closest(paneLandmarks)) &&
+    namedPane(closest(el, paneLandmarks)) &&
     /^(add|choose|select|open|show|switch to) (?:a |an |the )?(?:panel |pane )?(?:surface|tab|view)s?$/.test(
       norm(label(el) || (id === "route" && el.innerText) || ""),
     );
@@ -357,11 +378,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const viewMenu = menuTriggers.length === 1;
   const viewStrips = new Set();
   const items = [];
-  const candidates = new Set([...all(root, controls), ...text.keys()]);
+  const candidates = new Set([...scopes.flatMap((scope) => all(scope, controls)), ...text.keys()]);
   for (const el of candidates) {
-    if (el.closest(excluded) || privateNode(el) || !visible(el)) continue;
+    if (closest(el, excluded) || privateNode(el) || !visible(el)) continue;
     const control = el.matches(controls);
-    if (!control && el.closest(controls)) continue;
+    if (!control && closest(el, controls)) continue;
     const rect = el.getBoundingClientRect();
     if (control && !hit(el, rect)) continue;
     const name = control && referencedText(el, "aria-labelledby");
@@ -373,15 +394,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       !el.matches(
         "[aria-controls],[aria-expanded],[aria-pressed],[aria-selected],[aria-checked],[aria-haspopup]",
       ) &&
-      !el.closest("[role=tablist]") &&
+      !closest(el, "[role=tablist]") &&
       !!norm(text.get(el) || "") &&
       !panel.test(panelName(text.get(el))) &&
       !/^(toggle|hide|collapse|expand) /i.test(text.get(el));
     const title = control && !captionOnly ? label(el) : text.get(el);
     if (!title || sensitive.test(title) || sensitive.test(text.get(el) || ""))
       continue;
-    const region = el.closest(landmarks);
-    const group = el.closest(groups);
+    const region = closest(el, landmarks);
+    const group = closest(el, groups);
     const role = el.matches(headings)
       ? "heading"
       : el.matches("a")
@@ -418,7 +439,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       if (state === "true" || state === "false") row.on = state === "true";
       const effect = panelName(title);
       const destination = controlled(el);
-      const paneRegion = el.closest(paneLandmarks);
+      const paneRegion = closest(el, paneLandmarks);
       const paneLabel = label(paneRegion);
       const caption = text.get(el) || title;
       const view =
@@ -428,7 +449,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         pairedView(el, caption);
       if (view) {
         row.label = caption;
-        viewStrips.add(el.parentElement.parentElement);
+        viewStrips.add(el.parentNode.parentNode);
       }
       const menuView =
         viewMenu &&
@@ -440,7 +461,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const groupedDestination =
         title.length <= 150 &&
         !toggle &&
-        !el.closest("a") &&
+        !closest(el, "a") &&
         el.matches("button:not([role]),[role=button]") &&
         group?.matches("[role=group]") &&
         namedPane(paneRegion) &&
@@ -471,10 +492,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ((namedView && norm(row.label) === target) ||
           el.matches("[role=tab]") ||
           isPanel(destination) ||
-          !!el.closest("[role=tablist]") ||
-          (!!el.closest("[role=toolbar]") &&
+          !!closest(el, "[role=tablist]") ||
+          (!!closest(el, "[role=toolbar]") &&
             /\b(panels|panes|views)\b/i.test(
-              label(el.closest("[role=toolbar]")),
+              label(closest(el, "[role=toolbar]")),
             )));
       // A pane may append the active title after a colon. Check the
       // requested view's own label, its group and the pane name separately.
@@ -503,7 +524,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         theme.test(effect) &&
         effect === target &&
         /^(turn on|turn off|toggle|switch to) /.test(command);
-      const link = el.closest("a");
+      const link = closest(el, "a");
       paneControl = link
         ? disclosureLink(el, title, destination)
         : role !== "link";
@@ -519,7 +540,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           el.matches(
             "summary,[role=tab],[role=treeitem],[aria-expanded],[aria-controls],[aria-current]",
           ) ||
-          !!el.closest("nav,[role=navigation],[role=tablist]") ||
+          !!closest(el, "nav,[role=navigation],[role=tablist]") ||
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
       const checkDescription = link
         ? paneControl
@@ -528,21 +549,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           panel.test(effect) ||
           toggle ||
           el.matches("[role=tab],[aria-controls],[aria-expanded]") ||
-          !!el.closest("[role=tablist],[role=toolbar]");
+          !!closest(el, "[role=tablist],[role=toolbar]");
       // Description text can only veto an action. Reveal matching below
       // independently requires every referenced word to be visible.
       const description = checkDescription
         ? clean(el.getAttribute("aria-describedby"))
             .split(/\s+/)
             .map((id) =>
-              descriptionForSafety(document.getElementById(id)?.textContent),
+              descriptionForSafety(el.getRootNode().getElementById(id)?.textContent),
             )
             .join(" ")
         : "";
-      if (el.closest("[aria-disabled=true],:disabled")) reason = "disabled";
+      if (closest(el, "[aria-disabled=true],:disabled")) reason = "disabled";
       else if (name === null && !captionOnly) reason = "incomplete";
       else if (
-        el.closest("form") ||
+        closest(el, "form") ||
         el.form ||
         el.matches("button[type=submit]") ||
         (captionOnly && unsafeReference(el)) ||
@@ -574,9 +595,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       // disclosure may say "Add a view", but no other Add action qualifies.
       if (
         id === "route" && !sensitiveContext && !link && !el.form &&
-        !el.closest("form,[aria-disabled=true],:disabled,[aria-checked]") &&
+        !closest(el, "form,[aria-disabled=true],:disabled,[aria-checked]") &&
         !el.matches("[type=submit],[type=reset],[role=switch],[formaction],[form]") &&
-        !el.closest("[role=form],[role=switch],[role=checkbox],[role=radio]") &&
+        !closest(el, "[role=form],[role=switch],[role=checkbox],[role=radio]") &&
         name !== null && !unsafeReference(el) &&
         !danger.test(norm(description)) &&
         !sensitiveArea.test(
@@ -611,8 +632,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
     const identity = JSON.stringify([
       row,
+      text.get(el),
       title,
-      el.closest("a")?.href,
+      closest(el, "a")?.href,
       el.getAttribute("aria-controls"),
     ]);
     items.push({
@@ -690,7 +712,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     entries,
     nodes: entries.map((e) => e.el),
     focus: document.activeElement,
+    items,
+    viewport: [innerWidth, innerHeight, devicePixelRatio, scrollX, scrollY],
   };
+  while (snapshot.focus?.shadowRoot?.activeElement)
+    snapshot.focus = snapshot.focus.shadowRoot.activeElement;
   const sameContext = (old) =>
     old &&
     old.url === location.href &&
@@ -700,6 +726,40 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     sameContext(old) &&
     old.signature === signature &&
     snapshot.nodes.every((el, i) => old.nodes[i] === el);
+
+  function unchanged(old) {
+    return same(old) && old.items.length === items.length &&
+      old.viewport.every((n, i) => n === snapshot.viewport[i]) &&
+      items.every(({ el, identity, rect }, i) => {
+        const before = old.items[i];
+        return el === before.el && identity === before.identity &&
+          ["x", "y", "width", "height"].every((k) => rect[k] === before.rect[k]);
+      });
+  }
+  if (visual === "inspect") {
+    const old = state.snapshot;
+    if (old?.id !== id || !unchanged(old) || visualViewport.scale !== 1) return;
+    const masks = [];
+    const mask = (el) => {
+      if (!el || !visible(el)) return;
+      const { x, y, width, height } = el.getBoundingClientRect();
+      masks.push([x, y, width, height]);
+    };
+    // Only the active overlay is relevant when it obscures a larger page.
+    if (root !== document.body) {
+      const { left, top, right, bottom } = root.getBoundingClientRect();
+      masks.push([0, 0, left, innerHeight], [right, 0, innerWidth - right, innerHeight],
+        [0, 0, innerWidth, top], [0, bottom, innerWidth, innerHeight - bottom]);
+    }
+    for (const el of tainted) mask(el);
+    for (const tree of roots) {
+      for (const el of all(tree, excluded + ",iframe,object,embed,video")) mask(el);
+      const walker = document.createTreeWalker(tree, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode());)
+        if (sensitive.test(node.data)) mask(node.parentElement || tree.host);
+    }
+    return { width: innerWidth, height: innerHeight, masks };
+  }
 
   // Screen coordinates and generated group numbers aren't part of identity.
   function liveKey(old, key, byNumber) {
@@ -826,7 +886,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const name = norm(row.label);
       if (!name || danger.test(name)) continue;
       const { el, rect, group } = entries[k - 1];
-      const landmark = el.closest(areas);
+      const landmark = closest(el, areas);
       // Keep a card together when its buttons straddle a screen third.
       const area = [landmark, group]
         .map((node) => node?.getBoundingClientRect())
@@ -1232,7 +1292,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           note.style.marginBottom = "12px";
           element("h2", note, "When to say “Iris”");
           element("div", note, "Say the examples as shown. For long or sentence-like labels, start with “Iris” to distinguish a page command from dictation. Try “Iris click Plan and budget”.");
-          element("div", note, "Start general questions with Iris. Page questions, summaries, searches and unmatched navigation or lists may share page context with Haiku.");
+          element("div", note, "Start general questions with Iris. Page requests may share visible text. Optional screenshots in Diagnostics also send visible pixels for assisted navigation. Try Iris choose map dot md.");
           element("div", note, "Say draft commands like Wait, Cancel and Send it on their own.");
         }
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
@@ -1398,7 +1458,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     const eligible = keys.filter((key) => {
       const row = rows[key];
       const el = entries[Number(key) - 1].el;
-      const link = el.closest("a");
+      const link = closest(el, "a");
       return (
         !row.current &&
         !row.selected &&
@@ -1416,7 +1476,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         el,
         title,
         description: choiceContext(entries[key - 1]),
-        href: el.closest("a")?.href,
+        href: closest(el, "a")?.href,
         controls: el.getAttribute("aria-controls"),
         text: [row.group?.replace(/^\d+\s*/, ""), row.label]
           .filter(Boolean)
@@ -1553,7 +1613,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
   }
   const navigate =
-    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
+    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
       command,
     );
   function panelMatch(label) {
@@ -1603,6 +1663,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       )
     );
   }
+  // Make a validated local item beyond the model limit available to the
+  // same activation checks as an ordinary numbered row.
+  function localKey(item) {
+    if (entries.includes(item)) return String(entries.indexOf(item) + 1);
+    const key = String(entries.push(item));
+    rows[key] = item.row;
+    keys.push(key);
+    return key;
+  }
   function activate(key) {
     if (danger.test(command)) return unavailable("action");
     if (!keys.includes(key) || (!navigate && !ordinal))
@@ -1612,7 +1681,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       );
     const el = entries[Number(key) - 1].el;
     if (!el.isConnected || !hit(el, el.getBoundingClientRect())) return;
-    const link = el.closest("a");
+    const link = closest(el, "a");
     if (
       link &&
       new URL(link.href).origin !== location.origin &&
@@ -1639,7 +1708,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ((row.selected || row.current) &&
           row.on !== false &&
           (!destination || rendered(destination))) ||
-        (el.matches("summary") && el.parentElement.open) ||
+        (el.matches("summary") && el.parentElement?.open) ||
         controlsOpenPane(el, row, destination))
     )
       return { text: row.label + " is already open" };
@@ -1710,6 +1779,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       return activate(key);
     }
     if (navigate && !dialogue) {
+      // Preserve spoken punctuation and never delegate a near filename.
+      if (/ dot [a-z0-9]+$/.test(target)) {
+        const filename = target.replaceAll(" dot ", ".");
+        const files = items.filter(({ row }) => row.navigable !== undefined &&
+          /\.[a-z0-9]+$/i.test(row.label));
+        const exact = files.filter(({ title }) => title.toLowerCase() === filename);
+        if (exact.length === 1) {
+          if (!exact[0].row.navigable) return unavailable(exact[0].reason);
+          return activate(localKey(exact[0]));
+        }
+        const names = files.filter(({ row }) => row.navigable).slice(0, 4)
+          .map(({ row }) => row.label);
+        return question("Please name one visible file." + (names.length ? " " + names.join(", ") : ""),
+          exact.length > 1 ? "ambiguous" : "destination-hidden");
+      }
       const matches = Object.keys(rows).filter((k) => {
         const row = rows[k];
         const el = entries[k - 1].el;
@@ -1769,7 +1853,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
             !closesPane(rows[k].label) &&
             panel.test(panelName(rows[k].label)) &&
             el.matches("button,[role=button]") &&
-            !el.closest("a,[aria-checked],[role=switch]") &&
+            !closest(el, "a,[aria-checked],[role=switch]") &&
             container &&
             root.contains(container) &&
             !container.checkVisibility() &&
@@ -1847,14 +1931,25 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       app && /^[a-z][a-z -]{0,30}$/i.test(app) && !sensitive.test(app)
         ? app
         : undefined;
-    return { rows, application, teachable };
+    return { rows, application, teachable, navigation: navigate || !!dialogue };
   }
   const prior = state.snapshot;
   if (prior?.id !== id) return;
   delete state.snapshot;
   const [verb, originalKey, note] = reply;
   let key = originalKey;
-  if (!same(prior)) {
+  if (visual && !unchanged(prior)) return changed();
+  if (verb === "point") {
+    if (!visual || !Array.isArray(originalKey)) return changed();
+    const [x, y] = originalKey;
+    const el = closest(atPoint(x, y), controls);
+    const item = items.find((candidate) => candidate.el === el);
+    if (!item?.row.navigable || entries.includes(item)) return missingDestination();
+    if (items.some((other) => other !== item && other.row.navigable &&
+        norm(other.title) === norm(item.title) && other.region === item.region &&
+        other.group === item.group)) return question("Multiple controls match. Name one.");
+    key = localKey(item);
+  } else if (!same(prior)) {
     if (verb !== "open") return;
     key = liveKey(prior, key, false);
     if (!key) return notice("Page changed. Please name the control again.", true);
@@ -1867,7 +1962,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const names = keys
         .filter((k) => {
           const { el, visibility } = entries[k - 1];
-          return visibility && !el.closest("a") && !closesPane(rows[k].label);
+          return visibility && !closest(el, "a") && !closesPane(rows[k].label);
         })
         .map((k) => panelName(rows[k].label))
         .filter(
@@ -1889,7 +1984,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
     const menus = entries.filter(
       ({ el, row }) =>
-        row.expanded === false && viewStrips.has(el.parentElement) && chooser(el),
+        row.expanded === false && viewStrips.has(el.parentNode) && chooser(el),
     );
     return blocked(
       "destination-hidden",
@@ -1900,7 +1995,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         : "I can’t locate that destination. Reveal it manually, then name a visible control.",
     );
   }
-  if (verb === "open") {
+  if (verb === "open" || verb === "point") {
     if (
       Object.hasOwn(rows, key) &&
       (chooser(entries[key - 1].el) ||
@@ -1913,6 +2008,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
         true,
       );
+    if (/^(choose|select) /.test(command) && /\.[a-z0-9]+$/i.test(rows[key].label) &&
+        norm(rows[key].label) !== target)
+      return question("Please say the exact filename, including its extension.");
     const duplicates = keys.filter(
       (k) =>
         rows[k].label === rows[key].label &&

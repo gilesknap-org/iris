@@ -22,7 +22,17 @@ Chrome dictation skips password inputs and unsupported field types. Ordinary tex
 
 Say “Iris, respond with a short greeting” or “Iris, what is the capital of France?” for a short reply. Iris sends the spoken request alone to Haiku and displays the answer. Say “Back” to dismiss it before dictating. For page context, use a recognized question or command like “Which books are available on this page?” or “Summarize this page”. Iris uses wording to decide whether to include page context. Ambiguous requests can go either way. For example, “describe a sunset” gets a general answer while “describe the sunset on this page” uses visible page data. Iris withholds likely sensitive requests locally, but filtering is imperfect.
 
+## Optional visual navigation
+
+In Iris diagnostics, check “Send visible tab screenshots” and grant Chrome’s all-URLs permission to include a picture in assisted navigation and list requests. The setting starts off. Turn it off there to stop sharing images. General conversation, page descriptions and dictation send no screenshots. Exact local commands, hints and learned replay need no model call.
+
+With permission, Iris sends Haiku one request containing the command, a compact list of visible items and a resized JPEG of the focused page. Capture failure, a denied permission or a Chrome capture rate limit leaves the text-only path available. Iris masks detected editors, code, frames and likely secrets before sending. Masks can miss private information, including text drawn in pictures or custom widgets. Enable this only when the whole visible tab is safe to share with Anthropic. Iris does not save screenshots or include them in diagnostic exports. Logging can still record commands, proposed labels and replies.
+
+Haiku inspects the picture independently and prefers an eligible list ID. For a visible destination missing from the list, it can propose a pixel location. Iris scales that point back to the page, finds the control there and checks it against the original local scan. If the layout changed or the control cannot be verified, check the page and repeat. Closed shadow roots and controls drawn only on a canvas cannot be verified this way.
+
 ## Choosing a visible destination
+
+Say “Iris, choose atlas dot md” or “Iris, select atlas dot md” for a visible atlas.md entry. Use “Iris, show links” for hints, including eligible entries inside open shadow roots. When a spoken filename with “dot” has no unique exact match, Iris asks for the name again. Without “Iris”, “choose” remains ordinary dictation.
 
 On a live page, use consecutive words from a unique destination label. For example, say “switch to orchestration thread” for “Build orchestration” in a Threads list. Iris can still open the same control when other rows change status or move. If Iris asks which one, use the order shown when it asked. If the destination itself changes status or disappears, check the page and name it again. When repeated buttons move, Iris needs unchanged, distinguishing text beside the chosen button. Even an updated age such as “2 minutes ago” in that row can mean you need to choose again.
 
@@ -30,7 +40,7 @@ Say “Iris, show thread list”, “Iris, list threads” or “Iris, list butt
 
 While the list is active, Iris treats speech as a reply, including draft commands and dictation. You have 20 seconds to start speaking. Once you start, the list stays open until Iris processes your reply. After timeout or dismissal, normal dictation and automatic Enter resume for new speech. Ask for a fresh list before answering again.
 
-Only visible controls in the current page or active overlay are considered. The scan is limited to 80 controls. Iris skips destinations marked current or selected, external links, toggles and controls it cannot verify. Scroll first to reveal more choices. Iris matches visible region names and control types locally and can ask Haiku to identify other groups. Replies are matched locally. Numbering stays tied to the original controls even if live updates move them. Iris tries the original selected control even if other choices disappear. If that control disappears, is replaced, changes its label or destination, or becomes unavailable, ask for a fresh list. A page can change what a button does without a visible change, so check the result.
+Only visible controls in the current page or active overlay are considered. The compact summary and hints use up to 80 controls from the scan. Iris skips destinations marked current or selected, external links, toggles and controls it cannot verify. Scroll first to reveal more choices. Iris matches visible region names and control types locally and can ask Haiku to identify other groups. Replies are matched locally. Numbering stays tied to the original controls even if live updates move them. Iris tries the original selected control even if other choices disappear. If that control disappears, is replaced, changes its label or destination, or becomes unavailable, ask for a fresh list. A page can change what a button does without a visible change, so check the result.
 
 ## Learning a hidden view
 
@@ -105,6 +115,10 @@ Start with DOM or accessibility summaries. Earlier synthetic trials reached 34/3
 Run `./check` after changes to Iris Voice. Keep these three system checks small. They cover toolbar and voice modes, opening and switching tabs, and visible controls on a fictional sidebar and library catalog. The runner calls the toolbar handler, feeds synthetic speech to the local recognizer, and loads the extension in disposable Chromium. It substitutes a recording device for the virtual keyboard and relays its keys only to disposable Chromium. It leaves the real microphone, keyboard and browser session alone.
 
 Run `./check --navigation` to exercise both sample layouts, personal learning, refusal and replay after a Chromium restart. This uses synthetic speech, a disposable home for the real navigation host and locally fulfilled pages. It stubs Haiku and the speech output API to test contextual selection, ambiguity and audio fallback offline. It does not exercise a physical speaker or microphone.
+
+Run `./check --haiku --offline` for simulated HTTP replies through the native host. Run `./check-visual` for a fictional museum and file tree in a disposable Chromium profile with capture permission pre-granted. It measures command-to-execution latency with scripted proposals and checks masking, coordinate conversion, stale controls and blocked actions. It cannot measure live recognition accuracy, API latency or token use.
+
+In a local run, 13 of 13 combined requests produced the expected result with scripted proposals. Four opened the intended target and nine withheld activation. Median time was 74 ms and nearest-rank p95 was 87 ms, including capture and execution and excluding speech and API time. The [earlier Haiku benchmark](https://github.com/gilesknap-org/iris/issues/12#issuecomment-7927599835) scored proposals without execution on different layouts. Its revised combined prompt scored 12 of 12 twice. These small samples measure different stages.
 
 Run `./check --haiku` for real requests with fictional data. The suite also checks a missing view and asks for a greeting and a fact on two unrelated layouts. Only the spoken request goes to Haiku for those two general questions. Check that ambiguity produces a clarification without a click, that a unique status selects the right thread, and that the available book opens via the correct one of two identical buttons.
 

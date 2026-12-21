@@ -38,7 +38,7 @@ CATALOG = """
 """
 
 
-def hosts(profile, haiku):
+def hosts(profile, haiku, offline=False):
     folder = profile / "NativeMessagingHosts"
     folder.mkdir(parents=True)
     # Substitute the microphone and virtual device. Never send desktop keys.
@@ -92,13 +92,49 @@ with open(sys.argv[2], "rb", buffering=0) as pipe:
     speech.listen(*speech.load(), blocks(pipe))
 """)
     os.mkfifo(source / "pcm")
+    if offline:
+        (source / "offline.py").write_text("""
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import haiku
+
+class Fixture:
+    status = 200
+
+    def request(self, method, path, body, headers):
+        content = json.loads(body)["messages"][0]["content"]
+        data = json.loads(content)
+        command = data["requests"][0]
+        ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
+        if command == "open a working thread":
+            self.reply = ["clarify", ids[0]+","+ids[2], "Which project?"]
+        elif command in ("open the available book", "open the thread waiting for me"):
+            self.reply = ["open", ids[1], ""]
+        elif "short greeting" in command or "capital of France" in command:
+            self.reply = ["answer", "", "Paris" if "France" in command else "Hello"]
+        else:
+            self.reply = ["clarify", "", "Missing destination"]
+
+    def getresponse(self):
+        return self
+
+    def read(self):
+        return json.dumps({"content":[{"type":"text","text":json.dumps([self.reply])}]})
+
+    def close(self):
+        pass
+
+haiku.api_key = lambda: "fixture"
+haiku.http.client.HTTPSConnection = lambda *a, **kw: Fixture()
+haiku.native()
+""")
     for suffix in ["", ".haiku"] if haiku else [""]:
         name = f"org.gilesknap.iris{suffix}.json"
         manifest = json.loads(
             (HOME / ".config/google-chrome/NativeMessagingHosts" / name).read_text()
         )
         script = (
-            [ROOT / "haiku.py"]
+            ([source / "offline.py", ROOT] if offline else [ROOT / "haiku.py"])
             if suffix
             else [source / "listen.py", ROOT, source / "pcm"]
         )
@@ -3517,6 +3553,27 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.mouse.click(*guide("Close help"))
             if guide() or not page.evaluate("document.activeElement.value === 'Existing draft'"):
                 raise SystemExit("Help disturbed the focused draft")
+    page.goto("https://catalog.test/")
+    page.set_content("""
+      <nav><button>Guide</button></nav><aside></aside><textarea></textarea>
+      <script>document.querySelector("aside").attachShadow({mode:"open"}).innerHTML =
+        '<div role="treeitem" aria-label="atlas.md" onclick="document.title+=1">atlas.md</div>' +
+        '<div role="treeitem" aria-label="atlas.txt" onclick="document.title+=2">atlas.txt</div>'</script>
+    """)
+    phrase("Iris choose atlas dot md")
+    phrase("Iris select atlas dot txt")
+    phrase("Iris show links")
+    phrase("click delta juliet")
+    assert page.title() == "121", page.title()
+    phrase("Iris show links")
+    page.locator('[aria-label="atlas.md"]').evaluate('el => el.ariaLabel = "atlas.csv"')
+    phrase("click delta juliet", "?")
+    assert page.title() == "121"
+    page.locator("textarea").focus()
+    phrase("choose atlas dot txt", "2s")
+    phrase("wait")
+    assert page.locator("textarea").input_value() == "choose atlas dot txt"
+    assert page.title() == "121"
     # Only the utterance may leave the worker, even with a focused draft.
     for url, question, expected in [
         ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),
@@ -3635,11 +3692,12 @@ if __name__ == "__main__":
         action="store_true",
         help="also send fictional page requests and general questions to Haiku",
     )
+    parser.add_argument("--offline", action="store_true", help="simulate the Haiku HTTP response")
     parser.add_argument("--navigation", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         profile = Path(tmp) / "profile"
-        audio = hosts(profile, args.haiku)
+        audio = hosts(profile, args.haiku, args.offline)
         try:
             for phase in (["teach", "restart"] if args.navigation else [None]):
                 ctx = pw.chromium.launch_persistent_context(

@@ -1,0 +1,203 @@
+#!/usr/bin/env -S uv run --no-project --with playwright==1.66.1 python
+"""Disposable Chromium only. Scripted proposals, real tab capture and activation."""
+
+import json
+import os
+import shutil
+import statistics
+import tempfile
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+from playwright.sync_api import sync_playwright
+
+import haiku
+
+
+def host_request():
+    # Exercise the real message builder with an inert transport.
+    with patch.object(haiku, "api_key", return_value="fixture"), patch.object(
+        haiku.http.client, "HTTPSConnection"
+    ) as transport:
+        connection = transport.return_value
+        response = connection.getresponse.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({"content": [
+            {"type": "text", "text": '[["point","960,480",""]]'}
+        ]})
+        image = dict(width=1280, height=720, sx=0.8, sy=0.8, data="A" * 70000)
+        rows = {"1": {"label": "West"}}
+        assert haiku.interpret(rows, ["click the flower"], prompt=haiku.PAGE_PROMPT,
+                               report=False, image=image) == [["point", "960,480", ""]]
+        connection.request.assert_called_once()
+        body = json.loads(connection.request.call_args.args[2])
+        picture, text = body["messages"][0]["content"]
+        assert picture["source"]["data"] == image["data"]
+        assert json.loads(text["text"])["rows"] == rows
+        assert "The DOM list is partial." in body["system"]
+
+
+def run(ctx):
+    worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+    ctx.route("**/*", lambda route: route.fulfill(content_type="text/html", body="<body>"))
+    page = ctx.pages[0]
+    page.goto("https://museum.test/")
+    worker.evaluate("""() => {
+        globalThis.capture = chrome.tabs.captureVisibleTab;
+        globalThis.calls = 0;
+        chrome.runtime.sendNativeMessage = async (host, request) => {
+            if (!host.endsWith(".haiku")) throw Error("Unexpected host");
+            calls++;
+            const {rows, image} = request;
+            globalThis.visual = !!image;
+            if (image) {
+                if (!image.data.startsWith("/9j/") || image.width !== 1280 ||
+                    image.height !== 720) throw Error("Unexpected JPEG");
+                if (JSON.stringify(rows).includes("fictional-private")) throw Error("Leak");
+            }
+            if (image && globalThis.checkMask) {
+                const blob = await (await fetch("data:image/jpeg;base64," + image.data)).blob();
+                const bitmap = await createImageBitmap(blob);
+                const canvas = new OffscreenCanvas(1280,720).getContext("2d");
+                canvas.drawImage(bitmap,0,0);
+                bitmap.close();
+                const [r,g,b] = canvas.getImageData(80,320,1,1).data;
+                if (r+g+b > 15) throw Error("Unmasked field");
+            }
+            const key = Object.keys(rows).find(k => rows[k].label === proposal);
+            if (Array.isArray(proposal)) {
+                if (Object.values(rows).some(r => r.label === "Orchid") || !image) throw Error("Expected omitted target");
+                if (globalThis.recycle) {
+                    const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+                    await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                        document.querySelector("aside").shadowRoot.firstElementChild
+                            .setAttribute("aria-label","Replacement");
+                    }});
+                }
+                return ["point",proposal.join(","),""];
+            }
+            return key ? ["open",key,""] : ["clarify","","Missing"];
+        };
+    }""")
+    samples = []
+
+    def case(command, proposal, expected="", image=True, count=1):
+        page.evaluate("document.title = ''")
+        start = time.monotonic()
+        result = worker.evaluate("""async ([command, answer]) => {
+            globalThis.proposal = answer;
+            calls = 0;
+            visual = false;
+            const message = await navigate(command, null, () => true).catch(e => e.message);
+            return [message, calls, visual];
+        }""", [command, proposal])
+        elapsed = (time.monotonic() - start) * 1000
+        if not expected:
+            assert result[0].startswith((
+                "Please name one visible file", "Please say the exact filename",
+                "I can’t locate", "Multiple controls match", "That target isn't",
+                "That control is disabled", "The pane or focus changed", "Missing",
+            )), (command, result)
+        assert result[1:] == [count, image] and page.title() == expected, (command, result, page.title())
+        if image:
+            samples.append(elapsed)
+            page.wait_for_timeout(550)
+
+    page.set_content("""<nav><button aria-label="Atlas" onclick="document.title='A'">◆</button>
+        <button aria-label="Compass" onclick="document.title='C'">◆</button></nav>
+        <aside></aside><textarea style="position:absolute;left:50px;top:380px;height:60px">fictional-private</textarea>
+        <script>document.querySelector("aside").attachShadow({mode:"open"}).innerHTML =
+        '<div role="treeitem" aria-label="map.md" onclick="document.title=1">map.md</div>' +
+        '<div role="treeitem" aria-label="maps.md" onclick="document.title=2">maps.md</div>'</script>""")
+    case("click the compass icon", "Compass", "C", False)
+    worker.evaluate("globalThis.checkMask = true")
+    worker.evaluate("chrome.storage.local.set({screenshots:true})")
+    worker.evaluate("""() => {
+        globalThis.contains = chrome.permissions.contains;
+        chrome.permissions.contains = async () => false;
+    }""")
+    case("click the compass icon", "Compass", "C", False)
+    worker.evaluate("() => { chrome.permissions.contains = contains }")
+    case("choose map dot md", None, "1", False, 0)
+    case("select maps dot md", None, "2", False, 0)
+    case("choose mast dot md", None, "", False, 0)
+    case("click the compass icon", "Compass", "C")
+    case("click the left diamond", "Atlas", "A")
+    case("click the missing star", None)
+    case("click the map document", "map.md", "1")
+    worker.evaluate("globalThis.checkMask = false")
+    case("choose mast md", "maps.md")
+    case("which item is visible", None, "", False)
+    worker.evaluate("() => { chrome.tabs.captureVisibleTab = async () => { throw Error('quota') } }")
+    case("click the compass icon", "Compass", "C", False)
+    worker.evaluate("""() => {
+        chrome.tabs.captureVisibleTab = async (win, options) => {
+            const [tab] = await chrome.tabs.query({windowId:win,active:true});
+            const other = await chrome.tabs.create({windowId:win,url:"https://other.test/"});
+            try {
+                await new Promise(resolve => setTimeout(resolve,200));
+                const pixels = await capture(win, options);
+                globalThis.swapped = true;
+                return pixels;
+            } finally {
+                await chrome.tabs.update(tab.id,{active:true});
+                await chrome.tabs.remove(other.id);
+            }
+        };
+    }""")
+    case("click the missing star", None, "", False)
+    assert worker.evaluate("globalThis.swapped")
+    page.wait_for_timeout(550)
+    worker.evaluate("() => { chrome.tabs.captureVisibleTab = capture }")
+    page.set_content("""<div aria-disabled="true"><aside></aside></div>
+        <script>document.querySelector("aside").attachShadow({mode:"open"}).innerHTML =
+        '<div role="treeitem" onclick="document.title=4">Lake</div>'</script>""")
+    case("click lake", None, "", False, 0)
+    page.evaluate("""() => {
+        document.querySelector("div").removeAttribute("aria-disabled");
+        document.querySelector("div").contentEditable = "true";
+        document.body.insertAdjacentHTML("beforeend", "<nav><button>Elsewhere</button></nav>");
+    }""")
+    case("click the water", "Lake")
+    page.evaluate("""() => {
+        document.querySelector("div").contentEditable = "false";
+        document.body.insertAdjacentHTML("beforeend",
+            '<div style="position:fixed;inset:0 0 auto;height:28px;background:white"></div>');
+    }""")
+    case("click the water", "Lake")
+    page.set_content("""<nav><button onclick="document.title='X'">Shelf</button>
+        <button onclick="document.title='X'">Shelf</button>
+        <button disabled>East</button><button onclick="document.title='X'">Delete all</button></nav>""")
+    for name in ["Shelf", "East", "Delete all"]:
+        case("click the highlighted destination", name)
+    # 80 earlier controls exhaust the model budget. CSS (1200,600) maps to
+    # (960,480) in the 1280x720 image of a 1600x900 viewport at DPR 1.5.
+    page.set_content("<nav>" + "".join(f"<button>Bay {i}</button>" for i in range(80)) +
+        """</nav><aside style="position:absolute;left:1150px;top:580px;width:100px"></aside>
+        <script>document.querySelector("aside").attachShadow({mode:"open"}).innerHTML =
+        '<div role="treeitem" style="height:40px" onclick="document.title=3">Orchid</div>'</script>""")
+    case("click the flower at bottom right", [960, 480], "3")
+    case("click the flower at bottom right", [1280, 480])
+    worker.evaluate("globalThis.recycle = true")
+    case("click the flower at bottom right", [960, 480])
+    print(f"{len(samples)} simulated combined requests passed, median {statistics.median(samples):.0f} ms, "
+          f"nearest-rank p95 {max(samples):.0f} ms including execution")
+
+
+host_request()
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+    # Pre-grant in this disposable copy only. No interaction with user profiles.
+    ext = shutil.copytree(Path(__file__).resolve().parent / "chrome", Path(tmp) / "extension")
+    path = ext / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["host_permissions"] = manifest.pop("optional_host_permissions")
+    path.write_text(json.dumps(manifest))
+    with pw.chromium.launch_persistent_context(
+        Path(tmp) / "profile", channel="chromium", headless=True,
+        viewport={"width": 1600, "height": 900}, device_scale_factor=1.5,
+        env=dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/config"),
+        args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}",
+              "--disable-background-networking"],
+    ) as ctx:
+        run(ctx)
