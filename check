@@ -956,7 +956,7 @@ def run(ctx, audio, haiku, keys):
           }});
           return frame.result;
         }""", button)
-    wait(lambda: guide() and "Iris show visible controls" in guide()[0], "command reference")
+    wait(lambda: guide() and "Iris show controls" in guide()[0], "command reference")
     if guide()[1] or not guide()[2]:
         raise SystemExit("Narrow Help should scroll vertically only")
     for words in ["pains", "Panels", "panes"]:
@@ -2475,7 +2475,7 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Missing dictation sections")
     phrase("back")
     phrase("aliases")
-    if not guide()[2] or "Iris show controls" not in guide()[0] or "Cancel send" not in guide()[0]:
+    if not guide()[2] or "Iris show visible controls" not in guide()[0] or "Cancel send" not in guide()[0]:
         raise SystemExit("Missing or clipped aliases")
     phrase("back")
     for height in (720, 768, 800, 801, 825, 850, 900):
@@ -2485,12 +2485,12 @@ def run(ctx, audio, haiku, keys):
     wait(lambda: "Iris · Aliases" in guide()[0], "clickable aliases")
     phrase("back")
     page.set_viewport_size({"width": 1280, "height": 720})
-    if "/" in guide()[0] or "Library" in guide()[0] or "Iris show controls" in guide()[0]:
+    if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
         raise SystemExit("Overview should use one complete example per action")
     for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
                     "Cancel all", "In dialogs only", "Haiku", "Iris stop", "Next tab",
                     "Iris click Settings", "Iris open Notifications", "Iris focus Search",
-                    "Iris expand Details", "Iris turn on dark mode", "Iris show visible controls"]:
+                    "Iris expand Details", "Iris turn on dark mode", "Iris show controls"]:
         if example not in guide()[0]:
             raise SystemExit("Missing command " + example)
     phrase("close help")
@@ -2503,7 +2503,7 @@ def run(ctx, audio, haiku, keys):
       <button>Show filters</button></main>
     """)
     page.locator("textarea").focus()
-    phrase("Iris show visible controls")
+    phrase("Iris show controls")
     response = page.get_by_role("status")
     response.filter(has_text="plan and budget").wait_for(timeout=2000)
     if "Release notes" in response.inner_text() or "Iris click" not in response.inner_text():

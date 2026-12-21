@@ -744,7 +744,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         ["Iris clear dictation target", "Forget defaults"],
       ], "Say draft commands without “Iris”. Auto-send can press Enter after two seconds."],
       ["Focus & controls", ["Controls"], [
-        ["Iris show visible controls", "List clickable labels"],
+        ["Iris show controls", "List clickable labels"],
         ["Iris show panes", "List views and states"],
         ["Iris focus Search", "Pick a field by label"],
         ["Tab", "Focus the next control"],
@@ -818,7 +818,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           ["Control plus Shift P", "Control Shift P · Ctrl Shift P"],
         ]],
         ["Finding controls", [
-          ["Iris show visible controls", "Iris show controls · Iris which buttons are visible · Iris what controls can I click · Iris tell me which links are visible"],
+          ["Iris show controls", "Iris show visible controls · Iris which buttons are visible · Iris what controls can I click · Iris tell me which links are visible"],
           ["Iris show panes", "Iris show panels"],
           ["Iris list buttons", "Iris give me a list of buttons · Iris show me a list of buttons · Iris show button list"],
         ]],
