@@ -766,6 +766,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     render("help");
     return { text: "Help", keepNotice: true };
   }
+  // Panel toggles have a local state summary and are excluded from choices.
+  if (/^(panes|panels)$/.test(dialogue?.scope))
+    return { text: list("panes"), answer: true };
   if (
     id !== "hint" &&
     !dialogue &&
@@ -874,6 +877,17 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     target = norm(rows[key].label);
     command = "click " + norm(rows[key].label);
   }
+  // “Show Watch list” and “show List of issues” can name controls.
+  // Let normal navigation handle exact matches, including duplicates.
+  if (
+    dialogue?.scope &&
+    !reply &&
+    /^show (?!me |a |the list of )/.test(command) &&
+    Object.values(rows).some(
+      (row) => row.navigable !== undefined && norm(row.label) === target,
+    )
+  )
+    dialogue = null;
   // Only the worker can initiate a dialogue or deliver a selection. A model
   // response may narrow the candidates, but can never activate one here.
   if (dialogue) {
@@ -940,7 +954,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           true,
         );
       const { options } = menu;
-      const words = norm(dialogue.answer);
+      const words = norm(dialogue.answer).replace(/^switch to /, "");
       const number = words.replace(/^(?:number |option )/, "");
       const names = "one two three four five six seven eight nine ten".split(
         " ",
@@ -1033,7 +1047,6 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     }
   }
   const navigate =
-    (!reply || !/^show (?:me )?(?:a |the )?list of /.test(command)) &&
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );

@@ -790,15 +790,21 @@ async function navigate(
   context.target = { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  // Keep “show List of …” available for controls with that exact name.
-  const scope = command
+  let scope = command
     .match(
-      /^(?:can you |could you )?(?:list|(?:give me|show me) (?:a |the )?list of|show (?:a|the) list of) (?:the )?(?:visible )?(.+)$/,
+      /^(?:can you |could you )?(?:list|(?:give me|show(?: me)?) (?:a |the )?list of) (?:the )?(?:visible )?(.+)$/,
     )?.[1]
     .replace(
       / (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$/,
       "",
     );
+  if (!scope) {
+    // Match a singular list name to a plural region or role.
+    scope = command.match(
+      /^(?:can you |could you )?show (?:me )?(?:the |a )?(?:visible )?(.+) list$/,
+    )?.[1];
+    if (scope && !scope.endsWith("s")) scope += "s";
+  }
   const request = scope ? { scope } : null;
   function response(result) {
     if (result.answer || result.prompt) context.responseId = id;
