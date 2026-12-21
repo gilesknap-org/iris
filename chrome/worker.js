@@ -139,7 +139,10 @@ async function feedback(
 ) {
   message = message
     .replace(/\b(?:https?|file|chrome-extension):\/\/\S+/gi, "[address]")
-    .replace(/[ \t]+(?=•\s|\d+[.)]\s)/g, context.dialogue ? " " : "\n");
+    .replace(
+      /[ \t]+(?=•\s|\d+[.)]\s)/g,
+      context.dialogue || context.numbered ? " " : "\n",
+    );
   const color =
     badge === "!" ? "#963021" : badge === "?" ? "#995900" : "#126451";
   status(badge, message + ". " + help, color);
@@ -996,6 +999,7 @@ async function navigate(
   const request = scope ? { scope } : null;
   function response(result) {
     if (result.answer || result.prompt) context.responseId = id;
+    if (result.numbered) context.numbered = true;
     if (result.error) throw Error(result.error);
     if (result.dialogue)
       context.dialogue = {

@@ -78,9 +78,25 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const previous = state.notice;
   const position = (word) =>
     ["first", "second", "third", "fourth", "fifth"].indexOf(word);
-  let selectedChoice;
-  const ordinal = command.match(
-    /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/,
+  function choiceIndex(words) {
+    const number = words.replace(/^(?:number |option )/, "");
+    const names = "one two three four five six seven eight nine ten".split(
+      " ",
+    );
+    const ordinals =
+      "first second third fourth fifth sixth seventh eighth ninth tenth".split(
+        " ",
+      );
+    return /^\d+$/.test(number)
+      ? Number(number) - 1
+      : Math.max(
+          names.indexOf(number),
+          ordinals.indexOf(number.replace(/^the /, "").replace(/ one$/, "")),
+        );
+  }
+  let selectedChoice, choiceNumber;
+  let ordinal = /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/.test(
+    command,
   );
   if (id === "response") {
     const response = state.response;
@@ -90,9 +106,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       scrollArea(response.box, command);
       return { text: command, keepNotice: true };
     }
-    if (!ordinal || !response.choice?.keys[position(ordinal[1])])
+    // A spoken prefix is part of the reply, never a new navigation verb.
+    command = command.replace(/^switch to /, "");
+    choiceNumber = choiceIndex(command);
+    if (!response.choice?.keys[choiceNumber])
       return response.render(command);
     selectedChoice = response.choice;
+    ordinal = true;
     response.close();
   }
   if (
@@ -1619,26 +1639,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         );
       const { options, original } = menu;
       const words = norm(dialogue.answer).replace(/^switch to /, "");
-      const number = words.replace(/^(?:number |option )/, "");
-      const names = "one two three four five six seven eight nine ten".split(
-        " ",
-      );
-      const ordinals =
-        "first second third fourth fifth sixth seventh eighth ninth tenth".split(
-          " ",
-        );
-      const index = /^\d+$/.test(number)
-        ? Number(number) - 1
-        : Math.max(
-            names.indexOf(number),
-            ordinals.indexOf(number.replace(/^the /, "").replace(/ one$/, "")),
-          );
+      const index = choiceIndex(words);
       const topic = words.replace(
         /^(?:the )?one (?:about|with|called|for) /,
         "",
       );
       const matches =
-        index >= 0 || /^\d+$/.test(number)
+        index >= 0 || /^(?:number |option )?\d+$/.test(words)
           ? options.slice(index, index + 1)
           : options.filter(
               (option) =>
@@ -1818,7 +1825,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     }
     if (exact.length > 1 && exact.every((item) => item.row.navigable &&
         entries.includes(item) && (!revealed || contains(pane.container, item.el))))
-      return askWhich(exact.map(localKey));
+      return askChoice(exact.map(localKey), "ambiguous");
     // A final full stop on a dotted abbreviation is lost in speech routing.
     // Preserve internal punctuation so a similar filename cannot qualify.
     if (!exact.length && controls.some(({ title }) =>
@@ -1913,14 +1920,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
-  function askWhich(matches) {
-    rememberChoice(matches);
-    return question(
-      "Which one? Say “the first one” or “the second one” in screen order.",
-      "ambiguous",
-    );
-  }
-  function rememberChoice(keys) {
+  function askChoice(matches, category) {
+    const keys = matches.slice(0, 10);
     state.choice = {
       ...snapshot,
       descriptions: Object.fromEntries(
@@ -1929,8 +1930,39 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       keys,
       opening,
       target,
-      expires: Date.now() + 12000,
     };
+    // Compare the same visible group text used for revalidation. Shared
+    // metadata can come before the status that distinguishes two rows.
+    const choices = keys.map((key) => {
+      const { group, row, title } = entries[key - 1];
+      const heading = row.group?.replace(/^\d+\s*/, "");
+      const nearby = JSON.parse(context.get(group) || "[]")
+        .filter((word) => word !== heading && word !== title);
+      return { row, title, heading, nearby };
+    });
+    const lines = choices.map(({ row, title, heading, nearby }, i) => {
+      const distinct = nearby.filter((word) =>
+        choices.some((other) => other.title === title && !other.nearby.includes(word)),
+      );
+      const details = [
+        heading,
+        title,
+        row.current && "current",
+        row.selected && "selected",
+        row.expanded !== undefined
+          ? (row.expanded ? "expanded" : "collapsed")
+          : row.on !== undefined && (row.on ? "on" : "off"),
+        ...(distinct.length ? distinct : nearby.slice(0, 2)).map((word) => safe(word, 150)),
+        row.region,
+      ];
+      return (i + 1) + ". " + [...new Set(details.filter(Boolean))].join(" · ");
+    });
+    const message = [
+      matches.length > 10 ? "Which one? (first 10)" : "Which one?",
+      ...lines,
+      "Say a number or Back.",
+    ].join("\n");
+    return { ...question(message, category), numbered: true };
   }
   if (id === "guide select") {
     const { item, topic, byLabel } = reply;
@@ -1946,9 +1978,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   if (!reply) {
     delete state.choice;
     if (ordinal) {
-      if (!selectedChoice || Date.now() > selectedChoice.expires)
+      if (!selectedChoice)
         return notice("Please name the control again.", true);
-      let key = selectedChoice.keys[position(ordinal[1])];
+      let key = selectedChoice.keys[choiceNumber];
       if (!same(selectedChoice)) key = liveKey(selectedChoice, key, true);
       if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
@@ -2000,7 +2032,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return unavailable(entries[matches[0] - 1].reason);
       }
       if (exact.length === 1) return activate(exact[0]);
-      if (exact.length > 1) return askWhich(exact);
+      if (exact.length > 1) return askChoice(exact, "ambiguous");
       if (revealed)
         return blocked(
           "pane-missing",
@@ -2195,7 +2227,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         rows[k].region === rows[key].region,
     );
     if (duplicates.length === 1) return activate(key);
-    if (navigate) rememberChoice(duplicates);
+    if (navigate) return askChoice(duplicates);
     return question("Multiple controls match. Please specify their position.");
   }
   if (verb === "clarify" && !note.startsWith("Haiku unavailable")) {
@@ -2217,7 +2249,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     }
     if (!note || sensitive.test(note))
       return notice("Please repeat the request.", true);
-    if (navigate && options.length > 1) rememberChoice(options);
+    if (navigate && options.length > 1) return askChoice(options);
     return question(note);
   }
   return notice(
@@ -2298,7 +2330,7 @@ function showNotice(text, brief, responseId, prompt) {
           return { text: "Response closed", keepNotice: true };
         }
         hint.textContent = choice
-          ? "Say first, second or Back."
+          ? "Say a number or Back."
           : prompt
             ? "Say Back, then repeat the full request."
             : "Say Scroll down, Scroll up or Back.";
