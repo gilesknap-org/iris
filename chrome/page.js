@@ -635,9 +635,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }));
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
-  const chosen = items
-    .filter((x) => x.row.navigable !== undefined)
-    .slice(0, 80);
+  // Reserve space for the named collection before a busy neighbouring
+  // region fills the snapshot. Keep qualifiers for contextual matching.
+  const scope = dialogue?.scope || (dialogue && state.dialogue?.scope);
+  const collection = scope && norm(scope)
+    .replace(/ and let me choose a number(?: to select one of them)?$/, "")
+    .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
+  const candidatesForList = items.filter((x) => x.row.navigable !== undefined);
+  // “Show Watch list” may instead be an exact navigation request.
+  if (collection && candidatesForList.length > 80 &&
+      !/^show (?!me |a |the list of )/.test(command)) {
+    const priority = ({ row }) => norm(row.region || "").endsWith(" " + collection);
+    candidatesForList.sort((a, b) => priority(b) - priority(a));
+  }
+  // Reconstruct entries below in visual order, including on spoken replies.
+  const chosen = candidatesForList.slice(0, 80);
   for (const item of items)
     if (chosen.length < 100 && item.row.navigable === undefined)
       chosen.push(item);
@@ -1438,7 +1450,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       if (!options.length)
         return notice("No matching visible destinations.", true);
       const shown = options.slice(0, 10);
-      state.dialogue = { id, options: shown, original };
+      state.dialogue = { id, options: shown, original, scope };
       return {
         dialogue: Date.now() + 20000,
         answer: true,
