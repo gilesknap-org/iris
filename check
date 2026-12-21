@@ -1145,6 +1145,45 @@ def run(ctx, audio, haiku, keys):
     if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("An ordinal lost the original opening request or its safeguards")
 
+    # Reordering help can describe keyboard cancellation. It cannot
+    # authorize actions or expose the hidden description to the model.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <span id="sort" hidden>Drop the item in its new position, or press Escape to cancel.</span>
+      <button role="tab" aria-describedby="sort" onclick="document.title+='F'">Files</button>
+      <span id="warning" hidden>Delete the original</span>
+      <button role="tab" aria-describedby="sort warning" onclick="document.title+='X'">Copies</button>
+      <span id="stop" hidden>Drag an item or press Escape to cancel membership.</span>
+      <button role="tab" aria-describedby="stop" onclick="document.title+='X'">Members</button>
+      <button aria-controls="results" onclick="document.title+='N'">Next page</button>
+      <div id="results" role="region" aria-label="Results">Results 1–10</div>
+      <button aria-controls="more" onclick="document.title+='M'">Show more results</button>
+      <div id="more" role="region" aria-label="Results">Other results</div>
+      <button aria-controls="notes" onclick="document.title+='X'">Notes</button>
+      <section id="notes" aria-label="Notes panel">Already open</section>
+      <section aria-labelledby="chartsName">
+        <h2 id="chartsName">Chart panel</h2>
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='T'">Trends</button>
+        </div>
+      </section>
+      <button role="switch" aria-checked="true" onclick="document.title+='X'">Dark mode</button>
+    """)
+    page.locator("textarea").focus()
+    snapshot = panel_request("open documentation")["rows"]
+    if any(word in str(snapshot).lower() for word in ("position", "escape", "membership", "original")):
+        raise SystemExit("Exposed hidden drag instructions or warnings")
+    for command in ("open files", "click files", "open next page", "open more results",
+                    "open notes", "open trends"):
+        phrase(command)
+    for command in ("open copies", "click copies", "open members"):
+        if panel_request(command).get("category") != "action":
+            raise SystemExit("Reordering help masked a consequential action")
+    if panel_request("switch to dark mode").get("text") != "Dark mode is already on":
+        raise SystemExit("Active display preference mistaken for an open pane")
+    if page.title() != "FFNMT" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Sortable tab, named section or pagination failed")
+
     # Shared visible content is not evidence that every view is active.
     page.set_content("""
       <textarea>Draft</textarea>

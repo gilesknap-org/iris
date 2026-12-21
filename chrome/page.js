@@ -117,8 +117,10 @@ function pageCommand(command, id, reply, revealed) {
     "a[href],button,summary,[role=link],[role=button],[role=tab],[role=treeitem],[role=menuitem],[role=option],[role=switch]";
   const groups =
     "article,li,tr,section,fieldset,[role=row],[role=listitem],[role=group],[role=article]";
+  const namedSection = "section:not([role]):is([aria-label],[aria-labelledby])";
   const landmarks =
-    "nav,main,aside,header,footer,dialog,[role=navigation],[role=region],[role=dialog],[role=menu],[role=listbox],[role=tablist],[role=toolbar]";
+    namedSection +
+    ",nav,main,aside,header,footer,dialog,[role=navigation],[role=region],[role=dialog],[role=menu],[role=listbox],[role=tablist],[role=toolbar]";
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
   const visibleText = new WeakSet();
@@ -192,6 +194,15 @@ function pageCommand(command, id, reply, revealed) {
   const safe = (s, n = 120) => (sensitive.test(s) ? "" : s.slice(0, n));
   const danger =
     /\b(send|submit|approve|accept|authorize|confirm|delete|remove|discard|destroy|merge|pay|buy|order|purchase|checkout|publish|post|save|apply|upload|download|install|execute|run|close|archive|unsubscribe|sign ?out|log ?out|sign ?in|log ?in|reset|revoke|grant|share|deploy|cancel|reject|enable|disable|block|report|invite|create|new|edit|update|start|stop|commit|push|transfer|allow|deny|disconnect|uninstall|erase|clear|add|join|subscribe)\b/i;
+  // Keyboard instructions for reordering can mention both a new position
+  // and cancelling the drag. Keep all other action words in the veto scan.
+  const descriptionForSafety = (value) => {
+    const help = clean(value);
+    if (!/\b(drag|dragging|draggable|drop|reorder)\b/i.test(help)) return help;
+    return help
+      .replace(/\b(in|to) (its|a|the|their) new position\b/gi, "$1 $2 position")
+      .replace(/\bpress (?:esc|escape) to cancel(?=[.!?]|$)/gi, "");
+  };
   const privateNode = (el) => {
     for (let p = el; p; p = p.parentElement) if (tainted.has(p)) return true;
     return false;
@@ -225,7 +236,11 @@ function pageCommand(command, id, reply, revealed) {
     /^(open|show|expand|switch to|view|select|go to) /.test(command);
   const controlled = (el) =>
     document.getElementById(el.getAttribute("aria-controls") || "");
-  const panelRoles = "aside,[role=tabpanel],[role=region],[role=complementary]";
+  const isPanel = (el) =>
+    el?.matches("aside,[role=tabpanel],[role=region],[role=complementary]") ||
+    (el?.matches(namedSection) &&
+      !!(clean(el.getAttribute("aria-label")) ||
+        referencedText(el, "aria-labelledby")));
   const items = [];
   const candidates = new Set([...all(root, controls), ...text.keys()]);
   for (const el of candidates) {
@@ -245,7 +260,7 @@ function pageCommand(command, id, reply, revealed) {
         ? "link"
         : el.getAttribute("role") || el.localName;
     if (!/^[a-z]{1,20}$/.test(role) || sensitive.test(role)) continue;
-    let reason, visibility;
+    let reason, visibility, preference;
     const row = { role, label: title.slice(0, 150) };
     if (region)
       row.region = clean(
@@ -283,7 +298,7 @@ function pageCommand(command, id, reply, revealed) {
         !el.closest("a") &&
         el.matches("button:not([role]),[role=button]") &&
         group?.matches("[role=group]") &&
-        region?.matches(panelRoles) &&
+        isPanel(region) &&
         region.contains(group) &&
         panel.test(panelName(label(region))) &&
         /^(open|show|view|switch to) (?:an? |the )?(?:surface|view|pane|panel|tab|page|section|tool|window|destination)s?$/i.test(
@@ -309,7 +324,7 @@ function pageCommand(command, id, reply, revealed) {
         !el.matches("[aria-checked],[role=switch]") &&
         ((groupedDestination && norm(row.label) === target) ||
           el.matches("[role=tab]") ||
-          !!destination?.matches(panelRoles) ||
+          isPanel(destination) ||
           !!el.closest("[role=tablist]") ||
           (!!el.closest("[role=toolbar]") &&
             /\b(panels|panes|views)\b/i.test(
@@ -326,7 +341,7 @@ function pageCommand(command, id, reply, revealed) {
           /^(?:(?:left|right|side|details|main|navigation|information|tools) ){0,3}(?:panel|sidebar|drawer)$/.test(
             effect,
           ));
-      const preference =
+      preference =
         toggle &&
         theme.test(effect) &&
         effect === target &&
@@ -359,7 +374,9 @@ function pageCommand(command, id, reply, revealed) {
       const description = checkDescription
         ? clean(el.getAttribute("aria-describedby"))
             .split(/\s+/)
-            .map((id) => document.getElementById(id)?.textContent)
+            .map((id) =>
+              descriptionForSafety(document.getElementById(id)?.textContent),
+            )
             .join(" ")
         : "";
       if (el.closest("[aria-disabled=true],:disabled")) reason = "disabled";
@@ -375,7 +392,9 @@ function pageCommand(command, id, reply, revealed) {
               text.get(el),
               el.title,
               name,
-              checkDescription ? el.getAttribute("aria-description") : "",
+              checkDescription
+                ? descriptionForSafety(el.getAttribute("aria-description"))
+                : "",
               description,
             ].join(" "),
           ),
@@ -401,7 +420,9 @@ function pageCommand(command, id, reply, revealed) {
       }
     }
     const identity = JSON.stringify([row, title, el.closest("a")?.href]);
-    items.push({ el, row, rect, group, region, identity, reason, visibility });
+    items.push({
+      el, row, rect, group, region, identity, reason, visibility, preference,
+    });
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
   const chosen = items
@@ -692,6 +713,32 @@ function pageCommand(command, id, reply, revealed) {
     };
     return blocked(reason, messages[reason]);
   }
+  function controlsOpenPane(el, row, destination) {
+    if (
+      !destination ||
+      !rendered(destination) ||
+      el.matches("[role=tab],[aria-selected],[aria-pressed],[aria-expanded]")
+    )
+      return false;
+    const name =
+      clean(destination.getAttribute("aria-label")) ||
+      referencedText(destination, "aria-labelledby") ||
+      text.get(destination.querySelector(headings));
+    const effect = panelName(row.label);
+    if (name && [effect, effect + " panel"].includes(panelName(name)))
+      return true;
+    // A generic results region can be updated by pagination. Infer an open
+    // pane without a name match only for a dedicated disclosure or pane.
+    return (
+      isPanel(destination) &&
+      (destination.matches("aside,[role=tabpanel],[role=complementary]") ||
+        panel.test(effect) ||
+        /^toggle /i.test(row.label)) &&
+      !all(root, "[aria-controls]").some(
+        (other) => other !== el && controlled(other) === destination,
+      )
+    );
+  }
   function activate(key) {
     if (danger.test(command)) return unavailable("action");
     if (!keys.includes(key) || (!navigate && !ordinal))
@@ -716,30 +763,16 @@ function pageCommand(command, id, reply, revealed) {
     const destination = controlled(el);
     const paneControl =
       (!link && row.role !== "link") || el.matches("[role=tab]");
-    const controlledName =
-      destination &&
-      (clean(destination.getAttribute("aria-label")) ||
-        referencedText(destination, "aria-labelledby") ||
-        text.get(destination.querySelector(headings)));
     if (
       opening &&
       paneControl &&
+      !entries[key - 1].preference &&
       (row.selected ||
         row.current ||
         row.on === true ||
         /^(hide|collapse) /i.test(row.label) ||
         (el.matches("summary") && el.parentElement.open) ||
-        // A shared container alone cannot identify the active view. Its
-        // own name can distinguish a matching pane from sibling views.
-        (destination &&
-          row.on === undefined &&
-          !el.matches("[role=tab],[aria-selected],[aria-pressed],[aria-expanded]") &&
-          rendered(destination) &&
-          ((controlledName && panelName(controlledName) === panelName(row.label)) ||
-            (destination.matches(panelRoles) &&
-              !all(root, "[aria-controls]").some(
-                (other) => other !== el && controlled(other) === destination,
-              )))))
+        controlsOpenPane(el, row, destination))
     )
       return { text: row.label + " is already open" };
     if (
