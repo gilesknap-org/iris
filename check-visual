@@ -2,6 +2,7 @@
 """Disposable Chromium only. Scripted proposals, real tab capture and activation."""
 
 import json
+import math
 import os
 import shutil
 import statistics
@@ -161,6 +162,38 @@ def run(ctx):
         '<div role="treeitem" onclick="document.title=2">notes/map.md +4 -1</div>')""")
     case("choose map dot md", None, "", False, 0)
     case("select map.md", None, "", False, 0)
+    page.set_content("""<nav aria-label="Projects">
+        <button onclick="document.title='N'">Next.js, 3 threads</button>
+        <button onclick="document.title='M'">Node.js migration</button>
+        <button onclick="document.title='B'">Fix bug in page.js</button></nav>
+        <div role="treeitem" aria-label="atlas.md, modified" onclick="document.title='A'">atlas.md</div>
+        <div role="treeitem" onclick="document.title='X'">map.md</div>""")
+    case("open next.js", "Next.js, 3 threads", "N", False)
+    case("open node.js", "Node.js migration", "M", False)
+    case("open thread about page.js", "Fix bug in page.js", "B", False)
+    case("open next.js", "Node.js migration", "", False)
+    case("select atlas.md", None, "A", False, 0)
+    case("select atlas dot md", None, "A", False, 0)
+    case("select mast.md", None, "", False, 0)
+    page.locator("[role=treeitem]").first.evaluate("el => el.ariaLabel='atlas.md M'")
+    case("select atlas.md", None, "A", False, 0)
+    page.set_content("""<x-search></x-search>
+        <button aria-expanded="false" aria-controls="tools" title="Forecast, Map"
+            onclick="this.ariaExpanded=true;tools.hidden=false">Toggle tools panel</button>
+        <aside id="tools" hidden><button role="tab" onclick="document.title='F'">Forecast</button></aside>
+        <script>document.querySelector("x-search").attachShadow({mode:"open"}).innerHTML =
+            '<input><input>'</script>""")
+    page.locator("input").first.focus()
+    case("open forecast", None, "F", False, 0)
+    page.evaluate("""() => {
+        tools.hidden = true;
+        const trigger = document.querySelector("button");
+        trigger.ariaExpanded = false;
+        trigger.addEventListener("click", () =>
+            document.querySelector("x-search").shadowRoot.lastChild.focus());
+    }""")
+    case("open forecast", None, "", False, 0)
+    assert page.locator("input").last.evaluate("el => el.getRootNode().activeElement === el")
     page.set_content("""<nav><button onclick="document.title='X'">Atlas</button></nav>
         <x-modal><button onclick="document.title='D'">Atlas</button></x-modal>
         <script>document.querySelector("x-modal").attachShadow({mode:"open"}).innerHTML =
@@ -268,8 +301,9 @@ def run(ctx):
     worker.evaluate("globalThis.tick = false")
     worker.evaluate("globalThis.recycle = true")
     case("click the flower at bottom right", [960, 480])
+    p95 = sorted(samples)[math.ceil(0.95 * len(samples)) - 1]
     print(f"{len(samples)} simulated combined requests passed, median {statistics.median(samples):.0f} ms, "
-          f"nearest-rank p95 {max(samples):.0f} ms including execution")
+          f"nearest-rank p95 {p95:.0f} ms including execution")
 
 
 host_request()

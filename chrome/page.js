@@ -110,8 +110,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       el !== state.hints?.host &&
       visible(el),
   );
+  let focus = document.activeElement;
+  while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
   const root =
-    overlays.findLast((el) => contains(el, document.activeElement)) ||
+    overlays.findLast((el) => contains(el, focus)) ||
     overlays.at(-1) ||
     document.body;
   const blocked = (category, error) => ({ category, error });
@@ -127,7 +129,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     (pane?.id !== id ||
       pane.root !== root ||
       pane.url !== location.href ||
-      pane.focus !== document.activeElement ||
+      pane.focus !== focus ||
       !contains(root, pane.trigger) ||
       pane.trigger.getAttribute("aria-controls") !== pane.container.id ||
       pane.trigger.getRootNode().getElementById(pane.container.id) !== pane.container ||
@@ -722,12 +724,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     url: location.href,
     entries,
     nodes: entries.map((e) => e.el),
-    focus: document.activeElement,
+    focus,
     items,
     viewport: [innerWidth, innerHeight, devicePixelRatio, scrollX, scrollY],
   };
-  while (snapshot.focus?.shadowRoot?.activeElement)
-    snapshot.focus = snapshot.focus.shadowRoot.activeElement;
   const sameContext = (old) =>
     old &&
     old.url === location.href &&
@@ -1692,23 +1692,31 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     keys.push(key);
     return key;
   }
-  // Compare the complete final path segment, ignoring only trailing change
-  // counts. Never match a filename just because a title ends in that word.
+  // Strip change counts and status markers, not arbitrary trailing words.
   function fileParts(title) {
-    return title.replace(/(?: [+-]\d+)+$/, "").split(/[\\/]/).at(-1)
+    return title.replace(/(?: [+-]\d+)+$/, "")
+      .replace(/, (?:modified|added|deleted|renamed|untracked)$/i, "")
+      .replace(/ [MADRU]$/, "").split(/[\\/]/).at(-1)
       .toLowerCase().match(/^(.+)\.([a-z0-9]*[a-z][a-z0-9]*)$/);
   }
+  const dotted = target.match(/^(.+)(?: dot |\.)([a-z0-9]+|[a-z](?: [a-z])+)$/);
+  const descriptive = target.includes(" about ");
+  function dottedPrefix({ title, row }) {
+    if (row.role === "treeitem" || fileParts(title)) return false;
+    const name = target.replaceAll(" dot ", ".");
+    const label = title.toLowerCase();
+    return label.startsWith(name + " ") || label.startsWith(name + ",");
+  }
   function namedFile() {
-    const request = target.match(/^(.+)(?: dot |\.)([a-z0-9]+|[a-z](?: [a-z])+)$/);
-    if (!request) return;
+    if (!dotted) return;
     const controls = items.filter(({ row }) => row.navigable !== undefined);
     if (target.includes(" dot ") && controls.some(({ title }) => norm(title) === target))
       return; // A literal label such as “polka dot dress”.
     // Join spoken words and internal separators, preserving punctuation
     // such as the first dot in “atlas.min.js” and leading underscores.
     const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
-    const wanted = stem(request[1].replaceAll(" dot ", "."));
-    const extension = request[2].replaceAll(" ", "");
+    const wanted = stem(dotted[1].replaceAll(" dot ", "."));
+    const extension = dotted[2].replaceAll(" ", "");
     const files = controls.filter(({ title }) => fileParts(title));
     const exact = files.filter(({ title }) => {
       const [, name, suffix] = fileParts(title);
@@ -1720,6 +1728,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (revealed && !contains(pane.container, item.el)) return changed();
       return activate(localKey(item));
     }
+    // Dotted project names and descriptions can need contextual matching.
+    // Keep a plain filename miss local when only similar names are present.
+    if (!exact.length && (descriptive || controls.some(dottedPrefix)))
+      return;
     const names = (exact.length ? exact : files).filter(({ row }) => row.navigable)
       .slice(0, 4).map(({ row }) => row.label);
     return question("Please name one visible file." + (names.length ? " " + names.join(", ") : ""),
@@ -2050,7 +2062,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     // Recognition can also omit “dot”. Only treat the final word as an
     // extension when it matches the proposed file's suffix. Descriptions,
     // positions and project names remain ordinary contextual navigation.
-    const parts = fileParts(entries[key - 1].title);
+    const title = entries[key - 1].title;
+    if (dotted && !descriptive && !dottedPrefix(entries[key - 1]))
+      return question("Please say the exact filename, including its extension.");
+    const parts = fileParts(title);
     if (parts && target.endsWith(" " + parts[2]) &&
         norm(parts[0]) !== target)
       return question("Please say the exact filename, including its extension.");
