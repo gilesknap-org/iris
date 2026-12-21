@@ -865,7 +865,7 @@ def run(ctx, audio, haiku, keys):
         "el.innerText = 'manual change'",
         "getSelection().collapse(el.firstChild, 0)",
         "document.querySelector('textarea').focus(); el.innerText='changed'; el.focus(); getSelection().collapse(el,1)",
-        "history.pushState({}, '', '#other')",
+        "history.pushState({}, '', '#after-dictation')",
     ]:
         rich.fill("")
         phrase("held example", "2s")
