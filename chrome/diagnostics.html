@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Iris Voice · Diagnostics</title>
+<style>
+  body {
+    font: 16px/1.5 system-ui;
+    margin: 5vh auto;
+    padding: 0 24px;
+    max-width: 870px;
+    background: #f8f8fc;
+    color: #201d32;
+  }
+  h1 {
+    letter-spacing: -1px;
+    margin-bottom: 0;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid #ccc8da;
+    padding: 9px 15px;
+    border-radius: 8px;
+    background: white;
+    color: inherit;
+    font: inherit;
+  }
+  #toggle {
+    background: #4430a0;
+    color: white;
+  }
+  #clear {
+    float: right;
+  }
+  article {
+    margin: 14px 0;
+    padding: 16px 20px;
+    border: 1px solid #dedceb;
+    border-radius: 12px;
+    background: white;
+    overflow-wrap: anywhere;
+  }
+  small {
+    display: block;
+    color: #585269;
+  }
+  strong {
+    display: block;
+    margin: 5px 0;
+  }
+  article div {
+    white-space: pre-wrap;
+  }
+</style>
+<h1>Iris diagnostics</h1>
+<p>
+  <label
+    ><input type="checkbox" id="autoSend" /> Send dictated messages after two
+    seconds when a Send button is available</label
+  >
+</p>
+<p>
+  Log recognized speech, including dictation and missed commands, along with
+  responses and errors. Logging stays on across restarts until you stop it. This
+  Chrome profile keeps the latest 200 entries until cleared or replaced.
+</p>
+<p>
+  Audio and page snapshots are excluded. Redaction can miss sensitive speech and
+  responses. Review entries before sharing.
+</p>
+<button id="toggle">Start logging</button>
+<button id="save">Export JSON</button>
+<button id="clear">Clear history</button>
+<p id="state" role="status"></p>
+<main></main>
+<script src="diagnostics.js"></script>

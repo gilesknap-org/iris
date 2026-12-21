@@ -1,0 +1,80 @@
+const $ = (id) => document.getElementById(id);
+let events = [],
+  enabled = false;
+async function render() {
+  const settings = await chrome.storage.local.get([
+    "autoSend",
+    "recording",
+    "events",
+  ]);
+  $("autoSend").checked = settings.autoSend !== false;
+  enabled = !!settings.recording;
+  events = settings.events || [];
+  $("toggle").textContent = enabled ? "Stop logging" : "Start logging";
+  $("state").textContent =
+    (enabled ? "Logging on" : "Logging off") +
+    " · " +
+    events.length +
+    " entries";
+  $("save").disabled = $("clear").disabled = !events.length;
+  const main = document.querySelector("main");
+  main.replaceChildren();
+  for (const e of events) {
+    const row = document.createElement("article");
+    function line(tag, text) {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      row.append(element);
+    }
+    line(
+      "small",
+      [
+        new Date(e.time).toLocaleString(),
+        e.route,
+        e.stage,
+        e.outcome,
+        e.display,
+        e.ms + " ms",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    line("strong", e.heard);
+    if (e.editor || e.visibleRows != null)
+      line(
+        "small",
+        [
+          e.editor && "Editor — " + e.editor,
+          e.visibleRows != null && e.visibleRows + " visible items",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    if (e.command && e.command !== e.heard)
+      line("small", "Interpreted as “" + e.command + "”");
+    if (e.proposal) line("small", "Haiku proposed " + e.proposal);
+    line("div", e.response);
+    main.append(row);
+  }
+}
+async function change(action) {
+  if (!(await chrome.runtime.sendMessage({ action })))
+    $("state").textContent = "Could not update logging.";
+}
+$("toggle").onclick = () => change(enabled ? "stop" : "start");
+$("autoSend").onchange = () =>
+  chrome.storage.local.set({ autoSend: $("autoSend").checked });
+$("clear").onclick = () => {
+  if (confirm("Delete all Iris diagnostic entries?")) change("clear");
+};
+$("save").onclick = () => {
+  const a = document.createElement("a");
+  a.download = "iris-diagnostics.json";
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(events, null, 2)], { type: "application/json" }),
+  );
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+chrome.storage.onChanged.addListener(render);
+render();

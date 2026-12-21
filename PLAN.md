@@ -1,8 +1,20 @@
 # Iris
 
-Iris interprets spoken requests using the browser interface in front of the user. The first milestone is a runnable prototype that Giles can try alongside Dexter. Dexter keeps control of the microphone and its existing commands.
+Iris Voice is a standalone Chrome extension. Click the toolbar icon to listen. Say “Iris stop” or “Iris off” for standby, then click or say “Hey Iris” to wake. Click while awake to release the microphone. The older terminal prototype remains a separate T3 dry run.
 
-## First loop
+Focus a text field or editable composer and speak normally to dictate. Clear navigation phrases still run as commands. Prefix a browser request with “Iris” to bypass dictation. The extension checks that the original editor and selection are still active before inserting text. With auto-send enabled (the default), a new dictated message gets a two-second countdown when the editor has one clearly labelled Send button in its form or group. Press Escape or say “wait” to keep the draft. Further speech pauses sending. Editing or losing focus cancels it. Turn off automatic sending in extension Options.
+
+For diagnosis, right-click the extension icon, choose Options and select Start logging. Logging stays on across reloads and restarts until stopped. The latest 200 entries stay in local extension storage, including recognized dictation, missed commands, decisions, responses and errors. Redaction can miss sensitive text. Clear history removes saved entries. Export JSON produces a separate copy. Review it before sharing.
+
+## Current browser approach
+
+Both the extension’s native helper and the terminal prototype call the Anthropic Messages API directly using `CLAUDE_API_KEY` from `~/.env`. Contextual commands and `./check --haiku` incur API usage. Keep the key out of Chrome, diagnostics and Git.
+
+Keep browser commands such as adjacent tabs and scrolling local. Use the same visible controls, headings, nearby text, group relationships and state on every HTTP or HTTPS page. Resolve simple exact matches locally. For contextual requests, ask Haiku for navigation, an answer or clarification. Recheck the document, visible rows, original controls and focus before acting. Avoid site-specific selectors, prompts and command vocabulary.
+
+Chrome needs site access for the pages where Iris runs. After changing the extension, reload it from `chrome://extensions` and check its site access. Only the active top-level document is supported. Cross-origin frames, shadow roots and canvas contents are outside this prototype.
+
+## Original terminal prototype
 
 1. Read the current window without taking focus. Start with the accessible controls Chrome exposes on Linux. Try browser DOM access where available. Use typed or pasted utterances while Dexter is listening.
 2. Build a small summary from roles, landmarks, visible text, focus, selection and screen order. Group related buttons and links. Distinguish open overlays from the page underneath. Keep stable local references to each window, list and control for the lifetime of a snapshot.
@@ -20,8 +32,16 @@ Iris interprets spoken requests using the browser interface in front of the user
 
 ## Boundaries for this iteration
 
-Use only the approved current T3 page for live Haiku sampling. Send minimal interface metadata. Exclude drafts, conversation bodies, secrets and unrelated tabs. Use fictional data for other pages. Keep raw content out of logs and Git. Use existing credentials without copying them. Do not alter Dexter, send messages, approve work or close user tabs.
+Giles approved sending visible screen context from the dedicated open-source browser account to Haiku for contextual commands. Visible conversation text can be included. Filter likely secrets locally and exclude field values, editable areas, code blocks and unrelated tabs. Filtering is imperfect. Use fictional pages for automated checks. Keep audio and full snapshots out of diagnostics, and keep diagnostic exports out of Git. Use existing credentials without copying them. Only the local dictation countdown may send a message. Never allow model proposals to send or approve work. Leave Dexter and user tabs intact.
 
 Start with DOM or accessibility summaries. Earlier synthetic trials reached 34/35 on T3 using generic structured fields. Grouping sibling controls helped on alternative layouts. A small live sidebar sample reached 10/12 with labels and geometry. These results justify trying the approach in a real session. They do not establish that automatic actions are safe.
 
-Keep the project small while iterating. No test suite, CI, extra documentation, packaging or release work. Report how to run the prototype and what failed in the thread.
+## Prototype checks
+
+Run `./check` after changes to Iris Voice. Keep these three system checks small. They cover toolbar and voice modes, adjacent tabs, and visible controls on a fictional sidebar and library catalog. The runner calls the toolbar handler, feeds synthetic speech to the local recognizer, and loads the extension in disposable Chromium. It leaves the real microphone and browser session alone.
+
+Run `./check --haiku` for three real requests with fictional data. Check that ambiguity produces a clarification without a click, that a unique status selects the right thread, and that the available book opens via the correct one of two identical buttons.
+
+Use the existing Linux Iris speech environment and native host manifests, uv, and FFmpeg with Flite. If the Playwright browser is missing, run `uv run --no-project --with playwright==1.66.1 playwright install chromium --no-shell`.
+
+No unit tests, CI, extra documentation, packaging or release work. Report how to run the prototype and what failed in the thread.

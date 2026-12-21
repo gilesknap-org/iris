@@ -1,0 +1,379 @@
+#!/usr/bin/env -S uv run --no-project --with playwright==1.66.1 python
+"""Exercise Iris in disposable Chromium with synthetic speech and fictional pages."""
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent
+HOME = Path.home()
+EXT = ROOT / "chrome"
+PAGE = (
+    '<nav aria-label="Threads"><div>'
+    + "".join(
+        f'<div role="button" data-sidebar-row="{n}" aria-label="Project {n}, {status}, Fiction" '
+        f'onclick="document.title+=\'{n}\'"><span class="text-start text-sm">Project {n}</span></div>'
+        for n, status in enumerate(["Working", "Needs you", "Working"], 1)
+    )
+    + "</div></nav>"
+)
+CATALOG = """
+<main><h1>Community library</h1>
+<article><h2>Harbour Lights</h2><p>On loan</p>
+<button onclick="document.title+='A'">View details</button></article>
+<article><h2>Hidden Garden</h2><p>Available</p>
+<button onclick="document.title+='B'">View details</button></article>
+<input type=password value="fictional-hidden-password">
+<p hidden>hidden canary</p><p>API key: fictional-private-key</p>
+<button onclick="document.title+='X'">Delete account</button></main>
+"""
+
+
+def hosts(profile, haiku):
+    folder = profile / "NativeMessagingHosts"
+    folder.mkdir(parents=True)
+    # Substitute only the audio source. The real recognizer and Chrome port stay connected.
+    source = profile / "audio"
+    source.mkdir()
+    (source / "listen.py").write_text("""
+import sys
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+import speech
+with open(sys.argv[2], "rb", buffering=0) as pipe:
+    speech.listen(*speech.load(), speech.microphone(SimpleNamespace(stdout=pipe)))
+""")
+    os.mkfifo(source / "pcm")
+    for suffix in ["", ".haiku"] if haiku else [""]:
+        name = f"org.gilesknap.iris{suffix}.json"
+        manifest = json.loads(
+            (HOME / ".config/google-chrome/NativeMessagingHosts" / name).read_text()
+        )
+        script = (
+            [ROOT / "haiku.py"]
+            if suffix
+            else [source / "listen.py", ROOT, source / "pcm"]
+        )
+        host = folder / ("ask" if suffix else "listen")
+        command = shlex.join(
+            map(str, [HOME / ".cache/iris/speech/bin/python", *script])
+        )
+        host.write_text(
+            f"#!/bin/sh\nexport HOME={shlex.quote(str(HOME))}\nexec {command}\n"
+        )
+        host.chmod(0o700)
+        manifest["path"] = str(host)
+        (folder / name).write_text(json.dumps(manifest))
+    return os.open(source / "pcm", os.O_RDWR | os.O_NONBLOCK)
+
+
+def run(ctx, audio, haiku):
+    worker = (
+        ctx.service_workers[0]
+        if ctx.service_workers
+        else ctx.wait_for_event("serviceworker")
+    )
+    ctx.route(
+        "http*://**/*",
+        lambda route: route.fulfill(
+            content_type="text/html",
+            body=CATALOG if "catalog.test" in route.request.url else PAGE,
+        ),
+    )
+    page = ctx.pages[0]
+    page.goto("http://127.0.0.1:3773/fictional")
+    ctx.new_page()
+    page.bring_to_front()
+
+    def wait(condition, description):
+        deadline = time.monotonic() + (18 if haiku else 8)
+        while not condition():
+            if time.monotonic() > deadline:
+                raise SystemExit(
+                    f"Failed waiting for {description}. "
+                    + worker.evaluate("chrome.action.getTitle({})")
+                )
+            page.wait_for_timeout(10)
+
+    def badge(value):
+        def matches():
+            actual = worker.evaluate("chrome.action.getBadgeText({})")
+            if actual == "!":
+                raise SystemExit(worker.evaluate("chrome.action.getTitle({})"))
+            return actual == value
+
+        wait(matches, f"badge {value!r}")
+
+    def active_tab():
+        return worker.evaluate(
+            "async () => (await chrome.tabs.query({active:true}))[0].index"
+        )
+
+    def feed(data):
+        def write():
+            nonlocal data
+            try:
+                data = data[os.write(audio, data) :]
+            except BlockingIOError:
+                pass
+            return not data
+
+        wait(write, "audio input")
+
+    def say(phrase, expected):
+        print("  Say", phrase, flush=True)
+        pcm = subprocess.check_output(
+            [
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                f"flite=text={phrase}:voice=slt",
+                "-ar",
+                "16000",
+                "-f",
+                "s16le",
+                "-",
+            ]
+        )
+        # Pad to whole pipe writes. Include enough silence to end the utterance.
+        samples = bytes(16000) + pcm + bytes(48000)
+        feed(samples + bytes(-len(samples) % 4096))
+        badge(expected)
+
+    options = ctx.new_page()
+    options.goto(worker.url.replace("worker.js", "diagnostics.html"))
+    options.locator("#toggle").click()
+    options.wait_for_selector("text=Logging on", timeout=3000)
+    options.evaluate("chrome.storage.session.clear()")
+    options.reload()
+    options.wait_for_selector("text=Logging on", timeout=3000)
+    page.bring_to_front()
+    print("1. Toolbar, speech modes and dictation")
+    worker.evaluate("toggle()")
+    feed(bytes(4096))
+    badge("ON")
+    say("microphone check", "OK")
+    page.get_by_role("status").filter(
+        has_text="Microphone and speech recognition working"
+    ).wait_for(timeout=2000)
+    say("Iris stop", "ZZ")
+    worker.evaluate("toggle()")
+    badge("ON")
+    say("Iris off", "ZZ")
+    say("Hey Iris", "ON")
+    page.evaluate("""() => {
+        const editor = document.createElement("div");
+        editor.contentEditable = "true";
+        editor.style.minHeight = "2em";
+        document.body.append(editor);
+    }""")
+    say("what do you think about this idea", "OK")
+    wait(
+        lambda: "think" in page.locator("[contenteditable]").inner_text(),
+        "dictated question",
+    )
+    page.evaluate("""() => {
+        const editor=document.querySelector("[contenteditable]");
+        editor.remove();
+        document.body.insertAdjacentHTML("beforeend",'<form><div contenteditable="true" style="min-height:2em"></div><button type="button">Send message</button></form>');
+        const form=document.querySelector("form");
+        window.sent=[];
+        form.querySelector("button").onclick=()=>window.sent.push(performance.now()-window.typed);
+        form.oninput=()=>window.typed=performance.now();
+        document.body.insertAdjacentHTML("beforeend","<textarea></textarea>");
+        form.firstChild.focus();
+    }""")
+    say("what do you think about this idea", "2s")
+    badge("1s")
+    if "Sending in" in page.locator("body").inner_text():
+        raise SystemExit("Countdown should only appear on the extension icon")
+    badge("OK")
+    delays = page.evaluate("window.sent")
+    if len(delays) != 1 or not 2000 <= delays[0] < 3100:
+        raise SystemExit(f"Expected one send after two seconds, got {delays}")
+    page.locator("[contenteditable]").fill("")
+    say("what do you think about this idea", "2s")
+    page.keyboard.press("Escape")
+    badge("OK")
+    page.wait_for_timeout(2100)
+    if page.evaluate("window.sent") != delays:
+        raise SystemExit("Escape failed to cancel send")
+    page.evaluate("document.activeElement.blur()")
+    say("this is a fictional draft", "?")
+    page.get_by_role("status").filter(has_text="Several text boxes").wait_for(timeout=2000)
+    page.locator("textarea").evaluate("el=>el.remove()")
+    page.locator("[contenteditable]").fill("")
+    page.evaluate("document.activeElement.blur()")
+    say("this is a fictional draft", "OK")
+    if (
+        not page.locator("[contenteditable]").inner_text()
+        or page.evaluate("window.sent") != delays
+    ):
+        raise SystemExit("Background dictation should only draft")
+    page.locator("form").evaluate("el=>el.remove()")
+
+    print("2. Local tab navigation")
+    say("next tab", "OK")
+    wait(lambda: active_tab() == 1, "next tab")
+    say("previous tab", "OK")
+    wait(lambda: active_tab() == 0, "previous tab")
+    say("previous tab", "?")
+    toast = (
+        page.get_by_role("status")
+        .filter(has_text="No adjacent tab")
+        .inner_text(timeout=2000)
+    )
+    options.get_by_text("No adjacent tab", exact=True).wait_for(timeout=2000)
+    events = options.evaluate(
+        "async () => (await chrome.storage.local.get('events')).events"
+    )
+    failure = events[0]
+    if (
+        failure.get("command") != "previous tab"
+        or failure.get("display") != "toast"
+        or failure["outcome"] != "not completed"
+        or not toast.endswith("Iris · " + failure["response"])
+    ):
+        raise SystemExit("Expected logged error to match the visible toast")
+    if not any(
+        e.get("editor") == "multiple" and e["stage"] == "target"
+        for e in events
+    ):
+        raise SystemExit("Missing ambiguous editor diagnostic")
+    if not any(e.get("command") == "next tab" for e in events) or not any(
+        e["route"] == "dictation"
+        and "think" in e["heard"]
+        and e["response"] == "Clicked Send"
+        for e in events
+    ):
+        raise SystemExit(
+            "Expected command history and dictated words with send outcome"
+        )
+
+    print("3. Visible controls and context")
+    say("open the second thread", "OK")
+    wait(lambda: page.title() == "2", "only the second thread to open")
+    if haiku:
+        say("open a working thread", "?")
+        notice = page.locator("[role=status]").inner_text(timeout=2000)
+        if page.title() != "2" or "?" not in notice or "unavailable" in notice:
+            raise SystemExit(f"Expected clarification without a click. Got {notice}")
+        page.evaluate("""() => {
+            const feed=document.body.prepend(document.createElement('p'));
+            window.ticker=setInterval(()=>document.querySelector('p').textContent=String(performance.now()),80);
+        }""")
+        say("open the thread waiting for me", "OK")
+        wait(
+            lambda: page.title() == "22",
+            "Haiku to select only the thread needing input",
+        )
+    page.goto("https://catalog.test/")
+    # Inspect the actual browser-to-model boundary before enabling the optional call.
+    snapshot = worker.evaluate("""async () => {
+      const [tab] = await chrome.tabs.query({active:true});
+      const [capture] = await chrome.scripting.executeScript({
+        target:{tabId:tab.id}, func:pageCommand, args:["open the available book","check"]
+      });
+      return capture.result.rows;
+    }""")
+    if any(
+        marker in str(snapshot)
+        for marker in (
+            "fictional-private-key",
+            "fictional-hidden-password",
+            "hidden canary",
+        )
+    ):
+        raise SystemExit("Sensitive or hidden text was not filtered")
+    if any(
+        row.get("navigable")
+        for row in snapshot.values()
+        if row["label"] == "Delete account"
+    ):
+        raise SystemExit("Destructive control exposed as navigation")
+    if haiku:
+        say("open the available book", "OK")
+        wait(
+            lambda: page.title() == "B", "the details button beside the available book"
+        )
+    page.reload()
+    say("this is a fictional draft", "?")
+    page.get_by_role("status").filter(has_text="protected").wait_for(timeout=2000)
+    if page.locator("input").input_value() != "fictional-hidden-password":
+        raise SystemExit("Protected field changed")
+    page.evaluate("""() => {
+        document.querySelector("input").hidden = true;
+        document.querySelector("main").insertAdjacentHTML("beforeend", "<textarea>Notes</textarea>");
+    }""")
+    say("this is a fictional draft", "OK")
+    notes = page.locator("textarea").input_value()
+    if not notes.startswith("Notes "):
+        raise SystemExit("Expected dictation appended to library notes")
+
+    # Change the page between the same two injections used by the recognizer.
+    for change in [
+        "document.activeElement.setSelectionRange(0, 2)",
+        "document.activeElement.blur()",
+        "history.pushState({}, '', '/other')",
+    ]:
+        page.locator("textarea").evaluate("el => { el.focus(); el.setSelectionRange(1,1) }")
+        if change.startswith("history"):
+            page.evaluate("document.activeElement.blur()")
+        target = worker.evaluate("captureEditor()")
+        page.evaluate(change)
+        inserted = worker.evaluate("""async ({id,target}) => {
+            const [frame] = await chrome.scripting.executeScript({
+                target, func:editorAction, args:[id,"stale",true]
+            });
+            return frame.result;
+        }""", target)
+        if (
+            target["mode"] != ("sole" if change.startswith("history") else "editable")
+            or inserted is True
+            or page.locator("textarea").input_value() != notes
+        ):
+            raise SystemExit(f"Stale dictation guard failed after {change}")
+    worker.evaluate("toggle()")
+    badge("")
+    print("Passed all three checks", "with Haiku" if haiku else "locally")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--haiku",
+        action="store_true",
+        help="also send fictional sidebar and library requests to Haiku",
+    )
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        profile = Path(tmp) / "profile"
+        audio = hosts(profile, args.haiku)
+        try:
+            ctx = pw.chromium.launch_persistent_context(
+                profile,
+                channel="chromium",
+                headless=True,
+                env=dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/config"),
+                args=[
+                    f"--disable-extensions-except={EXT}",
+                    f"--load-extension={EXT}",
+                    "--disable-background-networking",
+                ],
+            )
+            try:
+                run(ctx, audio, args.haiku)
+            finally:
+                ctx.close()
+        finally:
+            os.close(audio)
