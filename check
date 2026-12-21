@@ -974,6 +974,82 @@ def run(ctx, audio, haiku, keys):
         "document.activeElement.value === 'Unfinished notes'"
     ):
         raise SystemExit("Panel navigation misfired or disturbed the focused editor")
+    # A closed pane does not reveal what it contains. Exercise both kinds
+    # of model response locally without depending on a particular proposal.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="this.ariaPressed=true;workspace.hidden=false;document.title+='P'">Toggle right panel</button>
+      <div hidden id="workspace" role="region" aria-label="Workspace panel">
+        <div role="group" aria-label="Open a surface">
+          <div><div><button onclick="document.title+='F'">Files <kbd>F</kbd></button></div></div>
+          <div><button aria-keyshortcuts="L" onclick="document.title+='L'">Linked items L</button></div>
+          <div><button aria-label="Side chat S" onclick="document.title+='S'">Side chat <kbd>S</kbd></button></div>
+          <button disabled onclick="document.title+='X'">News</button>
+          <button aria-label="History" onclick="document.title+='X'">Delete history</button>
+          <button aria-pressed="false" onclick="document.title+='X'">Sync</button>
+          <form><button onclick="document.title+='X'">Orders</button></form>
+          <button onclick="document.title+='X'">Room B</button>
+        </div>
+        <div role="group" aria-label="Actions"><button onclick="document.title+='X'">Billing</button></div>
+      </div>
+      <div role="group" aria-label="Open a view"><button onclick="document.title+='X'">Notes</button></div>
+    """)
+    page.locator("textarea").focus()
+    def panel_request(command, proposal=None):
+        return worker.evaluate("""async ([command, proposal]) => {
+          const [tab] = await chrome.tabs.query({active:true});
+          const run = async (...args) => (await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand, args:[command,"fixture",...args]
+          }))[0].result;
+          const first = await run();
+          if (!proposal) return first;
+          const key = Object.keys(first.rows).find(k=>first.rows[k].label==="Toggle right panel");
+          return run([proposal, proposal==="open" ? key : "", "Which pane?"]);
+        }""", [command, proposal])
+    for proposal in ("open", "clarify"):
+        result = panel_request("open files", proposal)
+        if (result.get("category") != "destination-hidden" or
+                "open right panel" not in result["error"] or page.title()):
+            raise SystemExit("Expected guidance without opening an unknown pane")
+    phrase("open right panel")
+    for name in ("files", "linked items", "side chat"):
+        phrase("open " + name)
+    for name in ("news", "history", "sync", "orders", "billing", "notes"):
+        phrase("open " + name, "?")
+    if "rows" not in panel_request("open room"):
+        raise SystemExit("Stripped a real part of a button label")
+    if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Grouped pane navigation changed the wrong control or editor")
+
+    # Shared visible content is not evidence that every view is active.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-expanded="false" aria-controls="charts" aria-description="Rainfall"
+        onclick="document.title+='P';this.ariaExpanded=true;charts.hidden=false">Weather panel</button>
+      <aside hidden id="charts" aria-label="Weather panel">
+        <button aria-pressed="true" aria-controls="plot" onclick="document.title+='X'">Wind</button>
+        <button aria-pressed="false" aria-controls="plot" onclick="document.title+='R'">Rainfall</button>
+        <section role="region" aria-label="Rainfall" id="plot">Graph</section>
+        <div role="group" aria-label="Switch to a view">
+          <button onclick="document.title+='T'">Temperature</button>
+        </div>
+      </aside>
+      <section role="region" aria-label="Files">
+        <button aria-expanded="false" aria-controls="details" onclick="document.title+='F'">Files</button>
+        <div id="details">Preview</div>
+      </section>
+      <aside aria-label="Clouds">
+        <button role="tab" aria-controls="sky" onclick="document.title+='C'">Clouds</button>
+        <div id="sky">Sky</div>
+      </aside>
+      <aside><h2>Projects</h2></aside>
+      <a href="#projects" onclick="event.preventDefault();document.title+='A'">Projects</a>
+    """)
+    page.locator("textarea").focus()
+    for name in ("rainfall", "wind", "rainfall", "temperature", "files", "clouds", "projects"):
+        phrase("open " + name)
+    if page.title() != "PRRTFCA" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Visible content masked a destination or reopened an active view")
     page.set_content("""
       <header><span id="legend">Forecast</span></header>
       <main contenteditable="true">Weather notes</main>

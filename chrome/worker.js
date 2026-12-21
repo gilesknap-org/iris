@@ -613,6 +613,7 @@ async function navigate(
     args: [command, id, reply],
   });
   if (!last?.result) throw Error("Page changed. Please repeat the request");
+  if (trace && last.result.category) trace.category = last.result.category;
   if (last.result.error) throw Error(last.result.error);
   context.answer = last.result.answer;
   return last.result.text;
