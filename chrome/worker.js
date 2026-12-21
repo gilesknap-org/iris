@@ -582,6 +582,8 @@ function toggle() {
         } else if (addressed && phrase && generalQuestion(command, phrase)) {
           if (sensitive.test(transcript) || sensitive.test(phrase))
             throw Error("Sensitive request withheld");
+          if (!command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
+            throw Error("Try asking “What is on this page?” or “Summarize this page”");
           context.target = target.target;
           if (log) {
             log.entry.route = "Haiku";
@@ -801,9 +803,10 @@ function generalQuestion(command, phrase) {
   const request = command.replace(/^(can|could) you (please )?/, "");
   // Page references take priority over general descriptions and questions.
   if (
+    /\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$/.test(request) ||
     /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
     /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|is visible$|are visible$)\b/.test(command) ||
-    /\b(which|what(?! is | are )|this|the|my|current|these|those|any|how many) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar)\b/.test(request)
+    /\b(which|what(?! is | are )|this|the|my|current|these|those|any|how many) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
   )
     return false;
 

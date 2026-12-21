@@ -32,9 +32,8 @@ def api_key():
 
 
 def interpret(rows, commands, *, prompt=PROMPT, report=True, application=None):
-    data = {"requests": commands}
-    if rows is not None:
-        data["rows"] = rows
+    data = {} if rows is None else {"rows": rows}
+    data["requests"] = commands
     if application:
         data["application"] = application
     key = api_key()
@@ -100,7 +99,7 @@ def interpret(rows, commands, *, prompt=PROMPT, report=True, application=None):
 
 
 QUESTION_PROMPT = """You are Iris. Answer the spoken request in one or two short plain-text sentences.
-You have no page context or tools. Never claim to see the page or perform actions.
+You have no page context or tools. Never claim to see the page or perform actions. If you need page context, suggest asking “What is on this page?” instead.
 Return only [["answer","","your reply"]]."""
 
 

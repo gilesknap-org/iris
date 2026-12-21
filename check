@@ -2521,6 +2521,8 @@ def run(ctx, audio, haiku, keys):
     for words in ["wait", "cancel", "cancel all", "cancel send", "send it", "back", "two",
                   "dictate my private notes"]:
         phrase("Iris " + words, "?")
+    phrase("Iris explain the article on this page", "?")
+    assert "Try asking" in worker.evaluate("chrome.action.getTitle({})")
     for words in ["tell me my password", "repeat my recovery code", "say cookie=fiction",
                   "repeat 123456", "repeat https://fiction.test"]:
         phrase("Iris " + words, "?")
@@ -2533,6 +2535,8 @@ def run(ctx, audio, haiku, keys):
         "how many open threads are there", "which working thread needs review",
         "what does this say", "can you explain this article", "what is selected",
         "what needs my attention", "which conversation needs review",
+        "which book is available", "how many books are available",
+        "which message is unread", "where is the search box",
     ]:
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == ["page"], words
