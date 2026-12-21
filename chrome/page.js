@@ -675,10 +675,13 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     return [...regions.values()].sort((a, b) => order.indexOf(a.side) - order.indexOf(b.side));
   };
   // Build the same non-interactive reference for Help and timed answers.
-  const directory = (topic, sections, exit) => {
+  const directory = (topic, sections, inGuide = false) => {
+    const exit = inGuide ? "Close help" : "Back";
     const content = element("div");
+    if (inGuide && topic === "controls")
+      element("div", content, "Outside Help, say “Iris show controls” for a timed list.");
     if (!sections.length) {
-      content.textContent = "No eligible " + topic + " in this view.";
+      element("div", content, "No eligible " + topic + " in this view.");
       return content;
     }
     element("div", content, "Say “" + exit + "”, then “Iris click” + a label. For duplicates, answer first to fifth.");
@@ -701,7 +704,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   };
   const answerList = (topic) => {
     const sections = list(topic);
-    const content = directory(topic, sections, "Back");
+    const content = directory(topic, sections);
     // Unlike Help, timed answers live outside the shadow root. Reset
     // page layout rules before showNotice attaches this response.
     for (const node of [content, ...all(content, "*")])
@@ -716,79 +719,125 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     // Each row pairs a speakable example with its effect. The overview is
     // deliberately independent of the longer explanations on topic pages.
     const overview = [
-      ["Navigation", ["Navigation", "Panes"], [
+      ["Getting around", ["Navigation", "Panes"], [
         ["Open a new tab", "Blank browser tab"],
-        ["Open a new tab to example dot org", "Visit a domain"],
-        ["Next tab / Previous tab", "Switch tabs"],
-        ["Scroll up / down", "Move through a page"],
-        ["Open / Click / Select Library", "Use a label"],
-        ["Go to / Switch to / Expand Files", "Open a view"],
-        ["Iris show / view Files", "Reveal a view"],
-        ["Toggle side panel", "Reverse its state"],
-        ["Turn on / off dark mode", "Set a preference"],
-        ["Open second project", "By region order"],
-      ], "Prefix page requests with “Iris” while editing."],
-      ["Dictation & sending", ["Dictation"], [
-        ["Speak in a field", "Auto Enter after 2s if enabled"],
-        ["Dictate open Files", "Insert literal words"],
-        ["Wait / Cancel send", "Pause auto Enter"],
+        ["Open a new tab to example dot org", "Visit a site"],
+        ["Next tab", "Switch right"],
+        ["Previous tab", "Switch left"],
+        ["Scroll down", "Move down the page"],
+        ["Scroll up", "Move up the page"],
+        ["Iris click Settings", "Use a visible label"],
+        ["Iris open Notifications", "Open a view"],
+        ["Iris expand Details", "Reveal a section"],
+        ["Iris open second project", "Choose by position"],
+        ["Iris switch project to Atlas", "Name before a comma"],
+      ]],
+      ["Writing & sending", ["Dictation"], [
+        ["See you tomorrow", "Dictate in a field"],
+        ["Dictate next tab", "Insert “next tab” literally"],
+        ["Wait", "Pause automatic Enter"],
         ["Cancel", "Remove recent dictation"],
         ["Cancel all", "Ask to clear the field"],
         ["Send it", "Enter in a nonempty field"],
-        ["Press Enter / Hit Enter", "Unchanged draft only"],
-      ], "Say draft commands alone, without “Iris”."],
-      ["Focus & targeting", ["Controls"], [
-        ["Iris show controls", "List clickable labels"],
-        ["Iris show panes", "List views and states"],
-        ["Iris what controls are visible", "Also “Tell me”"],
-        ["Iris which buttons are visible", "Also links or panels"],
-        ["Focus Notes / Focus on Notes", "Pick a field"],
-        ["Set focus to / on Notes", "Same by label"],
+        ["Press Enter", "Unchanged draft only"],
         ["Iris dictate here", "Pin this field"],
         ["Iris clear dictation target", "Forget defaults"],
-        ["Switch project to Atlas", "Name before a comma"],
-      ], "Prefix page requests with “Iris” while editing."],
-      ["Keyboard", ["Keyboard"], [
-        ["Tab / Shift Tab", "Next / previous focus"],
-        ["Arrow left / right / up / down", "Move"],
-        ["Page up / down", "Move a page"],
-        ["Press Home / End", "Jump to a boundary"],
-        ["Space / Backspace / Press Delete", "Edit"],
-        ["Enter / Escape (Esc)", "Direct keys"],
-        ["Press A / Hit 7 / Press F2", "A–Z, 0–9, F1–F12"],
-        ["Control C / Alt X / Shift A", "Modifier + key"],
-        ["Control plus Shift P", "Combine modifiers"],
+      ], "Say draft commands without “Iris”. Auto-send can press Enter after two seconds."],
+      ["Focus & controls", ["Controls"], [
+        ["Iris show visible controls", "List clickable labels"],
+        ["Iris show panes", "List views and states"],
+        ["Iris focus Search", "Pick a field by label"],
+        ["Tab", "Focus the next control"],
+        ["Shift Tab", "Focus the previous control"],
+        ["Iris toggle side panel", "Reverse its state"],
+        ["Iris turn on dark mode", "Enable a preference"],
+        ["Iris turn off dark mode", "Disable a preference"],
+      ], "Start page requests with “Iris” while editing to avoid dictating labels."],
+      ["Keys & shortcuts", ["Keyboard"], [
+        ["Arrow left", "Also right, up and down"],
+        ["Page down", "Move one page down"],
+        ["Page up", "Move one page up"],
+        ["Press Home", "Jump to the start"],
+        ["Press End", "Jump to the end"],
+        ["Space", "Insert a space"],
+        ["Backspace", "Erase before the caret"],
+        ["Press Delete", "Erase after the caret"],
+        ["Enter", "Press Enter directly"],
+        ["Escape", "Press Escape"],
+        ["Press F2", "Keys A–Z, 0–9 and F1–F12"],
+        ["Control plus Shift P", "Add Ctrl, Alt or Shift to a key"],
       ]],
       ["Hints & choices", ["Hints"], [
-        ["Iris show links", "Hint codes for 15s"],
-        ["Iris list buttons", "Numbered choices"],
-        ["Iris show me a list of tabs", "By type or region"],
-        ["Iris give me a list of links", "Also “Iris show link list”"],
+        ["Iris show links", "Hint codes for 15 seconds"],
+        ["Iris list buttons", "Choices by type"],
+        ["Iris list projects", "Choices by region"],
         ["In dialogs only", ""],
         ["Click Delta Foxtrot", "Choose hint DF"],
-        ["First … fifth", "Duplicate labels"],
-        ["Two / Option 2 / The second one", "List 1–10"],
-        ["Switch to two / One about Atlas", "Number or words"],
-        ["Yes / No", "Confirm or decline in 10s"],
-        ["Back / Cancel", "Leave or decline"],
+        ["The second one", "Duplicates, first to fifth"],
+        ["Option two", "List items 1–10"],
+        ["The one about travel", "Match words in a list"],
+        ["Yes", "Confirm within 10 seconds"],
+        ["No", "Decline"],
+        ["Cancel", "Dismiss hints or choices"],
       ]],
-      ["Listening & help", ["Listening"], [
-        ["Iris / Hey Iris", "Wake from standby"],
-        ["Iris stop / Iris off", "Standby"],
-        ["Mic check / Microphone check", "Test speech"],
+      ["Voice & help", ["Listening", "Aliases"], [
+        ["Hey Iris", "Wake from standby"],
+        ["Iris stop", "Enter standby"],
+        ["Mic check", "Test recognition"],
         ["Help", "Open this guide"],
         ["In dialogs only", ""],
-        ["Say a topic / Help", "Topic / overview"],
-        ["Scroll up / down", "Help or response"],
-        ["Back / Close help", "Return / dismiss"],
-        ["Escape", "Help, hints or response"],
+        ["Aliases", "See other ways to say it"],
+        ["Scroll down", "Read Help or a response"],
+        ["Scroll up", "Read earlier lines"],
+        ["Back", "Return or dismiss"],
+        ["Close help", "Leave this guide"],
         ["Close", "Dismiss a response"],
-        ["Stop / Never mind", "Leave a numbered list"],
+        ["Stop", "Leave a numbered list"],
       ]],
     ];
     const topics = {
       Panes: null,
       Controls: null,
+      Aliases: [
+        ["Opening a view", [
+          ["Iris open Settings", "Iris show Settings · Iris view Settings · Iris go to Settings"],
+          ["Iris select Settings", "Iris switch to Settings"],
+          ["Open a new tab", "Open a new browser tab"],
+          ["Open a new tab to example dot org", "Open a new tab and go to example dot org"],
+        ]],
+        ["Fields & dictation", [
+          ["Iris focus Search", "Iris focus on Search · Iris set focus to Search · Iris set focus on Search"],
+          ["Wait", "Cancel send"],
+          ["Press Enter", "Hit Enter. Both need an unchanged draft. Bare Enter presses the key directly."],
+        ]],
+        ["Keys & shortcuts", [
+          ["Press F2", "Hit F2"],
+          ["Arrow left", "Left arrow · Press left"],
+          ["Space", "Space bar"],
+          ["Escape", "Esc"],
+          ["Control plus Shift P", "Control Shift P · Ctrl Shift P"],
+        ]],
+        ["Finding controls", [
+          ["Iris show visible controls", "Iris show controls · Iris which buttons are visible · Iris what controls can I click · Iris tell me which links are visible"],
+          ["Iris show panes", "Iris show panels"],
+          ["Iris list buttons", "Iris give me a list of buttons · Iris show me a list of buttons · Iris show button list"],
+        ]],
+        ["Dialog replies", [
+          ["Option two", "Two · Number two · Switch to two · The second one"],
+          ["The one about travel", "The one with travel · Travel"],
+          ["Stop", "Never mind · Back · Cancel (numbered lists)"],
+          ["Close", "Back · Cancel · Escape (responses)"],
+          ["No", "Back · Cancel (during confirmation)"],
+        ]],
+        ["Listening & Help", [
+          ["Hey Iris", "Iris"],
+          ["Iris stop", "Iris off"],
+          ["Mic check", "Microphone check"],
+          ["Panes", "Panels · Pains (in Help)"],
+          ["Close help", "Cancel · Escape"],
+          ["Help", "Back also returns from a topic."],
+        ]],
+      ],
       Navigation: [
         ["Browser tabs", [
           ["Open a new browser tab", "Open a blank tab in this window."],
@@ -797,21 +846,21 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           ["Scroll up / Scroll down", "Move through a scrollable area."],
         ]],
         ["Visible destinations", [
-          ["Iris open Library", "Use a visible label. Try Show, View, Select, Go to or Switch to."],
-          ["Iris click View details", "If asked, say “the second one”."],
-          ["Switch project to Atlas", "Match the name before a comma."],
-          ["Open second project", "Use first through fifth in a uniform Projects region."],
+          ["Iris open Notifications", "Use a visible label. Try Show, View, Select, Go to or Switch to."],
+          ["Iris click Settings", "If asked, say “the second one”."],
+          ["Iris switch project to Atlas", "Match the name before a comma."],
+          ["Iris open second project", "Use first through fifth in a uniform Projects region."],
         ]],
         ["Panes & settings", [
-          ["Expand Files", "Reveal a named view."],
-          ["Toggle side panel", "Change a panel’s current state."],
-          ["Turn on dark mode", "Try Turn off or Switch to light mode."],
+          ["Iris expand Details", "Reveal a named view."],
+          ["Iris toggle side panel", "Change a panel’s current state."],
+          ["Iris turn on dark mode", "Try Turn off or Switch to light mode."],
           ["Iris show panes", "Inspect available views before acting."],
         ]],
       ],
       Dictation: [
         ["Starting", [
-          ["Focus Notes", "Use a unique label. Set focus to Notes also works."],
+          ["Iris focus Search", "Use a unique field label."],
           ["Iris dictate here", "Pin the focused field for this site."],
           ["Iris clear dictation target", "Forget pinned and learned targets."],
           ["Dictate next tab", "Insert “next tab” literally."],
@@ -846,7 +895,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           ["Enter", "Direct key. Press Enter and Hit Enter require an unchanged draft."],
         ]],
         ["Combinations", [
-          ["Press A / Hit 7 / Press F2", "Use Press or Hit for single letters, digits, F1–F12, Home, End and Delete."],
+          ["Press F2", "Use Press or Hit for single letters, digits, F1–F12, Home, End and Delete."],
           ["Ctrl C / Alt X / Shift A", "Add Control, Alt or Shift before a key."],
           ["Control plus Shift P", "Combine modifiers. “Plus” is optional."],
           ["Control W", "Closing shortcuts can ask for Yes or No. Keep the intended Linux window focused."],
@@ -906,11 +955,13 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       b{font-weight:560} p span{color:#d2caea;text-align:right;font-size:.94em}
       strong{display:block;color:#8cebdd;font-size:13px;margin:7px 0 3px}
       footer,small{display:block;color:#d2caea;font-size:14px;margin-top:10px}
-      .detail:has(aside:nth-child(4)){grid-template-columns:repeat(auto-fit,minmax(min(100%,max(350px,40%)),1fr))}
+      .detail:has(aside:nth-child(4):last-child){grid-template-columns:repeat(auto-fit,minmax(min(100%,max(350px,40%)),1fr))}
       .detail p{display:grid;gap:3px;padding:10px 0}
       .detail p span{text-align:left}
-      @media(max-height:800px) and (min-width:1150px){
-        section{font-size:14px;line-height:1.25}p{padding:2px 0}aside{padding:7px 12px}
+      @media(min-width:1150px){
+        section{font-size:clamp(14px,1.7dvh,15px);line-height:1.25}
+        p{padding:clamp(1px,1dvh - 6px,4px) 0}
+        aside{padding:clamp(7px,3dvh - 14px,14px) 14px}
         nav{padding:8px 16px}article{padding:8px 12px}footer,small{margin-top:5px}h2{margin-bottom:4px}main{gap:9px}
       }
       @media(max-width:540px){
@@ -985,7 +1036,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       body.replaceChildren();
       if (!topic) {
         cards(overview, false);
-        element("footer", body, "Haiku · Try “Iris describe this page”, “Iris next project” or “Iris previous project”. Read, summarise, find, questions, Jump to, Take me to and unmatched requests may use Haiku.");
+        element("footer", body, "Haiku · Try “Iris describe this page” or “Iris next project”. Questions, summaries, searches and unmatched navigation or lists may use the model.");
       } else if (topics[topic]) {
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
       } else {
@@ -998,7 +1049,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           if (signature === previous) return;
           previous = signature;
           const scroll = body.scrollTop;
-          body.replaceChildren(directory(word, sections, "Close help"));
+          body.replaceChildren(directory(word, sections, true));
           body.scrollTop = scroll;
         };
         refresh();
