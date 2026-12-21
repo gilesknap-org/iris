@@ -671,11 +671,16 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           item.el === after[i].el && item.identity === after[i].identity,
       );
     };
+    // A plain collapsed disclosure can be opened by its full name. Its
+    // expanded state is part of the identity checked above.
+    const disclosure = row.expanded !== undefined;
     if (
       original.visibility ||
       original.preference ||
-      row.on !== undefined ||
-      el.matches("summary,[aria-pressed],[aria-checked],[aria-expanded],[role=switch]") ||
+      (disclosure &&
+        (byNumber || !opening || row.on !== false || isPanel(controlled(el)))) ||
+      el.matches("summary,[aria-pressed],[aria-checked],[role=switch]") ||
+      /^toggle( |$)/.test(norm(row.label)) ||
       panel.test(panelName(row.label))
     ) return !byNumber && unchangedRegion() ? current : undefined;
     if (byNumber) {
@@ -687,14 +692,23 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     const request = target.replace(/^(?:jump to|take me to) (?:the )?/, "");
     const subject = request
       .replace(/^(?:me )?(?:the|my) /, "")
+      .replace(/ please$/, "")
       .replace(/ (?:in (?:the )?sidebar|now)$/, "");
-    const kind = subject.split(" ").at(-1);
-    const phrase =
-      kind === row.role || norm(row.region || "").endsWith(" " + kind + "s")
-        ? subject.slice(0, -kind.length).trim()
-        : subject
-            .replace(/^(?:thread|folder|tab|page|view|link|button|item) (?:called |named |about )?/, "")
-            .replace(/ (?:thread|folder|tab|page|view|link|button|item)$/, "");
+    const noun =
+      /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
+    const words = subject.split(" ");
+    const kind = words.at(-1);
+    if (
+      noun.test(kind) ||
+      kind === row.role ||
+      norm(row.region || "").endsWith(" " + kind + "s")
+    )
+      words.pop();
+    else if (noun.test(words[0])) {
+      words.shift();
+      if (/^(called|named|about)$/.test(words[0])) words.shift();
+    }
+    const phrase = words.join(" ");
     const matching = (list) => {
       const controls = list.filter(({ row }) => row.navigable);
       const name = (item) => norm(item.row.label.split(",")[0]);
@@ -703,6 +717,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         const exact = controls.filter((item) => name(item) === words);
         if (exact.length) return exact;
       }
+      if (disclosure) return [];
       for (const words of candidates) {
         const partial = controls.filter((item) =>
           (" " + name(item) + " ").includes(" " + words + " "),

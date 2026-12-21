@@ -2500,12 +2500,22 @@ def run(ctx, audio, haiku, keys):
 
     folders = """
       <p id="feed">Quiet</p>
-      <nav><button id="other">Notes</button>
-        <button aria-expanded="false" onclick="document.title+='F'">Source files</button>
+      <nav aria-label="Sidebar"><button id="other">Notes, Ready</button>
+        <button id="dest" aria-expanded="false" onclick="document.title+='F'">Source files</button>
       </nav>
     """
     live_request(folders, "open the source files folder", "feed.textContent='News'", "F")
-    live_request(folders, "open the source files folder", update, "")
+    notes = "other.textContent='Notes, Waiting';"
+    live_request(folders, "open the source files folder", notes, "F")
+    live_request(folders, "open the source files folder", notes + "dest.ariaExpanded='true'", "")
+    live_request(folders, "open the source folder", notes, "")
+    pane = folders.replace('id="dest"', 'id="dest" aria-controls="files"') + '<aside hidden id="files"></aside>'
+    live_request(pane, "open the source files folder", notes, "")
+    sidebar = folders.replace('aria-expanded="false"', '')
+    for noun in ["project", "chat", "conversation", "file", "section", "document", "channel"]:
+        live_request(sidebar, f"open the source files {noun}", notes, "F")
+    live_request(sidebar, "switch to source files thread please", notes, "F")
+    live_request(sidebar, "open source files production please", notes, "")
 
     # Keep the buttons in place while the library recycles the rows.
     page.set_content("""
