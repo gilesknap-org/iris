@@ -584,7 +584,7 @@ function pageCommand(command, id, reply, dialogue) {
           true,
         );
       const { options } = menu;
-      const words = norm(dialogue.answer);
+      const words = norm(dialogue.answer).replace(/^switch to /, "");
       const number = words.replace(/^(?:number |option )/, "");
       const names = "one two three four five six seven eight nine ten".split(
         " ",

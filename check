@@ -688,9 +688,21 @@ def run(ctx, audio, haiku, keys):
         rows[1].setAttribute("aria-label", "Keyboard shortcuts");
         rows[2].setAttribute("aria-label", "Keyboard layout");
     }""")
-    phrase(request)
+    short = "Iris show thread list"
+    phrase("fictional draft", "2s")
+    phrase(short)
     menu = page.get_by_role("status").filter(has_text="Visible destinations")
     menu.wait_for(timeout=2000)
+    numbered = menu.inner_text()
+    phrase("switch to two")
+    assert page.title() == "3"
+    assert page.locator("textarea").input_value() == "fictional draft"
+    assert worker.evaluate("!pending")
+    page.locator("textarea").fill("")
+    page.evaluate("document.title = ''")
+    phrase(request)
+    menu.wait_for(timeout=2000)
+    assert menu.inner_text() == numbered
     assert "1. Keyboard shortcuts" in menu.inner_text()
     assert "2. Keyboard layout" in menu.inner_text() and not page.title()
     page.evaluate("""() => {
@@ -734,11 +746,14 @@ def run(ctx, audio, haiku, keys):
     phrase("begin:", "MIC")
     menu.get_by_role("button").click()
     wait(closed, "dismissed while listening")
-    phrase("finish:two", "?")
+    phrase("finish:switch to two", "?")
     assert page.title() == "323" and not page.locator("textarea").input_value()
     phrase(request)
     worker.evaluate("offerDialogue({...dialogue, expires: Date.now() + 30})")
     wait(closed, "worker expiry")
+    menu.wait_for(state="hidden", timeout=2000)
+    phrase("Iris two", "?")
+    assert page.title() == "323"
     phrase(request)
     ctx.pages[1].bring_to_front()
     wait(closed, "manual tab switch")
@@ -778,6 +793,10 @@ def run(ctx, audio, haiku, keys):
     page.locator("nav [role=button]").first.evaluate("el => el.setAttribute('aria-label', 'Other')")
     phrase("two", "?")
     assert page.title() == "2X"
+    page.reload()
+    phrase(short)
+    phrase("switch to 3")
+    assert page.title() == "3"
     page.reload()
     say("open the second thread", "OK")
     wait(lambda: page.title() == "2", "only the second thread to open")
@@ -824,8 +843,15 @@ def run(ctx, audio, haiku, keys):
     phrase("one", "?")
     assert not page.title()
     page.reload()
+    phrase("Iris show button list")
+    menu.wait_for(timeout=2000)
+    numbered = menu.inner_text()
+    phrase("2")
+    assert page.title() == "B"
+    page.reload()
     phrase("Iris list buttons")
     menu.wait_for(timeout=2000)
+    assert menu.inner_text() == numbered
     assert "1. Harbour Lights" in menu.inner_text() and "Delete" not in menu.inner_text()
     assert not page.title()
     phrase("the one about hidden garden")
