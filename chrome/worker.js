@@ -272,7 +272,7 @@ function toggle() {
       if (
         unmatched &&
         phrase &&
-        /^[\s\p{P}]*(?:mm|umm|ah|hmm)[\s\p{P}]*$/iu.test(transcript)
+        /^[\s\p{P}]*(?:mm|umm?|ah|hmm)[\s\p{P}]*$/iu.test(transcript)
       ) {
         // Keep the send interrupted and restore any paused choice deadline.
         if (choosing && choosing === dialogue) offerDialogue(choosing);
@@ -463,9 +463,11 @@ function toggle() {
         return log?.finish("cancelled", "Empty follow-up. Draft kept");
       }
       if (/^(press|hit) enter$/.test(phrase)) draft = "now";
+      // Addressed controls arrive as phrases. Only accept holds this way.
+      const hold = draft || (interrupted && addressed && phrase);
+      if (["wait", "hold on", "cancel send"].includes(hold))
+        return feedback("OK", "Draft kept", { active }, log, "cancelled");
       if (draft) {
-        if (["wait", "hold on", "cancel send"].includes(draft))
-          return feedback("OK", "Draft kept", { active }, log, "cancelled");
         if (draft === "cancel all") {
           const saved = retained;
           if (target.mode !== "editable")

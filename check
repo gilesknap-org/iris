@@ -1219,18 +1219,19 @@ def run(ctx, audio, haiku, keys, navigation=None):
     rich = page.locator("[contenteditable=true]")
     rich.fill("")
     phrase("keep this draft", "2s")
-    for sound in ["Mm.", "UMM…", "ah!", "HMM", "Hmm.", "hmm", "“Hmm?”"]:
+    for sound in ["Um", "“UM!”", "Mm.", "UMM…", "ah!", "HMM", "Hmm.", "hmm", "“Hmm?”"]:
         phrase(sound, "ON")
     page.wait_for_timeout(2100)
     if rich.inner_text() != "keep this draft" or page.evaluate("sent") != delays:
         raise SystemExit("Standalone mumble changed or sent the draft")
     rich.fill("")
-    phrase("dictate hmm", "2s")
-    phrase("wait")
-    if rich.inner_text() != "hmm":
-        raise SystemExit("Explicit dictation lost a standalone mumble")
-    rich.fill("")
-    for words in ["Hmm, let me think", "Umm, I’ll check", "yes", "no", "uh-huh"]:
+    for sound in ("um", "hmm"):
+        phrase("dictate " + sound, "2s")
+        phrase("wait")
+        if rich.inner_text() != sound:
+            raise SystemExit("Explicit dictation lost a standalone mumble")
+        rich.fill("")
+    for words in ["Um, let me think", "Hmm, let me think", "Umm, I’ll check", "yes", "no", "uh-huh"]:
         phrase(words, "2s")
         phrase("wait")
         if rich.inner_text() != words:
@@ -1271,10 +1272,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
     badge("OK")
     if len(page.evaluate("sent")) != 4:
         raise SystemExit("Equivalent caret after render blocked Enter")
-    for hold in ("Wait", "Cancel send", "Hold on."):
+    for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on"):
         rich.fill("")
         phrase("fictional opening", "2s")
         phrase(hold)
+        assert "Draft kept" in worker.evaluate("chrome.action.getTitle({})"), hold
         page.wait_for_timeout(2100)
         if rich.inner_text() != "fictional opening" or len(page.evaluate("sent")) != 4:
             raise SystemExit(f"{hold} failed to keep the draft unsent")
