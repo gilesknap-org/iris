@@ -920,6 +920,7 @@ def run(ctx, audio, haiku, keys):
       <aside id="discussion" hidden>Discussion</aside>
       <button aria-expanded="false" aria-controls="shelf" aria-description="Files, Linked Items"
         onclick="document.title+='P';this.ariaExpanded=true;setTimeout(()=>shelf.hidden=false,60)">Library panel</button>
+      <aside><h2>Files</h2></aside>
       <aside id="shelf" hidden>
         <button role="tab" onclick="document.title+='F';this.ariaSelected=true">Files</button>
         <button role="tab" onclick="document.title+='L'">Linked Items</button>
@@ -979,6 +980,7 @@ def run(ctx, audio, haiku, keys):
     page.set_content("""
       <textarea>Draft</textarea>
       <button aria-pressed="false" onclick="this.ariaPressed=true;workspace.hidden=false;document.title+='P'">Toggle right panel</button>
+      <aside aria-label="Files">Unrelated heading</aside>
       <div hidden id="workspace" role="region" aria-label="Workspace panel">
         <div role="group" aria-label="Open a surface">
           <div><div><button onclick="document.title+='F'">Files <kbd>F</kbd></button></div></div>
@@ -1003,6 +1005,10 @@ def run(ctx, audio, haiku, keys):
           }))[0].result;
           const first = await run();
           if (!proposal) return first;
+          if (proposal === "choices") {
+            const choices = Object.keys(first.rows).filter(k=>["Guide","Manual"].includes(first.rows[k].label));
+            return run(["clarify",choices.join(","),"Which one?"]);
+          }
           const key = Object.keys(first.rows).find(k=>first.rows[k].label==="Toggle right panel");
           return run([proposal, proposal==="open" ? key : "", "Which pane?"]);
         }""", [command, proposal])
@@ -1020,6 +1026,62 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Stripped a real part of a button label")
     if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Grouped pane navigation changed the wrong control or editor")
+
+    # The same chooser label must survive hint and clarification rescans.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <a href="#guide" aria-describedby="help" onclick="event.preventDefault();document.title+='G'">Guide</a>
+      <span id="help">Links open in a new tab</span>
+      <a href="#manual" aria-expanded="true" onclick="event.preventDefault();document.title+='M'">Manual</a>
+      <a href="#chat" aria-current="true" onclick="event.preventDefault();document.title+='C'">Chat</a>
+      <button aria-pressed="false" aria-controls="chat" onclick="document.title+='X'">Toggle chat</button>
+      <aside id="chat" hidden></aside>
+      <aside aria-label="Tools panel">
+        <div role="group" aria-label="Open a view">
+          <button aria-keyshortcuts="V" onclick="document.title+='X'">Viewer V</button>
+        </div>
+      </aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris show links")
+    phrase("click delta foxtrot")
+    phrase("open manual")
+    phrase("open chat")
+    result = panel_request("open documentation", "choices")
+    if not result.get("error"):
+        raise SystemExit("Expected model clarification")
+    phrase("the first one")
+    if page.title() != "GMCG":
+        raise SystemExit("Hint, ordinary link, exact match or clarification failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-controls="files" onclick="document.title+='X'">Files</button>
+      <aside aria-label="Files" id="files">
+        <button aria-controls="files" onclick="document.title+='X'">Close</button>
+      </aside>
+      <div role="tablist">
+        <span id="hidden" hidden>Close hidden canary</span><span id="name">Reports</span>
+        <button aria-label="Charts" aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button aria-label="Reports" aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button onclick="document.title+='A'">Reports</button>
+        <button onclick="document.title+='B'">Reports</button>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    phrase("open files")
+    if panel_request("open charts").get("category") != "incomplete":
+        raise SystemExit("Accepted an incomplete reference through its fallback label")
+    snapshot = panel_request("open documentation")["rows"]
+    if "hidden canary" in str(snapshot) or sum(
+        row.get("navigable", False) for row in snapshot.values() if row["label"] == "Reports"
+    ) != 2:
+        raise SystemExit("Incomplete label disclosed or eligible for navigation")
+    phrase("open reports", "?")
+    phrase("the first one")
+    if page.title() != "A":
+        raise SystemExit("Closed an open pane or selected an incomplete label")
 
     # Shared visible content is not evidence that every view is active.
     page.set_content("""

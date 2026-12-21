@@ -145,15 +145,21 @@ function pageCommand(command, id, reply, revealed) {
       tainted.add(el.closest("p,li,tr,dl,label,div,section") || owner);
     text.set(owner, clean((text.get(owner) || "") + " " + node.data));
   }
-  const referencedText = (el, attribute) =>
-    clean(el?.getAttribute(attribute))
-      .split(/\s+/)
-      .map((id) => {
-        const node = document.getElementById(id);
-        return node && !privateNode(node) ? text.get(node) : "";
-      })
-      .join(" ")
-      .trim();
+  // Never assemble a partial accessible name from the visible subset of
+  // its references. Missing or hidden words could reverse the action.
+  const referencedText = (el, attribute) => {
+    const ids = clean(el?.getAttribute(attribute));
+    if (!ids) return "";
+    const parts = [];
+    for (const id of ids.split(/\s+/)) {
+      const node = document.getElementById(id);
+      const part = text.get(node);
+      if (!part || privateNode(node) || clean(node.textContent) !== part)
+        return null;
+      parts.push(part);
+    }
+    return parts.join(" ");
+  };
   const label = (el) =>
     clean(
       el?.getAttribute("aria-label") ||
@@ -250,7 +256,6 @@ function pageCommand(command, id, reply, revealed) {
       // New panel evidence authorizes only a named request, never a
       // contextual model choice or an unrelated toggle command.
       const groupedDestination =
-        opening &&
         title.length <= 150 &&
         !toggle &&
         !el.closest("a") &&
@@ -319,7 +324,19 @@ function pageCommand(command, id, reply, revealed) {
           ) ||
           !!el.closest("nav,[role=navigation],[role=tablist]") ||
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
+      const name = referencedText(el, "aria-labelledby");
+      const checkDescription =
+        !link &&
+        (groupedDestination ||
+          panel.test(effect) ||
+          toggle ||
+          el.matches("[role=tab],[aria-controls],[aria-expanded]") ||
+          !!el.closest("[role=tablist],[role=toolbar]"));
+      const description = checkDescription
+        ? referencedText(el, "aria-describedby")
+        : "";
       if (el.closest("[aria-disabled=true],:disabled")) reason = "disabled";
+      else if (name === null || description === null) reason = "incomplete";
       else if (
         el.closest("form") ||
         el.form ||
@@ -330,9 +347,9 @@ function pageCommand(command, id, reply, revealed) {
               title,
               text.get(el),
               el.title,
-              referencedText(el, "aria-labelledby"),
-              el.getAttribute("aria-description"),
-              referencedText(el, "aria-describedby"),
+              name,
+              checkDescription ? el.getAttribute("aria-description") : "",
+              description,
             ].join(" "),
           ),
         )
@@ -630,6 +647,7 @@ function pageCommand(command, id, reply, revealed) {
   }
   function unavailable(reason) {
     const messages = {
+      incomplete: "I can’t verify the whole control label. Check it manually.",
       disabled: "That control is disabled. Try again when it is enabled.",
       action: "That control could submit or change data. Review it manually.",
       toggle: "I can’t verify that switch opens a pane. Check it manually.",
@@ -661,25 +679,36 @@ function pageCommand(command, id, reply, revealed) {
       );
     const row = rows[key];
     const destination = controlled(el);
+    const paneControl =
+      (!link && row.role !== "link") || el.matches("[role=tab]");
+    const controlledName =
+      destination &&
+      (clean(destination.getAttribute("aria-label")) ||
+        referencedText(destination, "aria-labelledby") ||
+        text.get(destination.querySelector(headings)));
     if (
       opening &&
+      paneControl &&
       (row.selected ||
         row.current ||
         row.on === true ||
         /^(hide|collapse) /i.test(row.label) ||
         (el.matches("summary") && el.parentElement.open) ||
-        // A visible shared container says nothing about its active view.
+        // A shared container alone cannot identify the active view. Its
+        // own name can distinguish a matching pane from sibling views.
         (destination &&
           row.on === undefined &&
           !el.matches("[role=tab],[aria-selected],[aria-pressed],[aria-expanded]") &&
           visible(destination) &&
-          !all(root, "[aria-controls]").some(
-            (other) => other !== el && controlled(other) === destination,
-          )))
+          ((controlledName && panelName(controlledName) === panelName(row.label)) ||
+            !all(root, "[aria-controls]").some(
+              (other) => other !== el && controlled(other) === destination,
+            ))))
     )
       return { text: row.label + " is already open" };
     if (
       opening &&
+      paneControl &&
       /^toggle /i.test(row.label) &&
       row.on === undefined &&
       (!destination || destination.checkVisibility())
@@ -690,7 +719,7 @@ function pageCommand(command, id, reply, revealed) {
       );
     if (
       el.matches("[aria-pressed],[role=switch],[aria-checked]") ||
-      (panel.test(panelName(row.label)) && row.on !== undefined)
+      (paneControl && panel.test(panelName(row.label)) && row.on !== undefined)
     ) {
       if (
         (!navigate && !followup) ||
@@ -743,22 +772,18 @@ function pageCommand(command, id, reply, revealed) {
           (/^switch /.test(command) && norm(row.label.split(",")[0]) === target)
         );
       });
-      if (
-        opening &&
-        !matches.length &&
-        all(revealed ? pane.container : root, panelRoles).some(
-          (el) =>
-            visible(el) &&
-            !el.closest(excluded) &&
-            !privateNode(el) &&
-            norm(label(el) || text.get(el.querySelector(headings)) || "") ===
-              target,
-        )
-      )
-        return { text: "That pane is already open" };
-      const exact = matches.filter((k) => rows[k].navigable);
+      const eligible = matches.filter((k) => rows[k].navigable);
+      const literal = eligible.filter((k) => norm(rows[k].label) === target);
+      const exact = literal.length ? literal : eligible;
       if (!exact.length && matches.length) {
-        if (opening && matches.some((k) => /^(hide|collapse) /i.test(rows[k].label)))
+        if (
+          opening &&
+          matches.some(
+            (k) =>
+              entries[k - 1].reason === "unverified" &&
+              /^(hide|collapse) /i.test(rows[k].label),
+          )
+        )
           return { text: "That pane is already open" };
         return unavailable(entries[matches[0] - 1].reason);
       }
