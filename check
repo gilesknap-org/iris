@@ -1191,14 +1191,24 @@ def run(ctx, audio, haiku, keys, navigation=None):
             or "private reply" in str(event)):
         raise SystemExit("Password field changed or leaked text")
     page.locator("form button").focus()
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        globalThis.hintCalls = 0;
+        chrome.runtime.sendNativeMessage = (host, ...args) => {
+            if (host.endsWith(".haiku")) hintCalls++;
+            return send(host, ...args);
+        };
+        globalThis.restoreHints = () => { chrome.runtime.sendNativeMessage = send };
+    }""")
     for code, selector in [
         ("delta sierra", "[contenteditable]"),
         ("delta lima", "textarea:not([readonly])"),
     ]:
-        phrase("Iris show links")
+        phrase("Iris showlinks" if code == "delta sierra" else "Iris show links")
         phrase("click " + code)
         if not page.locator(selector).evaluate("el => el === document.activeElement"):
             raise SystemExit("Wrong editor hint target")
+    assert worker.evaluate("restoreHints(); hintCalls") == 0
     phrase("Iris show links")
     page.locator("[contenteditable]").evaluate("el => el.ariaReadOnly = 'true'")
     phrase("click delta sierra", "?")
@@ -1691,7 +1701,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             const root=chrome.dom.openOrClosedShadowRoot(host);
             const body=root.querySelector("article");
             if (name) {
-              const b=[...root.querySelectorAll("button")].find(b=>b.textContent===name);
+              const b=[...root.querySelectorAll("button")].find(b=>b.textContent===name || b.firstElementChild?.textContent===name);
               b.scrollIntoView({block:"nearest"});
               const r=b.getBoundingClientRect();
               return [r.x+r.width/2,r.y+r.height/2];
@@ -3509,7 +3519,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.set_viewport_size({"width": 1280, "height": 720})
     if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
         raise SystemExit("Overview should use one complete example per action")
-    for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
+    for example in ["Iris show panes", "Iris show links", "Iris close popup", "Iris dictate here", "Press Enter",
                     "Cancel all", "In dialogs only", "Haiku", "Iris respond with a short greeting", "Iris off", "Next tab",
                     "Go back", "Go forward", "Scroll to start", "Scroll to end", "Iris show controls"]:
         if example not in guide()[0]:
@@ -3561,7 +3571,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.mouse.click(*guide("Controls"))
             content, _, fits, _, _ = guide()
             if (not fits or "Iris show controls" not in content or names[0] not in content or names[-1] not in content
-                    or content.count("Iris click") != 1 or "first to fifth" not in content):
+                    or "Click five" not in content or "1. view 0" not in content):
                 raise SystemExit("Missing grouped controls or horizontal overflow")
             if width == 1280 and not all(area in content for area in ("Left", "Centre", "Right")):
                 raise SystemExit("Missing screen areas")
@@ -3587,6 +3597,128 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.mouse.click(*guide("Close help"))
             if guide() or not page.evaluate("document.activeElement.value === 'Existing draft'"):
                 raise SystemExit("Help disturbed the focused draft")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    for topic, group in [("panes", "aside"), ("controls", "nav")]:
+        page.set_content("""
+          <textarea>Existing draft</textarea>
+          <form onsubmit="window.sent=true;return false"><button>Send</button></form>
+        """ + "".join(
+            f'<{group} aria-label="{name}"><button role="tab" onclick="window.hits.push({i})">{label}</button></{group}>'
+            for i, (name, label) in enumerate([("North", "Map"), ("South", "Map"), ("East", "Files")])
+        ))
+        page.evaluate("window.hits = []; document.querySelector('textarea').focus()")
+        phrase("help")
+        phrase(topic)
+        assert "1. map" in guide()[0] and "2. map" in guide()[0]
+        phrase("open map")
+        assert "Several matches" in guide()[0]
+        phrase("send it")
+        phrase("Iris close popup")
+        assert guide() and not page.evaluate("window.sent || hits.length")
+        page.locator("[role=tab]").first.evaluate("el => el.replaceWith(el.cloneNode(true))")
+        phrase("click one")
+        assert guide() and not page.evaluate("hits.length")
+        wait(lambda: "4. map" in guide()[0], "new number for replacement")
+        phrase("click one")
+        assert guide() and not page.evaluate("hits.length")
+        page.locator("[role=tab]").last.evaluate("el => el.disabled = true")
+        phrase("click three")
+        assert guide() and not page.evaluate("hits.length")
+        page.locator("[role=tab]").last.evaluate("el => el.disabled = false")
+        phrase("click two")
+        assert not guide() and page.evaluate("hits") == [1]
+        phrase("help")
+        phrase(topic)
+        phrase("open files")
+        assert not guide() and page.evaluate("hits") == [1, 2]
+        phrase("help")
+        phrase(topic)
+        page.mouse.click(*guide("1. map"))
+        assert not guide() and page.evaluate("hits") == [1, 2, 0]
+        assert page.evaluate("document.activeElement.value === 'Existing draft' && !window.sent")
+
+    page.set_content("""
+      <textarea>Unsent</textarea>
+      <dialog><button id="outer">Options</button>
+        <div hidden role="menu" onkeydown="if(event.key==='Escape'){event.stopPropagation();this.hidden=true}">
+          <button id="inner">Details</button></div>
+      </dialog>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris close popup", "?")
+    page.evaluate("document.querySelector('dialog').showModal()")
+    page.evaluate("inner.parentElement.hidden=false; inner.focus()")
+    phrase("Iris close popup")
+    assert page.evaluate("document.activeElement === outer && outer.closest('dialog').open")
+    assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
+    phrase("Iris close pop up")
+    assert page.evaluate("document.activeElement.value === 'Unsent' && !document.querySelector('dialog').open")
+    phrase("Iris close popup", "?")
+    assert page.evaluate("document.activeElement.value === 'Unsent'")
+    page.evaluate("""() => {
+      document.body.insertAdjacentHTML("beforeend", '<div popover id="options">Options</div><div popover id="other">Other</div>');
+      document.querySelector("#options").showPopover();
+    }""")
+    begin_speech()
+    page.evaluate("document.querySelector('#other').showPopover()")
+    phrase("finish:Iris close popup", "?")
+    assert page.locator("#other:popover-open").count() == 1
+    phrase("Iris close popup")
+    assert page.evaluate("document.activeElement.value === 'Unsent'")
+    for words, literal in [("showlinks", "showlinks"), ("dictate Iris showlinks", "Iris showlinks")]:
+        page.locator("textarea").fill("")
+        phrase(words, "2s")
+        assert page.locator("textarea").input_value() == literal
+        phrase("cancel")
+    # Only repeated labels need neighbouring text to distinguish their rows.
+    page.set_content("""
+      <section><p>Current count 1</p><button role="tab" onclick="window.visits++">Forecast</button></section>
+      <nav><a href="https://other.test/a">Maps</a><a href="https://other.test/b">Maps</a></nav>
+    """)
+    page.evaluate("window.visits = 0")
+    for answer in ("click one", "open forecast"):
+        phrase("help")
+        phrase("controls")
+        assert "1. forecast" in guide()[0]
+        page.locator("p").evaluate("el => el.textContent += ' more'")
+        page.wait_for_timeout(1100)
+        assert "1. forecast" in guide()[0]
+        page.locator("p").evaluate("el => el.textContent += ' now'")
+        phrase(answer)
+        assert not guide()
+    assert page.evaluate("visits") == 2
+    phrase("help")
+    phrase("controls")
+    phrase("open maps")
+    assert "Several matches" in guide()[0]
+    phrase("click two")
+    assert "click the link on the page" in guide()[0]
+    phrase("close help")
+
+    # The listbox belongs to the focused input even when a wrapper positions it.
+    page.set_content("""
+      <textarea>Unsent</textarea>
+      <div hidden role="dialog" onkeydown="if(event.key==='Escape')setTimeout(()=>this.hidden=true,250)">
+        <div style="position:fixed;top:100px">
+          <input role="combobox" aria-expanded="true" aria-controls="places" value="Partial"
+            onkeydown="if(event.key==='Escape' && this.ariaExpanded==='true'){
+              event.stopPropagation(); this.ariaExpanded=false; places.hidden=true}">
+          <div style="position:absolute"><div role="listbox" id="places">North</div></div>
+        </div>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris close popup", "?")
+    page.evaluate("""() => {
+      document.querySelector('[role=dialog]').hidden=false;
+      document.querySelector('input').focus();
+    }""")
+    phrase("Iris close popup")
+    assert page.evaluate("places.hidden && document.activeElement.value === 'Partial'")
+    assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
+    phrase("Iris close popup")
+    assert page.evaluate("document.querySelector('[role=dialog]').hidden && document.activeElement.value === 'Unsent'")
+
     # Only the utterance may leave the worker, even with a focused draft.
     for url, question, expected in [
         ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),

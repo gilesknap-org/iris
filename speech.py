@@ -75,6 +75,8 @@ def route(words, awake, transcript):
     command = re.sub(r"^please ", "", command)
     command = re.sub(r"^opened ", "open ", command)
     command = re.sub(r"^switched to ", "switch to ", command)
+    if wake and command == "showlinks":
+        command = "show links"
     if endpoint := SCROLL_ENDPOINT.fullmatch(command):
         direction = endpoint[1] or endpoint[2]
         command = "scroll to top" if direction in ("top", "start", "beginning", "up") else "scroll to bottom"
@@ -89,7 +91,7 @@ def route(words, awake, transcript):
         emit(draft=words, transcript=transcript)
     elif (
         command == "help"
-        or (wake and command in ("dictate here", "clear dictation target"))
+        or (wake and command in ("dictate here", "clear dictation target", "close popup", "close pop up"))
         or (wake and re.fullmatch(r"(?:give me (?:a |the )?list of|list) .{1,160}", command))
         or COMMAND.fullmatch(command)
     ):

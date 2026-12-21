@@ -52,7 +52,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
   }
   const isScroll = (word) => /^scroll (up|down|to top|to bottom)$/.test(word);
-  if (state.guide && command !== "guide refresh") {
+  if (state.guide && command !== "guide refresh" && id !== "guide select") {
     state.guide.render(command);
     return { text: "Help", keepNotice: true };
   }
@@ -860,22 +860,36 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         row.current && "current",
         matches.length > 1 && (matches.indexOf(k) + 1) + " of " + matches.length,
       ].filter(Boolean).join(" · ");
-      regions.get(title).lines.push({ name, status });
+      regions.get(title).lines.push({ name, status, key: k });
     }
     const order = ["Left", "Centre", "Right"];
     return [...regions.values()].sort((a, b) => order.indexOf(a.side) - order.indexOf(b.side));
   };
-  // Build the same non-interactive reference for Help and timed answers.
-  const directory = (topic, sections, inGuide = false) => {
-    const exit = inGuide ? "Close help" : "Back";
+  // Keep DOM bindings inside this document. Coordinates and generated
+  // group numbers may change as other controls arrive or disappear.
+  function binding(key, title) {
+    const item = entries[key - 1];
+    const { el, identity, group, region } = item;
+    // Nearby text distinguishes repeated controls, but a changing status
+    // beside a unique control does not change its destination.
+    const description = choiceContext(item) === undefined ? undefined : context.get(group);
+    return { el, group, region, root, destination: controlled(el),
+      signature: JSON.stringify([location.href, identity, title, description]) };
+  }
+  function matchesBinding(a, b) {
+    return Object.keys(a).every((key) => a[key] === b[key]);
+  }
+  const directory = (topic, sections, choose) => {
     const content = element("div");
-    if (inGuide && topic === "controls")
+    if (choose && topic === "controls")
       element("div", content, "Outside Help, say “Iris show controls” for a timed list.");
     if (!sections.length) {
       element("div", content, "No eligible " + topic + " in this view.");
       return content;
     }
-    element("div", content, "Say “" + exit + "”, then “Iris click” + a label. For duplicates, answer first to fifth.");
+    element("div", content, choose
+      ? "Click an entry or say “Click five” or “Open Files”. Use the number for duplicate labels."
+      : "Say “Back”, then “Iris click” + a label. For duplicates, answer first to fifth.");
     const columns = element("div", content);
     columns.style.cssText = "columns:3 310px;column-gap:16px;margin-top:14px";
     for (const { title, lines } of sections) {
@@ -883,10 +897,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       card.style.cssText = "break-inside:avoid;background:#322951;border-radius:10px;padding:12px 16px;margin-bottom:12px";
       const heading = element("div", card, title);
       heading.style.cssText = "color:#8cebdd;font-weight:650;margin-bottom:6px";
-      for (const { name, status } of lines) {
-        const line = element("div", card);
+      for (const item of lines) {
+        const { name, status } = item;
+        const line = element(choose ? "button" : "div", card);
         line.style.cssText = "display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #ffffff18;break-inside:avoid";
-        element("span", line, name);
+        if (choose) {
+          line.style.cssText += ";width:100%;text-align:left;padding:6px;margin-top:3px";
+          line.onmousedown = (event) => event.preventDefault();
+          line.onclick = () => choose(item);
+        }
+        element("span", line, choose ? item.number + ". " + name : name);
         if (status) element("span", line, status).style.cssText =
           "color:#d4c8ff;font-size:0.9em;text-align:right";
       }
@@ -905,7 +925,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       [title, ...lines.map(({ name, status }) => [name, status].filter(Boolean).join(" · "))].join("\n"));
     return { text: summary.join("\n\n") || content.textContent, answer: true };
   };
-  if (command === "guide refresh") return list(id);
+  if (command === "guide refresh") {
+    const sections = list(id);
+    for (const section of sections)
+      for (const item of section.lines) item.binding = binding(item.key, section.title);
+    return sections;
+  }
   if (command === "help" && id !== "hint") {
     // Each row pairs a speakable example with its effect. The overview is
     // deliberately independent of the longer explanations on topic pages.
@@ -938,6 +963,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       ["Focus & controls", ["Controls"], [
         ["Iris show controls", "List clickable labels"],
         ["Iris show panes", "List views and states"],
+        ["Iris close popup", "Dismiss one popup"],
         ["Click Settings", "Use a visible label"],
         ["Open Notifications", "Open a view"],
         ["Expand Details", "Reveal a section"],
@@ -998,6 +1024,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Open Settings", "Iris view Settings"],
           ["Iris show panes", "Iris show panels"],
           ["Iris show controls", "Iris show buttons"],
+          ["Iris show links", "Also recognises “Iris showlinks”."],
         ]],
         ["Keys & listening", [
           ["Press F2", "Hit F2"],
@@ -1037,6 +1064,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Yes", "Save the previewed route. Say No to discard it."],
         ]],
         ["Panes & settings", [
+          ["Iris close popup", "Dismiss the active popup. Repeat for another layer."],
           ["Expand Details", "Reveal a named view."],
           ["Toggle side panel", "Change a panel’s current state."],
           ["Turn on dark mode", "Enable a visible preference."],
@@ -1212,6 +1240,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       parent.append(b);
     }
     let inTopic = false;
+    let select;
+    const numbers = new Map();
+    let nextNumber = 1;
+    function spokenNumber(n) {
+      const small = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+      const tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+      if (n < 20) return small[n];
+      if (n >= 100 && n < 1000)
+        return small[Math.floor(n / 100)] + " hundred" + (n % 100 ? " " + spokenNumber(n % 100) : "");
+      if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? " " + small[n % 10] : "");
+    }
     function render(word) {
       if (["close help", "escape", "cancel"].includes(word)) return close();
       if (isScroll(word)) return scrollArea(body, word, 0.8);
@@ -1221,9 +1260,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       );
       if (word === "back" && !inTopic) return close();
       if (!topic && word !== "back" && word !== "help") {
+        if (select) return select(norm(word));
         head.textContent = "Iris · Say a topic, Back or Close help";
         return;
       }
+      select = null;
       inTopic = !!topic;
       clearInterval(timer);
       head.textContent = "Iris · " + (topic || "Say a topic · Close help to try commands");
@@ -1243,15 +1284,47 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
       } else {
         let previous;
+        let choices = [];
+        const choose = (item, verb = "click", byLabel = false) => {
+          if (!host.isConnected || !choices.includes(item)) return;
+          const result = pageCommand(verb + " " + item.name, "guide select",
+            { item, topic: word, byLabel, close });
+          if (host.isConnected)
+            head.textContent = result?.error || result?.text || "Target changed. Check the list and try its current number.";
+        };
+        select = (reply) => {
+          const label = reply.replace(/^(click|open) /, "");
+          const number = label.replace(/^number /, "");
+          // A retired number must never fall through to a numeric label.
+          const index = numbers.get(number);
+          const numbered = choices.find((item) => item.number === index);
+          const matches = choices.filter((item) => item.name === label || item.name === reply);
+          if (!numbered && (index || matches.length !== 1)) {
+            head.textContent = matches.length > 1 ? "Several matches. Say Click and the number."
+              : "Say a topic, Back or Close help, or check the list and say Click and the number.";
+            return;
+          }
+          choose(numbered || matches[0], reply.startsWith("open ") ? "open" : "click", !numbered);
+        };
         const refresh = () => {
           if (!host.isConnected) return close();
           const sections = pageCommand("guide refresh", word);
           if (!Array.isArray(sections)) return;
-          const signature = JSON.stringify(sections);
+          const current = sections.flatMap((section) => section.lines);
+          for (const item of current) {
+            const old = choices.find((x) => matchesBinding(x.binding, item.binding));
+            item.number = old?.number ?? nextNumber++;
+            if (!old) {
+              numbers.set(String(item.number), item.number);
+              numbers.set(spokenNumber(item.number), item.number);
+            }
+          }
+          const signature = JSON.stringify(sections, (key, value) => key === "binding" ? undefined : value);
           if (signature === previous) return;
           previous = signature;
+          choices = current;
           const scroll = body.scrollTop;
-          body.replaceChildren(directory(word, sections, true));
+          body.replaceChildren(directory(word, sections, choose));
           body.scrollTop = scroll;
         };
         refresh();
@@ -1622,11 +1695,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     if (
       link &&
       new URL(link.href).origin !== location.origin &&
-      norm(command.replace(/^(open|click|go to|view) /, "")) !==
-        norm(rows[key].label)
+      ((id === "guide select" && !reply.byLabel) ||
+        norm(command.replace(/^(open|click|go to|view) /, "")) !== norm(rows[key].label))
     )
       return notice(
-        "For an external link, say “open” followed by its exact label.",
+        id === "guide select" && !reply.byLabel
+          ? "External links need a unique label. Say Open and its label, or close Help and click the link on the page."
+          : "For an external link, say “open” followed by its exact label.",
         true,
       );
     const row = rows[key];
@@ -1679,6 +1754,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           return { text: row.label + " is already " + (row.on ? "on" : "off") };
       }
     }
+    if (id === "guide select") reply.close();
     el.click();
     return {
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
@@ -1695,6 +1771,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       target,
       expires: Date.now() + 12000,
     };
+  }
+  if (id === "guide select") {
+    const { item, topic, byLabel } = reply;
+    const matches = list(topic).flatMap(({ title, lines }) =>
+      lines.filter((line) => line.name === item.name)
+        .map(({ key }) => ({ key, binding: binding(key, title) })));
+    if (byLabel && matches.length !== 1) return;
+    const live = matches.find((line) => matchesBinding(item.binding, line.binding));
+    if (live) return activate(live.key);
+    return;
   }
   if (selectedKey) return activate(selectedKey);
   if (!reply) {
