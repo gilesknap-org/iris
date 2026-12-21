@@ -2442,6 +2442,48 @@ def run(ctx, audio, haiku, keys):
         "dest.setAttribute('aria-controls','different')",
     ]:
         live_request(threads, switch, update + change, "")
+    for region in ["Sidebar", "Threads list"]:
+        live_request(threads.replace("Threads", region), switch, update, "T")
+    related = threads.replace("</nav>", """
+        <button onclick="document.title+='B'">Build, Ready</button>
+        <button onclick="document.title+='X'">Archive Build orchestration</button>
+        </nav>""")
+    for request in [
+        "jump to the build orchestration thread", "take me to build orchestration",
+        "switch to thread build orchestration", "open the thread called build orchestration",
+        switch,
+    ]:
+        live_request(related, request, update, "T")
+        live_request(related, request, update, "", proposal=2)
+    live_request(related, "open build", update, "B", proposal=2)
+    live_request(related, "open build", update, "")
+    live_request(related, "open build production", update, "", proposal=2)
+    live_request(threads, switch, "dest.textContent='Build orchestration, Waiting'", "")
+
+    folders = """
+      <p id="feed">Quiet</p>
+      <nav><button id="other">Notes</button>
+        <button aria-expanded="false" onclick="document.title+='F'">Source files</button>
+      </nav>
+    """
+    live_request(folders, "open the source files folder", "feed.textContent='News'", "F")
+    live_request(folders, "open the source files folder", update, "")
+
+    # Keep the buttons in place while the library recycles the rows.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <article><p>Harbour Lights</p><button onclick="document.title+='X'">View details</button></article>
+      <article><p>Hidden Garden</p><button onclick="document.title+='X'">View details</button></article>
+    """)
+    page.locator("textarea").focus()
+    phrase("click view details", "?")
+    page.evaluate("""() => {
+        const [a, b] = document.querySelectorAll("article p");
+        [a.textContent, b.textContent] = [b.textContent, a.textContent];
+    }""")
+    phrase("the second one", "?")
+    assert not page.title() and page.evaluate("document.activeElement.value === 'Draft'")
+
     routes = """
       <ul><li id="other"><a href="#bus">Bus map</a></li>
       <li><a href="#rail" id="dest" onclick="event.preventDefault();document.title+='R'">

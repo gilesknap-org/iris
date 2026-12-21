@@ -584,6 +584,31 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     if (chosen.length < 100 && item.row.navigable === undefined)
       chosen.push(item);
   const entries = items.filter((x) => chosen.includes(x));
+  // Keep visible row text local. A repeated button can stay in place while
+  // the item beside it changes, even when there is no heading.
+  const context = new Map();
+  for (const { group, row, title } of items) {
+    if (!group || row.navigable !== undefined) continue;
+    if (!context.has(group)) context.set(group, []);
+    context.get(group).push(title);
+  }
+  for (const [group, words] of context) context.set(group, JSON.stringify(words));
+  // Undefined means a unique label. Null means indistinguishable duplicates.
+  function choiceContext(item) {
+    const peers = entries.filter(
+      (peer) => peer !== item && peer.row.navigable && peer.row.label === item.row.label,
+    );
+    if (!peers.length) return;
+    const description = context.get(item.group);
+    if (!description || peers.some((peer) => context.get(peer.group) === description))
+      return null;
+    return description;
+  }
+  function sameChoice(description, item) {
+    return description === undefined ||
+      (description !== null && description === context.get(item.group) &&
+        choiceContext(item) !== null);
+  }
   const rows = {};
   const groupsSeen = new Map();
   for (const [i, { row, group, rect }] of entries.entries()) {
@@ -598,6 +623,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     location.href,
     rows,
     entries.map(({ el, identity }) => [identity, label(el)]),
+    [...context.values()],
   ]);
   const snapshot = {
     id,
@@ -633,51 +659,60 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     );
     if (index < 0) return;
     const current = String(index + 1);
+    // Preserve the original regional check for contextual navigation and
+    // disclosures when only an outside feed has changed.
+    const unchangedRegion = () => {
+      if (!region) return false;
+      const siblings = (list) => list.filter((item) => item.region === region);
+      const before = siblings(old.entries);
+      const after = siblings(entries);
+      return before.length === after.length && before.every(
+        (item, i) =>
+          item.el === after[i].el && item.identity === after[i].identity,
+      );
+    };
     if (
       original.visibility ||
       original.preference ||
       row.on !== undefined ||
       el.matches("summary,[aria-pressed],[aria-checked],[aria-expanded],[role=switch]") ||
       panel.test(panelName(row.label))
-    ) return;
-    if (byNumber) return current;
-
-    // A spoken label may include the kind of control or collection.
-    const kind = target.split(" ").at(-1);
-    const phrase =
-      kind === row.role || norm(row.region || "").endsWith(" " + kind + "s")
-        ? target.slice(0, -kind.length).trim()
-        : target;
-    if (!phrase) return;
-    const contains = (a, b) => (" " + a + " ").includes(" " + b + " ");
-    const matching = (list) =>
-      list.filter(({ row }) => {
-        if (row.navigable === undefined) return false;
-        const name = norm(row.label.split(",")[0]);
-        return (
-          contains(name, phrase) ||
-          (name.length >= 4 && phrase.startsWith(name + " "))
-        );
-      });
-    const matches = [matching(old.entries), matching(entries)];
-    if (matches.some((list) => list.length)) {
-      if (matches.every((list) => list.length === 1 && list[0].el === el))
-        return current;
+    ) return !byNumber && unchangedRegion() ? current : undefined;
+    if (byNumber) {
+      if (sameChoice(old.descriptions[key], entries[index])) return current;
       return;
     }
 
-    // Contextual requests still work when only an outside feed changes.
-    if (!region) return;
-    const siblings = (list) => list.filter((item) => item.region === region);
-    const before = siblings(old.entries);
-    const after = siblings(entries);
-    if (
-      before.length === after.length &&
-      before.every(
-        (item, i) =>
-          item.el === after[i].el && item.identity === after[i].identity,
-      )
-    ) return current;
+    // Remove request wording, never arbitrary words from a destination.
+    const request = target.replace(/^(?:jump to|take me to) (?:the )?/, "");
+    const kind = request.split(" ").at(-1);
+    const phrase =
+      kind === row.role || norm(row.region || "").endsWith(" " + kind + "s")
+        ? request.slice(0, -kind.length).trim()
+        : request
+            .replace(/^(?:thread|folder|tab|page|view|link|button|item) (?:called |named )?/, "")
+            .replace(/ (?:thread|folder|tab|page|view|link|button|item)$/, "");
+    const matching = (list) => {
+      const controls = list.filter(({ row }) => row.navigable);
+      const name = (item) => norm(item.row.label.split(",")[0]);
+      const candidates = [...new Set([request, phrase])].filter(Boolean);
+      for (const words of candidates) {
+        const exact = controls.filter((item) => name(item) === words);
+        if (exact.length) return exact;
+      }
+      for (const words of candidates) {
+        const partial = controls.filter((item) =>
+          (" " + name(item) + " ").includes(" " + words + " "),
+        );
+        if (partial.length) return partial;
+      }
+      return [];
+    };
+    const matches = [matching(old.entries), matching(entries)];
+    if (matches.every((list) => !list.length))
+      return unchangedRegion() ? current : undefined;
+    if (matches.every((list) => list.length === 1 && list[0].el === el))
+      return current;
   }
 
   const keys = Object.keys(rows).filter((k) => rows[k].navigable);
@@ -976,6 +1011,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         key,
         el,
         title,
+        description: choiceContext(entries[key - 1]),
         href: el.closest("a")?.href,
         controls: el.getAttribute("aria-controls"),
         text: [row.group?.replace(/^\d+\s*/, ""), row.label]
@@ -989,6 +1025,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         return (
           item.el === option.el &&
           item.title === option.title &&
+          sameChoice(option.description, item) &&
           item.el.closest("a")?.href === option.href &&
           item.el.getAttribute("aria-controls") === option.controls
         );
@@ -1240,6 +1277,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   function rememberChoice(keys) {
     state.choice = {
       ...snapshot,
+      descriptions: Object.fromEntries(
+        keys.map((key) => [key, choiceContext(entries[key - 1])]),
+      ),
       keys,
       opening,
       target,
