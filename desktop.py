@@ -91,7 +91,7 @@ class Dictation:
         command = (
             event.get("draft") if "unmatched" in event else words.lower().rstrip(".!?")
         )
-        if not words or command in ("wait", "cancel send"):
+        if not words or event.get("draft", command) in ("wait", "hold on", "cancel send"):
             return
         if command in ("send it", "cancel"):
             if self.draft:

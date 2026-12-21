@@ -18,6 +18,7 @@ extension = digest[:32].translate(str.maketrans("0123456789abcdef", "abcdefghijk
 for executable, script, suffix in [
     ("listen", "speech.py", ""),
     ("interpret", "haiku.py", ".haiku"),
+    ("navigation", "navigation.py", ".navigation"),
 ]:
     host = cache / executable
     host.write_text(

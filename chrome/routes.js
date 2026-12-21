@@ -1,0 +1,184 @@
+const navigationHost = "org.gilesknap.iris.navigation";
+let learning,
+  learningClosed = 0;
+const declined = new Set();
+
+function finishLearning(session, word, onset) {
+  return chrome.scripting
+    .executeScript({
+      target: session.target,
+      func: (id, word, onset) => {
+        const popup = globalThis.irisPage?.learning;
+        if (popup?.id === id) popup.answer(word, onset);
+      },
+      args: [session.id, word, onset],
+    })
+    .catch(() => {});
+}
+
+function cancelLearning() {
+  if (!learning) return;
+  finishLearning(learning, "cancel", Date.now());
+  learningClosed = Date.now();
+  learning = null;
+}
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  const session = learning;
+  if (
+    !session ||
+    message.learning !== session.id ||
+    sender.documentId !== session.target.documentIds[0]
+  )
+    return;
+  learningClosed = message.closed;
+  learning = null;
+  if (message.decline) declined.add(JSON.stringify(session.scope));
+  if (!message.save) return status("OK", "Learning stopped. Nothing saved");
+  saveNavigation(session, message.save);
+});
+
+async function saveNavigation(session, steps) {
+  try {
+    const result = await chrome.runtime.sendNativeMessage(navigationHost, {
+      ...session.scope,
+      intent: session.intent,
+      save: steps,
+    });
+    if (!result.saved) throw Error();
+    status("OK", "Remembered " + session.scope.command);
+  } catch {
+    status("?", "Could not save navigation. Check the Iris native host");
+  }
+}
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  if (learning && learning.target.tabId !== tabId) cancelLearning();
+});
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (
+    learning?.target.tabId === tabId &&
+    (change.url || change.status === "loading")
+  )
+    cancelLearning();
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (learning?.target.tabId === tabId) cancelLearning();
+});
+
+// Pin both the native lookup and subsequent injections to the same document.
+async function lookupNavigation(command, context, id) {
+  const intent = command.match(
+    /^(?:open|show|switch to) (?:the )?([a-z]+(?: [a-z]+){0,3})$/,
+  )?.[1];
+  if (!intent || context.localOnly || command === "show links") return;
+  const [frame] = await chrome.scripting.executeScript({
+    target: context.target,
+    func: () => {
+      const app =
+        document
+          .querySelector('meta[name="application-name"]')
+          ?.content.trim() || "";
+      if (document.hasFocus() && /^[a-z0-9 -]{0,32}$/i.test(app))
+        return { origin: location.origin, application: app };
+    },
+  });
+  if (!frame?.result) return;
+  const scope = { ...frame.result, command };
+  const target = { ...context.target, documentIds: [frame.documentId] };
+  context.target = target;
+  const route = await chrome.runtime
+    .sendNativeMessage(navigationHost, scope)
+    .catch(() => null);
+  if (route) return { id, scope, target, intent, route };
+}
+
+async function runNavigation(session, context, active) {
+  const { target, id, scope, route, intent } = session;
+  await chrome.scripting.executeScript({ target, files: ["page.js"] });
+  if (!active()) return;
+  if (!route.steps) learning = session;
+  const [frame] = await chrome.scripting
+    .executeScript({
+      target,
+      func: navigation,
+      args: [id, scope, { intent, ...route }],
+    })
+    .catch(() => []);
+  if (frame?.result?.stale && active()) {
+    if (!frame.result.prefix) return null;
+    if (declined.has(JSON.stringify(scope)))
+      throw Error("Navigation changed. Open the view manually.");
+    return runNavigation(
+      { ...session, route: { prefix: frame.result.prefix || [] } },
+      context,
+      active,
+    );
+  }
+  if (frame?.result?.invitation) {
+    speakLearning(session, false);
+    context.keepNotice = true;
+    throw Error(frame.result.invitation);
+  }
+  if (learning === session) cancelLearning();
+  if (!frame?.result?.text)
+    throw Error(frame?.result?.error || "Navigation interrupted");
+  return frame.result.text;
+}
+
+// Never pass a command, page label or preview to a synthesizer. Skip audio
+// when Chrome can't identify a local voice or someone else is speaking.
+let readingUntil = 0,
+  promptEnded = 0;
+async function speakLearning(session, review) {
+  if (session !== learning || Date.now() < readingUntil) return;
+  session.review ||= review;
+  try {
+    const voices = await chrome.tts.getVoices();
+    const voice = voices.find(
+      (v) =>
+        v.remote === false &&
+        v.voiceName &&
+        /^en\b/i.test(v.lang) &&
+        v.eventTypes?.includes("end"),
+    );
+    if (
+      !voice ||
+      (await chrome.tts.isSpeaking()) ||
+      session !== learning ||
+      Date.now() < readingUntil ||
+      session.review !== review
+    )
+      return;
+    const text = review
+      ? "Remember how to open this view on this site?"
+      : "I don’t know how to open this view yet. Show me how.";
+    // Bound the microphone guard even if a voice provider never reports end.
+    readingUntil = Date.now() + 10000;
+    await chrome.tts.speak(text, {
+      voiceName: voice.voiceName,
+      lang: voice.lang,
+      extensionId: voice.extensionId,
+      enqueue: true,
+      requiredEventTypes: ["end"],
+      onEvent(event) {
+        if (["end", "interrupted", "cancelled", "error"].includes(event.type)) {
+          readingUntil = 0;
+          promptEnded = Date.now();
+          if (!review && session.review) speakLearning(session, true);
+        }
+      },
+    });
+  } catch {
+    readingUntil = 0;
+  }
+}
+chrome.runtime.onMessage.addListener(({ reviewLearning }, sender) => {
+  if (
+    learning &&
+    reviewLearning === learning.id &&
+    sender.documentId === learning.target.documentIds[0]
+  ) {
+    learning.review = true;
+    speakLearning(learning, true);
+  }
+});
