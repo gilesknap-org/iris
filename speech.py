@@ -6,6 +6,7 @@ import select
 import struct
 import subprocess
 import sys
+import time
 from collections import deque
 from pathlib import Path
 
@@ -109,18 +110,23 @@ def listen(recognizer, vad, blocks):
             emit(awake=True)
             continue
         samples = np.frombuffer(block, dtype="<i2").astype(np.float32) / 32768
-        recent.append(samples)
+        recent.append((time.time_ns() // 1_000_000, samples))
         end += len(samples)
         vad.accept_waveform(samples)
         if vad.is_speech_detected() and not talking:
             if awake:
-                emit(speaking=True)
+                # Detection needs several voiced blocks. Use the arrival time of
+                # the first one, including when the microphone pipe is buffered.
+                segment = getattr(vad, "current_segment", None)
+                offset = (end - 1 - segment.start) // len(samples) if segment else 0
+                started = recent[-1 - offset][0] if 0 <= offset < len(recent) else recent[-1][0]
+                emit(speaking=True, speechStart=started)
             talking = True
         while not vad.empty():
             talking = False
             stream = recognizer.create_stream()
             segment = vad.front
-            audio = np.concatenate(list(recent))
+            audio = np.concatenate([chunk for _, chunk in recent])
             start = len(audio) - end + segment.start
             lead = audio[max(0, start - 4000) : max(0, start)]
             # Short wake phrases need trailing silence for the final syllable.

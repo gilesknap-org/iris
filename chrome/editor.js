@@ -615,8 +615,7 @@ function blockedEditor() {
   };
 }
 
-async function captureEditor() {
-  const started = Date.now();
+async function captureEditor(started = Date.now()) {
   const [tab] = await chrome.tabs.query({
     lastFocusedWindow: true,
     active: true,

@@ -75,7 +75,10 @@ def blocks(pipe):
     for block in speech.microphone(SimpleNamespace(stdout=pipe)):
         if block and block.startswith(b"IRIS-FIXTURE "):
             phrase=block[13:].rstrip(bytes(1)).decode()
-            if not phrase.startswith("finish:"):
+            if phrase.startswith("onset:"):
+                _, started, phrase = phrase.split(":", 2)
+                speech.emit(speaking=True, speechStart=int(started))
+            elif not phrase.startswith("finish:"):
                 speech.emit(speaking=True)
             if phrase != "begin:":
                 phrase = phrase.removeprefix("finish:")
@@ -598,6 +601,32 @@ def run(ctx, audio, haiku, keys):
     phrase("finish:send it")
     if notes.input_value() != draft:
         raise SystemExit("Dismissed list submitted draft")
+    # Dismiss while the worker is still looking up the speech target.
+    phrase(discovery)
+    worker.evaluate("""() => {
+        const original = inspectEditor;
+        inspectEditor = async (...args) => {
+            inspectEditor = original;
+            await new Promise(resolve => globalThis.resumeLookup = resolve);
+            return original(...args);
+        };
+    }""")
+    phrase("begin:", "MIC")
+    wait(lambda: worker.evaluate("!!globalThis.resumeLookup"), "pending editor lookup")
+    page.get_by_role("button", name="Dismiss Iris response").click()
+    worker.evaluate("resumeLookup()")
+    phrase("finish:Enter")
+    if notes.input_value() != draft:
+        raise SystemExit("Early dismissal leaked Enter")
+    # A detector can report speech only after the visible response closes.
+    phrase(discovery)
+    dismissal = page.get_by_role("button", name="Dismiss Iris response")
+    dismissal.wait_for(timeout=2000)
+    started = page.evaluate("Date.now()")
+    dismissal.click()
+    phrase(f"onset:{started}:back")
+    if notes.input_value() != draft:
+        raise SystemExit("Delayed speech detection leaked Back")
     phrase("cancel")
     if notes.input_value() != "Existing draft":
         raise SystemExit("Draft control did not resume")
@@ -648,6 +677,9 @@ def run(ctx, audio, haiku, keys):
     page.evaluate("window.onkeydown=null")
     phrase("Iris show links")
     phrase("send it")
+    if (worker.evaluate("captureEditor()")["mode"] != "hints"
+            or "two phonetic letters" not in worker.evaluate("chrome.action.getTitle({})")):
+        raise SystemExit("Unsupported speech lost the hints or their guidance")
     phrase("back")
     phrase("hit tab", "OK")
     wait(lambda: page.evaluate("document.activeElement.matches('[aria-pressed]')"), "trusted Tab")
@@ -799,6 +831,43 @@ def run(ctx, audio, haiku, keys):
 
     print("3. Visible controls and context")
     page.locator("main").evaluate("el=>el.remove()")
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML("beforeend", '<textarea id="draft">Existing draft</textarea>');
+        window.enters = 0;
+        document.addEventListener("keydown", e => {
+            if (e.key === "Enter") window.enters++;
+        });
+    }""")
+    draft_box = page.locator("#draft")
+    draft_box.focus()
+    worker.evaluate("chrome.storage.local.set({autoSend:true})")
+
+    def clarification(request, ids, note):
+        worker.evaluate("""reply => {
+            const original = chrome.runtime.sendNativeMessage;
+            chrome.runtime.sendNativeMessage = async () => {
+                chrome.runtime.sendNativeMessage = original;
+                return reply;
+            };
+        }""", ["clarify", ids, note])
+        phrase(request, "?")
+        page.get_by_role("status").filter(has_text=note).wait_for(timeout=2000)
+
+    clarification("Iris which thread needs review", "", "Which thread do you mean?")
+    phrase("back")
+    clarification("Iris find the working thread", "1,3", "Project 1 or Project 3?")
+    phrase("first")
+    page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
+    phrase("back")
+    page.wait_for_timeout(2200)
+    relay_keys()
+    if draft_box.input_value() != "Existing draft" or page.evaluate("enters") or page.title():
+        raise SystemExit("Clarification leaked speech, Enter or navigation")
+    for note in ["Haiku unavailable. Try again?", "Please repeat the request."]:
+        clarification("Iris which thread needs review", "", note)
+        if worker.evaluate("captureEditor()")["mode"] != "editable":
+            raise SystemExit("Retry notice intercepted fresh speech")
+    draft_box.evaluate("el => el.remove()")
     say("open the second thread", "OK")
     wait(lambda: page.title() == "2", "only the second thread to open")
     if haiku:
@@ -888,6 +957,8 @@ def run(ctx, audio, haiku, keys):
     if page.title() != "A" or page.locator("textarea").input_value() != before:
         raise SystemExit("Choice reply escaped to the page")
     phrase("click view details", "?")
+    phrase("fifth")
+    page.get_by_role("status").filter(has_text="Say first, second or Back").wait_for(timeout=2000)
     phrase("the second one")
     wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")

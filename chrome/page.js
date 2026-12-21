@@ -36,6 +36,8 @@ function pageCommand(command, id, reply) {
     return { text: "Help", keepNotice: true };
   }
   const previous = state.notice;
+  const position = (word) =>
+    ["first", "second", "third", "fourth", "fifth"].indexOf(word);
   let selectedChoice;
   const ordinal = command.match(
     /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/,
@@ -44,7 +46,8 @@ function pageCommand(command, id, reply) {
     const response = state.response;
     if (!response?.box.isConnected)
       return { text: "Response closed", keepNotice: true };
-    if (!ordinal || !response.choice) return response.render(command);
+    if (!ordinal || !response.choice?.keys[position(ordinal[1])])
+      return response.render(command);
     selectedChoice = response.choice;
     response.close();
   }
@@ -71,9 +74,9 @@ function pageCommand(command, id, reply) {
     overlays.at(-1) ||
     document.body;
   const notice = (text, error = false) =>
-    error
-      ? { error: text, choice: state.choice?.id === id }
-      : { text, answer: true };
+    error ? { error: text } : { text, answer: true };
+  // A question owns speech even when it has no validated navigation targets.
+  const question = (error) => ({ error, prompt: true });
   if (/^scroll (up|down)$/.test(command)) {
     const panes = [root, ...all(root, "*")].filter(
       (el) =>
@@ -544,8 +547,6 @@ function pageCommand(command, id, reply) {
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );
-  const position = (word) =>
-    ["first", "second", "third", "fourth", "fifth"].indexOf(word);
   function panelMatch(label) {
     const name = panelName(label);
     return (
@@ -627,9 +628,8 @@ function pageCommand(command, id, reply) {
           keys: exact,
           expires: Date.now() + 12000,
         };
-        return notice(
+        return question(
           "Which one? Say “the first one” or “the second one” in screen order.",
-          true,
         );
       }
       const numbered = target.match(
@@ -745,23 +745,16 @@ function pageCommand(command, id, reply) {
         keys: duplicates,
         expires: Date.now() + 12000,
       };
-    return notice(
-      "Multiple controls match. Please specify their position.",
-      true,
-    );
+    return question("Multiple controls match. Please specify their position.");
   }
-  if (verb === "clarify") {
+  if (verb === "clarify" && !note.startsWith("Haiku unavailable")) {
     const options = keys.filter((k) =>
       key
         .split(",")
         .map((s) => s.trim())
         .includes(k),
     );
-    if (
-      navigate &&
-      options.length < 2 &&
-      !note.startsWith("Haiku unavailable")
-    ) {
+    if (navigate && options.length < 2) {
       const panels = keys.filter(
         (k) =>
           panel.test(panelName(rows[k].label)) &&
@@ -778,12 +771,15 @@ function pageCommand(command, id, reply) {
         true,
       );
     }
+    if (!note || sensitive.test(note))
+      return notice("Please repeat the request.", true);
     if (navigate && options.length > 1)
       state.choice = {
         ...snapshot,
         keys: options,
         expires: Date.now() + 12000,
       };
+    if (options.length > 1 || note.includes("?")) return question(note);
   }
   return notice(
     (!sensitive.test(note) && note) || "Please repeat the request.",

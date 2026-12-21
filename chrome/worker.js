@@ -129,6 +129,7 @@ function toggle() {
       awake,
       command,
       speaking,
+      speechStart,
       phrase,
       draft,
       unmatched,
@@ -149,7 +150,7 @@ function toggle() {
           (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
         lastInsertion = 0;
         interruptSend("speech detected");
-        editor = captureEditor();
+        editor = captureEditor(speechStart);
         return status("MIC", "Hearing speech…", "#3846b5");
       }
       if (answering || confirmation) {
@@ -588,7 +589,7 @@ async function navigate(
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
   context.keepNotice = first.result.keepNotice;
-  if (first.result.answer || first.result.choice) context.responseId = id;
+  if (first.result.answer || first.result.prompt) context.responseId = id;
   if (first.result.error) throw Error(first.result.error);
   context.answer = first.result.answer;
   if (!first.result.rows) return first.result.text;
@@ -617,7 +618,7 @@ async function navigate(
     args: [command, id, reply],
   });
   if (!last?.result) throw Error("Page changed. Please repeat the request");
-  if (last.result.answer || last.result.choice) context.responseId = id;
+  if (last.result.answer || last.result.prompt) context.responseId = id;
   if (last.result.error) throw Error(last.result.error);
   context.answer = last.result.answer;
   return last.result.text;
