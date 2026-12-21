@@ -883,6 +883,7 @@ function generalQuestion(command, phrase) {
   const request = command.replace(/^(can|could) you (please )?/, "");
   // Page references take priority over general descriptions and questions.
   if (
+    /^(describe|summari[sz]e) (page|screen|site|website)$/.test(request) ||
     /\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$/.test(request) ||
     /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
     /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|what am i looking at|what can i click|what's visible|is visible$|are visible$)\b/.test(command) ||

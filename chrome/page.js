@@ -677,16 +677,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         else reason = toggle ? "toggle" : "unverified";
       }
     }
+    // A labelled control can display a ticking status. Local choices bind
+    // to its name and destination. Model proposals also bind to the caption.
     const identity = JSON.stringify([
       row,
-      text.get(el),
       title,
       closest(el, "a")?.href,
       el.getAttribute("aria-controls"),
     ]);
     items.push({
       el, row, rect, group, region, identity, title, reason, visibility, preference,
-      paneControl, kind,
+      paneControl, kind, caption: text.get(el),
     });
   }
   if (id === "route") {
@@ -775,17 +776,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     old.url === location.href &&
     old.root === root &&
     old.focus === snapshot.focus;
-  const same = (old) =>
+  const same = (old, localChoice = false) =>
     sameContext(old) &&
     old.signature === signature &&
-    snapshot.nodes.every((el, i) => old.nodes[i] === el);
+    snapshot.nodes.every((el, i) => old.nodes[i] === el &&
+      (localChoice || old.entries[i].caption === entries[i].caption));
 
   function unchanged(old) {
     return same(old) && old.items.length === items.length &&
       old.viewport.every((n, i) => n === snapshot.viewport[i]) &&
-      items.every(({ el, identity, rect }, i) => {
+      items.every(({ el, identity, rect, caption }, i) => {
         const before = old.items[i];
-        return el === before.el && identity === before.identity &&
+        return el === before.el && identity === before.identity && caption === before.caption &&
           ["x", "y", "width", "height"].every((k) => rect[k] === before.rect[k]);
       });
   }
@@ -834,7 +836,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         item.el === el &&
         item.region === region &&
         item.group === group &&
-        item.identity === identity,
+        item.identity === identity && (byNumber || item.caption === original.caption),
     );
     if (index < 0) return;
     const current = String(index + 1);
@@ -847,7 +849,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const after = siblings(entries);
       return before.length === after.length && before.every(
         (item, i) =>
-          item.el === after[i].el && item.identity === after[i].identity,
+          item.el === after[i].el && item.identity === after[i].identity &&
+          item.caption === after[i].caption,
       );
     };
     // Remove request wording, never arbitrary words from a destination.
@@ -1618,7 +1621,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return (
           item.el === option.el &&
           item.title === option.title &&
-          (same(original) || sameChoice(option.description, item)) &&
+          (same(original, !reply) || sameChoice(option.description, item)) &&
           closest(item.el, "a")?.href === option.href &&
           item.el.getAttribute("aria-controls") === option.controls
         );
@@ -1992,7 +1995,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (!selectedChoice)
         return notice("Please name the control again.", true);
       let key = selectedChoice.keys[choiceNumber];
-      if (!same(selectedChoice)) key = liveKey(selectedChoice, key, true);
+      if (!same(selectedChoice, true)) key = liveKey(selectedChoice, key, true);
       if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
       if (

@@ -111,7 +111,10 @@ function editorAction(
       }
       if (remaining.includes(popup))
         return { error: "Popup still open. Use its dismiss control." };
-      if (previous?.isConnected && document.activeElement === document.body &&
+      // A delayed hide can precede Chromium moving focus back to the body.
+      const focused = document.activeElement;
+      const stranded = focused === active && popup.contains(active) && !active.checkVisibility();
+      if (previous?.isConnected && (focused === document.body || stranded) &&
           (!remaining.length || remaining.some((el) => el.contains(previous))))
         previous.focus({ preventScroll: true });
       return { text: remaining.length

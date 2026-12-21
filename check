@@ -3831,6 +3831,30 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert "click the link on the page" in guide()[0]
     phrase("close help")
 
+    # A ticking caption must not renumber a labelled tab or expire a spoken choice.
+    page.set_content("""
+      <nav><button role="tab" aria-label="Build orchestration"
+          onclick="document.title+='A'">Build orchestration 12s</button>
+      <button role="tab" aria-label="Build" onclick="document.title+='B'">Build 12s</button>
+      <button role="tab" aria-label="Build" onclick="document.title+='C'">Build 12s</button></nav>
+    """)
+    phrase("help")
+    phrase("controls")
+    assert "1. build orchestration" in guide()[0]
+    page.locator('[role=tab]').first.evaluate("el => el.textContent='Build orchestration 13s'")
+    page.wait_for_timeout(1100)
+    assert "1. build orchestration" in guide()[0]
+    phrase("click one")
+    assert page.title() == "A"
+    phrase("Iris open Build", "?")
+    page.locator('[role=tab]').last.evaluate("el => el.textContent='Build 13s'")
+    phrase("two")
+    assert page.title() == "AC"
+    phrase("Iris open Build", "?")
+    page.locator('[role=tab]').last.evaluate("el => el.ariaLabel='Reports'")
+    phrase("two", "?")
+    assert page.title() == "AC"
+
     # The listbox belongs to the focused input even when a wrapper positions it.
     page.set_content("""
       <textarea>Unsent</textarea>
@@ -3854,6 +3878,25 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris close popup")
     assert page.evaluate("document.querySelector('[role=dialog]').hidden && document.activeElement.value === 'Unsent'")
+
+    for move_focus in (False, False, False, True):
+        page.evaluate("""move => {
+          const dialog = document.querySelector('[role=dialog]');
+          dialog.hidden = false;
+          dialog.querySelector('input').focus();
+          if (move) {
+            const next = document.body.appendChild(document.createElement('button'));
+            next.textContent = 'Next';
+            dialog.onkeydown = () => setTimeout(() => {
+              dialog.hidden = true;
+              next.focus();
+            }, 250);
+          }
+        }""", move_focus)
+        phrase("Iris close popup")
+        assert page.evaluate("document.querySelector('[role=dialog]').hidden")
+        assert page.evaluate("document.activeElement === document.querySelector('button')" if move_focus
+                             else "document.activeElement.value === 'Unsent'")
 
     page.goto("https://catalog.test/")
     page.set_content("""
@@ -4014,12 +4057,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
         "which book is available", "how many books are available",
         "which message is unread", "where is the search box",
         "is there a save button", "is there a search box", "what can i click",
+        "summarize page", "describe page", "describe screen", "summarise site", "describe website",
         "describe this page", "summarize unread messages", "describe visible buttons",
     ]:
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == ["page"], words
     for words in ["how do solar panels work", "what is visible light",
                   "describe a sunset", "find a synonym for happy",
+                  "describe screen printing", "summarize website design",
                   "describe quantum entanglement", "summarize world war two",
                   "how do i close a tab"]:
         phrase("Iris " + words)
