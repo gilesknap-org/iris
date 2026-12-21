@@ -726,11 +726,11 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         ["Previous tab", "Switch left"],
         ["Scroll down", "Move down the page"],
         ["Scroll up", "Move up the page"],
-        ["Iris click Settings", "Use a visible label"],
-        ["Iris open Notifications", "Open a view"],
-        ["Iris expand Details", "Reveal a section"],
-        ["Iris open second project", "Choose by position"],
-        ["Iris switch project to Atlas", "Name before a comma"],
+        ["Click Settings", "Use a visible label"],
+        ["Open Notifications", "Open a view"],
+        ["Expand Details", "Reveal a section"],
+        ["Open second project", "Choose by position"],
+        ["Switch project to Atlas", "Name before a comma"],
       ]],
       ["Writing & sending", ["Dictation"], [
         ["See you tomorrow", "Dictate in a field"],
@@ -742,17 +742,17 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         ["Press Enter", "Unchanged draft only"],
         ["Iris dictate here", "Pin this field"],
         ["Iris clear dictation target", "Forget defaults"],
-      ], "Say draft commands without “Iris”. Auto-send can press Enter after two seconds."],
+      ], "Auto-send can press Enter after two seconds."],
       ["Focus & controls", ["Controls"], [
         ["Iris show controls", "List clickable labels"],
         ["Iris show panes", "List views and states"],
-        ["Iris focus Search", "Pick a field by label"],
+        ["Focus Search", "Pick a field by label"],
         ["Tab", "Focus the next control"],
         ["Shift Tab", "Focus the previous control"],
-        ["Iris toggle side panel", "Reverse its state"],
-        ["Iris turn on dark mode", "Enable a preference"],
-        ["Iris turn off dark mode", "Disable a preference"],
-      ], "Start page requests with “Iris” while editing to avoid dictating labels."],
+        ["Toggle side panel", "Reverse its state"],
+        ["Turn on dark mode", "Enable a preference"],
+        ["Turn off dark mode", "Disable a preference"],
+      ]],
       ["Keys & shortcuts", ["Keyboard"], [
         ["Arrow left", "Also right, up and down"],
         ["Page down", "Move one page down"],
@@ -800,7 +800,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       Controls: null,
       Aliases: [
         ["Navigation", [
-          ["Iris open Settings", "Iris view Settings"],
+          ["Open Settings", "Iris view Settings"],
           ["Iris show panes", "Iris show panels"],
           ["Iris show controls", "Iris show buttons"],
         ]],
@@ -825,22 +825,22 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           ["Scroll down", "Read further down the page."],
         ]],
         ["Visible destinations", [
-          ["Iris open Notifications", "Use a visible label. Keep “Iris” while editing."],
-          ["Iris click Settings", "If asked, say “second”."],
-          ["Iris switch project to Atlas", "Match the name before a comma."],
-          ["Iris open second project", "Use first through fifth in a uniform Projects region."],
+          ["Open Notifications", "Use the label of a visible destination."],
+          ["Click Settings", "If asked, say “second”."],
+          ["Switch project to Atlas", "Match the name before a comma."],
+          ["Open second project", "Use first through fifth in a uniform Projects region."],
         ]],
         ["Panes & settings", [
-          ["Iris expand Details", "Reveal a named view."],
-          ["Iris toggle side panel", "Change a panel’s current state."],
-          ["Iris turn on dark mode", "Enable a visible preference."],
-          ["Iris turn off dark mode", "Disable it."],
+          ["Expand Details", "Reveal a named view."],
+          ["Toggle side panel", "Change a panel’s current state."],
+          ["Turn on dark mode", "Enable a visible preference."],
+          ["Turn off dark mode", "Disable it."],
           ["Iris show panes", "Inspect available views before acting."],
         ]],
       ],
       Dictation: [
         ["Starting", [
-          ["Iris focus Search", "Use a unique field label."],
+          ["Focus Search", "Use a unique field label."],
           ["Iris dictate here", "Pin the focused field for this site."],
           ["Iris clear dictation target", "Forget pinned and learned targets."],
           ["Dictate next tab", "Insert “next tab” literally."],
@@ -1023,8 +1023,15 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       body.replaceChildren();
       if (!topic) {
         cards(overview, false);
-        element("footer", body, "Haiku · Try “Iris describe this page” or “Iris next project”. Questions, summaries, searches and unmatched navigation or lists may use the model.");
+        element("footer", body, "Haiku · Try “Iris describe this page” or “Next project”. Questions, summaries, searches and unmatched navigation or lists may use the model.");
       } else if (topics[topic]) {
+        if (topic === "Aliases") {
+          const note = element("aside", body);
+          note.style.marginBottom = "12px";
+          element("h2", note, "When to say “Iris”");
+          element("div", note, "While editing, prefix a page command with “Iris” to distinguish it from dictation. For a longer label, say “Iris click Plan and budget”.");
+          element("div", note, "Say draft commands like Wait, Cancel and Send it on their own.");
+        }
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
       } else {
         let previous;

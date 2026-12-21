@@ -2479,7 +2479,8 @@ def run(ctx, audio, haiku, keys):
         content, _, fits, _ = guide()
         if not fits or not content.startswith("Iris · " + topic.title()):
             raise SystemExit(f"Missing or clipped {topic} topic")
-        if topic == "aliases" and ("Iris show panels" not in content or "Hit F2" not in content):
+        if topic == "aliases" and not all(example in content for example in (
+                "Iris show panels", "Hit F2", "Iris click Plan and budget", "Wait, Cancel and Send it")):
             raise SystemExit("Missing alternative vocabulary")
         if any(text in content for text in ("/", "Library", "Iris show visible controls",
                                             "Iris give me a list", "Open a new browser tab")):
@@ -2496,10 +2497,14 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Overview should use one complete example per action")
     for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
                     "Cancel all", "In dialogs only", "Haiku", "Iris off", "Next tab",
-                    "Iris click Settings", "Iris open Notifications", "Iris focus Search",
-                    "Iris expand Details", "Iris turn on dark mode", "Iris show controls"]:
+                    "Iris show controls"]:
         if example not in guide()[0]:
             raise SystemExit("Missing command " + example)
+    for example in ("Click Settings", "Open Notifications", "Focus Search", "Expand Details",
+                    "Turn on dark mode", "Turn off dark mode", "Toggle side panel",
+                    "Open second project", "Switch project to Atlas"):
+        if example not in guide()[0] or not worker.evaluate("s => isBrowserCommand(s)", example.lower()):
+            raise SystemExit(f"Missing or unsafe short command {example}")
     phrase("close help")
 
     # A heading in a finished article cannot describe a later sibling link.
