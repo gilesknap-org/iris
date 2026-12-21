@@ -264,6 +264,30 @@ function pageCommand(command, id, reply, revealed) {
     (el?.matches(namedSection) &&
       !!(clean(el.getAttribute("aria-label")) ||
         referencedText(el, "aria-labelledby")));
+  // An anchor can operate a disclosure. Expansion alone also occurs on
+  // ordinary links, so require a role, pane label or explicit relationship.
+  const disclosureLink = (el, title, destination) => {
+    if (el.matches("[role=button],[role=tab]")) return true;
+    const expanded = el.hasAttribute("aria-expanded");
+    if (
+      expanded &&
+      (panel.test(panelName(title)) ||
+        /^toggle /i.test(title) ||
+        el.hasAttribute("aria-controls"))
+    )
+      return true;
+    if (
+      typeof el.href !== "string" ||
+      !el.hash ||
+      el.href.split("#")[0] !== location.href.split("#")[0]
+    )
+      return false;
+    const fragment = document.getElementById(el.hash.slice(1));
+    return (
+      !!fragment &&
+      (fragment === destination || (expanded && isPanel(fragment)))
+    );
+  };
   const items = [];
   const candidates = new Set([...all(root, controls), ...text.keys()]);
   for (const el of candidates) {
@@ -296,7 +320,7 @@ function pageCommand(command, id, reply, revealed) {
         ? "link"
         : el.getAttribute("role") || el.localName;
     if (!/^[a-z]{1,20}$/.test(role) || sensitive.test(role)) continue;
-    let reason, visibility, preference;
+    let reason, visibility, preference, paneControl;
     const row = { role, label: title.slice(0, 150) };
     if (region)
       row.region = clean(
@@ -388,6 +412,9 @@ function pageCommand(command, id, reply, revealed) {
         effect === target &&
         /^(turn on|turn off|toggle|switch to) /.test(command);
       const link = el.closest("a");
+      paneControl = link
+        ? disclosureLink(el, title, destination)
+        : role !== "link";
       const allowed = link
         ? /^https?:$/.test(link.protocol) &&
           !link.hasAttribute("download") &&
@@ -402,13 +429,13 @@ function pageCommand(command, id, reply, revealed) {
           ) ||
           !!el.closest("nav,[role=navigation],[role=tablist]") ||
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
-      const checkDescription =
-        (!link || el.matches("[role=tab]")) &&
-        (groupedDestination ||
+      const checkDescription = link
+        ? paneControl
+        : groupedDestination ||
           panel.test(effect) ||
           toggle ||
           el.matches("[role=tab],[aria-controls],[aria-expanded]") ||
-          !!el.closest("[role=tablist],[role=toolbar]"));
+          !!el.closest("[role=tablist],[role=toolbar]");
       // Description text can only veto an action. Reveal matching below
       // independently requires every referenced word to be visible.
       const description = checkDescription
@@ -463,6 +490,7 @@ function pageCommand(command, id, reply, revealed) {
     const identity = JSON.stringify([row, title, el.closest("a")?.href]);
     items.push({
       el, row, rect, group, region, identity, reason, visibility, preference,
+      paneControl,
     });
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
@@ -768,11 +796,12 @@ function pageCommand(command, id, reply, revealed) {
     const effect = panelName(row.label);
     if (name && [effect, effect + " panel"].includes(panelName(name)))
       return true;
-    // A control inside its own region may paginate it. Containment alone
-    // does not make that control a disclosure for the surrounding pane.
+    // Pagination can update a named pane from inside or outside it.
+    // A different name requires disclosure evidence on the control.
     return (
       isPanel(destination) &&
-      ((!destination.contains(el) &&
+      ((!name &&
+        !destination.contains(el) &&
         destination.matches("aside,[role=tabpanel],[role=complementary]")) ||
         panel.test(effect) ||
         /^toggle /i.test(row.label)) &&
@@ -803,8 +832,7 @@ function pageCommand(command, id, reply, revealed) {
       );
     const row = rows[key];
     const destination = controlled(el);
-    const paneControl =
-      (!link && row.role !== "link") || el.matches("[role=tab]");
+    const { paneControl } = entries[key - 1];
     if (
       opening &&
       paneControl &&

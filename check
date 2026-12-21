@@ -1099,6 +1099,61 @@ def run(ctx, audio, haiku, keys):
     if page.title() != "N":
         raise SystemExit("Confused pagination within a pane with opening the pane")
 
+    # Disclosure semantics can coexist with a real href. Opening a pane
+    # twice must leave it open, while an explicit collapsed state permits a click.
+    for label, attributes, fragment in [
+        ("Right panel", 'role="button" aria-controls="f"', "f"),
+        ("Toggle right panel", 'role="button" aria-controls="f"', "f"),
+        ("Filters", 'role="button" aria-controls="f"', "f"),
+        ("Filters", 'role="tab" aria-controls="f"', "f"),
+        ("Right panel", "", "other"),
+        ("Filters", 'aria-controls="f"', "f"),
+        ("Filters", "", "f"),
+    ]:
+        page.set_content(f"""
+          <textarea>Draft</textarea>
+          <a href="#{fragment}" {attributes} aria-expanded="true"
+             onclick="event.preventDefault();document.title+='F';this.ariaExpanded=true;f.hidden=false">{label}</a>
+          <aside id="f" aria-label="Filters">Options</aside>
+        """)
+        page.locator("textarea").focus()
+        command = "open " + label.lower().removeprefix("toggle ")
+        phrase(command)
+        if page.title():
+            raise SystemExit(f"Clicked an expanded anchor disclosure: {label} {attributes}")
+        page.evaluate("""() => {
+          document.querySelector('a').ariaExpanded=false;
+          document.getElementById('f').hidden=true;
+        }""")
+        phrase(command)
+        phrase(command)
+        if page.title() != "F" or not page.locator("#f").is_visible():
+            raise SystemExit(f"Failed to open anchor exactly once: {label} {attributes}")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <span id="warning" hidden>Delete hidden canary</span>
+      <a href="#f" role="button" aria-expanded="false" aria-describedby="warning"
+         onclick="document.title+='X'">History</a>
+      <a href="#f" aria-controls="f" aria-description="Delete records"
+         onclick="document.title+='X'">Records</a>
+      <a href="#delete" role="button" aria-expanded="false"
+         onclick="document.title+='X'">Notes</a>
+      <a href="#f" role="button" aria-expanded="false" download
+         onclick="document.title+='X'">Files</a>
+      <aside id="f" hidden>Content</aside>
+      <button aria-controls="matches" onclick="document.title+='N'">Next page</button>
+      <aside id="matches" aria-label="Results">Items</aside>
+    """)
+    page.locator("textarea").focus()
+    for name in ("history", "records", "notes", "files"):
+        phrase("open " + name, "?")
+    if "hidden canary" in str(panel_request("open documentation")["rows"]):
+        raise SystemExit("Disclosed hidden anchor description")
+    phrase("open next page")
+    if page.title() != "N" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Anchor guard or pagination outside a named aside failed")
+
     # The same chooser label must survive hint and clarification rescans.
     page.set_content("""
       <textarea>Draft</textarea>
