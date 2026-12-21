@@ -9,6 +9,9 @@ function pageCommand(command, id, reply, revealed) {
     return;
   const state = (globalThis.irisPage ||= {});
   const all = (root, selector) => Array.from(root.querySelectorAll(selector));
+  const rendered = (el) =>
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    !el.closest("[inert],[hidden],[aria-hidden=true]");
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     return (
@@ -18,8 +21,7 @@ function pageCommand(command, id, reply, revealed) {
       r.right > 0 &&
       r.top < innerHeight &&
       r.left < innerWidth &&
-      el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      !el.closest("[inert],[hidden],[aria-hidden=true]")
+      rendered(el)
     );
   };
   const hit = (el, r) =>
@@ -119,6 +121,7 @@ function pageCommand(command, id, reply, revealed) {
     "nav,main,aside,header,footer,dialog,[role=navigation],[role=region],[role=dialog],[role=menu],[role=listbox],[role=tablist],[role=toolbar]";
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
+  const visibleText = new WeakSet();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const tainted = new Set();
   for (let node; (node = walker.nextNode());) {
@@ -139,6 +142,7 @@ function pageCommand(command, id, reply, revealed) {
       )
     )
       continue;
+    visibleText.add(node);
     const owner =
       el.closest(controls + "," + headings + ",[role=status],p,dt,dd") || el;
     if (sensitive.test(node.data))
@@ -153,9 +157,27 @@ function pageCommand(command, id, reply, revealed) {
     const parts = [];
     for (const id of ids.split(/\s+/)) {
       const node = document.getElementById(id);
-      const part = text.get(node);
-      if (!part || privateNode(node) || clean(node.textContent) !== part)
-        return null;
+      if (!node || privateNode(node)) return null;
+      const descendants = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const words = [];
+      for (let child; (child = descendants.nextNode());) {
+        if (!child.data.trim()) continue;
+        if (!visibleText.has(child) || privateNode(child.parentElement)) {
+          // A single hidden reference may repeat the control's own visible
+          // text. Never substitute a hidden name or accept a partial match.
+          if (
+            attribute === "aria-labelledby" &&
+            ids === id &&
+            text.get(el) &&
+            clean(node.textContent) === text.get(el)
+          )
+            return text.get(el);
+          return null;
+        }
+        words.push(child.data);
+      }
+      const part = clean(words.join(" "));
+      if (!part || part !== clean(node.textContent)) return null;
       parts.push(part);
     }
     return parts.join(" ");
@@ -326,17 +348,22 @@ function pageCommand(command, id, reply, revealed) {
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
       const name = referencedText(el, "aria-labelledby");
       const checkDescription =
-        !link &&
+        (!link || el.matches("[role=tab]")) &&
         (groupedDestination ||
           panel.test(effect) ||
           toggle ||
           el.matches("[role=tab],[aria-controls],[aria-expanded]") ||
           !!el.closest("[role=tablist],[role=toolbar]"));
+      // Description text can only veto an action. Reveal matching below
+      // independently requires every referenced word to be visible.
       const description = checkDescription
-        ? referencedText(el, "aria-describedby")
+        ? clean(el.getAttribute("aria-describedby"))
+            .split(/\s+/)
+            .map((id) => document.getElementById(id)?.textContent)
+            .join(" ")
         : "";
       if (el.closest("[aria-disabled=true],:disabled")) reason = "disabled";
-      else if (name === null || description === null) reason = "incomplete";
+      else if (name === null) reason = "incomplete";
       else if (
         el.closest("form") ||
         el.form ||
@@ -363,7 +390,15 @@ function pageCommand(command, id, reply, revealed) {
             [title, text.get(el), el.title, row.group, row.region].join(" "),
           )) &&
         !reason;
-      if (!row.navigable) reason ||= toggle ? "toggle" : "unverified";
+      if (!row.navigable && !reason) {
+        if (
+          groupedDestination &&
+          command.startsWith("click ") &&
+          target === norm(row.label)
+        )
+          reason = "name-required";
+        else reason = toggle ? "toggle" : "unverified";
+      }
     }
     const identity = JSON.stringify([row, title, el.closest("a")?.href]);
     items.push({ el, row, rect, group, region, identity, reason, visibility });
@@ -647,6 +682,7 @@ function pageCommand(command, id, reply, revealed) {
   }
   function unavailable(reason) {
     const messages = {
+      "name-required": "To open that view, say “open " + target + "”.",
       incomplete: "I can’t verify the whole control label. Check it manually.",
       disabled: "That control is disabled. Try again when it is enabled.",
       action: "That control could submit or change data. Review it manually.",
@@ -657,8 +693,7 @@ function pageCommand(command, id, reply, revealed) {
     return blocked(reason, messages[reason]);
   }
   function activate(key) {
-    if (danger.test(command) || (followup && danger.test(target)))
-      return unavailable("action");
+    if (danger.test(command)) return unavailable("action");
     if (!keys.includes(key) || (!navigate && !ordinal))
       return notice(
         "I can’t verify safe navigation. Review and confirm the action manually on the page.",
@@ -699,11 +734,12 @@ function pageCommand(command, id, reply, revealed) {
         (destination &&
           row.on === undefined &&
           !el.matches("[role=tab],[aria-selected],[aria-pressed],[aria-expanded]") &&
-          visible(destination) &&
+          rendered(destination) &&
           ((controlledName && panelName(controlledName) === panelName(row.label)) ||
-            !all(root, "[aria-controls]").some(
-              (other) => other !== el && controlled(other) === destination,
-            ))))
+            (destination.matches(panelRoles) &&
+              !all(root, "[aria-controls]").some(
+                (other) => other !== el && controlled(other) === destination,
+              )))))
     )
       return { text: row.label + " is already open" };
     if (
@@ -742,6 +778,15 @@ function pageCommand(command, id, reply, revealed) {
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
+  function rememberChoice(keys) {
+    state.choice = {
+      ...snapshot,
+      keys,
+      opening,
+      target,
+      expires: Date.now() + 12000,
+    };
+  }
   if (hintKey) return activate(hintKey);
   if (!reply) {
     const pending = state.choice;
@@ -749,7 +794,16 @@ function pageCommand(command, id, reply, revealed) {
     if (ordinal) {
       if (!same(pending) || Date.now() > pending.expires)
         return notice("Please name the control again.", true);
-      return activate(pending.keys[position(ordinal[1])]);
+      const key = pending.keys[position(ordinal[1])];
+      if (danger.test(pending.target)) return unavailable("action");
+      if (
+        followup &&
+        rows[key] &&
+        panel.test(panelName(rows[key].label)) &&
+        !panelMatch(rows[key].label)
+      )
+        return missingDestination();
+      return activate(key);
     }
     if (navigate) {
       const matches = Object.keys(rows).filter((k) => {
@@ -789,13 +843,7 @@ function pageCommand(command, id, reply, revealed) {
       }
       if (exact.length === 1) return activate(exact[0]);
       if (exact.length > 1) {
-        state.choice = {
-          ...snapshot,
-          keys: exact,
-          opening,
-          target,
-          expires: Date.now() + 12000,
-        };
+        rememberChoice(exact);
         return blocked(
           "ambiguous",
           "Which one? Say “the first one” or “the second one” in screen order.",
@@ -988,12 +1036,7 @@ function pageCommand(command, id, reply, revealed) {
         rows[k].region === rows[key].region,
     );
     if (duplicates.length === 1) return activate(key);
-    if (navigate)
-      state.choice = {
-        ...snapshot,
-        keys: duplicates,
-        expires: Date.now() + 12000,
-      };
+    if (navigate) rememberChoice(duplicates);
     return notice(
       "Multiple controls match. Please specify their position.",
       true,
@@ -1013,12 +1056,7 @@ function pageCommand(command, id, reply, revealed) {
     ) {
       return missingDestination();
     }
-    if (navigate && options.length > 1)
-      state.choice = {
-        ...snapshot,
-        keys: options,
-        expires: Date.now() + 12000,
-      };
+    if (navigate && options.length > 1) rememberChoice(options);
   }
   return notice(
     (!sensitive.test(note) && note) || "Please repeat the request.",

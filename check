@@ -1005,6 +1005,12 @@ def run(ctx, audio, haiku, keys):
           }))[0].result;
           const first = await run();
           if (!proposal) return first;
+          if (["documents", "duplicate", "unrelated"].includes(proposal)) {
+            const key = label => Object.keys(first.rows).find(k=>first.rows[k].label===label);
+            if (proposal === "duplicate") return run(["open",key("Files"),""]);
+            const other = proposal === "documents" ? "Folders" : "Toggle tools panel";
+            return run(["clarify",[key("Files"),key(other)].join(","),"Which one?"]);
+          }
           if (proposal === "choices") {
             const choices = Object.keys(first.rows).filter(k=>["Guide","Manual"].includes(first.rows[k].label));
             return run(["clarify",choices.join(","),"Which one?"]);
@@ -1018,6 +1024,9 @@ def run(ctx, audio, haiku, keys):
                 "open right panel" not in result["error"] or page.title()):
             raise SystemExit("Expected guidance without opening an unknown pane")
     phrase("open right panel")
+    guidance = panel_request("click files")
+    if "open files" not in guidance.get("error", "") or page.title() != "P":
+        raise SystemExit("Expected open-by-name guidance without a click")
     for name in ("files", "linked items", "side chat"):
         phrase("open " + name)
     for name in ("news", "history", "sync", "orders", "billing", "notes"):
@@ -1082,6 +1091,59 @@ def run(ctx, audio, haiku, keys):
     phrase("the first one")
     if page.title() != "A":
         raise SystemExit("Closed an open pane or selected an incomplete label")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div id="wrapper"><h3>Guide</h3></div>
+      <a href="#guide" aria-labelledby="wrapper" onclick="event.preventDefault();document.title+='G'">?</a>
+      <span hidden id="repeat">Manual</span>
+      <a href="#manual" aria-labelledby="repeat" onclick="event.preventDefault();document.title+='M'">Manual</a>
+      <span hidden id="hint">Hidden canary</span>
+      <button role="tab" aria-describedby="hint" onclick="document.title+='R'">Reports</button>
+      <span hidden id="unsafe">Delete hidden canary</span>
+      <button role="tab" aria-describedby="unsafe" onclick="document.title+='X'">History</button>
+      <span hidden id="list">Invoices, Hidden canary</span>
+      <button aria-expanded="false" aria-controls="library" aria-describedby="list"
+        onclick="document.title+='X'">Library panel</button><aside hidden id="library"></aside>
+      <button aria-controls="content" onclick="document.title+='N'">Next page</button>
+      <div id="content">Current results</div>
+      <button aria-controls="filters" onclick="document.title+='X'">Toggle filters</button><div id="filters">Options</div>
+      <button aria-controls="files" onclick="document.title+='X'">Files</button>
+      <aside id="files" aria-label="Files" style="position:absolute;top:200vh">Details</aside>
+    """)
+    page.locator("textarea").focus()
+    result = panel_request("open invoices")
+    if "rows" not in result or "hidden canary" in str(result).lower():
+        raise SystemExit("Used a hidden description to reveal or describe a pane")
+    for name in ("guide", "manual", "reports", "next page", "files"):
+        phrase("open " + name)
+    if panel_request("open history").get("category") != "action":
+        raise SystemExit("Ignored hidden action warning")
+    if panel_request("open filters").get("category") != "unknown-state":
+        raise SystemExit("Assumed a stateless toggle was safe")
+    if page.title() != "GMRN":
+        raise SystemExit("Reference, pagination or offscreen pane guard failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-expanded="true" onclick="document.title+='X'">Files</button>
+      <button aria-expanded="false" onclick="document.title+='F'">Folders</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Files</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle tools panel</button>
+    """)
+    page.locator("textarea").focus()
+    for proposal in ("documents", "duplicate"):
+        if not panel_request("open documents", proposal).get("error"):
+            raise SystemExit("Expected a choice of destinations")
+        phrase("the first one")
+    panel_request("open documents", "documents")
+    phrase("the second one")
+    panel_request("open delete documents", "documents")
+    phrase("the second one", "?")
+    panel_request("open documents", "unrelated")
+    phrase("the second one", "?")
+    if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("An ordinal lost the original opening request or its safeguards")
 
     # Shared visible content is not evidence that every view is active.
     page.set_content("""
