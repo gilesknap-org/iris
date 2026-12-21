@@ -1,4 +1,11 @@
-importScripts("keys.js", "page.js", "editor.js", "history.js");
+importScripts(
+  "keys.js",
+  "page.js",
+  "editor.js",
+  "history.js",
+  "navigation.js",
+  "routes.js",
+);
 // A distinct toolbar symbol when both voice extensions are pinned.
 const icon = new OffscreenCanvas(32, 32);
 const pen = icon.getContext("2d");
@@ -143,6 +150,7 @@ function toggle() {
       return;
     }
     clearDialogue();
+    cancelLearning();
     clearPrompt();
     interruptSend();
     listener.disconnect();
@@ -158,6 +166,7 @@ function toggle() {
     const error = chrome.runtime.lastError?.message;
     if (port !== listener) return;
     clearDialogue();
+    cancelLearning();
     clearPrompt();
     interruptSend();
     listener = undefined;
@@ -174,7 +183,7 @@ function toggle() {
   let retained;
   let interrupted = false;
   let answering;
-  let choosing;
+  let choosing, teaching, replyStart;
   let lastInsertion = 0,
     onset = 0;
   port.onMessage.addListener(
@@ -197,6 +206,12 @@ function toggle() {
       const current = ++revision;
       const active = () => listener === port && current === revision;
       if (speaking) {
+        replyStart = speechStart ?? Date.now();
+        teaching = replyStart <= learningClosed ? "closed" : learning;
+        if (teaching) {
+          editor = null;
+          return status("MIC", "Listening for a learning reply");
+        }
         // The deadline is for starting a reply, not finishing recognition.
         if (dialogue && (speechStart ?? Date.now()) >= dialogue.expires)
           clearDialogue();
@@ -218,6 +233,22 @@ function toggle() {
         editor = captureEditor(speechStart);
         return status("MIC", "Hearing speech…", "#3846b5");
       }
+      if ((teaching || learning) && awake === undefined && !ready) {
+        const session = teaching;
+        teaching = null;
+        if (session && session === learning) {
+          const word =
+            (phrase || draft) &&
+            transcript
+              ?.trim()
+              .toLowerCase()
+              .replace(/[.!?]+$/, "");
+          await finishLearning(session, word || "", replyStart);
+          if (session === learning) status("OK", "Learning");
+        } else status("OK", "Learning reply ignored");
+        return;
+      }
+      teaching = null;
       if (answering || confirmation) {
         editor = null;
         const prompt = answering;
@@ -244,6 +275,7 @@ function toggle() {
       editor = null;
       standby = awake === false;
       if (standby || ready || awake) {
+        cancelLearning();
         clearDialogue();
         clearPrompt();
         interruptSend();
@@ -765,8 +797,11 @@ async function navigate(
     context.answer = result.answer;
     return result.text;
   }
+  const session = scope ? null : await lookupNavigation(command, context, id);
+  if (!active()) return;
+  if (session?.route.steps) return runNavigation(session, context, active);
   let [first] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
+    target: context.target,
     func: pageCommand,
     args: [command, id, null, request],
   });
@@ -788,6 +823,14 @@ async function navigate(
   }
   if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
+  if (
+    session &&
+    (first.result.teachable || first.result.category === "pane-missing")
+  ) {
+    if (declined.has(JSON.stringify(session.scope)))
+      throw Error("I can’t locate that destination. Open it manually.");
+    return runNavigation(session, context, active);
+  }
   if (!first.result.rows) return response(first.result);
   if (context.localOnly)
     throw Error("Focus the intended editor or say Iris before a page request");

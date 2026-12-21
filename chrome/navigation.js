@@ -1,0 +1,273 @@
+// Runs entirely in the originating document's isolated world. Only semantic
+// steps cross the extension boundary, and only after an affirmative reply.
+async function navigation(id, scope, route) {
+  const state = (globalThis.irisPage ||= {});
+  state.notice?.remove();
+  delete state.snapshot;
+  const url = location.href;
+  const intent = route.intent;
+  const valid = () =>
+    location.href === url &&
+    document.hasFocus() &&
+    !document.hidden &&
+    location.origin === scope.origin &&
+    (document.querySelector('meta[name="application-name"]')?.content.trim() ||
+      "") === scope.application &&
+    !document.querySelector(
+      "dialog[open],[role=dialog]:not([hidden]),[role=alertdialog]:not([hidden]),[aria-modal=true]",
+    );
+  const scan = () => (valid() ? pageCommand("open " + intent, "route") : null);
+  const destination = ({ step: [kind, , name] }) =>
+    !["pane", "chooser"].includes(kind) && name === intent;
+  const arrived = (items) =>
+    items.filter(destination).length === 1 &&
+    items.some((item) => destination(item) && item.open);
+  const changed = {
+    error: "Navigation changed. Open the view manually and check its labels.",
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 60));
+  const matches = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  if (route.steps) {
+    const steps = route.steps;
+    const end = steps.at(-1);
+    if (
+      !end ||
+      !destination({ step: end }) ||
+      !/^(pane )?(chooser menu|tab|view|group)$/.test(
+        steps.map(([kind]) => kind).join(" "),
+      )
+    )
+      return changed;
+    // Work backwards from the destination. A pane's empty-state buttons,
+    // open views and related menu are interchangeable entries to that view.
+    function index(item) {
+      const [kind, role] = item.step;
+      if (kind === "menu" && item.trigger !== steps.at(-2)?.[2]) return -1;
+      if (
+        destination(item) &&
+        ["menu", "group", "view"].includes(end[0]) &&
+        ["group", "view"].includes(kind) &&
+        role === "button"
+      )
+        return steps.length - 1;
+      return steps.findIndex((step) => matches(step, item.step));
+    }
+    const abort = new AbortController();
+    for (const event of ["pointerdown", "keydown", "input", "blur", "pagehide"])
+      window.addEventListener(event, () => abort.abort(), {
+        signal: abort.signal,
+      });
+    try {
+      let last = -1;
+      for (let count = 0; count < steps.length; count++) {
+        const items = scan();
+        if (!items || abort.signal.aborted) return changed;
+        if (items.filter(destination).length > 1)
+          return {
+            error: "Several views match. Open the intended one manually.",
+          };
+        if (arrived(items)) return { text: intent + " is already open" };
+        const next = Math.max(-1, ...items.map(index));
+        if (next <= last) return changed;
+        const choices = items.filter((item) => index(item) === next);
+        if (choices.length !== 1)
+          return {
+            error: "Several controls match. Open the intended one manually.",
+          };
+        const item = choices[0];
+        if (
+          item.open ||
+          (next < steps.length - 1 &&
+            !["pane", "chooser"].includes(item.step[0]))
+        )
+          return changed;
+        item.el.click();
+        last = next;
+        for (let attempt = 0; attempt < 16; attempt++) {
+          await wait();
+          const after = scan();
+          if (!after || abort.signal.aborted) return changed;
+          if (arrived(after)) return { text: "Opened " + intent };
+          if (after.some((candidate) => index(candidate) > last)) break;
+          if (attempt === 15) return changed;
+        }
+      }
+      return changed;
+    } finally {
+      abort.abort();
+    }
+  }
+
+  if (!scan() || state.learning) return changed;
+  const steps = [];
+  const abort = new AbortController();
+  const host = document.createElement("div");
+  host.popover = "manual";
+  host.style.cssText =
+    "all:initial;position:fixed;inset:auto auto 18px 18px;margin:0;padding:14px;background:#241d40;color:white;font:16px system-ui;border-radius:12px";
+  const shadow = host.attachShadow({ mode: "closed" });
+  host.setAttribute("role", "alert");
+  const name = intent[0].toUpperCase() + intent.slice(1);
+  const invitation = "I don’t know how to open " + name + " yet. Show me how.";
+  let reviewAt, timer, deadline;
+  function timeout(ms) {
+    clearTimeout(timer);
+    deadline = Date.now() + ms;
+    timer = setTimeout(() => close(), ms);
+  }
+  const live = () =>
+    valid() &&
+    Date.now() < deadline &&
+    host.matches(":popover-open") &&
+    host.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  function close(answer) {
+    if (abort.signal.aborted) return;
+    const save = answer === "yes" && reviewAt && live();
+    abort.abort();
+    clearTimeout(timer);
+    host.remove();
+    delete state.learning;
+    state.closedAt = Date.now();
+    chrome.runtime
+      .sendMessage({
+        learning: id,
+        closed: state.closedAt,
+        decline: answer === "no",
+        save: save ? steps : undefined,
+      })
+      .catch(() => {});
+  }
+  function render(message, buttons) {
+    host.setAttribute("aria-label", message);
+    shadow.replaceChildren(message);
+    for (const word of buttons) {
+      const button = document.createElement("button");
+      button.textContent = word;
+      button.style.cssText = "font:inherit;margin-left:12px;padding:5px 14px";
+      button.onclick = (event) => {
+        event.stopPropagation();
+        if (event.isTrusted) close(word.toLowerCase());
+      };
+      shadow.append(button);
+    }
+  }
+  function review() {
+    if (!live() || !destination({ step: steps.at(-1) || [] })) return close();
+    reviewAt = Date.now();
+    timeout(12000);
+    render(
+      "Remember how to open " +
+        name +
+        " on this site? · " +
+        steps.map((step) => step[2]).join(" → "),
+      ["Yes", "No"],
+    );
+  }
+  function answer(word, onset) {
+    if (!live() || onset < started) return close();
+    if (reviewAt && onset >= reviewAt && ["yes", "no"].includes(word))
+      return close(word);
+    if (!reviewAt && word === "done") return review();
+    close();
+  }
+  const started = Date.now();
+  state.learning = { id, host, close, answer };
+  render(invitation + " Learning", ["Cancel"]);
+  document.body.append(host);
+  host.showPopover();
+  timeout(20000);
+  const listen = (event, fn) =>
+    window.addEventListener(event, fn, { capture: true, signal: abort.signal });
+  for (const event of [
+    "pagehide",
+    "visibilitychange",
+    "beforeinput",
+    "input",
+    "submit",
+    "paste",
+  ])
+    listen(event, () => close());
+  window.addEventListener("blur", () => close(), { signal: abort.signal });
+  listen("focusin", (e) => {
+    if (
+      e.target !== host &&
+      (reviewAt ||
+        e.target.closest(
+          "input,textarea,select,[contenteditable],[role=textbox],iframe",
+        ))
+    )
+      close();
+  });
+  listen("pointerdown", (e) => {
+    if (
+      e.target !== host &&
+      (reviewAt ||
+        !e.target.closest("button,[role=button],[role=tab],[role=menuitem]"))
+    )
+      close();
+  });
+  let keyboard;
+  async function activate(el) {
+    const items = scan();
+    const item = items?.find((item) => item.el.contains(el));
+    if (
+      !live() ||
+      !item ||
+      item.open ||
+      reviewAt ||
+      steps.length >= 3 ||
+      items.filter((other) => matches(other.step, item.step)).length !== 1 ||
+      (item.step[0] === "menu") !== (steps.at(-1)?.[0] === "chooser") ||
+      (item.trigger && item.trigger !== steps.at(-1)?.[2]) ||
+      (!destination(item) && !["pane", "chooser"].includes(item.step[0])) ||
+      steps.some((step) => step[0] === item.step[0] || destination({ step }))
+    )
+      return close();
+    steps.push(item.step);
+    if (!destination(item)) return;
+    for (let i = 0; i < 20; i++) {
+      await wait();
+      if (abort.signal.aborted || reviewAt) return;
+      const items = scan();
+      if (!items || !live()) return close();
+      if (arrived(items)) return review();
+    }
+    render("Learning · Say Done to review", ["Cancel"]);
+  }
+  listen("keydown", (e) => {
+    if (e.target === host) {
+      if (e.key === "Escape") close();
+      return;
+    }
+    if (reviewAt && ["Enter", "Escape", " "].includes(e.key)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    if (
+      reviewAt ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      (e.key !== "Tab" && e.target.closest("input,textarea,[contenteditable]"))
+    )
+      return close();
+    if (["Enter", " "].includes(e.key) && e.isTrusted) {
+      keyboard =
+        document.getElementById(
+          e.target.getAttribute("aria-activedescendant"),
+        ) || e.target;
+      activate(keyboard);
+    } else if (!/^(Tab|Shift|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
+      close();
+  });
+  listen("click", (e) => {
+    if (e.target === host || !e.isTrusted) return;
+    if (e.detail === 0 && keyboard?.contains(e.target)) {
+      keyboard = null;
+      return;
+    }
+    activate(e.target);
+  });
+  return { invitation };
+}
