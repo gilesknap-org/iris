@@ -486,10 +486,12 @@ def run(ctx, audio, haiku, keys):
     if confirming() or rich.inner_text().lower() != "typed before cancel all":
         raise SystemExit("No should keep the text")
     phrase("cancel all")
+    phrase("begin:", "MIC")
     # Keep microphone silence streaming while the prompt expires.
     for _ in range(3):
         page.wait_for_timeout(3500)
         feed(bytes(1024))
+    phrase("finish:yes")
     if confirming() or rich.inner_text().lower() != "typed before cancel all":
         raise SystemExit("Confirmation timeout should keep the text")
     for decline in ["cancel", "back"]:
@@ -557,14 +559,49 @@ def run(ctx, audio, haiku, keys):
     wait(lambda: "project details" in guide()[0], "controls")
     if "forbidden" in guide()[0] or "history" in guide()[0]:
         raise SystemExit("Unavailable control advertised")
-    phrase("close help", "OK")
+    phrase("send it")
+    wait(lambda: "Say a topic" in guide()[0] and "project details" in guide()[0], "Help guidance")
+    phrase("back")
+    phrase("back")
     wait(lambda: not guide(), "close guide")
     if not page.evaluate("document.activeElement.matches('textarea') && !document.activeElement.value"):
         raise SystemExit("Help disturbed the editor")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
-    phrase("Iris which controls can you click on this page", "OK")
+    notes = page.locator("textarea")
+    notes.fill("Existing draft")
+    phrase("more words", "2s")
+    draft = notes.input_value()
+    discovery = "Iris which controls can you click on this page"
+    phrase(discovery)
     page.get_by_role("status").filter(has_text="view history").wait_for(timeout=2500)
+    for words in ["send it", "cancel all", "dictate hello", "Enter", "toggle project details", "open a new tab"]:
+        phrase(words)
+        page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
+    phrase("back")
+    page.wait_for_timeout(2200)
+    if notes.input_value() != draft or not page.get_by_text("View history").is_visible():
+        raise SystemExit("Discovery speech changed or sent the draft or activated the page")
+    phrase("Iris which panes are visible")
+    begin_speech()
+    for _ in range(4):
+        page.wait_for_timeout(3100)
+        feed(bytes(1024))
+    if page.get_by_role("status").count():
+        raise SystemExit("Expected the panes list to expire during speech")
+    phrase("finish:back")
+    if notes.input_value() != draft:
+        raise SystemExit("Expired discovery list leaked Back")
+    phrase(discovery)
+    begin_speech()
+    page.get_by_role("button", name="Dismiss Iris response").click()
+    phrase("finish:send it")
+    if notes.input_value() != draft:
+        raise SystemExit("Dismissed list submitted draft")
+    phrase("cancel")
+    if notes.input_value() != "Existing draft":
+        raise SystemExit("Draft control did not resume")
+    notes.fill("")
     page.set_viewport_size({"width": 1280, "height": 720})
     phrase("Iris dictate here", "OK")
     wait(lambda: worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "saved editor")
@@ -610,7 +647,8 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit(f"Missing, duplicate or unsafe key: {page.evaluate('keys')}")
     page.evaluate("window.onkeydown=null")
     phrase("Iris show links")
-    phrase("cancel")
+    phrase("send it")
+    phrase("back")
     phrase("hit tab", "OK")
     wait(lambda: page.evaluate("document.activeElement.matches('[aria-pressed]')"), "trusted Tab")
     say("set focus to notes", "OK")
@@ -772,6 +810,8 @@ def run(ctx, audio, haiku, keys):
             const feed=document.body.prepend(document.createElement('p'));
             window.ticker=setInterval(()=>document.querySelector('p').textContent=String(performance.now()),80);
         }""")
+        if worker.evaluate("captureEditor()")["mode"] == "response":
+            phrase("back")
         say("open the thread waiting for me", "OK")
         wait(
             lambda: page.title() == "22",
@@ -840,6 +880,16 @@ def run(ctx, audio, haiku, keys):
     if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
         raise SystemExit("Missing context or unsafe catalog action")
     phrase("close help")
+    page.locator("textarea").focus()
+    before = page.locator("textarea").input_value()
+    phrase("click view details", "?")
+    phrase("ordinary words")
+    phrase("back")
+    if page.title() != "A" or page.locator("textarea").input_value() != before:
+        raise SystemExit("Choice reply escaped to the page")
+    phrase("click view details", "?")
+    phrase("the second one")
+    wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")
     page.locator("textarea").fill("")
     overlap(page.locator("textarea"))

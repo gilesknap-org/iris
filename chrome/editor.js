@@ -7,6 +7,7 @@ function editorAction(
   preferred,
   origin,
   retainedId,
+  speechStart,
 ) {
   if (origin && location.origin !== origin) return "unfocused";
   const clearAll = text?.clearAll === true;
@@ -59,8 +60,12 @@ function editorAction(
       });
     setTimeout(() => keys.abort(), 90000);
   }
-  if (globalThis.irisPage?.guide?.host.isConnected) return "guide";
-  if (globalThis.irisPage?.hints) return "hints";
+  const page = globalThis.irisPage;
+  // A timeout or click can beat the asynchronous tab and editor lookup.
+  if (page?.closedAt >= speechStart) return "closed";
+  if (page?.guide?.host.isConnected) return "guide";
+  if (page?.hints) return "hints";
+  if (page?.response?.box.isConnected) return "response";
   const selection = getSelection();
   const background = active === document.body && !active.isContentEditable;
   const visible = (node) => {
@@ -611,17 +616,18 @@ function blockedEditor() {
 }
 
 async function captureEditor() {
+  const started = Date.now();
   const [tab] = await chrome.tabs.query({
     lastFocusedWindow: true,
     active: true,
   }).catch(() => []);
   if (!tab) return blockedEditor();
   // Browser commands need the original tab even when Chrome blocks injection.
-  const editor = await inspectEditor(tab).catch(blockedEditor);
+  const editor = await inspectEditor(tab, started).catch(blockedEditor);
   return { sourceTabId: tab.id, ...editor };
 }
 
-async function inspectEditor(tab) {
+async function inspectEditor(tab, started) {
   if (!/^https?:/.test(tab.url || "")) return { mode: "unsupported" };
   const id = crypto.randomUUID();
   const origin = new URL(tab.url).origin;
@@ -630,7 +636,7 @@ async function inspectEditor(tab) {
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: editorAction,
-    args: [id, null, false, null, preferred, origin],
+    args: [id, null, false, null, preferred, origin, null, started],
   });
   if (!frame?.result) return { mode: "unsupported" };
   return {

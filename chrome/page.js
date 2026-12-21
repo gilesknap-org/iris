@@ -36,6 +36,18 @@ function pageCommand(command, id, reply) {
     return { text: "Help", keepNotice: true };
   }
   const previous = state.notice;
+  let selectedChoice;
+  const ordinal = command.match(
+    /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/,
+  );
+  if (id === "response") {
+    const response = state.response;
+    if (!response?.box.isConnected)
+      return { text: "Response closed", keepNotice: true };
+    if (!ordinal || !response.choice) return response.render(command);
+    selectedChoice = response.choice;
+    response.close();
+  }
   if (
     /^scroll (up|down)$/.test(command) &&
     previous?.isConnected &&
@@ -59,7 +71,9 @@ function pageCommand(command, id, reply) {
     overlays.at(-1) ||
     document.body;
   const notice = (text, error = false) =>
-    error ? { error: text } : { text, answer: true };
+    error
+      ? { error: text, choice: state.choice?.id === id }
+      : { text, answer: true };
   if (/^scroll (up|down)$/.test(command)) {
     const panes = [root, ...all(root, "*")].filter(
       (el) =>
@@ -369,6 +383,7 @@ function pageCommand(command, id, reply) {
       host.remove();
       if (restore && original.isConnected)
         original.focus({ preventScroll: true });
+      state.closedAt = Date.now();
       delete state.guide;
     }
     function button(parent, name) {
@@ -378,6 +393,7 @@ function pageCommand(command, id, reply) {
       b.onclick = () => render(name.toLowerCase());
       parent.append(b);
     }
+    let inTopic = false;
     function render(word) {
       if (["close help", "escape", "cancel"].includes(word)) return close();
       if (/^scroll (down|up)$/.test(word))
@@ -388,6 +404,12 @@ function pageCommand(command, id, reply) {
       const topic = Object.keys(topics).find(
         (name) => name.toLowerCase() === word,
       );
+      if (word === "back" && !inTopic) return close();
+      if (!topic && word !== "back" && word !== "help") {
+        head.textContent = "Iris · Say a topic, Back or Close help";
+        return;
+      }
+      inTopic = !!topic;
       clearInterval(timer);
       head.textContent = "Iris · " + (topic || "Say a topic");
       body.replaceChildren();
@@ -476,7 +498,10 @@ function pageCommand(command, id, reply) {
     const close = () => {
       abort.abort();
       host.remove();
-      if (state.hints?.host === host) delete state.hints;
+      if (state.hints?.host === host) {
+        state.closedAt = Date.now();
+        delete state.hints;
+      }
     };
     for (const event of [
       "blur",
@@ -492,7 +517,7 @@ function pageCommand(command, id, reply) {
         capture: true,
         signal: abort.signal,
       });
-    state.hints = { host, close, map, snapshot };
+    state.hints = { host, close, map, snapshot, caption };
     setTimeout(close, 15000);
     return {
       text: "Vimium hints unavailable. Iris hints active for 15 seconds. Say Click and two phonetic letters.",
@@ -501,6 +526,10 @@ function pageCommand(command, id, reply) {
   }
   if (id === "hint") {
     const hints = state.hints;
+    if (hints && command === "repeat") {
+      hints.caption.textContent = "Say Click and two phonetic letters, or Back";
+      return { text: hints.caption.textContent, keepNotice: true };
+    }
     hints?.close();
     if (command === "cancel") return { text: "Hints cancelled" };
     const code = command;
@@ -515,9 +544,6 @@ function pageCommand(command, id, reply) {
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );
-  const ordinal = command.match(
-    /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/,
-  );
   const position = (word) =>
     ["first", "second", "third", "fourth", "fifth"].indexOf(word);
   function panelMatch(label) {
@@ -576,12 +602,11 @@ function pageCommand(command, id, reply) {
   }
   if (hintKey) return activate(hintKey);
   if (!reply) {
-    const pending = state.choice;
     delete state.choice;
     if (ordinal) {
-      if (!same(pending) || Date.now() > pending.expires)
+      if (!same(selectedChoice) || Date.now() > selectedChoice.expires)
         return notice("Please name the control again.", true);
-      return activate(pending.keys[position(ordinal[1])]);
+      return activate(selectedChoice.keys[position(ordinal[1])]);
     }
     if (!entries.length)
       return notice("No visible controls or readable text.", true);
@@ -767,7 +792,7 @@ function pageCommand(command, id, reply) {
 }
 
 // Inject separately so browser and microphone feedback needs no page scan.
-function showNotice(text, brief) {
+function showNotice(text, brief, responseId) {
   if (document.hidden || !document.hasFocus() || !document.body) return false;
   const state = (globalThis.irisPage ||= {});
   state.notice?.remove();
@@ -786,7 +811,6 @@ function showNotice(text, brief) {
   close.textContent = "×";
   close.style.cssText =
     "all:unset;float:right;position:sticky;top:0;padding:0 6px;margin-left:10px;background:#241d40;color:white;cursor:pointer;font:22px/1 system-ui";
-  close.onclick = () => box.remove();
   box.append(close, "Iris · " + text);
   document.body.append(box);
   box.showPopover();
@@ -795,9 +819,48 @@ function showNotice(text, brief) {
     ? 3000
     : Math.max(12000, text.split(/\s+/).length * 400);
   let timer;
+  const dismiss = () => {
+    clearTimeout(timer);
+    box.remove();
+    if (state.response?.box === box) {
+      state.closedAt = Date.now();
+      delete state.response;
+    }
+  };
+  close.onmousedown = (event) => event.preventDefault();
+  close.onclick = dismiss;
+  if (responseId) {
+    const choice = state.choice?.id === responseId ? state.choice : null;
+    delete state.choice;
+    const hint = document.createElement("div");
+    box.insertBefore(hint, close.nextSibling);
+    state.response = {
+      box,
+      choice,
+      close: dismiss,
+      render(word) {
+        if (["back", "cancel", "close", "escape"].includes(word)) {
+          dismiss();
+          return { text: "Response closed", keepNotice: true };
+        }
+        if (/^scroll (up|down)$/.test(word)) {
+          box.scrollBy(
+            0,
+            box.clientHeight * (word === "scroll down" ? 0.75 : -0.75),
+          );
+          return { text: word, keepNotice: true };
+        }
+        hint.textContent = choice
+          ? "Say first, second or Back."
+          : "Say Scroll down, Scroll up or Back.";
+        box.scrollTop = 0;
+        return { text: hint.textContent, keepNotice: true };
+      },
+    };
+  }
   const resume = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => box.remove(), timeout);
+    timer = setTimeout(dismiss, timeout);
   };
   box.onpointerenter = () => clearTimeout(timer);
   box.onpointerleave = resume;

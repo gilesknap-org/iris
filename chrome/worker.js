@@ -69,7 +69,11 @@ async function feedback(
     const [notice] = await chrome.scripting.executeScript({
       target,
       func: showNotice,
-      args: [message, badge === "OK" && !context.answer],
+      args: [
+        message,
+        badge === "OK" && !context.answer,
+        context.responseId ?? null,
+      ],
     });
     if (log && notice?.result) log.entry.display = "toast";
   } catch {
@@ -171,17 +175,12 @@ function toggle() {
       const start = editor;
       editor = null;
       standby = awake === false;
-      if (standby || ready || awake || check) {
+      if (standby || ready || awake) {
         clearPrompt();
         interruptSend();
         retained = null;
-        const result = standby
-          ? "Standby"
-          : check
-            ? "Microphone and speech recognition working"
-            : "Listening";
+        const result = standby ? "Standby" : "Listening";
         const log = logEntry(transcript);
-        if (check) return feedback("OK", result, { active }, log, "mode");
         log?.finish("mode", result);
         if (standby)
           return status(
@@ -200,19 +199,27 @@ function toggle() {
       const superseded = () =>
         log?.finish("superseded", "New speech or microphone stopped");
       if (!active()) return superseded();
-      if (target.mode === "hints") {
+      if (target.mode === "closed") {
+        status("OK", "Dialog closed");
+        return log?.finish("cancelled", "Dialog closed");
+      }
+      if (target.mode === "hints" || target.mode === "response") {
+        const word = phrase || draft || "";
+        const hint =
+          hintLetters(phrase) ||
+          (["back", "cancel", "escape"].includes(word) ? "cancel" : "repeat");
         const [frame] = await chrome.scripting
           .executeScript({
             target: target.target,
             func: pageCommand,
-            args: [hintLetters(phrase) || "cancel", "hint"],
+            args: target.mode === "hints" ? [hint, "hint"] : [word, "response"],
           })
           .catch(() => []);
         const action = frame?.result;
         return feedback(
           action?.text ? "OK" : "?",
-          action?.text || action?.error || "Hints cancelled",
-          { active, target: target.target },
+          action?.text || action?.error || "Dialog closed",
+          { active, target: target.target, keepNotice: action?.keepNotice },
           log,
         );
       }
@@ -221,11 +228,21 @@ function toggle() {
           .executeScript({
             target: target.target,
             func: (word) => globalThis.irisPage?.guide?.render(word),
-            args: [phrase || draft || "help"],
+            args: [phrase || draft || ""],
           })
           .catch(() => {});
         status("OK", "Help");
         return log?.finish("completed", "Help");
+      }
+      if (check) {
+        retained = null;
+        return feedback(
+          "OK",
+          "Microphone and speech recognition working",
+          { active },
+          log,
+          "mode",
+        );
       }
       if (phrase?.startsWith("click ") && hintLetters(phrase))
         return feedback(
@@ -571,6 +588,7 @@ async function navigate(
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
   context.keepNotice = first.result.keepNotice;
+  if (first.result.answer || first.result.choice) context.responseId = id;
   if (first.result.error) throw Error(first.result.error);
   context.answer = first.result.answer;
   if (!first.result.rows) return first.result.text;
@@ -599,6 +617,7 @@ async function navigate(
     args: [command, id, reply],
   });
   if (!last?.result) throw Error("Page changed. Please repeat the request");
+  if (last.result.answer || last.result.choice) context.responseId = id;
   if (last.result.error) throw Error(last.result.error);
   context.answer = last.result.answer;
   return last.result.text;
