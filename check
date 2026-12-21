@@ -1123,14 +1123,24 @@ def run(ctx, audio, haiku, keys, navigation=None):
             or "private reply" in str(event)):
         raise SystemExit("Password field changed or leaked text")
     page.locator("form button").focus()
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        globalThis.hintCalls = 0;
+        chrome.runtime.sendNativeMessage = (host, ...args) => {
+            if (host.endsWith(".haiku")) hintCalls++;
+            return send(host, ...args);
+        };
+        globalThis.restoreHints = () => { chrome.runtime.sendNativeMessage = send };
+    }""")
     for code, selector in [
         ("delta sierra", "[contenteditable]"),
         ("delta lima", "textarea:not([readonly])"),
     ]:
-        phrase("Iris show links")
+        phrase("Iris showlinks" if code == "delta sierra" else "Iris show links")
         phrase("click " + code)
         if not page.locator(selector).evaluate("el => el === document.activeElement"):
             raise SystemExit("Wrong editor hint target")
+    assert worker.evaluate("restoreHints(); hintCalls") == 0
     phrase("Iris show links")
     page.locator("[contenteditable]").evaluate("el => el.ariaReadOnly = 'true'")
     phrase("click delta sierra", "?")
@@ -3517,6 +3527,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.mouse.click(*guide("Close help"))
             if guide() or not page.evaluate("document.activeElement.value === 'Existing draft'"):
                 raise SystemExit("Help disturbed the focused draft")
+    for words, literal in [("showlinks", "showlinks"), ("dictate Iris showlinks", "Iris showlinks")]:
+        page.locator("textarea").fill("")
+        phrase(words, "2s")
+        assert page.locator("textarea").input_value() == literal
+        phrase("cancel")
     # Only the utterance may leave the worker, even with a focused draft.
     for url, question, expected in [
         ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),

@@ -993,6 +993,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Open Settings", "Iris view Settings"],
           ["Iris show panes", "Iris show panels"],
           ["Iris show controls", "Iris show buttons"],
+          ["Iris show links", "Also recognises “Iris showlinks”."],
         ]],
         ["Keys & listening", [
           ["Press F2", "Hit F2"],
