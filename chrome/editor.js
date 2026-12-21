@@ -256,6 +256,55 @@ function editorAction(
   if (indirect && field && el.selectionStart !== el.selectionEnd)
     return "selection";
   const read = () => (field ? el.value : el.innerText);
+  const prepareEnter = () => {
+    for (const popup of document.querySelectorAll(
+      "dialog[open],[aria-modal=true],[role=listbox]",
+    )) {
+      if (
+        popup.checkVisibility({
+          visibilityProperty: true,
+          opacityProperty: true,
+        }) &&
+        popup.getClientRects().length
+      )
+        return popup.matches("[role=listbox]")
+          ? "visible listbox"
+          : "visible dialog";
+    }
+    // The page can leave text intact after Enter, even on a lost host reply.
+    // Keep the reservation local and release it on the next edit.
+    const previous = globalThis.irisEnter;
+    if (previous?.el === el && previous.text === read())
+      return "Enter already requested for this text";
+    previous?.release();
+    const release = () => {
+      el.removeEventListener("input", release);
+      clearTimeout(timer);
+      if (globalThis.irisEnter?.id === id) delete globalThis.irisEnter;
+    };
+    const timer = setTimeout(release, 120000);
+    globalThis.irisEnter = { id, el, text: read(), release };
+    el.addEventListener("input", release);
+    return true;
+  };
+  if (text?.sendNow === true) {
+    if (indirect || !globalThis.irisKeys?.valid(id))
+      return "Focus or input changed";
+    if (globalThis.irisCaret.initial !== read()) return "content changed";
+    if (field ? el.selectionStart !== el.selectionEnd : !selection.isCollapsed)
+      return "Deselect the text before saying Send it";
+    if (!read().trim()) return "Editor is empty";
+    // Some editors render their hint as a non-editable child.
+    if (!field && el.querySelector("[contenteditable=false]")) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement.isContentEditable && node.data.trim()) break;
+      }
+      if (!node) return "Editor is empty";
+    }
+    return prepareEnter();
+  }
   const currentCaret = () => [
     ...(field
       ? [el.selectionStart, el.selectionEnd, el.selectionDirection]
@@ -268,6 +317,9 @@ function editorAction(
   const caret = currentCaret();
   if (text == null && !focusName) {
     globalThis.irisCaret?.abort?.abort();
+    // A page can clear the editor without an input event before the next Tab.
+    const sent = globalThis.irisEnter;
+    if (sent?.el === el && sent.text !== read()) sent.release();
     const abort = new AbortController();
     globalThis.irisCaret = {
       id,
@@ -500,21 +552,7 @@ function editorAction(
       const elapsed = performance.now() - started;
       if (action === "send" && (elapsed < 2000 || elapsed > 3000))
         return "outside countdown window";
-      for (const popup of document.querySelectorAll(
-        "dialog[open],[aria-modal=true],[role=listbox]",
-      )) {
-        if (
-          popup.checkVisibility({
-            visibilityProperty: true,
-            opacityProperty: true,
-          }) &&
-          popup.getClientRects().length
-        )
-          return popup.matches("[role=listbox]")
-            ? "visible listbox"
-            : "visible dialog";
-      }
-      return true;
+      return prepareEnter();
     },
   };
   globalThis.irisDraft = draft;
@@ -560,16 +598,19 @@ function editorAction(
 const unknownDelivery = "Enter delivery unknown. Check before sending again";
 
 async function finishDraft(target, action, active) {
+  const explicit = action === "explicit";
+  if (explicit && target.mode !== "editable")
+    return target.reason || "Focus a nonempty editor before saying Send it";
   let result;
   try {
     const [frame] = await chrome.scripting.executeScript({
       target: target.target,
-      func: (id, action) => {
+      func: explicit ? editorAction : (id, action) => {
         const draft = globalThis.irisDraft;
         if (draft?.id !== id) return "draft tracking lost";
         return draft.reason || draft.finish(action);
       },
-      args: [target.id, action],
+      args: [target.id, explicit ? { sendNow: true } : action],
     });
     result = frame?.result;
   } catch {
@@ -577,12 +618,24 @@ async function finishDraft(target, action, active) {
   }
   if (result !== true) return result || "document verification failed";
   if (action === "erase") return;
-  if (!active() || target.used) return "send interrupted";
+  const release = () =>
+    chrome.scripting.executeScript({
+      target: target.target,
+      func: (id) => {
+        if (globalThis.irisEnter?.id === id) globalThis.irisEnter.release();
+      },
+      args: [target.id],
+    }).catch(() => {});
+  if (!active() || target.used) {
+    await release();
+    return "send interrupted";
+  }
   // Reserve before handing Enter to the host. A lost reply isn't safe to retry.
   target.used = true;
   const status = await sendKey("Enter");
   if (status === "pressed") return;
   if (status === "unknown") return unknownDelivery;
+  await release();
   target.used = false;
   return keyFailure(status);
 }
