@@ -587,11 +587,10 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   // Keep visible row text local. A repeated button can stay in place while
   // the item beside it changes, even when there is no heading.
   const context = new Map();
-  for (const { group, row, title } of items) {
-    if (!group || row.navigable !== undefined) continue;
-    if (!context.has(group)) context.set(group, []);
-    context.get(group).push(title);
-  }
+  for (const { group, row } of entries)
+    if (group && row.navigable !== undefined) context.set(group, []);
+  for (const { group, row, title } of items)
+    if (row.navigable === undefined) context.get(group)?.push(title);
   for (const [group, words] of context) context.set(group, JSON.stringify(words));
   // Undefined means a unique label. Null means indistinguishable duplicates.
   function choiceContext(item) {
@@ -671,6 +670,33 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           item.el === after[i].el && item.identity === after[i].identity,
       );
     };
+    // Remove request wording, never arbitrary words from a destination.
+    const request = target.replace(/^(?:jump to|take me to) (?:the )?/, "");
+    const subject = request
+      .replace(/^(?:me )?(?:the|my) /, "")
+      .replace(/ please$/, "")
+      .replace(/ (?:in (?:the )?sidebar|now)$/, "");
+    const noun =
+      /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
+    const words = subject.split(" ");
+    // Include every named region of this kind in either snapshot, even
+    // if a second collection has just appeared.
+    const collection = (kind) => {
+      const matches = (item) =>
+        norm(item.row.region || "").endsWith(" " + kind + "s");
+      return old.entries.some(matches) || entries.some(matches) ? matches : null;
+    };
+    const suffix = words.at(-1);
+    let inCollection = words.length > 1 && collection(suffix);
+    if (noun.test(suffix) || suffix === row.role || inCollection)
+      words.pop();
+    else if (noun.test(words[0])) {
+      inCollection = collection(words.shift());
+      if (/^(called|named|about)$/.test(words[0])) words.shift();
+    }
+    const phrase = words.join(" ");
+    if (!byNumber && inCollection && !inCollection(original)) return;
+
     // A plain collapsed disclosure can be opened by its full name. Its
     // expanded state is part of the identity checked above.
     const disclosure = row.expanded !== undefined;
@@ -688,29 +714,10 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       return;
     }
 
-    // Remove request wording, never arbitrary words from a destination.
-    const request = target.replace(/^(?:jump to|take me to) (?:the )?/, "");
-    const subject = request
-      .replace(/^(?:me )?(?:the|my) /, "")
-      .replace(/ please$/, "")
-      .replace(/ (?:in (?:the )?sidebar|now)$/, "");
-    const noun =
-      /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
-    const words = subject.split(" ");
-    const kind = words.at(-1);
-    if (
-      noun.test(kind) ||
-      kind === row.role ||
-      norm(row.region || "").endsWith(" " + kind + "s")
-    )
-      words.pop();
-    else if (noun.test(words[0])) {
-      words.shift();
-      if (/^(called|named|about)$/.test(words[0])) words.shift();
-    }
-    const phrase = words.join(" ");
     const matching = (list) => {
-      const controls = list.filter(({ row }) => row.navigable);
+      const controls = list.filter(
+        (item) => item.row.navigable && (!inCollection || inCollection(item)),
+      );
       const name = (item) => norm(item.row.label.split(",")[0]);
       const candidates = [...new Set([request, subject, phrase])].filter(Boolean);
       for (const words of candidates) {

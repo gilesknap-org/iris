@@ -2479,6 +2479,30 @@ def run(ctx, audio, haiku, keys):
         live_request(threads, switch, update + change, "")
     for region in ["Sidebar", "Threads list"]:
         live_request(threads.replace("Threads", region), switch, update, "T")
+    # A named collection distinguishes a destination from a matching
+    # breadcrumb or news link, but not from another member of that collection.
+    outside_feed = '<main><p id="feed">Quiet</p></main>'
+    rival = """<a href="#notes" onclick="event.preventDefault();document.title+='X'">Orchestration notes</a>"""
+    outside = threads + outside_feed.replace("</main>", rival + "</main>")
+    news = "feed.textContent='News'"
+    live_request(outside, switch, news, "T")
+    live_request(outside, switch, update, "T")
+    live_request(outside, switch, update, "", proposal=2)
+    live_request(outside, "switch to orchestration", news, "")
+    live_request(threads + outside_feed, switch, f"feed.insertAdjacentHTML('afterend', {json.dumps(rival)})", "T")
+    breadcrumb = outside.replace("Orchestration notes", "Build orchestration, Ready")
+    live_request(breadcrumb, switch, news, "T")
+    live_request(breadcrumb, switch, news, "", proposal=2)
+    live_request(outside.replace("<main>", '<main aria-label="Threads">'), switch, update, "")
+    books = """
+      <nav aria-label="Books"><button id="other">Returns</button>
+        <button onclick="document.title+='H'">Harbour Lights</button></nav>
+      <aside aria-label="News"><a href="#news" onclick="event.preventDefault();document.title+='X'">
+        Harbour news</a></aside>
+    """
+    live_request(books, "open the harbour book", update, "H")
+    live_request(books, "open the harbour book", update, "", proposal=2)
+
     related = threads.replace("</nav>", """
         <button onclick="document.title+='B'">Build, Ready</button>
         <button onclick="document.title+='X'">Archive Build orchestration</button>
@@ -2516,6 +2540,17 @@ def run(ctx, audio, haiku, keys):
         live_request(sidebar, f"open the source files {noun}", notes, "F")
     live_request(sidebar, "switch to source files thread please", notes, "F")
     live_request(sidebar, "open source files production please", notes, "")
+
+    # An uncaptured text-only row should not expire an unrelated hint.
+    page.set_content(
+        """<nav><button onclick="document.title+='H'">Index</button></nav>"""
+        + '<ul style="display:flex;flex-wrap:wrap;list-style:none">'
+        + '<li style="width:45px">Item</li>' * 110 + '</ul>'
+    )
+    phrase("Iris show links")
+    page.locator("li").last.evaluate("el => el.textContent='Next'")
+    phrase("click delta foxtrot")
+    assert page.title() == "H"
 
     # Keep the buttons in place while the library recycles the rows.
     page.set_content("""
