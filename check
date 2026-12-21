@@ -561,6 +561,8 @@ def run(ctx, audio, haiku, keys):
     wait(lambda: not guide(), "close guide")
     if not page.evaluate("document.activeElement.matches('textarea') && !document.activeElement.value"):
         raise SystemExit("Help disturbed the editor")
+    phrase("Iris show me a list of panes", "OK")
+    page.get_by_role("status").filter(has_text="project details").wait_for(timeout=2500)
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
     phrase("Iris which controls can you click on this page", "OK")

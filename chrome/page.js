@@ -433,6 +433,9 @@ function pageCommand(command, id, reply, dialogue) {
     render("help");
     return { text: "Help", keepNotice: true };
   }
+  // Panel toggles have a local state summary and are excluded from choices.
+  if (/^(panes|panels)$/.test(dialogue?.scope))
+    return { text: list("panes"), answer: true };
   if (
     id !== "hint" &&
     !dialogue &&
@@ -688,7 +691,6 @@ function pageCommand(command, id, reply, dialogue) {
     }
   }
   const navigate =
-    (!reply || !/^show (?:me )?(?:a |the )?list of /.test(command)) &&
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );
