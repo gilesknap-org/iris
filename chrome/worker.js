@@ -16,6 +16,34 @@ chrome.action.setIcon({ imageData: pen.getImageData(0, 0, 32, 32) });
 
 let listener;
 let pending;
+
+function draftFeedback(reason, action) {
+  if (action === "erase" && ["focus changed", "caret changed"].includes(reason))
+    return "Draft kept. Focus or caret moved. Review and remove text manually";
+  if (reason === "focus changed" || reason === "caret changed")
+    return (
+      "Draft kept. The " +
+      reason +
+      ". Return to the end of the same dictation and say “Send it”"
+    );
+  if (action === "countdown") return "Draft kept. Countdown stopped. " + reason;
+  if (
+    [
+      "keyboard activity",
+      "content changed",
+      "destination changed",
+      "draft expired",
+      "draft tracking lost",
+    ].includes(reason)
+  )
+    return (
+      "Cannot verify draft (" +
+      reason +
+      "). Review the text in the editor"
+    );
+  return reason;
+}
+
 chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
   if (
     pending &&
@@ -23,7 +51,7 @@ chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
     sender.tab?.id === pending.target.tabId
   ) {
     interruptSend(reason);
-    feedback("OK", "Draft kept. " + reason);
+    feedback("OK", draftFeedback(reason, "countdown"));
   }
 });
 function interruptSend(reason = "microphone stopped") {
@@ -282,13 +310,21 @@ function toggle() {
         const erase = draft === "cancel";
         const reason =
           !saved || saved.used
-            ? "No unchanged draft available for that action"
+            ? "No verified draft. Check the text in the editor"
             : saved.target.documentIds[0] !== target.target?.documentIds[0]
-              ? "Draft destination changed"
-              : await finishDraft(saved, erase ? "erase" : "now", active);
+              ? "Draft destination changed. Check the original editor"
+              : await finishDraft(
+                  saved,
+                  erase ? "erase" : "now",
+                  active,
+                  target.id,
+                );
         if (retained === saved && (!reason || saved?.used)) retained = null;
-        const message =
-          reason || (erase ? "Dictation removed" : "Pressed Enter");
+        const message = reason
+          ? draftFeedback(reason, erase ? "erase" : "send")
+          : erase
+            ? "Dictation removed"
+            : enterDispatched;
         const outcome = !reason
           ? "completed"
           : reason === unknownDelivery
@@ -430,7 +466,9 @@ function toggle() {
           const schedule = {
             pending: "Enter scheduled",
             background: "Background editor",
-            unverified: "Inserted text or selection changed",
+            replacement: "Selection replaced",
+            moved: "Focus or destination changed during insertion",
+            unverified: "Editor text differed after insertion",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
           }[insert?.result];
           if (log) log.entry.schedule = schedule || "Insertion failed";
@@ -438,6 +476,17 @@ function toggle() {
             throw Error(
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
+          if (["replacement", "moved", "unverified"].includes(insert.result)) {
+            retained = null;
+            return feedback(
+              "?",
+              schedule +
+                ". No Enter scheduled. Check the editor before sending manually",
+              context,
+              log,
+              "not completed",
+            );
+          }
           if (["draft", "pending"].includes(insert.result)) retained = target;
           if (insert?.result === "pending") {
             if (log) log.entry.stage = "send";
@@ -473,7 +522,7 @@ function toggle() {
               if (!active()) return log?.finish("delivery unknown", reason);
               return feedback("?", reason, context, log, "delivery unknown");
             }
-            result = reason ? "Draft kept. " + reason : "Pressed Enter";
+            result = reason ? draftFeedback(reason, "countdown") : enterDispatched;
           } else result = "Inserted dictation. " + schedule;
         } else {
           if (unmatched || !command)

@@ -120,6 +120,8 @@ async function pressKey(target, words, verify, confirmed = false) {
   return true;
 }
 
+const enterDispatched = "Enter dispatched. Check whether the app submitted";
+
 async function shortcut(target, words, active, confirmed = false) {
   const chord = parseKey(words);
   if (chord.blocked || !target.target) throw Error("Shortcut blocked");
@@ -138,7 +140,7 @@ async function shortcut(target, words, active, confirmed = false) {
     confirmed,
   );
   if (!done) throw Error("Shortcut cancelled. Focus changed");
-  return "Pressed " + chord.label;
+  return chord.label === "Enter" ? enterDispatched : "Pressed " + chord.label;
 }
 
 let confirmation;

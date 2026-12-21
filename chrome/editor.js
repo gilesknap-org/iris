@@ -256,6 +256,16 @@ function editorAction(
   if (indirect && field && el.selectionStart !== el.selectionEnd)
     return "selection";
   const read = () => (field ? el.value : el.innerText);
+  const interruption = (event) => {
+    if (!event) return "expired capture";
+    if (event.type === "keydown") return "keyboard activity";
+    if (event.type === "pointerdown") return "pointer activity";
+    if (event.type === "selectionchange") return "caret changed";
+    if (/input/.test(event.type)) return "content changed";
+    if (["blur", "focusin", "visibilitychange"].includes(event.type))
+      return "focus changed";
+    return "destination changed";
+  };
   const currentCaret = () => [
     ...(field
       ? [el.selectionStart, el.selectionEnd, el.selectionDirection]
@@ -324,13 +334,7 @@ function editorAction(
       if (globalThis.irisCaret?.id === id)
         globalThis.irisCaret = {
           id,
-          reason: !event
-            ? "expired capture"
-            : event.type === "selectionchange"
-              ? "selection changed"
-              : /input/.test(event.type)
-                ? "content changed"
-                : "interrupted by " + event.type,
+          reason: interruption(event),
         };
     };
     for (const event of ["blur", "beforeinput", "input", "keydown"])
@@ -403,6 +407,7 @@ function editorAction(
     previous.url === location.href &&
     previous.text === initial &&
     previous.id === retainedId &&
+    !previous.recoveryOnly &&
     !previous.check() &&
     previous.end === before.length;
   const wholeDraft = continuing ? previous.wholeDraft : !initial;
@@ -412,12 +417,12 @@ function editorAction(
   if (!document.execCommand("insertText", false, addition))
     return "insertion rejected";
   const end = before.length + addition.length;
+  if (location.href !== old.url || document.activeElement !== el)
+    return "moved";
+  if (!collapsed) return "replacement";
   if (
-    !collapsed ||
-    location.href !== old.url ||
-    document.activeElement !== el ||
     read() !==
-      initial.slice(0, before.length) + addition + initial.slice(before.length)
+    initial.slice(0, before.length) + addition + initial.slice(before.length)
   )
     return "unverified";
   if (background && !reuse) return "background";
@@ -458,15 +463,26 @@ function editorAction(
       abort.abort();
       if (globalThis.irisDraft === draft) globalThis.irisDraft = { id, reason };
     },
-    finish(action) {
+    pause(reason) {
+      draft.paused = reason;
+      if (reason === "focus changed" || reason === "caret changed")
+        draft.recoveryOnly = true;
+    },
+    finish(action, token) {
       const reason = draft.check();
       if (reason) {
-        draft.cancel(reason);
+        if (reason === "focus changed" || reason === "caret changed")
+          draft.pause(reason);
+        else draft.cancel(reason);
         return reason;
       }
+      if (action === "now" && !globalThis.irisKeys?.valid(token))
+        return "focus changed";
       const problem = fieldProblem();
       if (problem) return problem;
       if (action === "erase") {
+        if (draft.recoveryOnly)
+          return "Focus or caret moved. Review and remove text manually";
         if (!field && !wholeDraft) {
           // Only select the verified dictation, never the surrounding rich text.
           // Rendered line breaks or embedded objects can make offsets ambiguous.
@@ -519,20 +535,15 @@ function editorAction(
   };
   globalThis.irisDraft = draft;
   const invalidate = (event) => {
-    const reason =
-      event.type === "selectionchange"
-        ? "caret changed"
-        : /input/.test(event.type)
-          ? "content changed"
-          : event.type;
     if (event.type === "selectionchange" && atEnd()) return;
-    // Stop the countdown immediately. A click or intercepted Tab can leave
-    // the same draft intact. Actual focus, caret and content changes still cancel it.
+    // Focus transitions can move the selection too. Never re-arm the timer.
+    // Only a fresh command can use the snapshot after checking it again.
+    const reason = interruption(event);
     if (
-      event.type === "pointerdown" ||
+      ["focus changed", "caret changed", "pointer activity"].includes(reason) ||
       (event.type === "keydown" && ["Tab", "Escape"].includes(event.key))
     )
-      draft.paused = reason;
+      draft.pause(reason);
     else draft.cancel(reason);
     chrome.runtime.sendMessage({ cancelledDraft: id, reason }).catch(() => {});
   };
@@ -559,17 +570,17 @@ function editorAction(
 
 const unknownDelivery = "Enter delivery unknown. Check before sending again";
 
-async function finishDraft(target, action, active) {
+async function finishDraft(target, action, active, token) {
   let result;
   try {
     const [frame] = await chrome.scripting.executeScript({
       target: target.target,
-      func: (id, action) => {
+      func: (id, action, token) => {
         const draft = globalThis.irisDraft;
         if (draft?.id !== id) return "draft tracking lost";
-        return draft.reason || draft.finish(action);
+        return draft.reason || draft.finish(action, token);
       },
-      args: [target.id, action],
+      args: [target.id, action, token ?? null],
     });
     result = frame?.result;
   } catch {
