@@ -946,6 +946,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       .detail p{display:grid;gap:3px;padding:10px 0}
       .detail p span{text-align:left}
       @media(min-width:1150px){
+        main:not(.detail){grid-template-columns:repeat(3,minmax(0,1fr))}
         section{font-size:clamp(14px,1.7dvh,15px);line-height:1.25}
         p{padding:clamp(1px,1dvh - 6px,4px) 0}
         aside{padding:clamp(7px,3dvh - 14px,14px) 14px}
@@ -1029,7 +1030,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           const note = element("aside", body);
           note.style.marginBottom = "12px";
           element("h2", note, "When to say “Iris”");
-          element("div", note, "While editing, prefix a page command with “Iris” to distinguish it from dictation. For a longer label, say “Iris click Plan and budget”.");
+          element("div", note, "Say the examples as shown. For long or sentence-like labels, start with “Iris” to distinguish a page command from dictation. Try “Iris click Plan and budget”.");
           element("div", note, "Say draft commands like Wait, Cancel and Send it on their own.");
         }
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
