@@ -963,6 +963,18 @@ def run(ctx, audio, haiku, keys):
     phrase("back")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
+    # Check the first automatic send before later speech fills the 200-event history.
+    events = options.evaluate("async () => (await chrome.storage.local.get('events')).events")
+    if not any(
+        e["route"] == "dictation"
+        and "think" in e["heard"]
+        and e["response"].startswith("Enter dispatched") and e.get("schedule") == "Enter scheduled"
+        for e in events
+    ):
+        raise SystemExit(
+            "Expected dictated words with send outcome"
+        )
+
     notes = page.locator("textarea")
     notes.fill("Existing draft")
     phrase("more words", "2s")
@@ -1166,15 +1178,8 @@ def run(ctx, audio, haiku, keys):
         for e in events
     ):
         raise SystemExit("Missing ambiguous editor diagnostic")
-    if not any(e.get("command") == "next tab" for e in events) or not any(
-        e["route"] == "dictation"
-        and "think" in e["heard"]
-        and e["response"].startswith("Enter dispatched") and e.get("schedule") == "Enter scheduled"
-        for e in events
-    ):
-        raise SystemExit(
-            "Expected command history and dictated words with send outcome"
-        )
+    if not any(e.get("command") == "next tab" for e in events):
+        raise SystemExit("Expected next tab in command history")
 
     page.locator("textarea").focus()
     blank = new_tab("open a new tab", spoken=True, keep=True)
