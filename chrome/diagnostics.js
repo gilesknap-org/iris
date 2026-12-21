@@ -1,4 +1,6 @@
 const $ = (id) => document.getElementById(id);
+const manifest = chrome.runtime.getManifest();
+$("build").textContent = manifest.version_name || manifest.version;
 let events = [],
   enabled = false;
 async function render() {
@@ -32,6 +34,7 @@ async function render() {
       "small",
       [
         new Date(e.time).toLocaleString(),
+        e.build && "Iris " + e.build,
         e.route,
         e.stage,
         e.category,
