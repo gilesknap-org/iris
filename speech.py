@@ -50,7 +50,7 @@ COMMAND = re.compile(
 
 
 SCROLL_ENDPOINT = re.compile(
-    r"(?:(?:scroll(?: (?:back|right|up|down))?|go|jump) to (?:the )?(?:very )?"
+    r"(?:(?:scroll(?: (?:back|right|up|down|all the way))?|go|jump) to (?:the )?(?:very )?"
     r"(top|start|beginning|bottom|end)(?: of the page)?|scroll all the way (up|down))"
 )
 

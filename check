@@ -2465,6 +2465,7 @@ def run(ctx, audio, haiku, keys):
             ("Scroll to end", "scroll to start"),
             ("scroll to the bottom", "scroll to the top"),
             ("scroll all the way down", "scroll all the way up"),
+            ("scroll all the way to the bottom", "scroll all the way to the top"),
             ("scroll right to the bottom", "scroll back to the start"),
             ("scroll down to the bottom", "scroll up to the top"),
             ("jump to the very end of the page", "go to the beginning"),
@@ -2480,6 +2481,18 @@ def run(ctx, audio, haiku, keys):
         wait(lambda: area.evaluate("el => el.scrollTop === el.clientHeight * 0.75"), "relative down")
         phrase("scroll up")
         wait(lambda: area.evaluate("el => el.scrollTop === 0"), "relative up")
+        if nested:
+            area.evaluate("""el => {
+                el.style.display = 'flex';
+                el.style.flexDirection = 'column-reverse';
+                el.querySelector('article').style.flexShrink = '0';
+            }""")
+            phrase("scroll to start")
+            if not area.evaluate("el => el.scrollTop === el.clientHeight - el.scrollHeight && el.scrollTop < 0"):
+                raise SystemExit("Missed top of bottom-anchored pane")
+            phrase("scroll to end")
+            if area.evaluate("el => el.scrollTop"):
+                raise SystemExit("Missed bottom of bottom-anchored pane")
         if delivered != before or page.evaluate("scrollY") or not editor.evaluate(
             "el => el === document.activeElement && el.value === 'Draft'"
         ):

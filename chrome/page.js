@@ -36,7 +36,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   function scrollArea(el, word, fraction = 0.75, behavior = "auto") {
     if (word === "scroll to top" || word === "scroll to bottom") {
       el.scrollTo({
-        top: word === "scroll to top" ? 0 : el.scrollHeight,
+        top: word === "scroll to top" ? -el.scrollHeight : el.scrollHeight,
         behavior: "instant",
       });
     } else {
