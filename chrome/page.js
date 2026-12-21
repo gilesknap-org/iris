@@ -669,7 +669,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       Dictation:
         "Set focus to Notes · Iris dictate here · Iris clear dictation target\nSpeak in an editor. Start with Dictate for literal text.\nDictating after typing restarts auto-send. Wait or Escape pauses it. Cancel removes recent dictation. Cancel all asks before clearing the field. Say Yes or No. Send it presses Enter once in the focused nonempty editor, even for typed or pasted text.",
       Hints:
-        "Iris show links · Click Delta Foxtrot · Cancel\nIris labels eligible controls for 15 seconds. Vimium hints are unavailable here.",
+        "Iris show links · Click Delta Foxtrot · Cancel\nIris labels controls and text fields for 15 seconds. A field hint only focuses it. Vimium hints are unavailable here.",
       Keyboard:
         "Tab · Hit Tab · Shift Tab · Control C · Control plus Shift P · Alt X · Press F2 · Arrow left · Page down · Space · Backspace\nShortcuts use the Linux keyboard. Enter presses the key directly. Press Enter or Hit Enter requires an unchanged draft.",
       Listening:
@@ -717,6 +717,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           0,
           (word === "scroll down" ? 1 : -1) * body.clientHeight * 0.8,
         );
+      if (word === "pains" || word === "panels") word = "panes";
       const topic = Object.keys(topics).find(
         (name) => name.toLowerCase() === word,
       );
@@ -765,6 +766,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     render("help");
     return { text: "Help", keepNotice: true };
   }
+  // Panel toggles have a local state summary and are excluded from choices.
+  if (/^(panes|panels)$/.test(dialogue?.scope))
+    return { text: list("panes"), answer: true };
   if (
     id !== "hint" &&
     !dialogue &&
@@ -780,9 +784,14 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   // Vimium's private hint map is unavailable in this isolated world. Bind
   // spoken pairs to Iris's own eligible DOM nodes, never type hint letters.
   if (command === "show links" && id !== "hint") {
-    if (!keys.length)
-      return notice("No eligible links or controls here.", true);
     const alphabet = "dfjkslagh";
+    // Leave existing codes stable even with 80 controls and multiple editors.
+    const prefixes = alphabet + "bc";
+    // Keep editor nodes local and out of descriptive rows and model requests.
+    const editors = globalThis.irisHintEditors?.(root) || [];
+    const targets = [...keys, ...editors].slice(0, prefixes.length * alphabet.length);
+    if (!targets.length)
+      return notice("No eligible links, controls or text fields here.", true);
     const map = new Map();
     const host = document.createElement("div");
     host.popover = "manual";
@@ -795,11 +804,13 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     caption.textContent =
       "Iris hints · Vimium unavailable · Say Click + two phonetic letters or Cancel";
     shadow.append(caption);
-    keys.forEach((k, i) => {
+    targets.forEach((k, i) => {
       const code =
-        alphabet[Math.floor(i / alphabet.length)] +
+        prefixes[Math.floor(i / alphabet.length)] +
         alphabet[(i + 1) % alphabet.length];
-      const r = entries[k - 1].rect;
+      const r = typeof k === "string"
+        ? entries[k - 1].rect
+        : k.getBoundingClientRect();
       const tag = document.createElement("b");
       tag.style.cssText =
         "position:fixed;padding:1px 4px;border:1px solid #241d40;border-radius:4px;color:#241d40;background:#ffeb86;font:bold 15px monospace";
@@ -851,12 +862,32 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     if (command === "cancel") return { text: "Hints cancelled" };
     const code = command;
     const key = hints?.map.get(code);
-    if (!key || !same(hints.snapshot) || !keys.includes(key))
-      return notice("Hint unavailable. Say Iris show links again.", true);
+    const unavailable = () =>
+      notice("Hint unavailable. Say Iris show links again.", true);
+    if (!key || !same(hints.snapshot)) return unavailable();
+    if (typeof key !== "string") {
+      if (!globalThis.irisHintEditors?.(root).includes(key)) return unavailable();
+      key.focus({ preventScroll: true });
+      return document.activeElement === key
+        ? { text: "Focused text field" }
+        : unavailable();
+    }
+    if (!keys.includes(key)) return unavailable();
     selectedKey = key;
     target = norm(rows[key].label);
     command = "click " + norm(rows[key].label);
   }
+  // “Show Watch list” and “show List of issues” can name controls.
+  // Let normal navigation handle exact matches, including duplicates.
+  if (
+    dialogue?.scope &&
+    !reply &&
+    /^show (?!me |a |the list of )/.test(command) &&
+    Object.values(rows).some(
+      (row) => row.navigable !== undefined && norm(row.label) === target,
+    )
+  )
+    dialogue = null;
   // Only the worker can initiate a dialogue or deliver a selection. A model
   // response may narrow the candidates, but can never activate one here.
   if (dialogue) {
@@ -923,7 +954,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           true,
         );
       const { options } = menu;
-      const words = norm(dialogue.answer);
+      const words = norm(dialogue.answer).replace(/^switch to /, "");
       const number = words.replace(/^(?:number |option )/, "");
       const names = "one two three four five six seven eight nine ten".split(
         " ",
@@ -1016,7 +1047,6 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     }
   }
   const navigate =
-    (!reply || !/^show (?:me )?(?:a |the )?list of /.test(command)) &&
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );

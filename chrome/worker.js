@@ -67,6 +67,38 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   if (dialogue?.target.tabId === tabId) clearDialogue();
 });
 let pending;
+
+function draftFeedback(reason, action) {
+  if (action === "erase" && ["focus changed", "caret changed"].includes(reason))
+    return "Draft kept. Focus or caret moved. Review and remove text manually";
+  if (reason === "form submission attempted")
+    return "Form submission attempted. Check the app before sending again";
+  if (reason === "pointer activity" || reason === "navigation key")
+    return "Countdown stopped. Check whether the app already sent the text. If unsent, return to the end of the unchanged dictation";
+  if (reason === "focus changed" || reason === "caret changed")
+    return (
+      "Draft kept. The " +
+      reason +
+      ". Check the app first. If unsent, return to the end of the unchanged dictation and say “Send it”"
+    );
+  if (action === "countdown") return "Draft kept. Countdown stopped. " + reason;
+  if (
+    [
+      "keyboard activity",
+      "content changed",
+      "destination changed",
+      "draft expired",
+      "draft tracking lost",
+    ].includes(reason)
+  )
+    return (
+      "Cannot verify draft (" +
+      reason +
+      "). Review the text in the editor"
+    );
+  return reason;
+}
+
 chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
   if (
     pending &&
@@ -74,7 +106,7 @@ chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
     sender.tab?.id === pending.target.tabId
   ) {
     interruptSend(reason);
-    feedback("OK", "Draft kept. " + reason);
+    feedback("OK", draftFeedback(reason, "countdown"));
   }
 });
 function interruptSend(reason = "microphone stopped") {
@@ -430,7 +462,7 @@ function toggle() {
         } else if (saved.target.documentIds[0] !== target.target?.documentIds[0]) {
           reason = "Draft destination changed";
         } else {
-          reason = await finishDraft(saved, erase ? "erase" : "now", active);
+          reason = await finishDraft(saved, erase ? "erase" : "now", active, target.id);
         }
         if (
           !reason &&
@@ -444,8 +476,11 @@ function toggle() {
         }
         if (retained === saved && (!reason || saved?.used || target.used))
           retained = null;
-        const message =
-          reason || (erase ? "Dictation removed" : "Pressed Enter");
+        const message = reason
+          ? draftFeedback(reason, erase ? "erase" : "send")
+          : erase
+            ? "Dictation removed"
+            : enterDispatched;
         const outcome = !reason
           ? "completed"
           : reason === unknownDelivery
@@ -593,7 +628,9 @@ function toggle() {
           const schedule = {
             pending: "Enter scheduled",
             background: "Background editor",
-            unverified: "Inserted text or selection changed",
+            replacement: "Selection replaced",
+            moved: "Focus or destination changed during insertion",
+            unverified: "Could not verify inserted text",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
           }[statusCode];
           if (log) log.entry.schedule = schedule || "Insertion failed";
@@ -601,6 +638,18 @@ function toggle() {
             throw Error(
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
+          if (["replacement", "moved", "unverified"].includes(statusCode)) {
+            if (!active()) return superseded();
+            retained = null;
+            return feedback(
+              "?",
+              schedule +
+                ". No Enter scheduled. Check the editor before sending manually",
+              context,
+              log,
+              "not completed",
+            );
+          }
           if (["draft", "pending"].includes(statusCode)) {
             if (!target.pinned && target.mode === "editable") {
               // Recheck the shape each time, but Cancel rolls back the whole
@@ -651,7 +700,7 @@ function toggle() {
               if (!active()) return log?.finish("delivery unknown", reason);
               return feedback("?", reason, context, log, "delivery unknown");
             }
-            result = reason ? "Draft kept. " + reason : "Pressed Enter";
+            result = reason ? draftFeedback(reason, "countdown") : enterDispatched;
           } else result = "Inserted dictation. " + schedule;
         } else {
           if (unmatched || !command)
@@ -741,15 +790,21 @@ async function navigate(
   context.target = { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  // Keep “show List of …” available for controls with that exact name.
-  const scope = command
+  let scope = command
     .match(
-      /^(?:can you |could you )?(?:list|(?:give me|show me) (?:a |the )?list of|show (?:a|the) list of) (?:the )?(?:visible )?(.+)$/,
+      /^(?:can you |could you )?(?:list|(?:give me|show(?: me)?) (?:a |the )?list of) (?:the )?(?:visible )?(.+)$/,
     )?.[1]
     .replace(
       / (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$/,
       "",
     );
+  if (!scope) {
+    // Match a singular list name to a plural region or role.
+    scope = command.match(
+      /^(?:can you |could you )?show (?:me )?(?:the |a )?(?:visible )?(.+) list$/,
+    )?.[1];
+    if (scope && !scope.endsWith("s")) scope += "s";
+  }
   const request = scope ? { scope } : null;
   function response(result) {
     if (result.answer || result.prompt) context.responseId = id;

@@ -260,7 +260,7 @@ def run(ctx, audio, haiku, keys):
         if side.input_value() != "Earlier":
             raise SystemExit("Cancelled dictation changed earlier text or sent Enter")
         side.evaluate("el => el.maxLength=7")
-        phrase("cannot fit")
+        phrase("cannot fit", "?")
         side.evaluate("el => el.removeAttribute('maxlength')")
         button.focus()
         phrase("back again")
@@ -427,6 +427,15 @@ def run(ctx, audio, haiku, keys):
         feed((b"IRIS-FIXTURE " + words.encode()).ljust(1024, bytes(1)))
         badge(expected)
 
+    def model_rows():
+        return worker.evaluate("""async () => {
+          const [tab] = await chrome.tabs.query({active:true});
+          const [capture] = await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand, args:["open the available book","check"]
+          });
+          return capture.result.rows;
+        }""")
+
     def begin_speech():
         worker.evaluate("""() => {
             const original = captureEditor;
@@ -482,6 +491,42 @@ def run(ctx, audio, haiku, keys):
     badge("ON")
     say("Iris off", "ZZ")
     say("Hey Iris", "ON")
+    # Three navigation hints precede the two eligible fields (DS and DL).
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML("beforeend", `
+            <form>
+              <button type=button>Start</button>
+              <input type=password><input aria-label="Verification code">
+              <textarea readonly></textarea><input disabled>
+              <div contenteditable=true>Fictional prompt draft</div>
+              <textarea>Fictional notes draft</textarea>
+            </form>`);
+        const form = document.querySelector("form");
+        form.querySelector("button").focus();
+        window.edits = [];
+        for (const event of ["click","input","keydown","submit"])
+            form.addEventListener(event, e => { e.preventDefault(); edits.push(event) });
+    }""")
+    for code, selector in [
+        ("delta sierra", "[contenteditable]"),
+        ("delta lima", "textarea:not([readonly])"),
+    ]:
+        phrase("Iris show links")
+        phrase("click " + code)
+        if not page.locator(selector).evaluate("el => el === document.activeElement"):
+            raise SystemExit("Wrong editor hint target")
+    phrase("Iris show links")
+    page.locator("[contenteditable]").evaluate("el => el.ariaReadOnly = 'true'")
+    phrase("click delta sierra", "?")
+    if page.evaluate("""() => [
+        document.querySelector("[contenteditable]").textContent,
+        document.activeElement.value, edits
+    ]""") != ["Fictional prompt draft", "Fictional notes draft", []]:
+        raise SystemExit("Editor hint changed focus, edited a draft or sent input")
+    rows = model_rows()
+    if not rows or "Fictional prompt draft" in str(rows) or "Fictional notes draft" in str(rows):
+        raise SystemExit("Editor drafts exposed in page description")
+    page.locator("form").evaluate("el => el.remove()")
     page.evaluate("""() => {
         const editor = document.createElement("div");
         editor.contentEditable = "true";
@@ -499,11 +544,23 @@ def run(ctx, audio, haiku, keys):
         document.body.insertAdjacentHTML("beforeend",'<form><div contenteditable="true" style="min-height:2em"></div></form>');
         const form=document.querySelector("form");
         window.sent=[];
-        form.onkeydown=e=>{if(e.key==="Enter" && e.isTrusted){e.preventDefault();window.sent.push(performance.now()-window.typed)}};
+        form.onkeydown=e=>{if(e.target.isContentEditable && e.key==="Enter" && e.isTrusted){e.preventDefault();window.sent.push(performance.now()-window.typed)}};
         form.oninput=()=>window.typed=performance.now();
         document.body.insertAdjacentHTML("beforeend",'<textarea aria-label="notes"></textarea>');
         form.firstChild.focus();
     }""")
+    composer = page.locator("[contenteditable]")
+    composer.evaluate('el => el.setAttribute("aria-placeholder", "Verification code canary")')
+    say("fictional private reply", "?")
+    warning = "Field protected by aria-placeholder. Focus a non-sensitive text box and repeat"
+    page.get_by_role("status").filter(has_text=warning).wait_for(timeout=2000)
+    options.get_by_text(warning, exact=True).wait_for(timeout=2000)
+    event = options.evaluate("async () => (await chrome.storage.local.get('events')).events[0]")
+    if (composer.inner_text() or event.get("response") != warning
+            or event.get("heard") != "[sensitive text withheld]"
+            or "canary" in str(event) or "private reply" in str(event)):
+        raise SystemExit("Protected composer changed or leaked text")
+    composer.evaluate('el => el.setAttribute("aria-placeholder", "Write a reply")')
     say("what do you think about this idea", "2s")
     badge("1s")
     if "Sending in" in page.locator("body").inner_text():
@@ -739,10 +796,19 @@ def run(ctx, audio, haiku, keys):
         };
         el.addEventListener("keydown", window.suggest);
     }""")
-    for _ in range(2):
+    for dictated in [True, False]:
+        if dictated:
+            phrase("fictional beginning", "2s")
         phrase("hit tab")
         if notes.input_value() != "Continue":
             raise SystemExit("Expected scripted suggestion")
+        if dictated:
+            notes.evaluate("el => el.value = 'Modified'")
+            phrase("send it", "?")
+            notes.evaluate("el => el.value = 'Continue'")
+            page.keyboard.press("ArrowLeft")
+            phrase("send it", "?")
+            page.keyboard.press("End")
         phrase("send it")
         if notes.input_value():
             raise SystemExit("Could not resubmit the same new suggestion")
@@ -791,6 +857,8 @@ def run(ctx, audio, haiku, keys):
         "document.querySelector('textarea').focus()",
         "document.querySelector('textarea').focus(); el.focus()",
         "el.setAttribute('aria-readonly', 'true')",
+        "getSelection().collapse(el.firstChild, 0)",
+        "document.querySelector('textarea').focus(); el.innerText='changed'; el.focus(); getSelection().collapse(el,1)",
         "history.pushState({}, '', '#other')",
     ]:
         rich.fill("held example")
@@ -801,6 +869,67 @@ def run(ctx, audio, haiku, keys):
     if delivered != before:
         raise SystemExit("Enter sent to an unsafe or changed destination")
     notes.fill("")
+    delays = page.evaluate("sent")
+    for change in [
+        "el.innerText = 'manual change'",
+        "getSelection().collapse(el.firstChild, 0)",
+        "document.querySelector('textarea').focus(); el.innerText='changed'; el.focus(); getSelection().collapse(el,1)",
+        "history.pushState({}, '', '#after-dictation')",
+    ]:
+        rich.fill("")
+        phrase("held example", "2s")
+        phrase("wait")
+        rich.evaluate("el => {" + change + "}")
+        phrase("send it", "?")
+    if page.evaluate("sent") != delays:
+        raise SystemExit("Changed draft was sent")
+    rich.fill("")
+    phrase("recover this draft", "2s")
+    page.locator("textarea").click()
+    badge("OK")
+    title = worker.evaluate("chrome.action.getTitle({})")
+    if "already sent" not in title or "unchanged dictation" not in title:
+        raise SystemExit("Missing click recovery guidance")
+    phrase("send it", "?")
+    title = worker.evaluate("chrome.action.getTitle({})")
+    if "focus changed" not in title or "Draft kept" not in title or "blur" in title:
+        raise SystemExit("Missing focus recovery advice")
+    begin_speech()
+    rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
+    phrase("finish:send it", "?")
+    if "throughout the command" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing command verification diagnosis")
+    page.wait_for_timeout(2100)
+    if rich.inner_text() != "recover this draft" or page.evaluate("sent") != delays:
+        raise SystemExit("Refocus changed or sent the draft")
+    phrase("send it")
+    phrase("send it", "?")
+    if len(page.evaluate("sent")) != len(delays) + 1:
+        raise SystemExit("Expected one explicit Enter on the recovered draft")
+    delays = page.evaluate("sent")
+    rich.evaluate("""el => {
+        const form = el.closest("form");
+        form.insertAdjacentHTML("beforeend", '<button type="submit">Post</button>');
+        window.submissions = 0;
+        form.onsubmit = event => { event.preventDefault(); window.submissions++; };
+    }""")
+    for count, activation in enumerate(["click", "Enter", "Space"], 1):
+        rich.fill("")
+        phrase("post this draft", "2s")
+        if activation == "click":
+            page.locator("form button").click()
+        else:
+            page.keyboard.press("Tab")
+            page.keyboard.press(activation)
+        badge("OK")
+        rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
+        phrase("send it", "?")
+        if "Form submission attempted" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit(f"Missing manual submission warning after {activation}")
+        if (page.evaluate("submissions") != count or rich.inner_text() != "post this draft"
+                or page.evaluate("sent") != delays):
+            raise SystemExit(f"Repeated or changed a draft submitted by {activation}")
+    page.locator("form button").evaluate("el => el.remove()")
     page.locator("textarea").focus()
     page.set_viewport_size({"width": 460, "height": 340})
     page.evaluate("""() => {
@@ -821,10 +950,12 @@ def run(ctx, audio, haiku, keys):
           return frame.result;
         }""")
     wait(lambda: guide() and guide()[1], "compact help index")
-    phrase("panes", "OK")
-    wait(lambda: "project details" in guide()[0], "eligible panes")
-    phrase("back", "OK")
-    wait(lambda: "Say a topic" in guide()[0], "help index")
+    for words in ["pains", "Panels", "panes"]:
+        phrase(words, "OK")
+        wait(lambda: guide()[0].startswith("Iris · Panes") and "project details" in guide()[0],
+             f"eligible panes for {words}")
+        phrase("back", "OK")
+        wait(lambda: "Say a topic" in guide()[0], "help index")
     phrase("controls", "OK")
     wait(lambda: "project details" in guide()[0], "controls")
     if "forbidden" in guide()[0] or "history" in guide()[0]:
@@ -836,8 +967,28 @@ def run(ctx, audio, haiku, keys):
     wait(lambda: not guide(), "close guide")
     if not page.evaluate("document.activeElement.matches('textarea') && !document.activeElement.value"):
         raise SystemExit("Help disturbed the editor")
+    for words in ["pains", "Panels"]:
+        phrase(words, "2s")
+        if page.locator("textarea").input_value() != words:
+            raise SystemExit(f"Help alias changed dictation of {words}")
+        phrase("cancel")
+    phrase("Iris show me a list of panes", "OK")
+    page.get_by_role("status").filter(has_text="project details").wait_for(timeout=2500)
+    phrase("back")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
+    # Check the first automatic send before later speech fills the 200-event history.
+    events = options.evaluate("async () => (await chrome.storage.local.get('events')).events")
+    if not any(
+        e["route"] == "dictation"
+        and "think" in e["heard"]
+        and e["response"].startswith("Enter dispatched") and e.get("schedule") == "Enter scheduled"
+        for e in events
+    ):
+        raise SystemExit(
+            "Expected dictated words with send outcome"
+        )
+
     notes = page.locator("textarea")
     notes.fill("Existing draft")
     phrase("more words", "2s")
@@ -1041,15 +1192,8 @@ def run(ctx, audio, haiku, keys):
         for e in events
     ):
         raise SystemExit("Missing ambiguous editor diagnostic")
-    if not any(e.get("command") == "next tab" for e in events) or not any(
-        e["route"] == "dictation"
-        and "think" in e["heard"]
-        and e["response"] == "Pressed Enter" and e.get("schedule") == "Enter scheduled"
-        for e in events
-    ):
-        raise SystemExit(
-            "Expected command history and dictated words with send outcome"
-        )
+    if not any(e.get("command") == "next tab" for e in events):
+        raise SystemExit("Expected next tab in command history")
 
     page.locator("textarea").focus()
     blank = new_tab("open a new tab", spoken=True, keep=True)
@@ -1118,9 +1262,25 @@ def run(ctx, audio, haiku, keys):
         rows[1].setAttribute("aria-label", "Keyboard shortcuts");
         rows[2].setAttribute("aria-label", "Keyboard layout");
     }""")
-    phrase(request)
+    short = "Iris show thread list"
+    phrase("fictional draft", "2s")
+    phrase(short)
     menu = page.get_by_role("status").filter(has_text="Visible destinations")
     menu.wait_for(timeout=2000)
+    numbered = menu.inner_text()
+    phrase("switch to two")
+    assert page.title() == "3"
+    assert page.locator("textarea").input_value() == "fictional draft"
+    assert worker.evaluate("!pending")
+    page.locator("textarea").fill("")
+    page.evaluate("document.title = ''")
+    phrase("Iris show list of threads")
+    menu.wait_for(timeout=2000)
+    assert menu.inner_text() == numbered and not page.title()
+    phrase("cancel")
+    phrase(request)
+    menu.wait_for(timeout=2000)
+    assert menu.inner_text() == numbered
     assert "1. Keyboard shortcuts" in menu.inner_text()
     assert "2. Keyboard layout" in menu.inner_text() and not page.title()
     page.evaluate("""() => {
@@ -1168,11 +1328,14 @@ def run(ctx, audio, haiku, keys):
     phrase("begin:", "MIC")
     menu.get_by_role("button").click()
     wait(closed, "dismissed while listening")
-    phrase("finish:two", "?")
+    phrase("finish:switch to two", "?")
     assert page.title() == "323" and not page.locator("textarea").input_value()
     phrase(request)
     worker.evaluate("offerDialogue({...dialogue, expires: Date.now() + 30})")
     wait(closed, "worker expiry")
+    menu.wait_for(state="hidden", timeout=2000)
+    phrase("Iris two", "?")
+    assert page.title() == "323"
     phrase(request)
     ctx.pages[1].bring_to_front()
     wait(closed, "manual tab switch")
@@ -1251,6 +1414,25 @@ def run(ctx, audio, haiku, keys):
     if worker.evaluate("captureEditor()")["mode"] != "editable":
         raise SystemExit("Retry notice intercepted fresh speech")
     draft_box.evaluate("el => el.remove()")
+    page.reload()
+    page.evaluate("""() => {
+        const button = document.createElement("button");
+        button.textContent = "Watch list";
+        button.onclick = () => document.title += "W";
+        document.querySelector("nav").append(button);
+    }""")
+    phrase("Iris show watch list")
+    assert page.title() == "W"
+    page.get_by_role("button", name="Watch list").evaluate("el => el.textContent = 'List of threads'")
+    phrase("Iris show the list of threads")
+    menu.wait_for(timeout=2000)
+    assert page.title() == "W" and "1. Project 1" in menu.inner_text()
+    phrase("cancel")
+    page.reload()
+    phrase(short)
+    phrase("switch to 3")
+    assert page.title() == "3"
+    page.reload()
     say("open the second thread", "OK")
     wait(lambda: page.title() == "2", "only the second thread to open")
     if haiku:
@@ -1270,8 +1452,6 @@ def run(ctx, audio, haiku, keys):
             "Haiku to select only the thread needing input",
         )
     page.goto("https://catalog.test/")
-    new_tab("could you open a new browser tab please")
-
     # Even a model proposing direct activation must not click on a list request.
     worker.evaluate("""() => {
         const send = chrome.runtime.sendNativeMessage;
@@ -1300,8 +1480,15 @@ def run(ctx, audio, haiku, keys):
     phrase("one", "?")
     assert not page.title()
     page.reload()
+    phrase("Iris show button list")
+    menu.wait_for(timeout=2000)
+    numbered = menu.inner_text()
+    phrase("2")
+    assert page.title() == "B"
+    page.reload()
     phrase("Iris list buttons")
     menu.wait_for(timeout=2000)
+    assert menu.inner_text() == numbered
     assert "1. Harbour Lights" in menu.inner_text() and "Delete" not in menu.inner_text()
     assert not page.title()
     phrase("the one about hidden garden")
@@ -1324,14 +1511,10 @@ def run(ctx, audio, haiku, keys):
     phrase("back")
     assert not page.get_by_role("status").count()
     assert not page.title()
+
+    new_tab("could you open a new browser tab please")
     # Inspect the actual browser-to-model boundary before enabling the optional call.
-    snapshot = worker.evaluate("""async () => {
-      const [tab] = await chrome.tabs.query({active:true});
-      const [capture] = await chrome.scripting.executeScript({
-        target:{tabId:tab.id}, func:pageCommand, args:["open the available book","check"]
-      });
-      return capture.result.rows;
-    }""")
+    snapshot = model_rows()
     if any(
         marker in str(snapshot)
         for marker in (
@@ -1364,6 +1547,15 @@ def run(ctx, audio, haiku, keys):
         document.querySelector("input").hidden = true;
         document.querySelector("main").insertAdjacentHTML("beforeend", "<textarea>Notes</textarea>");
     }""")
+    notes_box = page.locator("textarea")
+    notes_box.evaluate("""el => {
+        el.setAttribute("aria-labelledby", "first second");
+        el.insertAdjacentHTML("beforebegin", '<span id="first">Security</span><span id="second">code</span>');
+    }""")
+    target = worker.evaluate("captureEditor()")
+    if target["mode"] != "blocked" or "protected by aria-labelledby." not in target["reason"]:
+        raise SystemExit("Split security label was not protected")
+    notes_box.evaluate('el => el.removeAttribute("aria-labelledby")')
     say("this is a fictional draft", "OK")
     if not page.locator("textarea").input_value().startswith("Notes "):
         raise SystemExit("Expected dictation appended to library notes")
@@ -1377,10 +1569,19 @@ def run(ctx, audio, haiku, keys):
     phrase("more fictional notes")
     if not page.locator("textarea").input_value().startswith("Notes again more"):
         raise SystemExit("Catalog preference failed")
+    page.locator("button").first.evaluate("el => el.addEventListener('click', () => el.focus())")
     phrase("Iris show links")
     phrase("click delta foxtrot")
     wait(lambda: page.title()=="A","first eligible duplicate hint")
+    if not page.locator("button").first.evaluate("el => el === document.activeElement"):
+        raise SystemExit("Control hint lost focus to an editor")
+    phrase("Iris show links")
+    phrase("click delta kilo")
+    if not page.locator("textarea").evaluate("el => el === document.activeElement && el.value.startsWith('Notes again more')"):
+        raise SystemExit("Catalog editor hint failed")
     phrase("help")
+    phrase("Panels")
+    wait(lambda: "No eligible panes in this view." in guide()[0], "library panes")
     phrase("controls")
     if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
         raise SystemExit("Missing context or unsafe catalog action")
@@ -1401,6 +1602,88 @@ def run(ctx, audio, haiku, keys):
     check_fallback(page.locator("button").first)
     overlap(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
+    notes_box = page.locator("textarea")
+    notes_box.evaluate("""el => {
+        window.enters = [];
+        el.onkeydown = e => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                enters.push([e.ctrlKey, e.altKey, e.shiftKey, e.metaKey]);
+            }
+        };
+    }""")
+    for shortcuts in [False, True]:
+        notes_box.fill("")
+        if shortcuts:
+            phrase("Control A")
+            phrase("Alt F")
+        phrase("ordinary notes", "2s")
+        badge("OK")
+        if "Enter dispatched" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Expected dispatch feedback despite intercepted Enter")
+        phrase("send it", "?")
+        phrase("more notes", "2s")
+        notes_box.evaluate("el => document.querySelector('button').focus()")
+        badge("OK")
+        notes_box.focus()
+        page.wait_for_timeout(2100)
+        if len(page.evaluate("enters")) != (3 if shortcuts else 1):
+            raise SystemExit("Refocus resumed the countdown")
+        phrase("send it")
+        phrase("send it", "?")
+        if notes_box.input_value() != "ordinary notes more notes":
+            raise SystemExit("Unexpected change to recovered notes")
+    if page.evaluate("enters") != [[False] * 4] * 4:
+        raise SystemExit("Missing, repeated or modified Enter after shortcuts")
+    phrase("Control A")
+    phrase("Alt F")
+    if notes_box.evaluate("el => [el.selectionStart,el.selectionEnd]") != [0, len("ordinary notes more notes")]:
+        raise SystemExit("Shortcuts did not preserve the selection")
+    phrase("replacement notes", "?")
+    if "Selection replaced" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing selection replacement diagnosis")
+    phrase("send it", "?")
+    if notes_box.input_value() != "replacement notes":
+        raise SystemExit("Lost replacement text")
+    notes_box.evaluate("el => el.addEventListener('input', () => el.value += '!', {once:true})")
+    phrase("extra notes", "?")
+    if "Could not verify inserted text" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing post-insertion diagnosis")
+    phrase("send it", "?")
+    if notes_box.input_value() != "replacement notes extra notes!" or len(page.evaluate("enters")) != 4:
+        raise SystemExit("Unverified insertion changed or sent")
+    # Use real focus traversal and caret keys, then intercept manual Enter
+    # without changing the text, just as an app handling submission might.
+    notes_box.evaluate("el => el.insertAdjacentHTML('afterend','<button id=next>Next</button>')")
+    notes_box.fill("")
+    phrase("keyboard return", "2s")
+    page.keyboard.press("Tab")
+    badge("OK")
+    if "already sent" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing Tab recovery guidance")
+    if not page.locator("#next").evaluate("el => el === document.activeElement"):
+        raise SystemExit("Tab did not leave the editor")
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Alt")
+    page.keyboard.press("Home")
+    phrase("send it", "?")
+    page.keyboard.press("End")
+    phrase("send it")
+    if len(page.evaluate("enters")) != 5:
+        raise SystemExit("Keyboard return lost the unchanged draft")
+    for key in ["Enter", "Control+Enter"]:
+        notes_box.fill("")
+        phrase("manual submission", "2s")
+        page.keyboard.press("ArrowLeft")
+        badge("OK")
+        page.keyboard.press("End")
+        page.keyboard.press(key)
+        phrase("send it", "?")
+    if page.evaluate("enters")[5:] != [[False] * 4, [True, False, False, False]]:
+        raise SystemExit("Repeated manual Enter after pausing")
+    page.locator("#next").evaluate("el => el.remove()")
+    notes_box.evaluate("el => el.onkeydown = null")
+    notes_box.fill("")
     page.keyboard.type("Existing notes")
     phrase("new dictation", "2s")
     phrase("cancel")
