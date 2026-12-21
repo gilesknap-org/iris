@@ -3600,6 +3600,55 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase(words, "2s")
         assert page.locator("textarea").input_value() == literal
         phrase("cancel")
+    # Only repeated labels need neighbouring text to distinguish their rows.
+    page.set_content("""
+      <section><p>Current count 1</p><button role="tab" onclick="window.visits++">Forecast</button></section>
+      <nav><a href="https://other.test/a">Maps</a><a href="https://other.test/b">Maps</a></nav>
+    """)
+    page.evaluate("window.visits = 0")
+    for answer in ("click one", "open forecast"):
+        phrase("help")
+        phrase("controls")
+        assert "1. forecast" in guide()[0]
+        page.locator("p").evaluate("el => el.textContent += ' more'")
+        page.wait_for_timeout(1100)
+        assert "1. forecast" in guide()[0]
+        page.locator("p").evaluate("el => el.textContent += ' now'")
+        phrase(answer)
+        assert not guide()
+    assert page.evaluate("visits") == 2
+    phrase("help")
+    phrase("controls")
+    phrase("open maps")
+    assert "Several matches" in guide()[0]
+    phrase("click two")
+    assert "click the link on the page" in guide()[0]
+    phrase("close help")
+
+    # The listbox belongs to the focused input even when a wrapper positions it.
+    page.set_content("""
+      <textarea>Unsent</textarea>
+      <div hidden role="dialog" onkeydown="if(event.key==='Escape')setTimeout(()=>this.hidden=true,250)">
+        <div style="position:fixed;top:100px">
+          <input role="combobox" aria-expanded="true" aria-controls="places" value="Partial"
+            onkeydown="if(event.key==='Escape' && this.ariaExpanded==='true'){
+              event.stopPropagation(); this.ariaExpanded=false; places.hidden=true}">
+          <div style="position:absolute"><div role="listbox" id="places">North</div></div>
+        </div>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris close popup", "?")
+    page.evaluate("""() => {
+      document.querySelector('[role=dialog]').hidden=false;
+      document.querySelector('input').focus();
+    }""")
+    phrase("Iris close popup")
+    assert page.evaluate("places.hidden && document.activeElement.value === 'Partial'")
+    assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
+    phrase("Iris close popup")
+    assert page.evaluate("document.querySelector('[role=dialog]').hidden && document.activeElement.value === 'Unsent'")
+
     # Only the utterance may leave the worker, even with a focused draft.
     for url, question, expected in [
         ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),

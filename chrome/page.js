@@ -863,9 +863,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   // Keep DOM bindings inside this document. Coordinates and generated
   // group numbers may change as other controls arrive or disappear.
   function binding(key, title) {
-    const { el, identity, group, region } = entries[key - 1];
+    const item = entries[key - 1];
+    const { el, identity, group, region } = item;
+    // Nearby text distinguishes repeated controls, but a changing status
+    // beside a unique control does not change its destination.
+    const description = choiceContext(item) === undefined ? undefined : context.get(group);
     return { el, group, region, root, destination: controlled(el),
-      signature: JSON.stringify([location.href, identity, title, context.get(group)]) };
+      signature: JSON.stringify([location.href, identity, title, description]) };
   }
   function matchesBinding(a, b) {
     return Object.keys(a).every((key) => a[key] === b[key]);
@@ -1689,7 +1693,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         norm(command.replace(/^(open|click|go to|view) /, "")) !== norm(rows[key].label))
     )
       return notice(
-        "For an external link, say “open” followed by its exact label.",
+        id === "guide select" && !reply.byLabel
+          ? "External links need a unique label. Say Open and its label, or close Help and click the link on the page."
+          : "For an external link, say “open” followed by its exact label.",
         true,
       );
     const row = rows[key];
