@@ -639,6 +639,32 @@ function toggle() {
           if (frame?.result !== true)
             throw Error(frame?.result || "Focus changed");
           result = "Focused " + focus[1];
+        } else if (addressed && phrase && generalQuestion(command, phrase)) {
+          if (sensitive.test(transcript) || sensitive.test(phrase))
+            throw Error("Sensitive request withheld");
+          if (!command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
+            throw Error("Try asking “What is on this page?” or “Summarize this page”");
+          context.target = target.target;
+          if (log) {
+            log.entry.route = "Haiku";
+            log.entry.stage = "model";
+          }
+          status("AI", "Asking Haiku", "#5941a8");
+          const reply = await chrome.runtime.sendNativeMessage(
+            "org.gilesknap.iris.haiku",
+            { question: transcript },
+          );
+          if (!active()) return superseded();
+          if (reply?.[0] === "clarify") throw Error(reply[2]);
+          if (
+            reply?.[0] !== "answer" ||
+            typeof reply[2] !== "string" ||
+            !reply[2].trim()
+          )
+            throw Error("No answer from Haiku. Please try again");
+          context.answer = true;
+          context.responseId = crypto.randomUUID();
+          return feedback("OK", reply[2].trim().slice(0, 500), context, log);
         } else if (dictate) {
           context.target = target.target;
           if (log) {
@@ -827,6 +853,35 @@ function newTabDestination(transcript) {
   )
     return null;
   return "https://" + host;
+}
+
+// Keep explicit page questions and polite commands on the page route.
+// Decide before pageCommand builds any visible rows.
+function generalQuestion(command, phrase) {
+  if (!command) {
+    // A stray wake word must not send intended dictation to Haiku.
+    if (/^dictate\b/.test(phrase)) return false;
+    // Standalone draft controls and late dialog replies stay local.
+    return !/^(wait|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/.test(phrase);
+  }
+  const request = command.replace(/^(can|could) you (please )?/, "");
+  // Page references take priority over general descriptions and questions.
+  if (
+    /\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$/.test(request) ||
+    /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
+    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|is visible$|are visible$)\b/.test(command) ||
+    /\b(which|what(?! is | are )|this|the|my|current|these|those|any|how many) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
+  )
+    return false;
+
+  if (/^find (me )?(a |an )?(synonym|antonym|rhyme|word|translation) (for|of|that) /.test(request))
+    return true;
+  if (/^(describe|summari[sz]e) (a|an) /.test(request)) return true;
+
+  // Preserve the existing page grammar, including polite action requests.
+  if (request !== command)
+    return !/^(open|show|list|switch|click|select|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|describe|summari[sz]e|give me (a |the )?list) /.test(request);
+  return /^(which|what|what's|where|where's|who|how|is|are|do|does|tell) /.test(command);
 }
 
 async function navigate(

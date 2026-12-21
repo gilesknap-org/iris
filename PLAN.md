@@ -20,6 +20,8 @@ Say “Iris dictate here” in a focused field to pin its structure across resta
 
 Chrome dictation skips password inputs and unsupported field types. Ordinary text editors can still receive dictation when their labels or suggestions mention passwords, PINs or tokens. Check the destination before speaking and avoid dictating secrets.
 
+Say “Iris, respond with a short greeting” or “Iris, what is the capital of France?” for a short reply. Iris sends the spoken request alone to Haiku and displays the answer. Say “Back” to dismiss it before dictating. For page context, use a recognized question or command like “Which books are available on this page?” or “Summarize this page”. Iris uses wording to decide whether to include page context. Ambiguous requests can go either way. For example, “describe a sunset” gets a general answer while “describe the sunset on this page” uses visible page data. Iris withholds likely sensitive requests locally, but filtering is imperfect.
+
 ## Choosing a visible destination
 
 On a live page, use consecutive words from a unique destination label. For example, say “switch to orchestration thread” for “Build orchestration” in a Threads list. Iris can still open the same control when other rows change status or move. If Iris asks which one, use the order shown when it asked. If the destination itself changes status or disappears, check the page and name it again. When repeated buttons move, Iris needs unchanged, distinguishing text beside the chosen button. Even an updated age such as “2 minutes ago” in that row can mean you need to choose again.
