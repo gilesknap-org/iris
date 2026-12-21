@@ -894,8 +894,63 @@ function generalQuestion(command, phrase) {
 
   // Preserve the existing page grammar, including polite action requests.
   if (request !== command)
-    return !/^(open|show|list|switch|click|select|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|give me (a |the )?list) /.test(request);
+    return !/^(open|show|list|switch|click|select|choose|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|give me (a |the )?list) /.test(request);
   return /^(which|what|what's|where|where's|who|how|is|are|do|does|tell) /.test(command);
+}
+
+// captureVisibleTab addresses a window. Discard even a brief switch away and
+// back, and bind both privacy scans to the document that supplied the rows.
+async function navigationImage(tab, target, command, id, active) {
+  const enabled = async () =>
+    (await chrome.storage.local.get("screenshots")).screenshots === true &&
+    await chrome.permissions.contains({ origins: ["<all_urls>"] });
+  if (!await enabled()) return;
+  let switched = false;
+  const activation = (info) => {
+    if (info.windowId === tab.windowId) switched = true;
+  };
+  chrome.tabs.onActivated.addListener(activation);
+  try {
+    async function inspect() {
+      const [frame] = await chrome.scripting.executeScript({
+        target, func: pageCommand, args: [command, id, null, null, false, null, "inspect"],
+      });
+      if (!frame?.result || switched || !active()) throw Error("Page changed");
+      return frame.result;
+    }
+    const before = await inspect();
+    const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    const after = await inspect();
+    if (JSON.stringify(before) !== JSON.stringify(after)) return;
+    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+    const scale = Math.min(1, 1280 / bitmap.width, 900 / bitmap.height);
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const sx = width / before.width, sy = height / before.height;
+    if (Math.abs(sx / sy - 1) > 0.01) return;
+    for (const [x, y, w, h] of before.masks)
+      ctx.fillRect(x * sx - 4, y * sy - 4, w * sx + 8, h * sy + 8);
+    const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+    if (jpeg.size > 1400000 || !await enabled() || switched || !active()) return;
+    const data = new Uint8Array(await jpeg.arrayBuffer()).toBase64();
+    return { data, width, height, sx, sy };
+  } finally {
+    chrome.tabs.onActivated.removeListener(activation);
+  }
+}
+
+function mapPoint(reply, image) {
+  if (reply[0] !== "point") return reply;
+  if (image && /^\d{1,4},\d{1,4}$/.test(reply[1])) {
+    const [x, y] = reply[1].split(",").map(Number);
+    if (x < image.width && y < image.height)
+      return ["point", [x / image.sx, y / image.sy], ""];
+  }
+  return ["clarify", "", "Please name a visible control."];
 }
 
 async function navigate(
@@ -1011,12 +1066,17 @@ async function navigate(
     trace.visibleRows = Object.keys(first.result.rows).length;
   }
   status("AI", "Asking Haiku about the visible page", "#5941a8");
-  const reply = await chrome.runtime.sendNativeMessage(
+  const image = first.result.navigation
+    ? await navigationImage(tab, context.target, command, id, active).catch(() => undefined)
+    : undefined;
+  if (!active()) return;
+  let reply = await chrome.runtime.sendNativeMessage(
     "org.gilesknap.iris.haiku",
     {
       command,
       choices: !!request,
       rows: first.result.rows,
+      ...(image && { image }),
       application: first.result.application,
     },
   ).catch((error) => {
@@ -1024,6 +1084,7 @@ async function navigate(
     return ["clarify", "", "Haiku unavailable. Check the Iris native host."];
   });
   if (!active()) return;
+  reply = mapPoint(reply, image);
   if (trace) {
     if (!reply[2]?.startsWith("Haiku unavailable"))
       trace.stage = "page response";
@@ -1040,7 +1101,7 @@ async function navigate(
   const [last] = await chrome.scripting.executeScript({
     target: { tabId: tab.id, documentIds: [first.documentId] },
     func: pageCommand,
-    args: [command, id, reply, request],
+    args: [command, id, reply, request, false, null, !!image],
   }).catch(() => []);
   if (!last?.result)
     throw Error("Original page unavailable. Check the tab and repeat the request.");

@@ -8,6 +8,7 @@
   "permissions": ["nativeMessaging", "scripting", "storage", "tts"],
   "options_page": "diagnostics.html",
   "host_permissions": ["http://*/*", "https://*/*"],
+  "optional_host_permissions": ["<all_urls>"],
   "background": { "service_worker": "worker.js" },
   "action": { "default_title": "Iris • click to start listening" }
 }
