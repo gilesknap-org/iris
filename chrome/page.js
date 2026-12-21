@@ -412,6 +412,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     : [];
   const viewMenu = menuTriggers.length === 1;
   const viewStrips = new Set();
+  const scope = dialogue?.scope || (dialogue && state.dialogue?.scope);
+  const collection = scope && norm(scope)
+    .replace(/ and let me choose a number(?: to select one of them)?$/, "")
+    .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
+  const members = new Set();
   const items = [];
   const candidates = new Set([
     ...roots.flatMap((tree) => all(tree, controls)).filter((el) => contains(root, el)),
@@ -479,6 +484,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const destination = controlled(el);
       const paneRegion = closest(el, paneLandmarks);
       const paneLabel = label(paneRegion);
+      if (collection && (
+        norm(row.region || "").endsWith(" " + collection) ||
+        norm(safe(paneLabel)) === collection
+      )) members.add(el);
       const caption = text.get(el) || title;
       const view =
         caption.length <= 150 &&
@@ -695,9 +704,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     }));
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
-  const chosen = items
-    .filter((x) => x.row.navigable !== undefined)
-    .slice(0, 80);
+  // Reserve space for the named collection before a busy neighbouring
+  // region fills the snapshot. Keep qualifiers for contextual matching.
+  const candidatesForList = items.filter((x) => x.row.navigable !== undefined);
+  // Preserve exact navigation for commands like “Show Watch list”.
+  const exactShow = dialogue?.scope && !reply &&
+    /^show (?!me |a |the list of )/.test(command) &&
+    candidatesForList.slice(0, 80).some(({ row }) => norm(row.label) === target);
+  if (members.size && candidatesForList.length > 80 && !exactShow)
+    candidatesForList.sort((a, b) => members.has(b.el) - members.has(a.el));
+  // Reconstruct entries below in visual order, including on spoken replies.
+  const chosen = candidatesForList.slice(0, 80);
   for (const item of items)
     if (chosen.length < 100 && item.row.navigable === undefined)
       chosen.push(item);
@@ -1559,17 +1576,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     target = norm(rows[key].label);
     command = "click " + norm(rows[key].label);
   }
-  // “Show Watch list” and “show List of issues” can name controls.
-  // Let normal navigation handle exact matches, including duplicates.
-  if (
-    dialogue?.scope &&
-    !reply &&
-    /^show (?!me |a |the list of )/.test(command) &&
-    Object.values(rows).some(
-      (row) => row.navigable !== undefined && norm(row.label) === target,
-    )
-  )
-    dialogue = null;
+  if (exactShow) dialogue = null;
   // Only the worker can initiate a dialogue or deliver a selection. A model
   // response may narrow the candidates, but can never activate one here.
   if (dialogue) {
@@ -1616,7 +1623,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (!options.length)
         return notice("No matching visible destinations.", true);
       const shown = options.slice(0, 10);
-      state.dialogue = { id, options: shown, original };
+      state.dialogue = { id, options: shown, original, scope };
       return {
         dialogue: Date.now() + 20000,
         answer: true,
@@ -1709,7 +1716,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const local = eligible.filter(
         (k) =>
           /^(?:destinations|options|choices|controls)$/.test(scope) ||
-          norm(rows[k].region || "").endsWith(" " + scope) ||
+          (scope === collection && members.has(entries[k - 1].el)) ||
           norm(rows[k].label) === scope ||
           rows[k].role + "s" === scope,
       );
