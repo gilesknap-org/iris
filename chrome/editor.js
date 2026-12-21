@@ -59,8 +59,6 @@ function editorAction(
       });
     setTimeout(() => keys.abort(), 90000);
   }
-  if (globalThis.irisPage?.guide?.host.isConnected) return "guide";
-  if (globalThis.irisPage?.hints) return "hints";
   const selection = getSelection();
   const background = active === document.body && !active.isContentEditable;
   const visible = (node) => {
@@ -128,6 +126,13 @@ function editorAction(
   ].findLast((node) =>
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
   );
+  // Speech capture and page commands run in the same isolated world.
+  // Refresh the guard even when this utterance will select an existing hint.
+  if (text == null && !focusName)
+    globalThis.irisHintEditors = (root) =>
+      candidates().filter((node) => root.contains(node) && !fieldProblem(node));
+  if (globalThis.irisPage?.guide?.host.isConnected) return "guide";
+  if (globalThis.irisPage?.hints) return "hints";
   const reuse =
     preferred &&
     !active.matches("input,textarea,select,iframe,[role=textbox]") &&
@@ -180,7 +185,8 @@ function editorAction(
   }
   const field = el.matches("textarea,input");
   if (!field && !el.isContentEditable) return "control";
-  const fieldProblem = () => {
+  function fieldProblem(el) {
+    const field = el.matches("textarea,input");
     if (modal && !modal.contains(el))
       return "A visible dialog is outside the editor. Close it and retry";
     if (
@@ -218,10 +224,10 @@ function editorAction(
     )
       return "Field marked as protected by its label or attributes";
     if (!visible(el)) return "Editor is covered or outside the visible page";
-  };
+  }
   const blocked = (reason) =>
     text == null && !focusName ? { mode: "blocked", reason } : reason;
-  const problem = fieldProblem();
+  const problem = fieldProblem(el);
   if (problem) return blocked(problem);
   // Only an explicit operation can clear a field. Literal speech is always a string.
   if (clearAll) {
@@ -372,7 +378,7 @@ function editorAction(
       location.href !== old.url ||
       boxes.length !== 1 ||
       boxes[0] !== el ||
-      fieldProblem() ||
+      fieldProblem(el) ||
       read() !== old.initial
     )
       return "focus or destination changed";
@@ -464,7 +470,7 @@ function editorAction(
         draft.cancel(reason);
         return reason;
       }
-      const problem = fieldProblem();
+      const problem = fieldProblem(el);
       if (problem) return problem;
       if (action === "erase") {
         if (!field && !wholeDraft) {
