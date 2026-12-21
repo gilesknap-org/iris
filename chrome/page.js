@@ -194,6 +194,23 @@ function pageCommand(command, id, reply, revealed) {
   const safe = (s, n = 120) => (sensitive.test(s) ? "" : s.slice(0, n));
   const danger =
     /\b(send|submit|approve|accept|authorize|confirm|delete|remove|discard|destroy|merge|pay|buy|order|purchase|checkout|publish|post|save|apply|upload|download|install|execute|run|close|archive|unsubscribe|sign ?out|log ?out|sign ?in|log ?in|reset|revoke|grant|share|deploy|cancel|reject|enable|disable|block|report|invite|create|new|edit|update|start|stop|commit|push|transfer|allow|deny|disconnect|uninstall|erase|clear|add|join|subscribe)\b/i;
+  // Local veto only. Check both inline words split across spans and
+  // separate words placed in adjacent elements or references.
+  const unsafeReference = (el) => {
+    const words = [];
+    for (const id of clean(el.getAttribute("aria-labelledby")).split(/\s+/)) {
+      const node = document.getElementById(id);
+      if (!node) continue;
+      if (
+        danger.test(norm(node.textContent)) ||
+        danger.test(norm(node.getAttribute("aria-label") || ""))
+      )
+        return true;
+      const descendants = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      for (let child; (child = descendants.nextNode());) words.push(child.data);
+    }
+    return danger.test(norm(words.join(" ")));
+  };
   // Keyboard instructions for reordering can mention both a new position
   // and cancelling the drag. Keep all other action words in the veto scan.
   const descriptionForSafety = (value) => {
@@ -231,9 +248,13 @@ function pageCommand(command, id, reply, revealed) {
   );
   const followup = ordinal && state.choice?.opening;
   if (followup) target = state.choice.target;
+  // Hint setup and execution must use the same generic eligibility.
+  // “Show links” does not name a destination called Links.
+  const hintScan = command === "show links" || id === "hint";
   const opening =
-    !!followup ||
-    /^(open|show|expand|switch to|view|select|go to) /.test(command);
+    !hintScan &&
+    (!!followup ||
+      /^(open|show|expand|switch to|view|select|go to) /.test(command));
   const controlled = (el) =>
     document.getElementById(el.getAttribute("aria-controls") || "");
   const isPanel = (el) =>
@@ -249,7 +270,20 @@ function pageCommand(command, id, reply, revealed) {
     if (!control && el.closest(controls)) continue;
     const rect = el.getBoundingClientRect();
     if (control && !hit(el, rect)) continue;
-    const title = control ? label(el) : text.get(el);
+    const name = control && referencedText(el, "aria-labelledby");
+    // An ordinary link has an independently checked URL and visible caption.
+    // Incomplete references may veto that link, never supply matching text.
+    const captionOnly =
+      name === null &&
+      el.matches("a[href]:is(:not([role]),[role=link])") &&
+      !el.matches(
+        "[aria-controls],[aria-expanded],[aria-pressed],[aria-selected],[aria-checked],[aria-haspopup]",
+      ) &&
+      !el.closest("[role=tablist]") &&
+      !!norm(text.get(el) || "") &&
+      !panel.test(panelName(text.get(el))) &&
+      !/^(toggle|hide|collapse|expand) /i.test(text.get(el));
+    const title = control && !captionOnly ? label(el) : text.get(el);
     if (!title || sensitive.test(title) || sensitive.test(text.get(el) || ""))
       continue;
     const region = el.closest(landmarks);
@@ -361,7 +395,6 @@ function pageCommand(command, id, reply, revealed) {
           ) ||
           !!el.closest("nav,[role=navigation],[role=tablist]") ||
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
-      const name = referencedText(el, "aria-labelledby");
       const checkDescription =
         (!link || el.matches("[role=tab]")) &&
         (groupedDestination ||
@@ -380,18 +413,19 @@ function pageCommand(command, id, reply, revealed) {
             .join(" ")
         : "";
       if (el.closest("[aria-disabled=true],:disabled")) reason = "disabled";
-      else if (name === null) reason = "incomplete";
+      else if (name === null && !captionOnly) reason = "incomplete";
       else if (
         el.closest("form") ||
         el.form ||
         el.matches("button[type=submit]") ||
+        (captionOnly && unsafeReference(el)) ||
         danger.test(
           norm(
             [
               title,
               text.get(el),
               el.title,
-              name,
+              captionOnly ? el.getAttribute("aria-label") : name,
               checkDescription
                 ? descriptionForSafety(el.getAttribute("aria-description"))
                 : "",
@@ -727,11 +761,12 @@ function pageCommand(command, id, reply, revealed) {
     const effect = panelName(row.label);
     if (name && [effect, effect + " panel"].includes(panelName(name)))
       return true;
-    // A generic results region can be updated by pagination. Infer an open
-    // pane without a name match only for a dedicated disclosure or pane.
+    // A control inside its own region may paginate it. Containment alone
+    // does not make that control a disclosure for the surrounding pane.
     return (
       isPanel(destination) &&
-      (destination.matches("aside,[role=tabpanel],[role=complementary]") ||
+      ((!destination.contains(el) &&
+        destination.matches("aside,[role=tabpanel],[role=complementary]")) ||
         panel.test(effect) ||
         /^toggle /i.test(row.label)) &&
       !all(root, "[aria-controls]").some(

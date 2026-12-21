@@ -1036,6 +1036,69 @@ def run(ctx, audio, haiku, keys):
     if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Grouped pane navigation changed the wrong control or editor")
 
+    # “Show links” must not grant named-view eligibility to a Links button.
+    # Only the two ordinary anchors below should receive hints.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='X'">Links</button>
+      </div>
+      <aside aria-label="Reference panel">
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='X'">Links</button>
+        </div>
+      </aside>
+      <span id="private" hidden>Hidden canary</span>
+      <h2 id="distant" style="position:absolute;top:200vh">Distant canary</h2>
+      <a id="read" aria-labelledby="read private" href="#article"
+         onclick="event.preventDefault();document.title+='R'">Read more</a>
+      <a aria-labelledby="distant" href="#details"
+         onclick="event.preventDefault();document.title+='D'">View details</a>
+      <span id="warning" hidden>Close</span>
+      <a id="bad" aria-labelledby="warning bad" href="#unsafe"
+         onclick="event.preventDefault();document.title+='X'">Account</a>
+      <span id="icon" hidden aria-label="Delete"></span>
+      <a aria-labelledby="icon" href="#profile"
+         onclick="event.preventDefault();document.title+='X'">Profile</a>
+      <a role="tab" aria-labelledby="private" href="#tab"
+         onclick="event.preventDefault();document.title+='X'">Overview</a>
+      <a aria-controls="extra" aria-labelledby="private" href="#extra"
+         onclick="event.preventDefault();document.title+='X'">Extras</a>
+      <aside id="extra" hidden></aside>
+    """)
+    page.locator("textarea").focus()
+    snapshot = panel_request("open hidden canary")["rows"]
+    if "canary" in str(snapshot).lower() or "Close" in str(snapshot):
+        raise SystemExit("Hidden or offscreen link references reached the model")
+    if [row["label"] for row in snapshot.values() if row.get("navigable")] != [
+        "Read more", "View details"
+    ]:
+        raise SystemExit("Incorrect eligibility for links with partial labels")
+    phrase("open read more")
+    phrase("open view details")
+    for pair in ("delta foxtrot", "delta juliet"):
+        phrase("Iris show links")
+        phrase("click " + pair)
+    for name in ("account", "profile", "overview", "extras"):
+        phrase("open " + name, "?")
+    if page.title() != "RDRD" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Link fallback or hints activated an unexpected control")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <aside id="feed" aria-label="Feed">
+        <button aria-controls="feed" onclick="document.title+='N'">Next page</button>
+      </aside>
+      <aside id="notes" aria-label="Notes">
+        <button aria-controls="notes" onclick="document.title+='X'">Notes</button>
+      </aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("open next page")
+    phrase("open notes")
+    if page.title() != "N":
+        raise SystemExit("Confused pagination within a pane with opening the pane")
+
     # The same chooser label must survive hint and clarification rescans.
     page.set_content("""
       <textarea>Draft</textarea>
