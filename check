@@ -2450,6 +2450,44 @@ def run(ctx, audio, haiku, keys):
     phrase("open radar")
     if page.title() != "W" or page.locator("main").inner_text() != "Weather notes":
         raise SystemExit("Panel navigation failed on the weather page")
+    # Neither page links to the other. Use a fresh tab to test both limits.
+    history = ctx.new_page()
+    first, second = "https://catalog.test/", "https://notes.test/"
+    history.evaluate("url => location.replace(url)", first)
+    history.wait_for_url(first, timeout=3000)
+    phrase("back", "?")
+    history.get_by_role("status").filter(has_text="Cannot go back").wait_for(timeout=2000)
+    history.goto(second)
+    history.set_content("<main><textarea></textarea></main>")
+    field = history.locator("textarea")
+    field.focus()
+    before = delivered
+    for words in ["go back to the start and move forward", "dictate forward"]:
+        phrase(words, "2s")
+        if field.input_value() != words.removeprefix("dictate "):
+            raise SystemExit("History command intercepted dictation")
+        phrase("cancel")
+    phrase("help")
+    phrase("controls")
+    phrase("back")
+    wait(lambda: guide() and "Say a topic" in guide()[0], "Help Back before navigation")
+    phrase("back")
+    wait(lambda: not guide(), "close Help before navigation")
+    if history.url != second or field.input_value():
+        raise SystemExit("Help Back disturbed the page")
+    for words, url in [("go back", first), ("Iris forward", second),
+                       ("Iris back", first), ("go forward", second)]:
+        if history.url == first:
+            history.evaluate("document.body.append(document.createElement('textarea'))")
+            history.locator("textarea").last.focus()
+        phrase(words)
+        history.wait_for_url(url, timeout=3000)
+    phrase("forward", "?")
+    history.get_by_role("status").filter(has_text="Cannot go forward").wait_for(timeout=2000)
+    if history.url != second or delivered != before:
+        raise SystemExit("Unexpected history navigation or keypress")
+    history.close()
+    page.bring_to_front()
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")
