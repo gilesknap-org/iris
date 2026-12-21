@@ -268,6 +268,17 @@ function toggle() {
         editor = captureEditor(speechStart);
         return status("MIC", "Hearing speech…", "#3846b5");
       }
+      // Explicit “dictate …” has no phrase and keeps its literal text.
+      if (
+        unmatched &&
+        phrase &&
+        /^[\s\p{P}]*(?:mm|umm|ah|hmm)[\s\p{P}]*$/iu.test(transcript)
+      ) {
+        // Keep the send interrupted and restore any paused choice deadline.
+        if (choosing && choosing === dialogue) offerDialogue(choosing);
+        teaching = choosing = answering = editor = null;
+        return status("ON", "Listening");
+      }
       if ((teaching || learning) && awake === undefined && !ready) {
         const session = teaching;
         teaching = null;

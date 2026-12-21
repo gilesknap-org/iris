@@ -1204,6 +1204,19 @@ def run(ctx, audio, haiku, keys, navigation=None):
 
     rich = page.locator("[contenteditable=true]")
     rich.fill("")
+    phrase("keep this draft", "2s")
+    for sound in ["Mm.", "UMM…", "ah!", "HMM", "Hmm.", "hmm", "“Hmm?”"]:
+        phrase(sound, "ON")
+    page.wait_for_timeout(2100)
+    if rich.inner_text() != "keep this draft" or page.evaluate("sent") != delays:
+        raise SystemExit("Standalone mumble changed or sent the draft")
+    rich.fill("")
+    for words in ["Hmm, let me think", "Umm, I’ll check", "yes", "no", "uh-huh"]:
+        phrase(words, "2s")
+        phrase("wait")
+        if rich.inner_text() != words:
+            raise SystemExit(f"Lost literal dictation from {words!r}: {rich.inner_text()!r}")
+        rich.fill("")
     overlap(rich)
     page.evaluate("""() => {
         document.body.insertAdjacentHTML("beforeend", '<output id="skills"></output>');
