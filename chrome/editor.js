@@ -1,4 +1,4 @@
-// Bind speech to the caret at speech onset. Draft contents stay in the document.
+// Bind speech to the editor at speech onset. Draft contents stay in the document.
 function editorAction(
   id,
   text,
@@ -285,6 +285,35 @@ function editorAction(
       abort,
     };
     const clear = (event) => {
+      // Speech can start before the last keystroke lands. Follow ordinary
+      // typing and caret moves only inside the original focused editor.
+      if (!indirect && event && document.activeElement === el) {
+        const local = event.target instanceof Node && el.contains(event.target);
+        if (local && event.type === "pointerdown") return;
+        if (
+          local &&
+          event.type === "keydown" &&
+          !["Enter", "Escape", "Tab"].includes(event.key) &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.metaKey
+        )
+          return;
+        if (
+          local &&
+          event.isTrusted &&
+          [
+            "insertText",
+            "deleteContentBackward",
+            "deleteContentForward",
+          ].includes(event.inputType)
+        ) {
+          if (event.type === "input" && globalThis.irisCaret?.id === id)
+            globalThis.irisCaret.initial = read();
+          return;
+        }
+        if (event.type === "selectionchange") return;
+      }
       // Chrome may deliver a queued selectionchange after capture.
       if (
         event?.type === "selectionchange" &&
@@ -301,7 +330,7 @@ function editorAction(
               ? "selection changed"
               : /input/.test(event.type)
                 ? "content changed"
-                : "focus or interaction changed",
+                : "interrupted by " + event.type,
         };
     };
     for (const event of ["blur", "beforeinput", "input", "keydown"])
@@ -325,7 +354,11 @@ function editorAction(
   if (old.el !== el || old.active !== active || old.url !== location.href)
     return "focus or destination changed";
   if (old.initial !== read()) return "content changed";
-  if (caret.some((v, i) => v !== old.caret[i])) return "selection changed";
+  const collapsed = field
+    ? el.selectionStart === el.selectionEnd
+    : selection.isCollapsed;
+  if ((indirect || !collapsed) && caret.some((v, i) => v !== old.caret[i]))
+    return "selection changed";
   old.abort.abort();
   delete globalThis.irisCaret;
   if (indirect) {
@@ -374,9 +407,6 @@ function editorAction(
     previous.end === before.length;
   const wholeDraft = continuing ? previous.wholeDraft : !initial;
   const begin = continuing ? previous.begin : before.length;
-  const collapsed = field
-    ? el.selectionStart === el.selectionEnd
-    : selection.isCollapsed;
   previous?.cancel?.("draft replaced");
   const addition = prefix + text;
   if (!document.execCommand("insertText", false, addition))

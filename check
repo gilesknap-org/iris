@@ -74,8 +74,11 @@ def blocks(pipe):
     for block in speech.microphone(SimpleNamespace(stdout=pipe)):
         if block and block.startswith(b"IRIS-FIXTURE "):
             phrase=block[13:].rstrip(bytes(1)).decode()
-            speech.emit(speaking=True)
-            speech.route(phrase.lower(),True,phrase)
+            if not phrase.startswith("finish:"):
+                speech.emit(speaking=True)
+            if phrase != "begin:":
+                phrase = phrase.removeprefix("finish:")
+                speech.route(phrase.lower(),True,phrase)
         else:
             yield block
 with open(sys.argv[2], "rb", buffering=0) as pipe:
@@ -231,6 +234,37 @@ def run(ctx, audio, haiku, keys):
         feed((b"IRIS-FIXTURE " + words.encode()).ljust(1024, bytes(1)))
         badge(expected)
 
+    def overlap(editor):
+        # Let the last manual keystrokes land after the speech capture but
+        # before transcription, including the boundary with a pending send.
+        page.keyboard.press("End")
+        phrase("first sentence", "2s")
+        worker.evaluate("""() => {
+            const original = captureEditor;
+            globalThis.captured = false;
+            captureEditor = async () => {
+                captureEditor = original;
+                const result = await original();
+                globalThis.captured = true;
+                return result;
+            };
+        }""")
+        phrase("begin:", "MIC")
+        wait(lambda: worker.evaluate("globalThis.captured"), "speech onset capture")
+        page.keyboard.type(" typed")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("End")
+        phrase("finish:second sentence", "2s")
+        if editor.evaluate("el => el.value ?? el.innerText") != "first sentence typed second sentence":
+            raise SystemExit("Lost overlapping typing and speech")
+        phrase("cancel")
+        if editor.evaluate("el => el.value ?? el.innerText") != "first sentence typed":
+            raise SystemExit("Cancel changed manual text")
+        phrase("cancel all")
+        phrase("yes")
+        if editor.evaluate("el => el.value ?? el.textContent"):
+            raise SystemExit("Cancel all failed after overlapping speech")
+
     options = ctx.new_page()
     options.goto(worker.url.replace("worker.js", "diagnostics.html"))
     options.locator("#toggle").click()
@@ -306,6 +340,7 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Enter followed focus")
     rich = page.locator("[contenteditable]")
     rich.fill("")
+    overlap(rich)
     check_covered_editor(rich)
     rich.focus()
     page.evaluate("""() => {
@@ -724,6 +759,7 @@ def run(ctx, audio, haiku, keys):
     phrase("close help")
     phrase("Iris clear dictation target")
     page.locator("textarea").fill("")
+    overlap(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
     page.keyboard.type("Existing notes")
     phrase("new dictation", "2s")
