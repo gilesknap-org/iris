@@ -7,6 +7,8 @@ function editorAction(
   preferred,
   origin,
   retainedId,
+  learned,
+  speechStart,
 ) {
   if (origin && location.origin !== origin) return "unfocused";
   const clearAll = text?.clearAll === true;
@@ -29,9 +31,18 @@ function editorAction(
     )
       return "focus or destination changed";
   }
+  if (document.hidden) return "unfocused";
+  // A visible dialog still owns speech when focus moves to browser chrome.
+  const page = globalThis.irisPage;
+  // A timeout or click can beat the asynchronous tab and editor lookup.
+  if (page?.closedAt >= speechStart) return "closed";
+  if (page?.guide?.host.isConnected) return "guide";
+  if (page?.hints) return "hints";
+  if (page?.response?.box.isConnected) return "response";
   const active = document.activeElement;
-  if (document.hidden || !document.hasFocus() || !active) return "unfocused";
+  if (!document.hasFocus() || !active) return "unfocused";
   if (text == null && !focusName) {
+    globalThis.irisDraft?.highlight?.cancel();
     globalThis.irisKeys?.abort();
     const keys = new AbortController();
     globalThis.irisKeys = keys;
@@ -59,8 +70,6 @@ function editorAction(
       });
     setTimeout(() => keys.abort(), 90000);
   }
-  if (globalThis.irisPage?.guide?.host.isConnected) return "guide";
-  if (globalThis.irisPage?.hints) return "hints";
   const selection = getSelection();
   const background = active === document.body && !active.isContentEditable;
   const visible = (node) => {
@@ -93,7 +102,7 @@ function editorAction(
         exposed(x, (bottom + y) / 2))
     );
   };
-  const candidates = () =>
+  const eligibleEditors = () =>
     [...document.querySelectorAll("textarea,input,[contenteditable]")].filter(
       (node) =>
         (node.matches("textarea,input")
@@ -101,9 +110,9 @@ function editorAction(
               "input:is([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=file],[type=image],[type=color],[type=range])",
             )
           : node.isContentEditable && !node.parentElement?.isContentEditable) &&
-        !node.matches(":disabled,[readonly],[aria-readonly=true]") &&
-        visible(node),
+        !node.matches(":disabled,[readonly],[aria-readonly=true]"),
     );
+  const candidates = () => eligibleEditors().filter(visible);
   // Structural hints only. Names, paths and editor contents stay out of storage.
   const shape = (node) =>
     JSON.stringify([
@@ -121,20 +130,31 @@ function editorAction(
         "footer",
       ].map((selector) => !!node.closest(selector)),
     ]);
-  const modal = [
+  const uniqueShape = (node) => {
+    const signature = shape(node);
+    const matches = candidates().filter((box) => shape(box) === signature);
+    return matches.length === 1 && matches[0] === node ? signature : null;
+  };
+  const visibleDialog = () => [
     ...document.querySelectorAll(
       "dialog[open],[role=dialog],[aria-modal=true],[role=alertdialog]",
     ),
   ].findLast((node) =>
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
   );
+  const modal = visibleDialog();
   const reuse =
-    preferred &&
+    (preferred || learned) &&
     !active.matches("input,textarea,select,iframe,[role=textbox]") &&
     !active.isContentEditable;
   const indirect = background || reuse;
-  const matchesDefault = () =>
-    candidates().filter((node) => shape(node) === preferred);
+  const matchesDefault = () => {
+    const matches = eligibleEditors().filter((node) => shape(node) === preferred);
+    // If one copy is visible, the original may still be in a hidden panel.
+    // Keep every editable match for the ambiguity check, including after focus.
+    if (learned && matches.some(visible)) return matches;
+    return matches.filter(visible);
+  };
   let el = active;
   if (focusName) {
     const names = (node) => [
@@ -168,8 +188,21 @@ function editorAction(
     el = matches[0];
   } else if (reuse) {
     const matches = matchesDefault();
-    if (modal || matches.length !== 1 || !selection.isCollapsed)
+    // A shadow host can hide the actual focused field from document.activeElement.
+    const root =
+      active.shadowRoot ||
+      (active instanceof HTMLElement && chrome.dom?.openOrClosedShadowRoot(active));
+    if (root?.activeElement || modal || !selection.isCollapsed)
       return "missing";
+    if (learned && !matches.length) {
+      // Keep local page commands available on other layouts. Never infer
+      // an unrelated sole field when a known destination is unavailable.
+      if (!background) return "control";
+      const count = candidates().length;
+      if (!count) return "none";
+      if (count > 1) return "multiple";
+    }
+    if (matches.length !== 1) return "missing";
     el = matches[0];
   } else if (background) {
     if (!selection.isCollapsed) return "selection";
@@ -181,7 +214,8 @@ function editorAction(
   const field = el.matches("textarea,input");
   if (!field && !el.isContentEditable) return "control";
   const fieldProblem = () => {
-    if (modal && !modal.contains(el))
+    const dialog = visibleDialog();
+    if (dialog && (reuse || !dialog.contains(el)))
       return "A visible dialog is outside the editor. Close it and retry";
     if (
       field
@@ -256,6 +290,55 @@ function editorAction(
   if (indirect && field && el.selectionStart !== el.selectionEnd)
     return "selection";
   const read = () => (field ? el.value : el.innerText);
+  const prepareEnter = () => {
+    for (const popup of document.querySelectorAll(
+      "dialog[open],[aria-modal=true],[role=listbox]",
+    )) {
+      if (
+        popup.checkVisibility({
+          visibilityProperty: true,
+          opacityProperty: true,
+        }) &&
+        popup.getClientRects().length
+      )
+        return popup.matches("[role=listbox]")
+          ? "visible listbox"
+          : "visible dialog";
+    }
+    // The page can leave text intact after Enter, even on a lost host reply.
+    // Keep the reservation local and release it on the next edit.
+    const previous = globalThis.irisEnter;
+    if (previous?.el === el && previous.text === read())
+      return "Enter already requested for this text";
+    previous?.release();
+    const release = () => {
+      el.removeEventListener("input", release);
+      clearTimeout(timer);
+      if (globalThis.irisEnter?.id === id) delete globalThis.irisEnter;
+    };
+    const timer = setTimeout(release, 120000);
+    globalThis.irisEnter = { id, el, text: read(), release };
+    el.addEventListener("input", release);
+    return true;
+  };
+  if (text?.sendNow === true) {
+    if (indirect || !globalThis.irisKeys?.valid(id))
+      return "Focus or input changed";
+    if (globalThis.irisCaret.initial !== read()) return "content changed";
+    if (field ? el.selectionStart !== el.selectionEnd : !selection.isCollapsed)
+      return "Deselect the text before saying Send it";
+    if (!read().trim()) return "Editor is empty";
+    // Some editors render their hint as a non-editable child.
+    if (!field && el.querySelector("[contenteditable=false]")) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement.isContentEditable && node.data.trim()) break;
+      }
+      if (!node) return "Editor is empty";
+    }
+    return prepareEnter();
+  }
   const currentCaret = () => [
     ...(field
       ? [el.selectionStart, el.selectionEnd, el.selectionDirection]
@@ -268,18 +351,16 @@ function editorAction(
   const caret = currentCaret();
   if (text == null && !focusName) {
     globalThis.irisCaret?.abort?.abort();
+    // A page can clear the editor without an input event before the next Tab.
+    const sent = globalThis.irisEnter;
+    if (sent?.el === el && sent.text !== read()) sent.release();
     const abort = new AbortController();
     globalThis.irisCaret = {
       id,
       el,
       active,
       url: location.href,
-      preference:
-        !indirect &&
-        !modal &&
-        candidates().filter((node) => shape(node) === shape(el)).length === 1
-          ? shape(el)
-          : null,
+      preference: !indirect && !modal ? uniqueShape(el) : null,
       initial: read(),
       caret,
       abort,
@@ -416,6 +497,9 @@ function editorAction(
     !collapsed ||
     location.href !== old.url ||
     document.activeElement !== el ||
+    !document.hasFocus() ||
+    document.hidden ||
+    fieldProblem() ||
     read() !==
       initial.slice(0, before.length) + addition + initial.slice(before.length)
   )
@@ -433,6 +517,9 @@ function editorAction(
     return range.toString().length === end;
   };
   const abort = new AbortController();
+  // Highlight the actual destination without changing page styles or focus.
+  const outline = { outline: "3px solid #126451", outlineOffset: "-3px" };
+  const highlight = armed ? el.animate([outline, outline], 2000) : null;
   const started = performance.now();
   const draft = {
     id,
@@ -442,6 +529,7 @@ function editorAction(
     begin,
     end,
     wholeDraft,
+    highlight,
     check() {
       if (!el.isConnected || location.href !== draft.url)
         return "destination changed";
@@ -455,6 +543,7 @@ function editorAction(
       if (!atEnd()) return "caret changed";
     },
     cancel(reason) {
+      highlight?.cancel();
       abort.abort();
       if (globalThis.irisDraft === draft) globalThis.irisDraft = { id, reason };
     },
@@ -500,21 +589,7 @@ function editorAction(
       const elapsed = performance.now() - started;
       if (action === "send" && (elapsed < 2000 || elapsed > 3000))
         return "outside countdown window";
-      for (const popup of document.querySelectorAll(
-        "dialog[open],[aria-modal=true],[role=listbox]",
-      )) {
-        if (
-          popup.checkVisibility({
-            visibilityProperty: true,
-            opacityProperty: true,
-          }) &&
-          popup.getClientRects().length
-        )
-          return popup.matches("[role=listbox]")
-            ? "visible listbox"
-            : "visible dialog";
-      }
-      return true;
+      return prepareEnter();
     },
   };
   globalThis.irisDraft = draft;
@@ -528,6 +603,7 @@ function editorAction(
     if (event.type === "selectionchange" && atEnd()) return;
     // Stop the countdown immediately. A click or intercepted Tab can leave
     // the same draft intact. Actual focus, caret and content changes still cancel it.
+    highlight?.cancel();
     if (
       event.type === "pointerdown" ||
       (event.type === "keydown" && ["Tab", "Escape"].includes(event.key))
@@ -554,22 +630,33 @@ function editorAction(
   window.addEventListener("blur", invalidate, { signal: abort.signal });
   el.addEventListener("blur", invalidate, { signal: abort.signal });
   setTimeout(() => draft.cancel("draft expired"), 120000);
-  return armed ? "pending" : "draft";
+  return {
+    status: armed ? "pending" : "draft",
+    continuing,
+    // Recheck uniqueness after page input handlers have run.
+    preference:
+      old.preference && !visibleDialog() && uniqueShape(el) === old.preference
+        ? old.preference
+        : null,
+  };
 }
 
 const unknownDelivery = "Enter delivery unknown. Check before sending again";
 
 async function finishDraft(target, action, active) {
+  const explicit = action === "explicit";
+  if (explicit && target.mode !== "editable")
+    return target.reason || "Focus a nonempty editor before saying Send it";
   let result;
   try {
     const [frame] = await chrome.scripting.executeScript({
       target: target.target,
-      func: (id, action) => {
+      func: explicit ? editorAction : (id, action) => {
         const draft = globalThis.irisDraft;
         if (draft?.id !== id) return "draft tracking lost";
         return draft.reason || draft.finish(action);
       },
-      args: [target.id, action],
+      args: [target.id, explicit ? { sendNow: true } : action],
     });
     result = frame?.result;
   } catch {
@@ -577,12 +664,24 @@ async function finishDraft(target, action, active) {
   }
   if (result !== true) return result || "document verification failed";
   if (action === "erase") return;
-  if (!active() || target.used) return "send interrupted";
+  const release = () =>
+    chrome.scripting.executeScript({
+      target: target.target,
+      func: (id) => {
+        if (globalThis.irisEnter?.id === id) globalThis.irisEnter.release();
+      },
+      args: [target.id],
+    }).catch(() => {});
+  if (!active() || target.used) {
+    await release();
+    return "send interrupted";
+  }
   // Reserve before handing Enter to the host. A lost reply isn't safe to retry.
   target.used = true;
   const status = await sendKey("Enter");
   if (status === "pressed") return;
   if (status === "unknown") return unknownDelivery;
+  await release();
   target.used = false;
   return keyFailure(status);
 }
@@ -610,32 +709,43 @@ function blockedEditor() {
   };
 }
 
-async function captureEditor() {
+async function captureEditor(started = Date.now()) {
   const [tab] = await chrome.tabs.query({
     lastFocusedWindow: true,
     active: true,
   }).catch(() => []);
   if (!tab) return blockedEditor();
   // Browser commands need the original tab even when Chrome blocks injection.
-  const editor = await inspectEditor(tab).catch(blockedEditor);
+  const editor = await inspectEditor(tab, started).catch(blockedEditor);
   return { sourceTabId: tab.id, ...editor };
 }
 
-async function inspectEditor(tab) {
+// Only the explicit pin persists across browser sessions. Each entry contains
+// a structural signature, never a DOM node, label, URL path or draft text.
+const learnedEditors = new Map();
+
+async function inspectEditor(tab, started) {
   if (!/^https?:/.test(tab.url || "")) return { mode: "unsupported" };
   const id = crypto.randomUUID();
   const origin = new URL(tab.url).origin;
   const site = "editor:" + origin;
-  const preferred = (await chrome.storage.local.get(site))[site] || null;
+  const pinned = (await chrome.storage.local.get(site))[site];
+  const learningKey = tab.incognito ? "private:" + site : site;
+  const learned = !pinned && learnedEditors.has(learningKey);
+  const preferred = pinned || learnedEditors.get(learningKey)?.shape || null;
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: editorAction,
-    args: [id, null, false, null, preferred, origin],
+    args: [id, null, false, null, preferred, origin, null, learned, started],
   });
   if (!frame?.result) return { mode: "unsupported" };
   return {
     id,
     site,
+    learningKey,
+    pinned: !!pinned,
+    usingLearned: learned,
+    learnedMiss: learned && ["none", "control", "multiple"].includes(frame.result),
     preferred,
     mode: frame.result.mode ?? frame.result,
     reason: frame.result.reason,

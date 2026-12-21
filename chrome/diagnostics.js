@@ -34,6 +34,7 @@ async function render() {
         new Date(e.time).toLocaleString(),
         e.route,
         e.stage,
+        e.category,
         e.outcome,
         e.display,
         e.ms + " ms",

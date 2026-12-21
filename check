@@ -75,7 +75,10 @@ def blocks(pipe):
     for block in speech.microphone(SimpleNamespace(stdout=pipe)):
         if block and block.startswith(b"IRIS-FIXTURE "):
             phrase=block[13:].rstrip(bytes(1)).decode()
-            if not phrase.startswith("finish:"):
+            if phrase.startswith("onset:"):
+                _, started, phrase = phrase.split(":", 2)
+                speech.emit(speaking=True, speechStart=int(started))
+            elif not phrase.startswith("finish:"):
                 speech.emit(speaking=True)
             if phrase != "begin:":
                 phrase = phrase.removeprefix("finish:")
@@ -189,6 +192,194 @@ def run(ctx, audio, haiku, keys):
         page.locator("#fixture-cover").evaluate("el => el.remove()")
         if editor.evaluate("el => Boolean(el.value || el.innerText.trim())"):
             raise SystemExit("Could not clear partial-cover draft")
+
+    def check_fallback(button):
+        primary = page.locator("textarea").first
+        page.evaluate("""() => {
+            document.body.insertAdjacentHTML("beforeend",
+              '<aside id="fixture-side"><textarea>Earlier</textarea></aside>');
+        }""")
+        side = page.locator("#fixture-side textarea")
+        primary.fill("")
+        phrase("first message", "2s")
+        phrase("wait")
+        button.focus()
+        before = delivered
+        phrase("send it", "?")
+        if delivered != before or not button.evaluate("el => el === document.activeElement"):
+            raise SystemExit("Send it followed a learned editor")
+        for mode in ("open", "closed"):
+            page.evaluate("""mode => {
+                const host = document.createElement("div");
+                host.id = "fixture-host";
+                document.body.append(host);
+                const root = host.attachShadow({mode});
+                root.append(document.createElement("input"));
+                root.firstChild.focus();
+            }""", mode)
+            phrase("shadow message", "?")
+            if primary.input_value() != "first message" or not page.evaluate(
+                "document.activeElement.id === 'fixture-host'"
+            ):
+                raise SystemExit("Fallback took focus from a shadow editor")
+            page.locator("#fixture-host").evaluate("el => el.remove()")
+        primary.evaluate("""el => {
+            const other = document.createElement("textarea");
+            other.id = "fixture-copy";
+            el.after(other);
+            el.hidden = true;
+        }""")
+        button.focus()
+        phrase("hidden editor", "?")
+        if page.locator("#fixture-copy").input_value():
+            raise SystemExit("Fallback switched to a duplicate of the hidden editor")
+        primary.evaluate("el => el.hidden = false")
+        copy = page.locator("#fixture-copy")
+        copy.evaluate("el => el.style.cssText='position:fixed;left:-200vw'")
+        phrase("offscreen duplicate", "?")
+        copy.evaluate("el => el.readOnly = true")
+        begin_speech()
+        copy.evaluate("el => el.readOnly = false")
+        phrase("finish:late duplicate", "?")
+        copy.evaluate("el => el.readOnly = true")
+        side.focus()
+        button.click()
+        phrase("second message")
+        copy.evaluate("el => el.remove()")
+        if primary.input_value() != "first message second message":
+            raise SystemExit("Focus alone changed the default")
+        side.evaluate("el => el.setSelectionRange(7,7)")
+        side.focus()
+        phrase("wrong field", "2s")
+        if side.evaluate("el => getComputedStyle(el).outlineWidth") != "3px":
+            raise SystemExit("Countdown destination was not highlighted")
+        phrase("more words", "2s")
+        phrase("cancel")
+        page.wait_for_timeout(2100)
+        relay_keys()
+        if side.input_value() != "Earlier":
+            raise SystemExit("Cancelled dictation changed earlier text or sent Enter")
+        side.evaluate("el => el.maxLength=7")
+        phrase("cannot fit")
+        side.evaluate("el => el.removeAttribute('maxlength')")
+        button.focus()
+        phrase("back again")
+        if primary.input_value() != "first message second message back again":
+            raise SystemExit("Cancelled or failed insertion changed the default")
+        # An indistinguishable pair cannot replace the primary by signature.
+        # Cancel must restore it, but kept dictation must retire it.
+        side.fill("")
+        phrase("temporary text", "2s")
+        side.evaluate("el => el.after(document.createElement('textarea'))")
+        pair = side
+        side = pair.first
+        phrase("more text", "2s")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Continued dictation kept an ambiguous fallback")
+        phrase("cancel")
+        button.focus()
+        phrase("restored")
+        if not primary.input_value().endswith(" restored"):
+            raise SystemExit("Cancel in ambiguous editor lost the prior default")
+        side.focus()
+        phrase("keep this", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("dictate nowhere", "?")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Ambiguous dictation left an older destination active")
+        pair.last.evaluate("el => el.remove()")
+        side.fill("")
+        phrase("side message", "2s")
+        phrase("wait")
+        button.focus()
+        page.evaluate("document.body.insertAdjacentHTML('beforeend','<div role=dialog>Question</div>')")
+        phrase("behind dialog", "?")
+        page.locator("[role=dialog]").evaluate("el => el.remove()")
+        side.evaluate("el => el.ariaLabel='Verification code'")
+        phrase("private words", "?")
+        side.evaluate("el => el.removeAttribute('aria-label')")
+        phrase("more here")
+        if side.input_value() != "side message more here":
+            raise SystemExit("Successful dictation did not switch the fallback safely")
+        # A different layout on this origin must still accept local commands.
+        hidden = page.add_style_tag(content="textarea,[contenteditable]{display:none!important}")
+        button.focus()
+        if worker.evaluate("captureEditor()")["mode"] != "control":
+            raise SystemExit("Learned miss suppressed control routing")
+        page.evaluate("document.activeElement.blur()")
+        if worker.evaluate("captureEditor()")["mode"] != "none":
+            raise SystemExit("Learned miss suppressed empty page routing")
+        phrase("which controls are visible")
+        wait(lambda: worker.evaluate("captureEditor()")["mode"] == "response", "local controls list")
+        phrase("back")
+        phrase("what do you think about this idea", "?")
+        if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Ambiguous speech did not stay local")
+        page.evaluate("""() => {
+            document.body.insertAdjacentHTML('beforeend',
+              '<svg id="fixture-svg" tabindex="0" width="20" height="20"></svg>');
+            document.querySelector('#fixture-svg').focus();
+        }""")
+        svg = page.locator("#fixture-svg")
+        if not svg.evaluate("el => el === document.activeElement"):
+            raise SystemExit("SVG focus fixture failed")
+        if not worker.evaluate("captureEditor()").get("learnedMiss"):
+            raise SystemExit("SVG focus bypassed learned miss routing")
+        phrase("what do you think about this idea", "?")
+        if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Speech at an SVG control did not stay local")
+        svg.evaluate("el => el.remove()")
+        hidden.evaluate("el => el.remove()")
+        side.evaluate("el => el.hidden=true")
+        page.evaluate("document.activeElement.blur()")
+        phrase("dictate nowhere", "?")
+        side.evaluate("el => el.hidden=false")
+        if not primary.input_value().endswith(" restored"):
+            raise SystemExit("Missing fallback redirected speech")
+        page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+            '<div role="dialog"><textarea></textarea></div>')""")
+        page.locator("[role=dialog] textarea").focus()
+        phrase("dialog draft", "2s")
+        phrase("wait")
+        page.locator("[role=dialog]").evaluate("el => el.remove()")
+        button.focus()
+        phrase("dictate nowhere", "?")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Dialog dictation left a fallback behind it")
+        primary.focus()
+        phrase("Iris dictate here")
+        primary.evaluate("el => el.hidden=true")
+        button.focus()
+        if worker.evaluate("captureEditor()")["mode"] != "missing":
+            raise SystemExit("Missing pin did not block fallback")
+        primary.evaluate("el => el.hidden=false")
+        side.focus()
+        phrase("one more", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("pinned message")
+        if not primary.input_value().endswith(" pinned message"):
+            raise SystemExit("Automatic learning replaced a pin")
+        phrase("Iris clear dictation target")
+        button.focus()
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Clearing the target left a fallback")
+        page.locator("#fixture-side").evaluate("el => el.remove()")
+        page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+            '<footer id="fixture-rich"><div contenteditable="true" style="min-height:2em">' +
+            '<div contenteditable="false" style="display:inline-block">Topic</div> Notes</div></footer>')""")
+        composer = page.locator("#fixture-rich > div")
+        composer.evaluate("el => {el.focus(); getSelection().collapse(el.lastChild, el.lastChild.length)}")
+        phrase("first note", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("extra note")
+        if not composer.inner_text().endswith("first note extra note"):
+            raise SystemExit("Noneditable chip blocked a return to its composer")
+        phrase("Iris clear dictation target")
+        page.locator("#fixture-rich").evaluate("el => el.remove()")
+        primary.fill("")
 
     def active_tab():
         return worker.evaluate(
@@ -343,7 +534,7 @@ def run(ctx, audio, haiku, keys):
     page.wait_for_timeout(2100)
     if page.evaluate("window.sent") != delays:
         raise SystemExit("Enter followed focus")
-    rich = page.locator("[contenteditable]")
+    rich = page.locator("[contenteditable=true]")
     rich.fill("")
     overlap(rich)
     check_covered_editor(rich)
@@ -457,16 +648,21 @@ def run(ctx, audio, haiku, keys):
     phrase("typed example", "2s")
     page.keyboard.type(" manually")
     badge("OK")
-    phrase("send it", "?")
+    phrase("send it")
     phrase("continued speech", "2s")
     phrase("more words", "2s")
     phrase("cancel")
     if rich.inner_text() != "typed example manually":
         raise SystemExit("Cancel removed existing rich text")
+    if len(page.evaluate("sent")) != len(delays) + 2:
+        raise SystemExit("Mixed text was not sent once or Cancel submitted it")
+    phrase("send it")
+    if len(page.evaluate("sent")) != len(delays) + 3:
+        raise SystemExit("Could not send the prefix left by Cancel")
     phrase("final addition", "2s")
     badge("OK")
     phrase("send it", "?")
-    if len(page.evaluate("sent")) != len(delays) + 2:
+    if len(page.evaluate("sent")) != len(delays) + 4:
         raise SystemExit("Expected one automatic Enter after manual editing")
     delays = page.evaluate("sent")
     rich.fill("typed before")
@@ -486,10 +682,12 @@ def run(ctx, audio, haiku, keys):
     if confirming() or rich.inner_text().lower() != "typed before cancel all":
         raise SystemExit("No should keep the text")
     phrase("cancel all")
+    phrase("begin:", "MIC")
     # Keep microphone silence streaming while the prompt expires.
     for _ in range(3):
         page.wait_for_timeout(3500)
         feed(bytes(1024))
+    phrase("finish:yes")
     if confirming() or rich.inner_text().lower() != "typed before cancel all":
         raise SystemExit("Confirmation timeout should keep the text")
     for decline in ["cancel", "back"]:
@@ -516,19 +714,93 @@ def run(ctx, audio, haiku, keys):
     if rich.inner_text() != "keep original" or page.locator("textarea").input_value() != "keep other field":
         raise SystemExit("Cancel all modified the wrong editor")
     page.locator("textarea").fill("")
+    rich.fill("")
+    rich.evaluate("""el => el.addEventListener("keydown", event => {
+        if (event.key === "Tab") {
+            event.preventDefault();
+            document.execCommand("insertText", false, "Suggested opening");
+        }
+    }, {once:true})""")
+    phrase("hit tab")
+    if rich.inner_text() != "Suggested opening" or page.evaluate("sent") != delays:
+        raise SystemExit("Tab should only accept the suggestion")
+    phrase("send it")
+    if len(page.evaluate("sent")) != len(delays) + 1:
+        raise SystemExit("Accepted suggestion was not sent once")
+    delays = page.evaluate("sent")
+    notes = page.locator("textarea")
+    notes.focus()
+    notes.evaluate("""el => {
+        window.suggest = event => {
+            if (event.key === "Tab" || event.key === "Enter") {
+                event.preventDefault();
+                el.value = event.key === "Tab" ? "Continue" : "";
+            }
+        };
+        el.addEventListener("keydown", window.suggest);
+    }""")
+    for _ in range(2):
+        phrase("hit tab")
+        if notes.input_value() != "Continue":
+            raise SystemExit("Expected scripted suggestion")
+        phrase("send it")
+        if notes.input_value():
+            raise SystemExit("Could not resubmit the same new suggestion")
+    notes.evaluate("el => el.removeEventListener('keydown', window.suggest)")
+    page.keyboard.insert_text("Pasted notes")
+    before = delivered
+    phrase("send it")
+    if delivered != before + 1 or not keys.read_text().endswith("ENTER\n"):
+        raise SystemExit("Expected Enter in standalone textarea")
+    notes.fill("")
+    page.keyboard.type("Typed prefix")
+    before = delivered
+    phrase("additional words", "2s")
+    phrase("cancel")
+    if notes.input_value() != "Typed prefix" or delivered != before:
+        raise SystemExit("Cancel should only remove the dictated suffix")
+    phrase("hit enter", "?")
+    phrase("send it")
+    if delivered != before + 1 or notes.input_value().strip() != "Typed prefix":
+        raise SystemExit("Expected one Enter after Cancel")
+    notes.fill("Other text")
+    before = delivered
+    notes.select_text()
+    phrase("send it", "?")
+    if notes.input_value() != "Other text":
+        raise SystemExit("Enter replaced selected text")
+    notes.evaluate("el => el.setSelectionRange(0, 0)")
+    rich.evaluate("""el => {
+        el.innerHTML = '<span contenteditable="false">Write here</span>';
+        el.focus();
+        getSelection().collapse(el, 0);
+    }""")
+    phrase("send it", "?")
+    notes.focus()
+    notes.evaluate("el => el.ariaLabel = 'Secret token'")
+    phrase("send it", "?")
+    notes.evaluate("el => el.ariaLabel = 'notes'")
+    notes.evaluate("el => el.setAttribute('readonly', '')")
+    phrase("send it", "?")
+    notes.evaluate("el => el.removeAttribute('readonly')")
+    notes.fill("   ")
+    phrase("send it", "?")
+    notes.fill("Other text")
     for change in [
         "el.innerText = 'manual change'",
-        "getSelection().collapse(el.firstChild, 0)",
+        "document.querySelector('textarea').focus()",
         "document.querySelector('textarea').focus(); el.focus()",
+        "el.setAttribute('aria-readonly', 'true')",
         "history.pushState({}, '', '#other')",
     ]:
-        rich.fill("")
-        phrase("held example", "2s")
-        phrase("wait")
+        rich.fill("held example")
+        begin_speech()
         rich.evaluate("el => {" + change + "}")
-        phrase("send it", "?")
-    if page.evaluate("sent") != delays:
-        raise SystemExit("Changed draft was sent")
+        phrase("finish:send it", "?")
+        rich.evaluate("el => el.removeAttribute('aria-readonly')")
+    if delivered != before:
+        raise SystemExit("Enter sent to an unsafe or changed destination")
+    notes.fill("")
     page.locator("textarea").focus()
     page.set_viewport_size({"width": 460, "height": 340})
     page.evaluate("""() => {
@@ -557,14 +829,79 @@ def run(ctx, audio, haiku, keys):
     wait(lambda: "project details" in guide()[0], "controls")
     if "forbidden" in guide()[0] or "history" in guide()[0]:
         raise SystemExit("Unavailable control advertised")
-    phrase("close help", "OK")
+    phrase("send it")
+    wait(lambda: "Say a topic" in guide()[0] and "project details" in guide()[0], "Help guidance")
+    phrase("back")
+    phrase("back")
     wait(lambda: not guide(), "close guide")
     if not page.evaluate("document.activeElement.matches('textarea') && !document.activeElement.value"):
         raise SystemExit("Help disturbed the editor")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
-    phrase("Iris which controls can you click on this page", "OK")
+    notes = page.locator("textarea")
+    notes.fill("Existing draft")
+    phrase("more words", "2s")
+    draft = notes.input_value()
+    before_dialogs = delivered
+    discovery = "Iris which controls can you click on this page"
+    phrase(discovery)
     page.get_by_role("status").filter(has_text="view history").wait_for(timeout=2500)
+    for words in ["dictate hello", "send it", "cancel all", "Enter", "toggle project details", "open a new tab"]:
+        phrase(words)
+        page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
+    phrase("back")
+    page.wait_for_timeout(2200)
+    if notes.input_value() != draft or not page.get_by_text("View history").is_visible():
+        raise SystemExit("Discovery speech changed or sent the draft or activated the page")
+    phrase("Iris which panes are visible")
+    begin_speech()
+    for _ in range(4):
+        page.wait_for_timeout(3100)
+        feed(bytes(1024))
+    if page.get_by_role("status").count():
+        raise SystemExit("Expected the panes list to expire during speech")
+    phrase("finish:back")
+    if notes.input_value() != draft:
+        raise SystemExit("Expired discovery list leaked Back")
+    phrase(discovery)
+    begin_speech()
+    page.get_by_role("button", name="Dismiss Iris response").click()
+    phrase("finish:send it")
+    if notes.input_value() != draft:
+        raise SystemExit("Dismissed list submitted draft")
+    # Dismiss while the worker is still looking up the speech target.
+    phrase(discovery)
+    worker.evaluate("""() => {
+        const original = inspectEditor;
+        inspectEditor = async (...args) => {
+            inspectEditor = original;
+            await new Promise(resolve => globalThis.resumeLookup = resolve);
+            return original(...args);
+        };
+    }""")
+    phrase("begin:", "MIC")
+    wait(lambda: worker.evaluate("!!globalThis.resumeLookup"), "pending editor lookup")
+    page.get_by_role("button", name="Dismiss Iris response").click()
+    worker.evaluate("resumeLookup()")
+    phrase("finish:Enter")
+    if notes.input_value() != draft:
+        raise SystemExit("Early dismissal leaked Enter")
+    # A detector can report speech only after the visible response closes.
+    phrase(discovery)
+    dismissal = page.get_by_role("button", name="Dismiss Iris response")
+    dismissal.wait_for(timeout=2000)
+    started = page.evaluate("Date.now()")
+    dismissal.click()
+    phrase(f"onset:{started}:back")
+    if notes.input_value() != draft:
+        raise SystemExit("Delayed speech detection leaked Back")
+    relay_keys()
+    if delivered != before_dialogs:
+        raise SystemExit("Dialog replies sent keys to the draft")
+    phrase("cancel")
+    if notes.input_value() != "Existing draft":
+        raise SystemExit("Draft control did not resume")
+    notes.fill("")
     page.set_viewport_size({"width": 1280, "height": 720})
     phrase("Iris dictate here", "OK")
     wait(lambda: worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "saved editor")
@@ -572,6 +909,12 @@ def run(ctx, audio, haiku, keys):
       document.querySelector('textarea').outerHTML='<textarea aria-label="New title"></textarea><aside><textarea></textarea></aside>';
       document.querySelector('[aria-pressed]').focus();
     }""")
+    page.locator("textarea").first.evaluate("el => el.value = 'Remembered text'")
+    before = delivered
+    phrase("send it", "?")
+    if delivered != before or not page.evaluate("document.activeElement.matches('[aria-pressed]')"):
+        raise SystemExit("Send it followed a remembered editor")
+    page.locator("textarea").first.evaluate("el => el.value = ''")
     phrase("this is a fictional draft", "2s")
     phrase("wait", "OK")
     wait(lambda: page.locator("textarea").first.input_value(), "replacement editor")
@@ -592,6 +935,7 @@ def run(ctx, audio, haiku, keys):
     page.locator("textarea").evaluate("el=>el.ariaLabel='notes'")
     phrase("Iris clear dictation target", "OK")
     wait(lambda: not worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "clear preference")
+    check_fallback(page.locator("[aria-pressed]"))
     page.evaluate("""() => {
         window.keys=[];
         window.onkeydown=e=>{e.preventDefault();if(e.isTrusted)keys.push(e.code)};
@@ -610,7 +954,11 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit(f"Missing, duplicate or unsafe key: {page.evaluate('keys')}")
     page.evaluate("window.onkeydown=null")
     phrase("Iris show links")
-    phrase("cancel")
+    phrase("send it")
+    if (worker.evaluate("captureEditor()")["mode"] != "hints"
+            or "two phonetic letters" not in worker.evaluate("chrome.action.getTitle({})")):
+        raise SystemExit("Unsupported speech lost the hints or their guidance")
+    phrase("back")
     phrase("hit tab", "OK")
     wait(lambda: page.evaluate("document.activeElement.matches('[aria-pressed]')"), "trusted Tab")
     say("set focus to notes", "OK")
@@ -761,6 +1109,148 @@ def run(ctx, audio, haiku, keys):
 
     print("3. Visible controls and context")
     page.locator("main").evaluate("el=>el.remove()")
+    request = "Iris give me a list of threads I can switch to"
+    page.evaluate("""() => {
+        document.body.append(document.createElement("textarea"));
+        document.querySelector("textarea").focus();
+        const rows = document.querySelectorAll("nav [role=button]");
+        rows[0].setAttribute("aria-current", "page");
+        rows[1].setAttribute("aria-label", "Keyboard shortcuts");
+        rows[2].setAttribute("aria-label", "Keyboard layout");
+    }""")
+    phrase(request)
+    menu = page.get_by_role("status").filter(has_text="Visible destinations")
+    menu.wait_for(timeout=2000)
+    assert "1. Keyboard shortcuts" in menu.inner_text()
+    assert "2. Keyboard layout" in menu.inner_text() and not page.title()
+    page.evaluate("""() => {
+        const ticker = document.createElement("p");
+        ticker.textContent = "Time left";
+        document.body.prepend(ticker);
+        setInterval(() => ticker.textContent = String(performance.now()), 20);
+    }""")
+    phrase("the one about keyboard", "?")
+    phrase("send it", "?")
+    assert not page.title() and not page.locator("textarea").input_value()
+    phrase("two")
+    assert page.title() == "3"
+    phrase(request)
+    phrase("the one about keyboard shortcuts")
+    assert page.title() == "32"
+    phrase(request)
+    phrase("cancel")
+    assert "Choices cancelled" in worker.evaluate("chrome.action.getTitle({})")
+    phrase("Iris list threads")
+    menu.wait_for(timeout=2000)
+    assert "2. Keyboard layout" in menu.inner_text()
+    worker.evaluate("offerDialogue({...dialogue, expires: Date.now() + 1000})")
+    phrase("begin:", "MIC")
+    page.wait_for_timeout(1100)
+    assert menu.is_visible()
+    phrase("finish:two")
+    assert page.title() == "323" and not page.locator("textarea").input_value()
+    phrase(request)
+    page.locator("nav [role=button]").last.evaluate("el => el.replaceWith(el.cloneNode(true))")
+    phrase("two", "?")
+    assert "Destination unavailable" in worker.evaluate("chrome.action.getTitle({})")
+    assert page.title() == "323" and not page.locator("textarea").input_value()
+    def closed():
+        return worker.evaluate("dialogue === null")
+
+    phrase(request)
+    menu.wait_for(timeout=2000)
+    started = page.evaluate("Date.now()")
+    menu.get_by_role("button").click()
+    wait(closed, "dismissed choices")
+    phrase(f"onset:{started}:send it")
+    assert "Dialog closed" in worker.evaluate("chrome.action.getTitle({})")
+    phrase(request)
+    phrase("begin:", "MIC")
+    menu.get_by_role("button").click()
+    wait(closed, "dismissed while listening")
+    phrase("finish:two", "?")
+    assert page.title() == "323" and not page.locator("textarea").input_value()
+    phrase(request)
+    worker.evaluate("offerDialogue({...dialogue, expires: Date.now() + 30})")
+    wait(closed, "worker expiry")
+    phrase(request)
+    ctx.pages[1].bring_to_front()
+    wait(closed, "manual tab switch")
+    page.bring_to_front()
+    phrase(request)
+    page.reload()
+    wait(closed, "manual reload")
+    page.evaluate("""() => {
+        const nav = document.querySelector("nav");
+        for (let i=4; i<=11; ++i) {
+            const button = document.createElement("button");
+            button.textContent = "Project " + i;
+            nav.append(button);
+        }
+    }""")
+    phrase(request)
+    menu.wait_for(timeout=2000)
+    assert "10. Project 10" in menu.inner_text() and "Project 11" not in menu.inner_text()
+    page.evaluate("""() => {
+        const nav = document.querySelector("nav");
+        const extra = document.createElement("button");
+        extra.textContent = "List of issues";
+        extra.onclick = () => document.title += "X";
+        nav.prepend(extra);
+        nav.querySelector("[role=button]").remove();
+        extra.focus();
+    }""")
+    phrase("the second one")
+    assert page.title() == "2"
+    phrase("Iris show list of issues")
+    assert page.title() == "2X"
+    phrase(request)
+    page.locator("nav [role=button]").first.evaluate("el => el.remove()")
+    phrase("two", "?")
+    assert page.title() == "2X"
+    phrase(request)
+    page.locator("nav [role=button]").first.evaluate("el => el.setAttribute('aria-label', 'Other')")
+    phrase("two", "?")
+    assert page.title() == "2X"
+    page.reload()
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML("beforeend", '<textarea id="draft">Existing draft</textarea>');
+        window.enters = 0;
+        document.addEventListener("keydown", e => {
+            if (e.key === "Enter") window.enters++;
+        });
+    }""")
+    draft_box = page.locator("#draft")
+    draft_box.focus()
+    worker.evaluate("chrome.storage.local.set({autoSend:true})")
+
+    def clarification(request, ids, note):
+        worker.evaluate("""reply => {
+            const original = chrome.runtime.sendNativeMessage;
+            chrome.runtime.sendNativeMessage = async () => {
+                chrome.runtime.sendNativeMessage = original;
+                return reply;
+            };
+        }""", ["clarify", ids, note])
+        phrase(request, "?")
+        page.get_by_role("status").filter(has_text=note).wait_for(timeout=2000)
+
+    for note in ["Which thread do you mean?", "Please say which project you mean.",
+                 "Please repeat the request."]:
+        clarification("Iris which thread needs review", "", note)
+        phrase("back")
+    clarification("Iris find the working thread", "1,3", "Project 1 or Project 3?")
+    phrase("first")
+    page.get_by_role("status").filter(has_text="repeat the full request").wait_for(timeout=2000)
+    phrase("back")
+    page.wait_for_timeout(2200)
+    relay_keys()
+    if draft_box.input_value() != "Existing draft" or page.evaluate("enters") or page.title():
+        raise SystemExit("Clarification leaked speech, Enter or navigation")
+    clarification("Iris which thread needs review", "", "Haiku unavailable. Try again?")
+    if worker.evaluate("captureEditor()")["mode"] != "editable":
+        raise SystemExit("Retry notice intercepted fresh speech")
+    draft_box.evaluate("el => el.remove()")
     say("open the second thread", "OK")
     wait(lambda: page.title() == "2", "only the second thread to open")
     if haiku:
@@ -772,6 +1262,8 @@ def run(ctx, audio, haiku, keys):
             const feed=document.body.prepend(document.createElement('p'));
             window.ticker=setInterval(()=>document.querySelector('p').textContent=String(performance.now()),80);
         }""")
+        if worker.evaluate("captureEditor()")["mode"] == "response":
+            phrase("back")
         say("open the thread waiting for me", "OK")
         wait(
             lambda: page.title() == "22",
@@ -779,6 +1271,59 @@ def run(ctx, audio, haiku, keys):
         )
     page.goto("https://catalog.test/")
     new_tab("could you open a new browser tab please")
+
+    # Even a model proposing direct activation must not click on a list request.
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        let attempt = 0;
+        chrome.runtime.sendNativeMessage = async (host, request) => {
+            const ids = Object.keys(request.rows).filter(k => request.rows[k].navigable);
+            if (++attempt === 1) return ["open", ids[0], ""];
+            if (attempt === 2) return ["clarify", "", "Haiku unavailable. Try later."];
+            chrome.runtime.sendNativeMessage = send;
+            const [tab] = await chrome.tabs.query({active:true});
+            await chrome.scripting.executeScript({
+                target:{tabId:tab.id}, func:() =>
+                    document.body.insertAdjacentHTML("afterbegin", "<p>Live update</p>")
+            });
+            return ["choices", ids.reverse().join(","), ""];
+        };
+    }""")
+    phrase("Iris show me a list of books I can open", "?")
+    assert not page.title()
+    phrase("Iris show me a list of books I can open", "?")
+    assert "Haiku unavailable. Try later." in worker.evaluate("chrome.action.getTitle({})")
+    phrase("Iris show me a list of books I can open")
+    menu.wait_for(timeout=2000)
+    assert "1. Harbour Lights" in menu.inner_text() and not page.title()
+    page.get_by_role("button", name="View details").first.evaluate("el => el.disabled = true")
+    phrase("one", "?")
+    assert not page.title()
+    page.reload()
+    phrase("Iris list buttons")
+    menu.wait_for(timeout=2000)
+    assert "1. Harbour Lights" in menu.inner_text() and "Delete" not in menu.inner_text()
+    assert not page.title()
+    phrase("the one about hidden garden")
+    assert page.title() == "B"
+    page.reload()
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        chrome.runtime.sendNativeMessage = async (host, request) => {
+            chrome.runtime.sendNativeMessage = send;
+            if (!request.choices) throw Error("Expected a list");
+            return ["items", "", "First book|Harbour Lights\\nSecond book|Hidden Garden"];
+        };
+    }""")
+    phrase("Iris give me a list of book titles")
+    items = page.get_by_role("status").filter(has_text="2. Second book")
+    items.wait_for(timeout=2000)
+    phrase("two")
+    assert "Hidden Garden" in worker.evaluate("chrome.action.getTitle({})")
+    page.get_by_role("status").filter(has_text="Hidden Garden").wait_for(timeout=2000)
+    phrase("back")
+    assert not page.get_by_role("status").count()
+    assert not page.title()
     # Inspect the actual browser-to-model boundary before enabling the optional call.
     snapshot = worker.evaluate("""async () => {
       const [tab] = await chrome.tabs.query({active:true});
@@ -840,8 +1385,20 @@ def run(ctx, audio, haiku, keys):
     if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
         raise SystemExit("Missing context or unsafe catalog action")
     phrase("close help")
+    page.locator("textarea").focus()
+    before = page.locator("textarea").input_value()
+    phrase("click view details", "?")
+    phrase("ordinary words")
+    phrase("back")
+    if page.title() != "A" or page.locator("textarea").input_value() != before:
+        raise SystemExit("Choice reply escaped to the page")
+    phrase("click view details", "?")
+    phrase("fifth")
+    page.get_by_role("status").filter(has_text="Say first, second or Back").wait_for(timeout=2000)
+    phrase("the second one")
+    wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")
-    page.locator("textarea").fill("")
+    check_fallback(page.locator("button").first)
     overlap(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
     page.keyboard.type("Existing notes")
@@ -900,18 +1457,716 @@ def run(ctx, audio, haiku, keys):
             page.evaluate("document.activeElement.blur()")
         target = worker.evaluate("captureEditor()")
         page.evaluate(change)
-        inserted = worker.evaluate("""async ({id,target}) => {
+        inserted = worker.evaluate("""async ({id,target,preferred}) => {
             const [frame] = await chrome.scripting.executeScript({
-                target, func:editorAction, args:[id,"stale",true]
+                target, func:editorAction, args:[id,"stale",true,null,preferred]
             });
             return frame.result;
         }""", target)
         if (
-            target["mode"] != ("sole" if change.startswith("history") else "editable")
+            target["mode"] != ("preferred" if change.startswith("history") else "editable")
             or inserted is True
             or page.locator("textarea").input_value() != notes
         ):
             raise SystemExit(f"Stale dictation guard failed after {change}")
+    page.set_content("""
+      <textarea>Unfinished notes</textarea>
+      <button disabled>Side Chat</button>
+      <button aria-controls="discussion" aria-pressed="false"
+        onclick="document.title+='C';this.ariaPressed=true;discussion.hidden=false">Side Chat</button>
+      <aside id="discussion" hidden>Discussion</aside>
+      <button aria-expanded="false" aria-controls="shelf" aria-description="Files, Linked Items"
+        onclick="document.title+='P';this.ariaExpanded=true;setTimeout(()=>shelf.hidden=false,60)">Library panel</button>
+      <aside><h2>Files</h2></aside>
+      <aside id="shelf" hidden>
+        <button role="tab" onclick="document.title+='F';this.ariaSelected=true">Files</button>
+        <button role="tab" onclick="document.title+='L'">Linked Items</button>
+      </aside>
+      <button role="tab" onclick="document.title+='X'">Reviews</button>
+      <button role="tab" onclick="document.title+='R'">Reviews</button>
+      <button disabled>Loans</button>
+      <button aria-expanded="false" aria-controls="a" aria-description="Authors, Approval"
+        onclick="document.title+='X'">Access panel</button>
+      <aside hidden id="a"></aside>
+      <button aria-expanded="false" aria-controls="b" aria-description="Genres"
+        onclick="document.title+='X'">Books panel</button>
+      <aside hidden id="b"></aside>
+      <button aria-expanded="false" aria-controls="c" aria-description="Genres"
+        onclick="document.title+='X'">Music panel</button>
+      <aside hidden id="c"></aside>
+      <button aria-expanded="false" aria-controls="indexPane" aria-description="Glossary"
+        onclick="this.ariaExpanded=true;indexPane.hidden=false;indexPane.outerHTML=indexPane.outerHTML">Index panel</button>
+      <aside hidden id="indexPane"><button role="tab" onclick="document.title+='X'">Glossary</button></aside>
+      <button aria-controls="reading" onclick="document.title+='X'">Reading list</button>
+      <aside id="reading" aria-label="Reading list">Selections</aside>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='M';this.ariaPressed=true">Map</button>
+      </div>
+      <button aria-expanded="false" aria-controls="shelf" aria-description="Delete records"
+        onclick="document.title+='X'">Records</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Tracking</button>
+      <form><button aria-controls="shelf" onclick="document.title+='X'">Renewals</button></form>
+    """)
+    page.locator("textarea").focus()
+    for name in ("side chat", "side chat", "files", "files", "linked items"):
+        phrase("open " + name)
+    phrase("open reading list")
+    phrase("open map")
+    for name, category in [
+        ("glossary", "pane-changed"),
+        ("reviews", "ambiguous"),
+        ("loans", "disabled"),
+        ("tracking", "toggle"),
+        ("authors", "unverified"),
+        ("genres", "pane-ambiguous"),
+        ("records", "action"),
+        ("renewals", "action"),
+    ]:
+        phrase("open " + name, "?")
+        wait(lambda: options.evaluate(
+            "async () => (await chrome.storage.local.get('events')).events[0].category"
+        ) == category, category)
+        if category == "ambiguous":
+            phrase("the second one")
+    if page.title() != "CPFLMR" or not page.evaluate(
+        "document.activeElement.value === 'Unfinished notes'"
+    ):
+        raise SystemExit("Panel navigation misfired or disturbed the focused editor")
+    # A closed pane does not reveal what it contains. Exercise both kinds
+    # of model response locally without depending on a particular proposal.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="this.ariaPressed=true;workspace.hidden=false;document.title+='P'">Toggle right panel</button>
+      <aside aria-label="Files">Unrelated heading</aside>
+      <div hidden id="workspace" role="region" aria-label="Workspace panel">
+        <div role="group" aria-label="Open a surface">
+          <div><div><button onclick="document.title+='F'">Files <kbd>F</kbd></button></div></div>
+          <div><button aria-keyshortcuts="L" onclick="document.title+='L'">Linked items L</button></div>
+          <div><button aria-label="Side chat S" onclick="document.title+='S'">Side chat <kbd>S</kbd></button></div>
+          <button disabled onclick="document.title+='X'">News</button>
+          <button aria-label="History" onclick="document.title+='X'">Delete history</button>
+          <button aria-pressed="false" onclick="document.title+='X'">Sync</button>
+          <form><button onclick="document.title+='X'">Orders</button></form>
+          <button onclick="document.title+='X'">Room B</button>
+        </div>
+        <div role="group" aria-label="Actions"><button onclick="document.title+='X'">Billing</button></div>
+      </div>
+      <div role="group" aria-label="Open a view"><button onclick="document.title+='X'">Notes</button></div>
+    """)
+    page.locator("textarea").focus()
+    def panel_request(command, proposal=None):
+        return worker.evaluate("""async ([command, proposal]) => {
+          const [tab] = await chrome.tabs.query({active:true});
+          const run = async (...args) => (await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand, args:[command,"fixture",...args]
+          }))[0].result;
+          const first = await run();
+          if (!proposal) return first;
+          const [verb, ...labels] = proposal;
+          const ids = labels.map(label => {
+            const key = Object.keys(first.rows).find(k => first.rows[k].label === label);
+            if (!key) throw Error("Missing fixture control: " + label);
+            return key;
+          });
+          const result = await run([verb, ids.join(","), verb === "clarify" ? "Which one?" : ""]);
+          if (result?.prompt) await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:showNotice, args:[result.error,false,"fixture",true]
+          });
+          return result;
+        }""", [command, proposal])
+    for proposal in (["open", "Toggle right panel"], ["clarify"]):
+        result = panel_request("open files", proposal)
+        if (result.get("category") != "destination-hidden" or
+                "right panel" in result["error"].lower() or page.title()):
+            raise SystemExit("Expected guidance without opening an unknown pane")
+    phrase("open right panel")
+    guidance = panel_request("click files")
+    if "open files" not in guidance.get("error", "") or page.title() != "P":
+        raise SystemExit("Expected open-by-name guidance without a click")
+    for name in ("files", "linked items", "side chat"):
+        phrase("open " + name)
+    for name in ("news", "history", "sync", "orders", "billing", "notes"):
+        phrase("open " + name, "?")
+    if "rows" not in panel_request("open room"):
+        raise SystemExit("Stripped a real part of a button label")
+    if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Grouped pane navigation changed the wrong control or editor")
+
+    # Existing views use paired close and pressed-state buttons. A popup
+    # next to the strip does not expose its destinations while closed.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle terminal drawer</button>
+      <button aria-pressed="true" onclick="document.title+='X'">Toggle right panel</button>
+      <div role="region" aria-label="Workspace panel: Side chat">
+        <div><div id="strip">
+          <div>
+            <button aria-label="Close Side chat" onclick="document.title+='X'">×</button>
+            <button aria-pressed="true" onclick="activateView(this,'S')"><span>Side chat</span></button>
+          </div>
+          <div>
+            <button aria-label="Close Linked items" onclick="document.title+='X'">×</button>
+            <button aria-pressed="false" onclick="activateView(this,'L')"><span>Linked items</span></button>
+          </div>
+          <button id="chooser" aria-label="Add panel surface" aria-haspopup="menu" aria-expanded="false"
+            onclick="document.title+='X'">+</button>
+        </div></div>
+        <div><button aria-pressed="false" onclick="document.title+='X'">Sync</button></div>
+        <div><button hidden aria-label="Close Billing">×</button>
+          <button aria-pressed="false" onclick="document.title+='X'">Billing</button></div>
+      </div>
+      <script>
+        function activateView(button, letter) {
+          document.title+=letter;
+          for (const item of strip.querySelectorAll('[aria-pressed]')) item.ariaPressed=item===button;
+        }
+      </script>
+    """)
+    page.locator("textarea").focus()
+    for name in ("side chat", "linked items", "linked items", "side chat", "side chat"):
+        phrase("open " + name)
+    for name in ("sync", "billing", "close side chat", "add panel surface"):
+        phrase("open " + name, "?")
+    if haiku:
+        phrase("open files", "?")
+        page.get_by_role("status").filter(has_text="Add panel surface").wait_for(timeout=2000)
+    for proposal in (["open", "Toggle terminal drawer"], ["open", "Add panel surface"], ["clarify"]):
+        result = panel_request("open files", proposal)
+        if (result.get("category") != "destination-hidden" or
+                "Add panel surface" not in result["error"] or "drawer" in result["error"].lower()):
+            raise SystemExit("Missing view was routed to an unrelated drawer")
+    if page.title() != "LS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Existing view selection toggled the wrong control or changed the editor")
+    # Simulate the user revealing the chooser. No menu item is eligible
+    # from its label alone until the expanded trigger identifies this menu.
+    page.evaluate("""() => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <div role="menu" id="views">
+          <div role="menuitem" aria-keyshortcuts="F">Files <kbd>F</kbd></div>
+          <div role="menuitem" onclick="document.title+='X'">Delete notes</div>
+          <div role="menuitem" aria-disabled="true" onclick="document.title+='X'">Extras</div>
+        </div>`);
+      views.firstElementChild.onclick = () => {
+        chooser.insertAdjacentHTML("beforebegin", `
+          <div><button aria-label="Close Files" onclick="document.title+='X'">×</button>
+            <button aria-pressed="false" onclick="activateView(this,'F')">Files</button></div>`);
+        activateView(chooser.previousElementSibling.lastElementChild, 'F');
+        chooser.ariaExpanded=false;
+        chooser.removeAttribute("aria-controls");
+        views.remove();
+      };
+    }""")
+    phrase("open files", "?")
+    page.evaluate("""() => {
+      chooser.ariaExpanded=true;
+      chooser.setAttribute("aria-controls","views");
+    }""")
+    phrase("open delete notes", "?")
+    phrase("open extras", "?")
+    phrase("open files")
+    phrase("open files")
+    if page.title() != "LSF":
+        raise SystemExit("Failed to select the visible view in its related menu")
+
+    page.set_content("""
+      <main contenteditable="true">Observations</main>
+      <section aria-label="Weather pane">
+        <header>
+          <span><button aria-pressed="false" onclick="document.title+='W';this.ariaPressed=true">Wind</button>
+            <button aria-label="Close Wind" onclick="document.title+='X'">×</button></span>
+          <span><button aria-pressed="false" onclick="document.title+='X'">Clouds</button>
+            <button aria-label="Close Radar">×</button></span>
+          <span><button aria-pressed="false" onclick="document.title+='X'">Delete station</button>
+            <button aria-label="Close Delete station">×</button></span>
+        </header>
+      </section>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle tools drawer</button>
+    """)
+    page.locator("main").focus()
+    phrase("open wind")
+    phrase("open wind")
+    phrase("open clouds", "?")
+    phrase("open delete station", "?")
+    result = panel_request("open forecast", ["open", "Toggle tools drawer"])
+    if ("drawer" in result["error"].lower() or page.title() != "W" or
+            page.locator("main").inner_text() != "Observations"):
+        raise SystemExit("Unrelated pane layout or unknown destination failed")
+
+    # A pane's active title must not classify an unrelated sibling view.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="region" aria-label="Workspace panel: Security notes">
+        <div role="group" aria-label="Views">
+          <button aria-label="Close Linked items" onclick="document.title+='X'">×</button>
+          <button aria-pressed="false" onclick="document.title+='L';this.ariaPressed=true">Linked items</button>
+        </div>
+        <div>
+          <button aria-label="Close Security notes">×</button>
+          <button aria-pressed="false" onclick="document.title+='X'">Security notes</button>
+        </div>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    pane = page.locator("[role=region]")
+    for title in ("Security notes", "access.ts"):
+        pane.evaluate("(el,title) => el.ariaLabel='Workspace panel: '+title", title)
+        page.locator("[role=group] [aria-pressed]").evaluate("el => el.ariaPressed=false")
+        guidance = panel_request("click linked items")
+        if "open linked items" not in guidance.get("error", ""):
+            raise SystemExit("Paired view did not suggest an explicit opening command")
+        phrase("open linked items")
+        phrase("open linked items")
+    phrase("open security notes", "?")
+    pane.evaluate("el => el.ariaLabel='Security panel: Notes'")
+    page.locator("[role=group] [aria-pressed]").evaluate("el => el.ariaPressed=false")
+    phrase("open linked items", "?")
+    pane.evaluate("el => el.ariaLabel='Workspace panel: Notes'")
+    page.locator("[role=group]").evaluate("el => el.ariaLabel='Access settings'")
+    for verb in ("open", "click"):
+        if panel_request(verb + " linked items").get("category") != "toggle":
+            raise SystemExit("Ignored sensitive view group")
+    if page.title() != "LL":
+        raise SystemExit("Active view suffix changed eligibility or bypassed the pane guard")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="document.title+='T';this.ariaPressed=true">Toggle terminal drawer</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle left sidebar</button>
+      <button aria-pressed="false" onclick="document.title+='R';this.ariaPressed=true">Toggle right sidebar</button>
+    """)
+    page.locator("textarea").focus()
+    result = panel_request("open terminal", ["open", "Toggle terminal drawer"])
+    if result.get("category") != "name-required" or "open terminal drawer" not in result["error"]:
+        raise SystemExit("Missing exact drawer guidance")
+    for verb in ("open", "toggle", "click"):
+        for proposal in (["clarify", "Toggle left sidebar", "Toggle right sidebar"],
+                         ["open", "Toggle right sidebar"]):
+            result = panel_request(verb + " sidebar", proposal)
+            if result.get("category") != "ambiguous" or page.title() or not all(
+                f"“{verb} {side} sidebar”" in result["error"] for side in ("left", "right")
+            ):
+                raise SystemExit(f"Expected exact {verb} sidebar choices without activation")
+    result = panel_request("open files", ["open", "Toggle terminal drawer"])
+    if "drawer" in result.get("error", "") or page.title():
+        raise SystemExit("Suggested or activated an unrelated drawer")
+    phrase("open terminal drawer")
+    for verb in ("open", "toggle", "click"):
+        phrase(verb + " left sidebar")
+        phrase(verb + " right sidebar")
+    if page.title() != "TXRXRXR" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Explicit pane commands did not select the requested controls")
+
+    # “Show links” must not grant named-view eligibility to a Links button.
+    # Only the two ordinary anchors below should receive hints.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='X'">Links</button>
+      </div>
+      <aside aria-label="Reference panel">
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='X'">Links</button>
+        </div>
+      </aside>
+      <span id="private" hidden>Hidden canary</span>
+      <h2 id="distant" style="position:absolute;top:200vh">Distant canary</h2>
+      <a id="read" aria-labelledby="read private" href="#article"
+         onclick="event.preventDefault();document.title+='R'">Read more</a>
+      <a aria-labelledby="distant" href="#details"
+         onclick="event.preventDefault();document.title+='D'">View details</a>
+      <span id="warning" hidden>Close</span>
+      <a id="bad" aria-labelledby="warning bad" href="#unsafe"
+         onclick="event.preventDefault();document.title+='X'">Account</a>
+      <span id="icon" hidden aria-label="Delete"></span>
+      <a aria-labelledby="icon" href="#profile"
+         onclick="event.preventDefault();document.title+='X'">Profile</a>
+      <a role="tab" aria-labelledby="private" href="#tab"
+         onclick="event.preventDefault();document.title+='X'">Overview</a>
+      <a aria-controls="extra" aria-labelledby="private" href="#extra"
+         onclick="event.preventDefault();document.title+='X'">Extras</a>
+      <aside id="extra" hidden></aside>
+    """)
+    page.locator("textarea").focus()
+    snapshot = panel_request("open hidden canary")["rows"]
+    if "canary" in str(snapshot).lower() or "Close" in str(snapshot):
+        raise SystemExit("Hidden or offscreen link references reached the model")
+    if [row["label"] for row in snapshot.values() if row.get("navigable")] != [
+        "Read more", "View details"
+    ]:
+        raise SystemExit("Incorrect eligibility for links with partial labels")
+    phrase("open read more")
+    phrase("open view details")
+    for pair in ("delta foxtrot", "delta juliet"):
+        phrase("Iris show links")
+        phrase("click " + pair)
+    for name in ("account", "profile", "overview", "extras"):
+        phrase("open " + name, "?")
+    if page.title() != "RDRD" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Link fallback or hints activated an unexpected control")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <aside id="feed" aria-label="Feed">
+        <button aria-controls="feed" onclick="document.title+='N'">Next page</button>
+      </aside>
+      <aside id="notes" aria-label="Notes">
+        <button aria-controls="notes" onclick="document.title+='X'">Notes</button>
+      </aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("open next page")
+    phrase("open notes")
+    if page.title() != "N":
+        raise SystemExit("Confused pagination within a pane with opening the pane")
+
+    # “Open” must not reverse a disclosure, even on ordinary links.
+    for tag, label in [
+        ('a href="#"', "Hide comments"),
+        ('a href="?comments=0"', "Hide comments"),
+        ('a href="#c"', "Collapse comments"),
+        ('span role="link"', "Hide comments"),
+    ]:
+        page.set_content(f"""
+          <textarea>Draft</textarea>
+          <nav><{tag} onclick="event.preventDefault();document.title+='C'">{label}</{tag.split()[0]}></nav>
+          <div id="c">Discussion</div>
+        """)
+        page.locator("textarea").focus()
+        for command in ("open comments", "Iris view comments", "expand comments"):
+            phrase(command)
+        if page.title() or not page.evaluate("document.activeElement.value === 'Draft'"):
+            raise SystemExit(f"Opening comments activated {tag} or changed the editor")
+        phrase("click " + label.lower())
+        if page.title() != "C":
+            raise SystemExit("Explicit click on a safe disclosure link failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <nav>
+        <a href="#" onclick="event.preventDefault();document.title+='X'">Hide comments</a>
+        <span role="link" onclick="document.title+='X'">Collapse comments</span>
+        <a href="#filters" onclick="event.preventDefault();document.title+='T'">Toggle filters</a>
+        <span role="link" aria-expanded="true" onclick="document.title+='X'">Toggle tools</span>
+        <a href="#sort" aria-expanded="false"
+           onclick="event.preventDefault();document.title+='S';this.ariaExpanded=true">Toggle sorting</a>
+      </nav>
+      <aside id="filters">Options</aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("open comments", "?")
+    phrase("the second one")
+    result = panel_request("open discussion", ["open", "Hide comments"])
+    if "already open" not in result.get("text", ""):
+        raise SystemExit("Model proposal bypassed opening intent")
+    choices = ["clarify", "Hide comments", "Toggle filters"]
+    panel_request("open discussion", choices)
+    phrase("the first one")
+    panel_request("open discussion", choices)
+    phrase("the second one", "?")
+    if panel_request("open filters").get("category") != "unknown-state":
+        raise SystemExit("Stateless toggle link did not fail closed")
+    phrase("open tools")
+    phrase("open sorting")
+    phrase("open sorting")
+    phrase("click toggle filters")
+    if page.title() != "ST" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Opening or explicitly clicking a toggle link misfired")
+
+    # Disclosure semantics can coexist with a real href. Opening a pane
+    # twice must leave it open, while an explicit collapsed state permits a click.
+    for label, attributes, fragment in [
+        ("Right panel", 'role="button" aria-controls="f"', "f"),
+        ("Toggle right panel", 'role="button" aria-controls="f"', "f"),
+        ("Filters", 'role="button" aria-controls="f"', "f"),
+        ("Filters", 'role="tab" aria-controls="f"', "f"),
+        ("Right panel", "", "other"),
+        ("Filters", 'aria-controls="f"', "f"),
+        ("Filters", "", "f"),
+    ]:
+        page.set_content(f"""
+          <textarea>Draft</textarea>
+          <a href="#{fragment}" {attributes} aria-expanded="true"
+             onclick="event.preventDefault();document.title+='F';this.ariaExpanded=true;f.hidden=false">{label}</a>
+          <aside id="f" aria-label="Filters">Options</aside>
+        """)
+        page.locator("textarea").focus()
+        command = "open " + label.lower().removeprefix("toggle ")
+        phrase(command)
+        if page.title():
+            raise SystemExit(f"Clicked an expanded anchor disclosure: {label} {attributes}")
+        page.evaluate("""() => {
+          document.querySelector('a').ariaExpanded=false;
+          document.getElementById('f').hidden=true;
+        }""")
+        phrase(command)
+        phrase(command)
+        if page.title() != "F" or not page.locator("#f").is_visible():
+            raise SystemExit(f"Failed to open anchor exactly once: {label} {attributes}")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <span id="warning" hidden>Delete hidden canary</span>
+      <a href="#f" role="button" aria-expanded="false" aria-describedby="warning"
+         onclick="document.title+='X'">History</a>
+      <a href="#f" aria-controls="f" aria-description="Delete records"
+         onclick="document.title+='X'">Records</a>
+      <a href="#delete" role="button" aria-expanded="false"
+         onclick="document.title+='X'">Notes</a>
+      <a href="#f" role="button" aria-expanded="false" download
+         onclick="document.title+='X'">Files</a>
+      <aside id="f" hidden>Content</aside>
+      <button aria-controls="matches" onclick="document.title+='N'">Next page</button>
+      <aside id="matches" aria-label="Results">Items</aside>
+    """)
+    page.locator("textarea").focus()
+    for name in ("history", "records", "notes", "files"):
+        phrase("open " + name, "?")
+    if "hidden canary" in str(panel_request("open documentation")["rows"]):
+        raise SystemExit("Disclosed hidden anchor description")
+    phrase("open next page")
+    if page.title() != "N" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Anchor guard or pagination outside a named aside failed")
+
+    # The same chooser label must survive hint and clarification rescans.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <a href="#guide" aria-describedby="help" onclick="event.preventDefault();document.title+='G'">Guide</a>
+      <span id="help">Links open in a new tab</span>
+      <a href="#manual" aria-expanded="true" onclick="event.preventDefault();document.title+='M'">Manual</a>
+      <a href="#chat" aria-current="true" onclick="event.preventDefault();document.title+='C'">Chat</a>
+      <button aria-pressed="false" aria-controls="chat" onclick="document.title+='X'">Toggle chat</button>
+      <aside id="chat" hidden></aside>
+      <aside aria-label="Tools panel">
+        <div role="group" aria-label="Open a view">
+          <button aria-keyshortcuts="V" onclick="document.title+='X'">Viewer V</button>
+        </div>
+      </aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris show links")
+    phrase("click delta foxtrot")
+    phrase("open manual")
+    phrase("open chat")
+    result = panel_request("open documentation", ["clarify", "Guide", "Manual"])
+    if not result.get("error"):
+        raise SystemExit("Expected model clarification")
+    phrase("the first one")
+    if page.title() != "GMCG":
+        raise SystemExit("Hint, ordinary link, exact match or clarification failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-controls="files" onclick="document.title+='X'">Files</button>
+      <aside aria-label="Files" id="files">
+        <button aria-controls="files" onclick="document.title+='X'">Close</button>
+      </aside>
+      <div role="tablist">
+        <span id="hidden" hidden>Close hidden canary</span><span id="name">Reports</span>
+        <button aria-label="Charts" aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button aria-label="Reports" aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button onclick="document.title+='A'">Reports</button>
+        <button onclick="document.title+='B'">Reports</button>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    phrase("open files")
+    if panel_request("open charts").get("category") != "incomplete":
+        raise SystemExit("Accepted an incomplete reference through its fallback label")
+    snapshot = panel_request("open documentation")["rows"]
+    if "hidden canary" in str(snapshot) or sum(
+        row.get("navigable", False) for row in snapshot.values() if row["label"] == "Reports"
+    ) != 2:
+        raise SystemExit("Incomplete label disclosed or eligible for navigation")
+    phrase("open reports", "?")
+    phrase("the first one")
+    if page.title() != "A":
+        raise SystemExit("Closed an open pane or selected an incomplete label")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div id="wrapper"><h3>Guide</h3></div>
+      <a href="#guide" aria-labelledby="wrapper" onclick="event.preventDefault();document.title+='G'">?</a>
+      <span hidden id="repeat">Manual</span>
+      <a href="#manual" aria-labelledby="repeat" onclick="event.preventDefault();document.title+='M'">Manual</a>
+      <span hidden id="hint">Hidden canary</span>
+      <button role="tab" aria-describedby="hint" onclick="document.title+='R'">Reports</button>
+      <span hidden id="unsafe">Delete hidden canary</span>
+      <button role="tab" aria-describedby="unsafe" onclick="document.title+='X'">History</button>
+      <span hidden id="list">Invoices, Hidden canary</span>
+      <button aria-expanded="false" aria-controls="library" aria-describedby="list"
+        onclick="document.title+='X'">Library panel</button><aside hidden id="library"></aside>
+      <button aria-controls="content" onclick="document.title+='N'">Next page</button>
+      <div id="content">Current results</div>
+      <button aria-controls="filters" onclick="document.title+='X'">Toggle filters</button><div id="filters">Options</div>
+      <button aria-controls="files" onclick="document.title+='X'">Files</button>
+      <aside id="files" aria-label="Files" style="position:absolute;top:200vh">Details</aside>
+    """)
+    page.locator("textarea").focus()
+    result = panel_request("open invoices")
+    if "rows" not in result or "hidden canary" in str(result).lower():
+        raise SystemExit("Used a hidden description to reveal or describe a pane")
+    for name in ("guide", "manual", "reports", "next page", "files"):
+        phrase("open " + name)
+    if panel_request("open history").get("category") != "action":
+        raise SystemExit("Ignored hidden action warning")
+    if panel_request("open filters").get("category") != "unknown-state":
+        raise SystemExit("Assumed a stateless toggle was safe")
+    if page.title() != "GMRN":
+        raise SystemExit("Reference, pagination or offscreen pane guard failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-expanded="true" onclick="document.title+='X'">Files</button>
+      <button aria-expanded="false" onclick="document.title+='F'">Folders</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Files</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle tools panel</button>
+    """)
+    page.locator("textarea").focus()
+    documents = ["clarify", "Files", "Folders"]
+    for proposal in (documents, ["open", "Files"]):
+        if not panel_request("open documents", proposal).get("error"):
+            raise SystemExit("Expected a choice of destinations")
+        phrase("the first one")
+    panel_request("open documents", documents)
+    phrase("the second one")
+    panel_request("open delete documents", documents)
+    phrase("the second one", "?")
+    panel_request("open documents", ["clarify", "Files", "Toggle tools panel"])
+    phrase("the second one", "?")
+    if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("An ordinal lost the original opening request or its safeguards")
+
+    # Reordering help can describe keyboard cancellation. It cannot
+    # authorize actions or expose the hidden description to the model.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <span id="sort" hidden>Drop the item in its new position, or press Escape to cancel.</span>
+      <button role="tab" aria-describedby="sort" onclick="document.title+='F'">Files</button>
+      <span id="warning" hidden>Delete the original</span>
+      <button role="tab" aria-describedby="sort warning" onclick="document.title+='X'">Copies</button>
+      <span id="stop" hidden>Drag an item or press Escape to cancel membership.</span>
+      <button role="tab" aria-describedby="stop" onclick="document.title+='X'">Members</button>
+      <button aria-controls="results" onclick="document.title+='N'">Next page</button>
+      <div id="results" role="region" aria-label="Results">Results 1–10</div>
+      <button aria-controls="more" onclick="document.title+='M'">Show more results</button>
+      <div id="more" role="region" aria-label="Results">Other results</div>
+      <button aria-controls="notes" onclick="document.title+='X'">Notes</button>
+      <section id="notes" aria-label="Notes panel">Already open</section>
+      <section aria-labelledby="chartsName">
+        <h2 id="chartsName">Chart panel</h2>
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='T'">Trends</button>
+        </div>
+      </section>
+      <button role="switch" aria-checked="true" onclick="document.title+='X'">Dark mode</button>
+    """)
+    page.locator("textarea").focus()
+    snapshot = panel_request("open documentation")["rows"]
+    if any(word in str(snapshot).lower() for word in ("position", "escape", "membership", "original")):
+        raise SystemExit("Exposed hidden drag instructions or warnings")
+    for command in ("open files", "click files", "open next page", "open more results",
+                    "open notes", "open trends"):
+        phrase(command)
+    for command in ("open copies", "click copies", "open members"):
+        if panel_request(command).get("category") != "action":
+            raise SystemExit("Reordering help masked a consequential action")
+    if panel_request("switch to dark mode").get("text") != "Dark mode is already on":
+        raise SystemExit("Active display preference mistaken for an open pane")
+    if page.title() != "FFNMT" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Sortable tab, named section or pagination failed")
+
+    # Selection identifies an item even while its disclosure is closed.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="tree">
+        <button role="treeitem" aria-selected="true" aria-expanded="false"
+          onclick="document.title+='S';this.ariaExpanded=true">src</button>
+      </div>
+      <nav>
+        <button aria-current="page" aria-expanded="false"
+          onclick="document.title+='R';this.ariaExpanded=true">Reports</button>
+        <button aria-current="true" aria-controls="summary"
+          onclick="document.title+='D';summary.hidden=false">Details</button>
+      </nav>
+      <aside hidden id="summary">Summary</aside>
+      <button role="tab" aria-selected="true" aria-expanded="false" aria-controls="files"
+        onclick="document.title+='F';this.ariaExpanded=true;files.hidden=false">Files</button>
+      <aside hidden id="files">Directory</aside>
+      <button role="tab" aria-selected="true" aria-controls="chart"
+        onclick="document.title+='X'">Chart</button>
+      <div role="tabpanel" id="chart" style="position:absolute;top:200vh">Graph</div>
+      <nav aria-label="Threads">
+        <section aria-label="Pinned">
+          <button onclick="document.title+='X'">Planning</button>
+          <button onclick="document.title+='T'">Design</button>
+        </section>
+      </nav>
+    """)
+    page.locator("textarea").focus()
+    phrase("expand src")
+    phrase("expand src")
+    page.locator("[role=treeitem]").evaluate("el => el.ariaExpanded=false")
+    phrase("open src")
+    for name in ("reports", "details", "files"):
+        phrase("open " + name)
+        phrase("open " + name)
+    page.evaluate("""() => {
+      document.querySelector('[aria-controls="files"]').removeAttribute('aria-expanded');
+      document.getElementById('files').hidden=true;
+    }""")
+    phrase("open files")
+    phrase("open files")
+    phrase("open chart")
+    if not panel_request("open second thread").get("text"):
+        raise SystemExit("Named section obscured the local navigation landmark")
+    if page.title() != "SSRDFFT" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Selection masked a collapsed item or reopened an active pane")
+
+    # Shared visible content is not evidence that every view is active.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-expanded="false" aria-controls="charts" aria-description="Rainfall"
+        onclick="document.title+='P';this.ariaExpanded=true;charts.hidden=false">Weather panel</button>
+      <aside hidden id="charts" aria-label="Weather panel">
+        <button aria-pressed="true" aria-controls="plot" onclick="document.title+='X'">Wind</button>
+        <button aria-pressed="false" aria-controls="plot" onclick="document.title+='R'">Rainfall</button>
+        <section role="region" aria-label="Rainfall" id="plot">Graph</section>
+        <div role="group" aria-label="Switch to a view">
+          <button onclick="document.title+='T'">Temperature</button>
+        </div>
+      </aside>
+      <section role="region" aria-label="Files">
+        <button aria-expanded="false" aria-controls="details" onclick="document.title+='F'">Files</button>
+        <div id="details">Preview</div>
+      </section>
+      <aside aria-label="Clouds">
+        <button role="tab" aria-controls="sky" onclick="document.title+='C'">Clouds</button>
+        <div id="sky">Sky</div>
+      </aside>
+      <aside><h2>Projects</h2></aside>
+      <a href="#projects" onclick="event.preventDefault();document.title+='A'">Projects</a>
+    """)
+    page.locator("textarea").focus()
+    for name in ("rainfall", "wind", "rainfall", "temperature", "files", "clouds", "projects"):
+        phrase("open " + name)
+    if page.title() != "PRRTFCA" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Visible content masked a destination or reopened an active view")
+    page.set_content("""
+      <header><span id="legend">Forecast</span></header>
+      <main contenteditable="true">Weather notes</main>
+      <footer role="tablist">
+        <button role="tab" aria-labelledby="legend" aria-selected="false"
+          onclick="document.title+='W';this.ariaSelected=true">☀</button>
+        <button onclick="document.title+='X'">Hide radar</button>
+      </footer>
+    """)
+    page.locator("main").focus()
+    phrase("open forecast")
+    phrase("open forecast")
+    phrase("open radar")
+    if page.title() != "W" or page.locator("main").inner_text() != "Weather notes":
+        raise SystemExit("Panel navigation failed on the weather page")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")

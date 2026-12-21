@@ -201,6 +201,7 @@ async function requestConfirmation(target, words, connected, onClear) {
         if (token !== id || abort.signal.aborted) return;
         abort.abort();
         host.remove();
+        (globalThis.irisPage ||= {}).closedAt = Date.now();
         delete globalThis.irisPrompt;
         chrome.runtime.sendMessage({ dismiss: id }).catch(() => {});
       };

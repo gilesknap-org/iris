@@ -15,6 +15,57 @@ for (const [radius, color] of [
 chrome.action.setIcon({ imageData: pen.getImageData(0, 0, 32, 32) });
 
 let listener;
+let dialogue;
+function clearDialogue() {
+  if (!dialogue) return;
+  const { target, id } = dialogue;
+  dialogue = null;
+  chrome.scripting
+    .executeScript({
+      target,
+      func: (id) => {
+        const state = globalThis.irisPage;
+        if (state?.dialogue?.id === id) {
+          state.closedAt = Date.now();
+          state.dialogue.box?.remove();
+          delete state.dialogue;
+        }
+      },
+      args: [id],
+    })
+    .catch(() => {});
+}
+function offerDialogue(menu) {
+  dialogue = menu;
+  menu.timer = setTimeout(
+    () => {
+      if (dialogue === menu) clearDialogue();
+    },
+    Math.max(0, menu.expires - Date.now()),
+  );
+}
+chrome.runtime.onMessage.addListener(({ dismissedDialogue }, sender) => {
+  if (
+    dialogue &&
+    dismissedDialogue === dialogue.id &&
+    sender.documentId === dialogue.target.documentIds[0]
+  )
+    clearDialogue();
+});
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  if (dialogue?.windowId === windowId && dialogue.target.tabId !== tabId)
+    clearDialogue();
+});
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (
+    dialogue?.target.tabId === tabId &&
+    (change.url || change.status === "loading")
+  )
+    clearDialogue();
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (dialogue?.target.tabId === tabId) clearDialogue();
+});
 let pending;
 chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
   if (
@@ -49,7 +100,7 @@ async function feedback(
 ) {
   message = message
     .replace(/\b(?:https?|file|chrome-extension):\/\/\S+/gi, "[address]")
-    .replace(/[ \t]+(?=•\s|\d+[.)]\s)/g, "\n");
+    .replace(/[ \t]+(?=•\s|\d+[.)]\s)/g, context.dialogue ? " " : "\n");
   const color =
     badge === "!" ? "#963021" : badge === "?" ? "#995900" : "#126451";
   status(badge, message + ". " + help, color);
@@ -69,7 +120,12 @@ async function feedback(
     const [notice] = await chrome.scripting.executeScript({
       target,
       func: showNotice,
-      args: [message, badge === "OK" && !context.answer],
+      args: [
+        message,
+        badge === "OK" && !context.answer,
+        context.responseId ?? null,
+        !!context.responseId && !context.answer,
+      ],
     });
     if (log && notice?.result) log.entry.display = "toast";
   } catch {
@@ -86,6 +142,7 @@ function toggle() {
       listener.postMessage({ wake: true });
       return;
     }
+    clearDialogue();
     clearPrompt();
     interruptSend();
     listener.disconnect();
@@ -100,6 +157,7 @@ function toggle() {
   port.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError?.message;
     if (port !== listener) return;
+    clearDialogue();
     clearPrompt();
     interruptSend();
     listener = undefined;
@@ -116,6 +174,7 @@ function toggle() {
   let retained;
   let interrupted = false;
   let answering;
+  let choosing;
   let lastInsertion = 0,
     onset = 0;
   port.onMessage.addListener(
@@ -125,6 +184,7 @@ function toggle() {
       awake,
       command,
       speaking,
+      speechStart,
       phrase,
       draft,
       unmatched,
@@ -137,6 +197,16 @@ function toggle() {
       const current = ++revision;
       const active = () => listener === port && current === revision;
       if (speaking) {
+        // The deadline is for starting a reply, not finishing recognition.
+        if (dialogue && (speechStart ?? Date.now()) >= dialogue.expires)
+          clearDialogue();
+        choosing = dialogue;
+        if (choosing) {
+          clearTimeout(choosing.timer);
+          editor = null;
+          interruptSend("choosing a destination");
+          return status("MIC", "Listening for a destination or Cancel");
+        }
         answering = confirmation;
         if (answering) return status("MIC", "Listening for Yes or No");
         onset = performance.now();
@@ -145,7 +215,7 @@ function toggle() {
           (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
         lastInsertion = 0;
         interruptSend("speech detected");
-        editor = captureEditor();
+        editor = captureEditor(speechStart);
         return status("MIC", "Hearing speech…", "#3846b5");
       }
       if (answering || confirmation) {
@@ -168,20 +238,18 @@ function toggle() {
           return answerConfirmation(reply === "yes");
         }
       }
+      const menu = choosing || dialogue;
+      choosing = null;
       const start = editor;
       editor = null;
       standby = awake === false;
-      if (standby || ready || awake || check) {
+      if (standby || ready || awake) {
+        clearDialogue();
         clearPrompt();
         interruptSend();
         retained = null;
-        const result = standby
-          ? "Standby"
-          : check
-            ? "Microphone and speech recognition working"
-            : "Listening";
+        const result = standby ? "Standby" : "Listening";
         const log = logEntry(transcript);
-        if (check) return feedback("OK", result, { active }, log, "mode");
         log?.finish("mode", result);
         if (standby)
           return status(
@@ -192,6 +260,60 @@ function toggle() {
         return status("ON", result + ". " + help);
       }
       const log = logEntry(transcript, command);
+      if (menu) {
+        const context = { active, target: menu.target };
+        const cancel = /^(cancel|back|never mind|nevermind|stop)$/.test(
+          phrase || draft,
+        );
+        try {
+          if (log) log.entry.stage = "destination choice";
+          if (menu !== dialogue)
+            return feedback("?", "Choices closed", context, log, "cancelled");
+          if (cancel) {
+            clearDialogue();
+            return feedback(
+              "OK",
+              "Choices cancelled",
+              context,
+              log,
+              "cancelled",
+            );
+          }
+          const [frame] = await chrome.scripting.executeScript({
+            target: menu.target,
+            func: pageCommand,
+            args: [menu.command, menu.id, null, { answer: phrase || "" }],
+          });
+          if (!active()) return log?.finish("superseded", "New speech");
+          const result = frame?.result;
+          if (!result) throw Error();
+          dialogue = null;
+          if (result.error)
+            return feedback("?", result.error, context, log, "cancelled");
+          context.answer = result.answer;
+          if (result.answer) context.responseId = menu.id;
+          if (result.dialogue) {
+            context.dialogue = { ...menu, expires: result.dialogue };
+            offerDialogue(context.dialogue);
+          }
+          return feedback(
+            result.dialogue ? "?" : "OK",
+            result.text,
+            context,
+            log,
+          );
+        } catch {
+          if (!active()) return log?.finish("superseded", "New speech");
+          clearDialogue();
+          return feedback(
+            "?",
+            "Choices expired or page changed. Ask for a new list.",
+            context,
+            log,
+            "cancelled",
+          );
+        }
+      }
       const target = (await start) || { mode: "missed" };
       if (log) {
         log.entry.editor = target.mode;
@@ -200,19 +322,29 @@ function toggle() {
       const superseded = () =>
         log?.finish("superseded", "New speech or microphone stopped");
       if (!active()) return superseded();
-      if (target.mode === "hints") {
+      if (target.mode === "closed") {
+        status("OK", "Dialog closed");
+        return log?.finish("cancelled", "Dialog closed");
+      }
+      if (target.mode === "hints" || target.mode === "response") {
+        // Literal dictation and mic checks have no command phrase. Never
+        // interpret their transcript as a choice or dismissal.
+        const word = phrase || draft || (transcript ? "unsupported" : "");
+        const hint =
+          hintLetters(phrase) ||
+          (["back", "cancel", "escape"].includes(word) ? "cancel" : "repeat");
         const [frame] = await chrome.scripting
           .executeScript({
             target: target.target,
             func: pageCommand,
-            args: [hintLetters(phrase) || "cancel", "hint"],
+            args: target.mode === "hints" ? [hint, "hint"] : [word, "response"],
           })
           .catch(() => []);
         const action = frame?.result;
         return feedback(
           action?.text ? "OK" : "?",
-          action?.text || action?.error || "Hints cancelled",
-          { active, target: target.target },
+          action?.text || action?.error || "Dialog closed",
+          { active, target: target.target, keepNotice: action?.keepNotice },
           log,
         );
       }
@@ -221,11 +353,21 @@ function toggle() {
           .executeScript({
             target: target.target,
             func: (word) => globalThis.irisPage?.guide?.render(word),
-            args: [phrase || draft || "help"],
+            args: [phrase || draft || ""],
           })
           .catch(() => {});
         status("OK", "Help");
         return log?.finish("completed", "Help");
+      }
+      if (check) {
+        retained = null;
+        return feedback(
+          "OK",
+          "Microphone and speech recognition working",
+          { active },
+          log,
+          "mode",
+        );
       }
       if (phrase?.startsWith("click ") && hintLetters(phrase))
         return feedback(
@@ -239,7 +381,7 @@ function toggle() {
         status("ON", "Listening");
         return log?.finish("cancelled", "Empty follow-up. Draft kept");
       }
-      if (/^(press|hit) enter$/.test(phrase)) draft = "send it";
+      if (/^(press|hit) enter$/.test(phrase)) draft = "now";
       if (draft) {
         if (draft === "wait" || draft === "cancel send")
           return feedback("OK", "Draft kept", { active }, log, "cancelled");
@@ -280,13 +422,28 @@ function toggle() {
         }
         const saved = retained;
         const erase = draft === "cancel";
-        const reason =
-          !saved || saved.used
-            ? "No unchanged draft available for that action"
-            : saved.target.documentIds[0] !== target.target?.documentIds[0]
-              ? "Draft destination changed"
-              : await finishDraft(saved, erase ? "erase" : "now", active);
-        if (retained === saved && (!reason || saved?.used)) retained = null;
+        let reason;
+        if (draft === "send it") {
+          reason = await finishDraft(target, "explicit", active);
+        } else if (!saved || saved.used) {
+          reason = "No unchanged draft available for that action";
+        } else if (saved.target.documentIds[0] !== target.target?.documentIds[0]) {
+          reason = "Draft destination changed";
+        } else {
+          reason = await finishDraft(saved, erase ? "erase" : "now", active);
+        }
+        if (
+          !reason &&
+          erase &&
+          saved.learned &&
+          learnedEditors.get(saved.learningKey) === saved.learned
+        ) {
+          if (saved.previous)
+            learnedEditors.set(saved.learningKey, saved.previous);
+          else learnedEditors.delete(saved.learningKey);
+        }
+        if (retained === saved && (!reason || saved?.used || target.used))
+          retained = null;
         const message =
           reason || (erase ? "Dictation removed" : "Pressed Enter");
         const outcome = !reason
@@ -308,7 +465,10 @@ function toggle() {
           ["editable", "preferred", "missing", "sole", "blocked"].includes(
             target.mode,
           ));
-      const context = { active };
+      const context = {
+        active,
+        localOnly: target.learnedMiss && !addressed && !isBrowserCommand(command),
+      };
       try {
         let result;
         const chord = phrase && parseKey(phrase);
@@ -361,6 +521,7 @@ function toggle() {
             await chrome.storage.local.set({ [target.site]: frame.result });
             result = "Dictation target saved for this site";
           } else {
+            learnedEditors.delete(target.learningKey);
             await chrome.storage.local.remove(target.site);
             result = "Dictation target cleared";
           }
@@ -425,21 +586,38 @@ function toggle() {
               target.preferred,
               null,
               retained?.used ? null : (retained?.id ?? null),
+              target.usingLearned,
             ],
           });
+          const statusCode = insert?.result?.status ?? insert?.result;
           const schedule = {
             pending: "Enter scheduled",
             background: "Background editor",
             unverified: "Inserted text or selection changed",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
-          }[insert?.result];
+          }[statusCode];
           if (log) log.entry.schedule = schedule || "Insertion failed";
           if (!schedule)
             throw Error(
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
-          if (["draft", "pending"].includes(insert.result)) retained = target;
-          if (insert?.result === "pending") {
+          if (["draft", "pending"].includes(statusCode)) {
+            if (!target.pinned && target.mode === "editable") {
+              // Recheck the shape each time, but Cancel rolls back the whole
+              // uninterrupted draft, even if its editor has become ambiguous.
+              const current = learnedEditors.get(target.learningKey);
+              target.previous =
+                insert.result.continuing && current && current === retained?.learned
+                  ? retained.previous
+                  : current;
+              // Dialog and ambiguous insertions retire the old destination.
+              // A null shape matches nothing.
+              target.learned = { shape: insert.result.preference };
+              learnedEditors.set(target.learningKey, target.learned);
+            }
+            retained = target;
+          }
+          if (statusCode === "pending") {
             if (log) log.entry.stage = "send";
             if (!active()) return superseded();
             pending = target;
@@ -485,6 +663,7 @@ function toggle() {
           result = await navigate(command, port, active, log?.entry, context);
         }
         if (!result) return superseded();
+        if (active() && context.dialogue) offerDialogue(context.dialogue);
         const outcome = result.startsWith("Draft kept")
           ? "cancelled"
           : "completed";
@@ -562,18 +741,56 @@ async function navigate(
   context.target = { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  const [first] = await chrome.scripting.executeScript({
+  // Keep “show List of …” available for controls with that exact name.
+  const scope = command
+    .match(
+      /^(?:can you |could you )?(?:list|(?:give me|show me) (?:a |the )?list of|show (?:a|the) list of) (?:the )?(?:visible )?(.+)$/,
+    )?.[1]
+    .replace(
+      / (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$/,
+      "",
+    );
+  const request = scope ? { scope } : null;
+  function response(result) {
+    if (result.answer || result.prompt) context.responseId = id;
+    if (result.error) throw Error(result.error);
+    if (result.dialogue)
+      context.dialogue = {
+        id,
+        command,
+        target: context.target,
+        windowId: win.id,
+        expires: result.dialogue,
+      };
+    context.answer = result.answer;
+    return result.text;
+  }
+  let [first] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: pageCommand,
-    args: [command, id],
+    args: [command, id, null, request],
   });
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
+  if (first.result.reveal) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (!active()) return;
+    if (trace) trace.category = "pane-changed";
+    [first] = await chrome.scripting.executeScript({
+      target: context.target,
+      func: pageCommand,
+      args: [command, id, null, null, true],
+    });
+    if (!first?.result || !active())
+      throw Error("Pane changed. Please repeat the request");
+    if (trace) delete trace.category;
+  }
+  if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
-  if (first.result.error) throw Error(first.result.error);
-  context.answer = first.result.answer;
-  if (!first.result.rows) return first.result.text;
+  if (!first.result.rows) return response(first.result);
+  if (context.localOnly)
+    throw Error("Focus the intended editor or say Iris before a page request");
   if (trace) {
     trace.route = "Haiku";
     trace.stage = "model";
@@ -582,7 +799,12 @@ async function navigate(
   status("AI", "Asking Haiku about the visible page", "#5941a8");
   const reply = await chrome.runtime.sendNativeMessage(
     "org.gilesknap.iris.haiku",
-    { command, rows: first.result.rows, application: first.result.application },
+    {
+      command,
+      choices: !!request,
+      rows: first.result.rows,
+      application: first.result.application,
+    },
   );
   if (!active()) return;
   if (trace) {
@@ -596,10 +818,9 @@ async function navigate(
   const [last] = await chrome.scripting.executeScript({
     target: { tabId: tab.id, documentIds: [first.documentId] },
     func: pageCommand,
-    args: [command, id, reply],
+    args: [command, id, reply, request],
   });
   if (!last?.result) throw Error("Page changed. Please repeat the request");
-  if (last.result.error) throw Error(last.result.error);
-  context.answer = last.result.answer;
-  return last.result.text;
+  if (trace && last.result.category) trace.category = last.result.category;
+  return response(last.result);
 }
