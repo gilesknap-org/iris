@@ -1717,7 +1717,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         row.expanded !== undefined
           ? (row.expanded ? "expanded" : "collapsed")
           : row.on !== undefined && (row.on ? "on" : "off"),
-        ...(distinct.length ? distinct : nearby).slice(0, 2).map((word) => safe(word, 150)),
+        ...(distinct.length ? distinct : nearby.slice(0, 2)).map((word) => safe(word, 150)),
         row.region,
       ];
       return (i + 1) + ". " + [...new Set(details.filter(Boolean))].join(" · ");

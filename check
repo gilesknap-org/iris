@@ -2150,12 +2150,18 @@ def run(ctx, audio, haiku, keys, navigation=None):
     for tag in ("li", "section"):
         page.set_content("<nav>" + "".join(
             f"<{tag}><button onclick='document.title+={i}'>Atlas</button>"
-            f"<span>Fiction</span><span>2 minutes ago</span><span>{status}</span></{tag}>"
-            for i, status in enumerate(("Waiting", "Ready"), 1)
+            f"<span>{genre}</span><span>{age} minutes ago</span><span>{status}</span></{tag}>"
+            for i, (genre, age, status) in enumerate([
+                ("Fiction", 2, "Waiting"),
+                ("Fiction", 2, "Ready"),
+                ("History", 5, "Ready"),
+            ], 1)
         ) + "</nav>")
         phrase("Iris open Atlas", "?")
         choices = page.get_by_role("status").inner_text()
-        assert "1. Atlas · Waiting" in choices and "\n2. Atlas · Ready" in choices
+        assert "1. Atlas · Fiction · 2 minutes ago · Waiting" in choices
+        assert "\n2. Atlas · Fiction · 2 minutes ago · Ready" in choices
+        assert "\n3. Atlas · History · 5 minutes ago · Ready" in choices
         phrase("two")
         assert page.title() == "2"
 
