@@ -177,6 +177,16 @@ def run(ctx, audio, haiku, keys):
             ("Dollar skill.", "$"),
             ("Slash skill", "/"),
             ("Slash plan", "/plan"),
+            ("Slash, BTW.", "/btw"),
+            ("Dollar, skill PR super cycle.", "$pr-super-cycle"),
+            ("Dollar skill, PR super cycle.", "$pr-super-cycle"),
+            ("Slash, skill, tide table.", "/tide-table"),
+            (("Slash.", "BTW."), "/btw"),
+            (("Dollar.", "PR super cycle."), "$pr-super-cycle"),
+            (("Slash skill.", "PR super cycle."), "/pr-super-cycle"),
+            (("Dollar skill.", "PR super cycle."), "$pr-super-cycle"),
+            (("Slash.", "Skill.", "Tide table."), "/tide-table"),
+            (("Slash.", "Dictate BTW."), "/ BTW."),
             ("Dollar skill PR super cycle.", "$pr-super-cycle"),
             ("Dollar PR super cycle", "$pr-super-cycle"),
             ("Slash skill PR super cycle", "/pr-super-cycle"),
@@ -188,11 +198,13 @@ def run(ctx, audio, haiku, keys):
         ]:
             editor.fill("")
             editor.press("End")
-            phrase(words)
+            for part in (words,) if isinstance(words, str) else words:
+                phrase(part)
+                title = worker.evaluate("chrome.action.getTitle({})")
+                if "Prefix inserted" not in title or "Send it" in title:
+                    raise SystemExit(f"Expected an unsent draft for {words}")
             if editor.evaluate("el => el.value ?? el.textContent") != expected:
                 raise SystemExit(f"Incorrect prefix for {words}")
-            if "Prefix inserted" not in worker.evaluate("chrome.action.getTitle({})"):
-                raise SystemExit(f"Expected an unsent draft for {words}")
             if (editor.evaluate("el => el.isContentEditable")
                     and page.locator("#skills").inner_text() != expected.split()[0]):
                 raise SystemExit("Skill menu did not receive the name")
@@ -212,6 +224,9 @@ def run(ctx, audio, haiku, keys):
                 raise SystemExit("Cancel left part of a command")
         for words in ["Dictate Slash BTW.", "Dictate Dollar skill tide table.",
                       "Use slash here and dollar there.", "Dollar bills.", "Dollar fifty.",
+                      "Dollar thousand.", "Dollar million.", "Dollar billion.",
+                      "Dollar is rising.", "Dollar was weaker.", "Dollar for dollar.",
+                      "Dollar stores.", "Slash the budget.",
                       "Dollar 25.", "Dollar forty five.", "I paid $4.", "At tide table."]:
             editor.fill("")
             editor.press("End")
@@ -219,6 +234,12 @@ def run(ctx, audio, haiku, keys):
             if editor.evaluate("el => el.value ?? el.textContent") != words.removeprefix("Dictate "):
                 raise SystemExit(f"Changed literal text for {words}")
             phrase("cancel")
+        editor.fill("/")
+        editor.press("End")
+        phrase("BTW.", "2s")
+        if editor.evaluate("el => el.value ?? el.textContent") != "/ BTW.":
+            raise SystemExit("Treated a typed slash as a spoken prefix")
+        phrase("cancel")
         editor.fill("Earlier")
         editor.press("Home")
         phrase("Slash plan.", "2s")
