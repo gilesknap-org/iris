@@ -145,10 +145,7 @@ function toggle() {
           (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
         lastInsertion = 0;
         interruptSend("speech detected");
-        editor = captureEditor().catch(() => ({
-          mode: "blocked",
-          reason: "Could not inspect the focused page. Check site access",
-        }));
+        editor = captureEditor();
         return status("MIC", "Hearing speech…", "#3846b5");
       }
       if (answering || confirmation) {
@@ -323,7 +320,7 @@ function toggle() {
           if (destination === null)
             return feedback(
               "?",
-              "Which site? Say “open a new browser tab” alone or followed by a domain like example dot org",
+              "Repeat the full command. Say “open a new browser tab” alone or add a domain like example dot org",
               context,
               log,
               "clarification",
@@ -335,7 +332,7 @@ function toggle() {
             active: true,
           });
           if (!active()) return superseded();
-          if (!source || source.id !== target.target?.tabId)
+          if (!source || source.id !== target.sourceTabId)
             throw Error("Focus changed. Repeat the new tab request");
           await chrome.tabs.create({
             windowId: win.id,
@@ -521,13 +518,14 @@ function newTabDestination(transcript) {
     .toLowerCase()
     .match(/\btab\b(.*)$/)?.[1]?.trim()
     .replace(/[.!?]+$/, "")
-    .replace(/^,?\s*/, "")
+    .replace(/^[,.]\s+/, "")
     .replace(/(?:^|,? )please$/, "");
   if (suffix === undefined) return null;
-  if (/^(?:now|for me|in (?:this |the )?browser|in this window)?$/.test(suffix))
+  if (/^(?:now|right now|here|for me|in (?:this |the )?browser|in this window)?$/.test(suffix))
     return undefined;
   const host = suffix
-    .replace(/^(?:and (?:go to|open|visit)|to|for|at|with|on) /, "")
+    .replace(/^please,? /, "")
+    .replace(/^(?:(?:and (?:then )?)?(?:go to|open|visit)|to|for|at|with|on) /, "")
     .replace(/ dot /g, ".")
     .replace(/^https:\/\//, "")
     .replace(/\/$/, "");
