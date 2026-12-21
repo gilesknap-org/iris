@@ -177,7 +177,8 @@ function editorAction(
   } else if (reuse) {
     const matches = matchesDefault();
     // A shadow host can hide the actual focused field from document.activeElement.
-    if (active.shadowRoot?.activeElement || modal || !selection.isCollapsed)
+    const root = active.shadowRoot || chrome.dom?.openOrClosedShadowRoot(active);
+    if (root?.activeElement || modal || !selection.isCollapsed)
       return "missing";
     if (learned && !matches.length) {
       // Keep local page commands available on other layouts. Never infer
@@ -188,6 +189,14 @@ function editorAction(
       if (count > 1) return "multiple";
     }
     if (matches.length !== 1) return "missing";
+    // The original editor may still be on the page in a hidden panel.
+    if (
+      learned &&
+      [...document.querySelectorAll("textarea,input,[contenteditable]")].some(
+        (node) => node !== matches[0] && shape(node) === preferred,
+      )
+    )
+      return "missing";
     el = matches[0];
   } else if (background) {
     if (!selection.isCollapsed) return "selection";

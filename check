@@ -200,19 +200,33 @@ def run(ctx, audio, haiku, keys):
         primary.fill("")
         phrase("first message", "2s")
         phrase("wait")
-        page.evaluate("""() => {
-            const host = document.createElement("div");
-            host.id = "fixture-host";
-            document.body.append(host);
-            host.attachShadow({mode:"open"}).append(document.createElement("input"));
-            host.shadowRoot.firstChild.focus();
+        for mode in ("open", "closed"):
+            page.evaluate("""mode => {
+                const host = document.createElement("div");
+                host.id = "fixture-host";
+                document.body.append(host);
+                const root = host.attachShadow({mode});
+                root.append(document.createElement("input"));
+                root.firstChild.focus();
+            }""", mode)
+            phrase("shadow message", "?")
+            if primary.input_value() != "first message" or not page.evaluate(
+                "document.activeElement.id === 'fixture-host'"
+            ):
+                raise SystemExit("Fallback took focus from a shadow editor")
+            page.locator("#fixture-host").evaluate("el => el.remove()")
+        primary.evaluate("""el => {
+            const other = document.createElement("textarea");
+            other.id = "fixture-copy";
+            el.after(other);
+            el.hidden = true;
         }""")
-        phrase("shadow message", "?")
-        if primary.input_value() != "first message" or not page.locator("#fixture-host input").evaluate(
-            "el => el.matches(':focus') && !el.value"
-        ):
-            raise SystemExit("Fallback took focus from a shadow editor")
-        page.locator("#fixture-host").evaluate("el => el.remove()")
+        button.focus()
+        phrase("hidden editor", "?")
+        if page.locator("#fixture-copy").input_value():
+            raise SystemExit("Fallback switched to a duplicate of the hidden editor")
+        page.locator("#fixture-copy").evaluate("el => el.remove()")
+        primary.evaluate("el => el.hidden = false")
         side.focus()
         button.click()
         phrase("second message")
