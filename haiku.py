@@ -38,7 +38,7 @@ def interpret(rows, commands, *, prompt=PROMPT, report=True, application=None):
     key = api_key()
     body = json.dumps(
         {
-            "model": "claude-haiku-4-5",
+            "model": "claude-haiku-5-5",
             "max_tokens": min(8192, max(1024, 256 * len(commands))),
             "system": prompt + "\nOutput raw JSON only. No code fences or explanation.",
             "messages": [
