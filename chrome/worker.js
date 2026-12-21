@@ -579,6 +579,28 @@ function toggle() {
           if (frame?.result !== true)
             throw Error(frame?.result || "Focus changed");
           result = "Focused " + focus[1];
+        } else if (addressed && phrase && generalQuestion(command, phrase)) {
+          context.target = target.target;
+          if (log) {
+            log.entry.route = "Haiku";
+            log.entry.stage = "model";
+          }
+          status("AI", "Asking Haiku", "#5941a8");
+          const reply = await chrome.runtime.sendNativeMessage(
+            "org.gilesknap.iris.haiku",
+            { question: transcript },
+          );
+          if (!active()) return superseded();
+          if (reply?.[0] === "clarify") throw Error(reply[2]);
+          if (
+            reply?.[0] !== "answer" ||
+            typeof reply[2] !== "string" ||
+            !reply[2].trim()
+          )
+            throw Error("No answer from Haiku. Please try again");
+          context.answer = true;
+          context.responseId = crypto.randomUUID();
+          return feedback("OK", reply[2].trim().slice(0, 500), context, log);
         } else if (dictate) {
           context.target = target.target;
           if (log) {
@@ -763,6 +785,23 @@ function newTabDestination(transcript) {
   )
     return null;
   return "https://" + host;
+}
+
+// Keep explicit page questions and polite commands on the page route.
+// Decide before pageCommand builds any visible rows.
+function generalQuestion(command, phrase) {
+  // A late numbered choice should fail locally after its list closes.
+  if (!command)
+    return !/^(?:(?:number|option) )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/.test(phrase);
+  if (!/^(which|what|what's|where|where's|who|how|is|are|do|does|tell|can you|could you) /.test(command))
+    return false;
+  if (/^(can|could) you (please )?(open|show|list|switch|click|select|find|read|scroll|focus|go|take|jump|expand|toggle|view|describe|summari[sz]e|give me (a |the )?list) /.test(command))
+    return false;
+  return !(
+    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|visible|selected|highlighted)\b/.test(command) ||
+    /\b(controls|buttons|links|panes|panels)\b/.test(command) ||
+    /\b(which|what|this|the|my|current|these|those|how many) (buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar)\b/.test(command)
+  );
 }
 
 async function navigate(

@@ -10,6 +10,8 @@ Say “Iris dictate here” in a focused field to pin its structure across resta
 
 If Iris reports a protected label or attribute, check which field has focus. Click the intended non-sensitive editor and repeat. If it remains protected, type instead. The warning names the source of the match without quoting its contents.
 
+Say “Iris, respond with a short greeting” or “Iris, what is the capital of France?” for a short reply. Iris sends the spoken request alone to Haiku and displays the answer. Say “Back” to dismiss it before dictating. For questions about the browser, say “on this page” or name a visible control type. Iris uses the wording to decide whether to include page context.
+
 ## Choosing a visible destination
 
 Say “Iris, show thread list”, “Iris, list threads” or “Iris, list buttons.” Longer requests like “Iris, give me a list of threads I can switch to” also work. Iris numbers up to ten visible choices. Selecting a destination opens it. For an informational list such as “Iris, list book titles”, selecting a number shows the corresponding details without clicking anything. “Show Watch list” or “show List of issues” opens a unique, eligible control with that exact name. Say “list threads” or “show me a list of threads” to ask for choices without opening anything. Say “switch to two”, “switch to 3”, “two”, “the second one” or “the one about keyboard shortcuts” without repeating “Iris”. Use consecutive words from a displayed label or group heading. If several match, Iris repeats the list so you can choose by number. Say “Cancel” or click × to leave the dialogue. Changing tabs or navigating away also closes the list.
