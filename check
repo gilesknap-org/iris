@@ -792,22 +792,20 @@ def run(ctx, audio, haiku, keys):
     phrase(request)
     phrase("cancel")
     assert "Choices cancelled" in worker.evaluate("chrome.action.getTitle({})")
-    phrase(request)
+    phrase("Iris list threads")
     menu.wait_for(timeout=2000)
+    assert "2. Keyboard layout" in menu.inner_text()
+    worker.evaluate("offerDialogue({...dialogue, expires: Date.now() + 1000})")
     phrase("begin:", "MIC")
-    worker.evaluate("""async () => {
-      const [tab] = await chrome.tabs.query({active:true});
-      await chrome.scripting.executeScript({
-        target:{tabId:tab.id}, func:() => { irisPage.dialogue.expires = 0; }
-      });
-    }""")
-    phrase("finish:one", "?")
-    assert page.title() == "32" and not page.locator("textarea").input_value()
+    page.wait_for_timeout(1100)
+    assert menu.is_visible()
+    phrase("finish:two")
+    assert page.title() == "323" and not page.locator("textarea").input_value()
     phrase(request)
     page.locator("nav [role=button]").last.evaluate("el => el.replaceWith(el.cloneNode(true))")
     phrase("two", "?")
     assert "Destination unavailable" in worker.evaluate("chrome.action.getTitle({})")
-    assert page.title() == "32" and not page.locator("textarea").input_value()
+    assert page.title() == "323" and not page.locator("textarea").input_value()
     def closed():
         return worker.evaluate("dialogue === null")
 
@@ -819,7 +817,7 @@ def run(ctx, audio, haiku, keys):
     menu.get_by_role("button").click()
     wait(closed, "dismissed while listening")
     phrase("finish:two", "?")
-    assert page.title() == "32" and not page.locator("textarea").input_value()
+    assert page.title() == "323" and not page.locator("textarea").input_value()
     phrase(request)
     worker.evaluate("offerDialogue({...dialogue, expires: Date.now() + 30})")
     wait(closed, "worker expiry")
@@ -910,13 +908,27 @@ def run(ctx, audio, haiku, keys):
     phrase("one", "?")
     assert not page.title()
     page.reload()
-    phrase("Iris list buttons I can open")
+    phrase("Iris list buttons")
     menu.wait_for(timeout=2000)
     assert "1. Harbour Lights" in menu.inner_text() and "Delete" not in menu.inner_text()
     assert not page.title()
     phrase("the one about hidden garden")
     assert page.title() == "B"
     page.reload()
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        chrome.runtime.sendNativeMessage = async (host, request) => {
+            chrome.runtime.sendNativeMessage = send;
+            if (!request.choices) throw Error("Expected a list");
+            return ["items", "", "First book|Harbour Lights\\nSecond book|Hidden Garden"];
+        };
+    }""")
+    phrase("Iris give me a list of book titles")
+    items = page.get_by_role("status").filter(has_text="2. Second book")
+    items.wait_for(timeout=2000)
+    phrase("two")
+    assert "Hidden Garden" in worker.evaluate("chrome.action.getTitle({})")
+    assert not page.title()
     # Inspect the actual browser-to-model boundary before enabling the optional call.
     snapshot = worker.evaluate("""async () => {
       const [tab] = await chrome.tabs.query({active:true});

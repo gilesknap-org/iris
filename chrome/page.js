@@ -562,30 +562,23 @@ function pageCommand(command, id, reply, dialogue) {
       if (!options.length)
         return notice("No matching visible destinations.", true);
       const shown = options.slice(0, 10);
-      const menu = { id, options: shown, expires: Date.now() + 20000 };
-      state.dialogue = menu;
-      setTimeout(() => {
-        if (state.dialogue === menu) {
-          menu.box?.remove();
-          delete state.dialogue;
-        }
-      }, 20000);
+      state.dialogue = { id, options: shown };
       return {
-        dialogue: menu.expires,
+        dialogue: Date.now() + 20000,
         answer: true,
         text: [
           heading +
-            " Visible destinations" +
+            (shown[0].detail ? " Visible items" : " Visible destinations") +
             (options.length > 10 ? " (first 10)" : ""),
           ...shown.map((option, i) => i + 1 + ". " + option.text),
-          "Say a number, a label or Cancel within 20 seconds.",
+          "Start saying a number, a label or Cancel within 20 seconds.",
         ].join("\n"),
       };
     };
     if ("answer" in dialogue) {
       const menu = state.dialogue;
       delete state.dialogue;
-      if (!displayed || menu?.id !== id || Date.now() >= menu.expires)
+      if (!displayed || menu?.id !== id)
         return notice(
           "Choices expired or page changed. Ask for a new list.",
           true,
@@ -620,6 +613,7 @@ function pageCommand(command, id, reply, dialogue) {
             );
       if (matches.length !== 1)
         return present(options, matches.length ? "Which one?" : "No match.");
+      if (matches[0].detail) return notice(matches[0].detail);
       selectedKey = currentKey(matches[0]);
       if (!selectedKey)
         return notice("Destination unavailable. Ask for a new list.", true);
@@ -643,6 +637,20 @@ function pageCommand(command, id, reply, dialogue) {
             sensitive.test(reason) ? "Haiku unavailable." : reason,
             true,
           );
+        }
+        if (reply[0] === "items") {
+          const items = reply[2]
+            .split(/\r?\n/)
+            .filter((line) => line.trim() && !sensitive.test(line))
+            .map((line) => {
+              const [label, ...detail] = line.split("|");
+              return {
+                text: label.trim(),
+                detail: detail.join("|").trim() || label.trim(),
+              };
+            })
+            .filter((item) => item.text);
+          return present(items, "Choose one for details.");
         }
         if (reply[0] !== "choices")
           return notice(
