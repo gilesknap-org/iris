@@ -959,25 +959,6 @@ def run(ctx, audio, haiku, keys):
     wait(lambda: guide() and "Iris show controls" in guide()[0], "command reference")
     if guide()[1] or not guide()[2]:
         raise SystemExit("Narrow Help should scroll vertically only")
-    phrase("scroll down")
-    if not guide()[3]:
-        raise SystemExit("Help did not scroll")
-    page.mouse.click(*guide("Keyboard"))
-    wait(lambda: "Combinations" in guide()[0], "keyboard topic")
-    page.mouse.click(*guide("Back"))
-    # Keep the pointer outside later responses so hover does not pause expiry.
-    page.mouse.move(0, 0)
-    phrase("dictation")
-    if not all(word in guide()[0] for word in ["Starting", "Pausing", "Correcting", "Sending"]):
-        raise SystemExit("Missing dictation sections")
-    phrase("back")
-    page.set_viewport_size({"width": 1280, "height": 720})
-    wait(lambda: guide()[1] and guide()[2], "single-screen desktop reference")
-    for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
-                    "Cancel all", "In dialogs only", "Haiku", "Iris stop", "Next tab"]:
-        if example not in guide()[0]:
-            raise SystemExit("Missing command " + example)
-    page.set_viewport_size({"width": 460, "height": 340})
     for words in ["pains", "Panels", "panes"]:
         phrase(words, "OK")
         wait(lambda: guide()[0].startswith("Iris · Panes") and "project details" in guide()[0],
@@ -2478,6 +2459,27 @@ def run(ctx, audio, haiku, keys):
     phrase("open radar")
     if page.title() != "W" or page.locator("main").inner_text() != "Weather notes":
         raise SystemExit("Panel navigation failed on the weather page")
+    # Keep extra speech after the bounded diagnostics history assertions.
+    page.set_viewport_size({"width": 460, "height": 340})
+    phrase("help")
+    phrase("scroll down")
+    if not guide()[3]:
+        raise SystemExit("Help did not scroll")
+    page.mouse.click(*guide("Keyboard"))
+    wait(lambda: "Combinations" in guide()[0], "keyboard topic")
+    page.mouse.click(*guide("Back"))
+    phrase("dictation")
+    if not all(word in guide()[0] for word in ["Starting", "Pausing", "Correcting", "Sending"]):
+        raise SystemExit("Missing dictation sections")
+    phrase("back")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    wait(lambda: guide()[1] and guide()[2], "single-screen desktop reference")
+    for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
+                    "Cancel all", "In dialogs only", "Haiku", "Iris stop", "Next tab"]:
+        if example not in guide()[0]:
+            raise SystemExit("Missing command " + example)
+    phrase("close help")
+
     # A three-column timetable and a wrapping gallery of labelled articles.
     for timetable in (True, False):
         tags = ["nav", "main", "aside"] if timetable else ["article"] * 9
