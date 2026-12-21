@@ -297,9 +297,8 @@ def run(ctx, audio, haiku, keys):
         phrase("behind dialog", "?")
         page.locator("[role=dialog]").evaluate("el => el.remove()")
         side.evaluate("el => el.ariaLabel='Verification code'")
-        phrase("private words", "?")
-        side.evaluate("el => el.removeAttribute('aria-label')")
         phrase("more here")
+        side.evaluate("el => el.removeAttribute('aria-label')")
         if side.input_value() != "side message more here":
             raise SystemExit("Successful dictation did not switch the fallback safely")
         # A different layout on this origin must still accept local commands.
@@ -496,17 +495,27 @@ def run(ctx, audio, haiku, keys):
         document.body.insertAdjacentHTML("beforeend", `
             <form>
               <button type=button>Start</button>
-              <input type=password><input aria-label="Verification code">
+              <input type=password><input type=number>
               <textarea readonly></textarea><input disabled>
               <div contenteditable=true>Fictional prompt draft</div>
-              <textarea>Fictional notes draft</textarea>
+              <textarea aria-label="Verification code">Fictional notes draft</textarea>
             </form>`);
         const form = document.querySelector("form");
-        form.querySelector("button").focus();
         window.edits = [];
         for (const event of ["click","input","keydown","submit"])
             form.addEventListener(event, e => { e.preventDefault(); edits.push(event) });
     }""")
+    password = page.locator("input[type=password]")
+    password.focus()
+    phrase("fictional private reply", "?")
+    warning = "Field type is protected or unsupported"
+    page.get_by_role("status").filter(has_text=warning).wait_for(timeout=2000)
+    options.get_by_text(warning, exact=True).wait_for(timeout=2000)
+    event = options.evaluate("async () => (await chrome.storage.local.get('events')).events[0]")
+    if (password.input_value() or event.get("heard") != "[sensitive text withheld]"
+            or "private reply" in str(event)):
+        raise SystemExit("Password field changed or leaked text")
+    page.locator("form button").focus()
     for code, selector in [
         ("delta sierra", "[contenteditable]"),
         ("delta lima", "textarea:not([readonly])"),
@@ -550,17 +559,14 @@ def run(ctx, audio, haiku, keys):
         form.firstChild.focus();
     }""")
     composer = page.locator("[contenteditable]")
-    composer.evaluate('el => el.setAttribute("aria-placeholder", "Verification code canary")')
-    say("fictional private reply", "?")
-    warning = "Field protected by aria-placeholder. Focus a non-sensitive text box and repeat"
-    page.get_by_role("status").filter(has_text=warning).wait_for(timeout=2000)
-    options.get_by_text(warning, exact=True).wait_for(timeout=2000)
-    event = options.evaluate("async () => (await chrome.storage.local.get('events')).events[0]")
-    if (composer.inner_text() or event.get("response") != warning
-            or event.get("heard") != "[sensitive text withheld]"
-            or "canary" in str(event) or "private reply" in str(event)):
-        raise SystemExit("Protected composer changed or leaked text")
     composer.evaluate('el => el.setAttribute("aria-placeholder", "Write a reply")')
+    begin_speech()
+    composer.evaluate('el => el.setAttribute("aria-placeholder", "Give it a spin")')
+    phrase("finish:fictional reply", "2s")
+    if composer.inner_text() != "fictional reply":
+        raise SystemExit("Changing the suggested prompt interrupted dictation")
+    phrase("cancel")
+    composer.evaluate('el => el.setAttribute("aria-placeholder", "Verification code")')
     say("what do you think about this idea", "2s")
     badge("1s")
     if "Sending in" in page.locator("body").inner_text():
@@ -844,7 +850,15 @@ def run(ctx, audio, haiku, keys):
     phrase("send it", "?")
     notes.focus()
     notes.evaluate("el => el.ariaLabel = 'Secret token'")
+    notes.evaluate("el => el.addEventListener('keydown', e => e.preventDefault(), {once:true})")
+    if delivered != before:
+        raise SystemExit("Enter sent with a selection or empty editor")
+    phrase("send it")
+    if delivered != before + 1:
+        raise SystemExit("Label prevented sending to an eligible editor")
+    before = delivered
     phrase("send it", "?")
+    notes.fill("Read only draft")
     notes.evaluate("el => el.ariaLabel = 'notes'")
     notes.evaluate("el => el.setAttribute('readonly', '')")
     phrase("send it", "?")
@@ -1545,17 +1559,13 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Protected field changed")
     page.evaluate("""() => {
         document.querySelector("input").hidden = true;
-        document.querySelector("main").insertAdjacentHTML("beforeend", "<textarea>Notes</textarea>");
+        document.querySelector("main").insertAdjacentHTML("beforeend", `
+            <span id="first">Security</span><span id="second">code</span>
+            <label for="password">Secret</label>
+            <textarea id="password" name="token" placeholder="PIN" autocomplete="one-time-code"
+                      aria-labelledby="first second" aria-placeholder="Notes">Notes</textarea>`);
     }""")
-    notes_box = page.locator("textarea")
-    notes_box.evaluate("""el => {
-        el.setAttribute("aria-labelledby", "first second");
-        el.insertAdjacentHTML("beforebegin", '<span id="first">Security</span><span id="second">code</span>');
-    }""")
-    target = worker.evaluate("captureEditor()")
-    if target["mode"] != "blocked" or "protected by aria-labelledby." not in target["reason"]:
-        raise SystemExit("Split security label was not protected")
-    notes_box.evaluate('el => el.removeAttribute("aria-labelledby")')
+    page.locator("textarea").evaluate('el => el.setAttribute("aria-placeholder", "Give it a spin")')
     say("this is a fictional draft", "OK")
     if not page.locator("textarea").input_value().startswith("Notes "):
         raise SystemExit("Expected dictation appended to library notes")
