@@ -8,6 +8,8 @@ After using a button or hint, dictate again to return to the last editor you suc
 
 Say “Iris dictate here” in a focused field to pin its structure across restarts. Dictating elsewhere leaves this fallback pinned. Say “Iris clear dictation target” to forget both the pin and the learned fallback.
 
+If Iris reports a protected label or attribute, check which field has focus. Click the intended non-sensitive editor and repeat. If it remains protected, type instead. The warning names the source of the match without quoting its contents.
+
 From a web page, say “open a new tab” or “open a new browser tab” to open one active tab in the focused window, even while editing text. You can repeat the command from the new tab. To visit a site, try “open a new tab and go to example dot org” or “open a new tab, go to example.com”. Iris accepts a single domain and uses HTTPS. For unclear names, paths or multiple destinations, Iris asks you to repeat the full request and leaves the tabs unchanged. If your text starts with a new-tab command, say “dictate” first, as in “dictate open a new tab and explain the steps”. Say “open” followed by a visible tab label for an in-page tab. “Next tab” and “previous tab” switch browser tabs.
 
 ## Choosing a visible destination

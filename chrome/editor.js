@@ -234,23 +234,32 @@ function editorAction(
       return "Editor is hidden or inactive";
     if (el.closest("[role=terminal],.xterm"))
       return "Terminal input is protected";
-    if (
-      /passw|passphrase|secret|token|pin\b|credit.card|one.time|cc-|otp|api.key|terminal|verification.code|security.code|cvv|cvc/i.test(
-        [
-          el.name,
-          el.id,
-          el.getAttribute("autocomplete"),
-          el.getAttribute("placeholder"),
-          el.getAttribute("aria-label"),
-          el.getAttribute("aria-placeholder"),
-          ...Array.from(el.labels || [], (label) => label.innerText),
-          ...(el.getAttribute("aria-labelledby") || "")
-            .split(/\s+/)
-            .map((id) => document.getElementById(id)?.innerText),
-        ].join(" "),
-      )
-    )
-      return "Field marked as protected by its label or attributes";
+    const protectedText =
+      /passw|passphrase|secret|token|pin\b|credit.card|one.time|cc-|otp|api.key|terminal|verification.code|security.code|cvv|cvc/i;
+    const sources = [
+      ["name", el.name],
+      ["id", el.id],
+      ...["autocomplete", "placeholder", "aria-label", "aria-placeholder"].map(
+        (attribute) => [attribute, el.getAttribute(attribute)],
+      ),
+      ...Array.from(el.labels || [], (label) => ["label", label.innerText]),
+      ...(el.getAttribute("aria-labelledby") || "").split(/\s+/).map((id) => [
+        "aria-labelledby",
+        document.getElementById(id)?.innerText,
+      ]),
+    ];
+    const warning = (source) =>
+      `Field protected by ${source}. Focus a non-sensitive text box and repeat`;
+    for (const [source, value] of sources) {
+      if (protectedText.test(value)) return warning(source);
+    }
+    // Keep protecting phrases split across adjacent sources, e.g. two labels.
+    for (let i = 1; i < sources.length; i++) {
+      const [previous, left] = sources[i - 1];
+      const [source, right] = sources[i];
+      if (left && right && protectedText.test(left + " " + right))
+        return warning(previous === source ? source : previous + " and " + source);
+    }
     if (!visible(el)) return "Editor is covered or outside the visible page";
   };
   const blocked = (reason) =>
