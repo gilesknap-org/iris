@@ -32,6 +32,7 @@ function editorAction(
   const active = document.activeElement;
   if (document.hidden || !document.hasFocus() || !active) return "unfocused";
   if (text == null && !focusName) {
+    globalThis.irisDraft?.highlight?.cancel();
     globalThis.irisKeys?.abort();
     const keys = new AbortController();
     globalThis.irisKeys = keys;
@@ -121,13 +122,19 @@ function editorAction(
         "footer",
       ].map((selector) => !!node.closest(selector)),
     ]);
-  const modal = [
+  const uniqueShape = (node) => {
+    const signature = shape(node);
+    const matches = candidates().filter((box) => shape(box) === signature);
+    return matches.length === 1 && matches[0] === node ? signature : null;
+  };
+  const visibleDialog = () => [
     ...document.querySelectorAll(
       "dialog[open],[role=dialog],[aria-modal=true],[role=alertdialog]",
     ),
   ].findLast((node) =>
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
   );
+  const modal = visibleDialog();
   const reuse =
     preferred &&
     !active.matches("input,textarea,select,iframe,[role=textbox]") &&
@@ -181,7 +188,8 @@ function editorAction(
   const field = el.matches("textarea,input");
   if (!field && !el.isContentEditable) return "control";
   const fieldProblem = () => {
-    if (modal && !modal.contains(el))
+    const dialog = visibleDialog();
+    if (dialog && (reuse || !dialog.contains(el)))
       return "A visible dialog is outside the editor. Close it and retry";
     if (
       field
@@ -274,12 +282,7 @@ function editorAction(
       el,
       active,
       url: location.href,
-      preference:
-        !indirect &&
-        !modal &&
-        candidates().filter((node) => shape(node) === shape(el)).length === 1
-          ? shape(el)
-          : null,
+      preference: !indirect && !modal ? uniqueShape(el) : null,
       initial: read(),
       caret,
       abort,
@@ -416,6 +419,9 @@ function editorAction(
     !collapsed ||
     location.href !== old.url ||
     document.activeElement !== el ||
+    !document.hasFocus() ||
+    document.hidden ||
+    fieldProblem() ||
     read() !==
       initial.slice(0, before.length) + addition + initial.slice(before.length)
   )
@@ -433,6 +439,9 @@ function editorAction(
     return range.toString().length === end;
   };
   const abort = new AbortController();
+  // Highlight the actual destination without changing page styles or focus.
+  const outline = { outline: "3px solid #126451", outlineOffset: "-3px" };
+  const highlight = armed ? el.animate([outline, outline], 2000) : null;
   const started = performance.now();
   const draft = {
     id,
@@ -442,6 +451,7 @@ function editorAction(
     begin,
     end,
     wholeDraft,
+    highlight,
     check() {
       if (!el.isConnected || location.href !== draft.url)
         return "destination changed";
@@ -455,6 +465,7 @@ function editorAction(
       if (!atEnd()) return "caret changed";
     },
     cancel(reason) {
+      highlight?.cancel();
       abort.abort();
       if (globalThis.irisDraft === draft) globalThis.irisDraft = { id, reason };
     },
@@ -528,6 +539,7 @@ function editorAction(
     if (event.type === "selectionchange" && atEnd()) return;
     // Stop the countdown immediately. A click or intercepted Tab can leave
     // the same draft intact. Actual focus, caret and content changes still cancel it.
+    highlight?.cancel();
     if (
       event.type === "pointerdown" ||
       (event.type === "keydown" && ["Tab", "Escape"].includes(event.key))
@@ -554,7 +566,15 @@ function editorAction(
   window.addEventListener("blur", invalidate, { signal: abort.signal });
   el.addEventListener("blur", invalidate, { signal: abort.signal });
   setTimeout(() => draft.cancel("draft expired"), 120000);
-  return armed ? "pending" : "draft";
+  return {
+    status: armed ? "pending" : "draft",
+    continuing,
+    // Recheck uniqueness after page input handlers have run.
+    preference:
+      old.preference && !visibleDialog() && uniqueShape(el) === old.preference
+        ? old.preference
+        : null,
+  };
 }
 
 const unknownDelivery = "Enter delivery unknown. Check before sending again";
@@ -621,12 +641,18 @@ async function captureEditor() {
   return { sourceTabId: tab.id, ...editor };
 }
 
+// Only the explicit pin persists across browser sessions. Each entry contains
+// a structural signature, never a DOM node, label, URL path or draft text.
+const learnedEditors = new Map();
+
 async function inspectEditor(tab) {
   if (!/^https?:/.test(tab.url || "")) return { mode: "unsupported" };
   const id = crypto.randomUUID();
   const origin = new URL(tab.url).origin;
   const site = "editor:" + origin;
-  const preferred = (await chrome.storage.local.get(site))[site] || null;
+  const pinned = (await chrome.storage.local.get(site))[site];
+  const learningKey = tab.incognito ? "private:" + site : site;
+  const preferred = pinned || learnedEditors.get(learningKey)?.shape || null;
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: editorAction,
@@ -636,6 +662,8 @@ async function inspectEditor(tab) {
   return {
     id,
     site,
+    learningKey,
+    pinned: !!pinned,
     preferred,
     mode: frame.result.mode ?? frame.result,
     reason: frame.result.reason,

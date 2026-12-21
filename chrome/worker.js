@@ -286,6 +286,16 @@ function toggle() {
             : saved.target.documentIds[0] !== target.target?.documentIds[0]
               ? "Draft destination changed"
               : await finishDraft(saved, erase ? "erase" : "now", active);
+        if (
+          !reason &&
+          erase &&
+          saved.learned &&
+          learnedEditors.get(saved.learningKey) === saved.learned
+        ) {
+          if (saved.previous)
+            learnedEditors.set(saved.learningKey, saved.previous);
+          else learnedEditors.delete(saved.learningKey);
+        }
         if (retained === saved && (!reason || saved?.used)) retained = null;
         const message =
           reason || (erase ? "Dictation removed" : "Pressed Enter");
@@ -361,6 +371,7 @@ function toggle() {
             await chrome.storage.local.set({ [target.site]: frame.result });
             result = "Dictation target saved for this site";
           } else {
+            learnedEditors.delete(target.learningKey);
             await chrome.storage.local.remove(target.site);
             result = "Dictation target cleared";
           }
@@ -427,19 +438,36 @@ function toggle() {
               retained?.used ? null : (retained?.id ?? null),
             ],
           });
+          const statusCode = insert?.result?.status ?? insert?.result;
           const schedule = {
             pending: "Enter scheduled",
             background: "Background editor",
             unverified: "Inserted text or selection changed",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
-          }[insert?.result];
+          }[statusCode];
           if (log) log.entry.schedule = schedule || "Insertion failed";
           if (!schedule)
             throw Error(
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
-          if (["draft", "pending"].includes(insert.result)) retained = target;
-          if (insert?.result === "pending") {
+          if (["draft", "pending"].includes(statusCode)) {
+            // Cancel erases the entire uninterrupted draft. Keep its original
+            // fallback even across several consecutive utterances.
+            if (
+              insert.result.continuing &&
+              retained?.learned &&
+              learnedEditors.get(target.learningKey) === retained.learned
+            ) {
+              target.learned = retained.learned;
+              target.previous = retained.previous;
+            } else if (!target.pinned && insert.result.preference) {
+              target.previous = learnedEditors.get(target.learningKey);
+              target.learned = { shape: insert.result.preference };
+              learnedEditors.set(target.learningKey, target.learned);
+            }
+            retained = target;
+          }
+          if (statusCode === "pending") {
             if (log) log.entry.stage = "send";
             if (!active()) return superseded();
             pending = target;

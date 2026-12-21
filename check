@@ -190,6 +190,68 @@ def run(ctx, audio, haiku, keys):
         if editor.evaluate("el => Boolean(el.value || el.innerText.trim())"):
             raise SystemExit("Could not clear partial-cover draft")
 
+    def check_fallback(button):
+        primary = page.locator("textarea").first
+        page.evaluate("""() => {
+            document.body.insertAdjacentHTML("beforeend",
+              '<aside id="fixture-side"><textarea>Earlier</textarea></aside>');
+        }""")
+        side = page.locator("#fixture-side textarea")
+        primary.fill("")
+        phrase("first message", "2s")
+        phrase("wait")
+        side.focus()
+        button.click()
+        phrase("second message")
+        if primary.input_value() != "first message second message":
+            raise SystemExit("Focus alone changed the default")
+        side.evaluate("el => el.setSelectionRange(7,7)")
+        side.focus()
+        phrase("wrong field", "2s")
+        if side.evaluate("el => getComputedStyle(el).outlineWidth") != "3px":
+            raise SystemExit("Countdown destination was not highlighted")
+        phrase("more words", "2s")
+        phrase("cancel")
+        page.wait_for_timeout(2100)
+        relay_keys()
+        if side.input_value() != "Earlier":
+            raise SystemExit("Cancelled dictation changed earlier text or sent Enter")
+        side.evaluate("el => el.maxLength=7")
+        phrase("cannot fit")
+        side.evaluate("el => el.removeAttribute('maxlength')")
+        button.focus()
+        phrase("back again")
+        if primary.input_value() != "first message second message back again":
+            raise SystemExit("Cancelled or failed insertion changed the default")
+        side.fill("")
+        phrase("side message", "2s")
+        phrase("wait")
+        button.focus()
+        page.evaluate("document.body.insertAdjacentHTML('beforeend','<div role=dialog>Question</div>')")
+        phrase("behind dialog", "?")
+        page.locator("[role=dialog]").evaluate("el => el.remove()")
+        side.evaluate("el => el.ariaLabel='Verification code'")
+        phrase("private words", "?")
+        side.evaluate("el => el.removeAttribute('aria-label')")
+        phrase("more here")
+        if side.input_value() != "side message more here":
+            raise SystemExit("Successful dictation did not switch the fallback safely")
+        primary.focus()
+        phrase("Iris dictate here")
+        side.focus()
+        phrase("one more", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("pinned message")
+        if not primary.input_value().endswith(" pinned message"):
+            raise SystemExit("Automatic learning replaced a pin")
+        phrase("Iris clear dictation target")
+        button.focus()
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Clearing the target left a fallback")
+        page.locator("#fixture-side").evaluate("el => el.remove()")
+        primary.fill("")
+
     def active_tab():
         return worker.evaluate(
             "async () => (await chrome.tabs.query({active:true}))[0].index"
@@ -592,6 +654,7 @@ def run(ctx, audio, haiku, keys):
     page.locator("textarea").evaluate("el=>el.ariaLabel='notes'")
     phrase("Iris clear dictation target", "OK")
     wait(lambda: not worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "clear preference")
+    check_fallback(page.locator("[aria-pressed]"))
     page.evaluate("""() => {
         window.keys=[];
         window.onkeydown=e=>{e.preventDefault();if(e.isTrusted)keys.push(e.code)};
@@ -841,7 +904,7 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Missing context or unsafe catalog action")
     phrase("close help")
     phrase("Iris clear dictation target")
-    page.locator("textarea").fill("")
+    check_fallback(page.locator("button").first)
     overlap(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
     page.keyboard.type("Existing notes")
@@ -900,14 +963,14 @@ def run(ctx, audio, haiku, keys):
             page.evaluate("document.activeElement.blur()")
         target = worker.evaluate("captureEditor()")
         page.evaluate(change)
-        inserted = worker.evaluate("""async ({id,target}) => {
+        inserted = worker.evaluate("""async ({id,target,preferred}) => {
             const [frame] = await chrome.scripting.executeScript({
-                target, func:editorAction, args:[id,"stale",true]
+                target, func:editorAction, args:[id,"stale",true,null,preferred]
             });
             return frame.result;
         }""", target)
         if (
-            target["mode"] != ("sole" if change.startswith("history") else "editable")
+            target["mode"] != ("preferred" if change.startswith("history") else "editable")
             or inserted is True
             or page.locator("textarea").input_value() != notes
         ):
