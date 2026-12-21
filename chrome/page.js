@@ -445,14 +445,23 @@ function pageCommand(command, id, reply, revealed) {
             /\b(panels|panes|views)\b/i.test(
               label(el.closest("[role=toolbar]")),
             )));
+      // A pane may append the active title after a colon. Check the
+      // requested view's own label, its group and the pane name separately.
       const context = [
-        title, text.get(el), el.title, row.group, row.region, paneLabel,
+        title,
+        text.get(el),
+        el.title,
+        view && group === paneRegion ? "" : row.group,
+        view && region === paneRegion ? "" : row.region,
+        view ? paneLabel.split(":")[0] : paneLabel,
       ].join(" ");
+      const sensitiveContext =
+        /\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i.test(
+          context,
+        );
       visibility =
         (panelButton || panel.test(effect)) &&
-        !/\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i.test(
-          context,
-        ) &&
+        !sensitiveContext &&
         (panelButton ||
           /^(toggle|show|hide|open|expand|collapse) /i.test(title) ||
           el.hasAttribute("aria-expanded") ||
@@ -533,7 +542,8 @@ function pageCommand(command, id, reply, revealed) {
         !reason;
       if (!row.navigable && !reason) {
         if (
-          groupedDestination &&
+          (groupedDestination || view) &&
+          !sensitiveContext &&
           command.startsWith("click ") &&
           target === norm(row.label)
         )
@@ -1152,6 +1162,30 @@ function pageCommand(command, id, reply, revealed) {
     key = String(index + 1);
   }
   function missingDestination() {
+    // A missing pane type or side can explain a near match. Offer the
+    // exact command without authorizing a click or an ordinal shortcut.
+    if (opening && target && !danger.test(target)) {
+      const names = keys
+        .filter((k) => {
+          const { el, visibility } = entries[k - 1];
+          return visibility && !el.closest("a") && !closesPane(rows[k].label);
+        })
+        .map((k) => panelName(rows[k].label))
+        .filter(
+          (name) =>
+            panel.test(name) &&
+            name !== target &&
+            (name.replace(/ (panel|sidebar|drawer)$/, "") === target ||
+              name.replace(/^(left|right) /, "") === target),
+        );
+      const commands = [...new Set(names)].map((name) => "“open " + name + "”");
+      if (commands.length)
+        return blocked(
+          commands.length > 1 ? "ambiguous" : "name-required",
+          (commands.length > 1 ? "Which pane? Say " : "To open that pane, say ") +
+            commands.join(" or ") + ".",
+        );
+    }
     const menus = entries.filter(
       ({ el, row }) =>
         row.expanded === false && viewStrips.has(el.parentElement) && chooser(el),

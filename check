@@ -1131,6 +1131,65 @@ def run(ctx, audio, haiku, keys):
             page.locator("main").inner_text() != "Observations"):
         raise SystemExit("Unrelated pane layout or unknown destination failed")
 
+    # A pane's active title must not classify an unrelated sibling view.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="region" aria-label="Workspace panel: Security notes">
+        <div role="group" aria-label="Views">
+          <button aria-label="Close Linked items" onclick="document.title+='X'">×</button>
+          <button aria-pressed="false" onclick="document.title+='L';this.ariaPressed=true">Linked items</button>
+        </div>
+        <div>
+          <button aria-label="Close Security notes">×</button>
+          <button aria-pressed="false" onclick="document.title+='X'">Security notes</button>
+        </div>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    pane = page.locator("[role=region]")
+    for title in ("Security notes", "access.ts"):
+        pane.evaluate("(el,title) => el.ariaLabel='Workspace panel: '+title", title)
+        page.locator("[role=group] [aria-pressed]").evaluate("el => el.ariaPressed=false")
+        guidance = panel_request("click linked items")
+        if "open linked items" not in guidance.get("error", ""):
+            raise SystemExit("Paired view did not suggest an explicit opening command")
+        phrase("open linked items")
+        phrase("open linked items")
+    phrase("open security notes", "?")
+    pane.evaluate("el => el.ariaLabel='Security panel: Notes'")
+    page.locator("[role=group] [aria-pressed]").evaluate("el => el.ariaPressed=false")
+    phrase("open linked items", "?")
+    pane.evaluate("el => el.ariaLabel='Workspace panel: Notes'")
+    page.locator("[role=group]").evaluate("el => el.ariaLabel='Access settings'")
+    for verb in ("open", "click"):
+        if panel_request(verb + " linked items").get("category") != "toggle":
+            raise SystemExit("Ignored sensitive view group")
+    if page.title() != "LL":
+        raise SystemExit("Active view suffix changed eligibility or bypassed the pane guard")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="document.title+='T';this.ariaPressed=true">Toggle terminal drawer</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle left sidebar</button>
+      <button aria-pressed="false" onclick="document.title+='R';this.ariaPressed=true">Toggle right sidebar</button>
+    """)
+    page.locator("textarea").focus()
+    result = panel_request("open terminal", ["open", "Toggle terminal drawer"])
+    if result.get("category") != "name-required" or "open terminal drawer" not in result["error"]:
+        raise SystemExit("Missing exact drawer guidance")
+    result = panel_request("open sidebar", ["clarify", "Toggle left sidebar", "Toggle right sidebar"])
+    if result.get("category") != "ambiguous" or not all(
+        name in result["error"] for name in ("open left sidebar", "open right sidebar")
+    ):
+        raise SystemExit("Missing exact sidebar choices")
+    result = panel_request("open files", ["open", "Toggle terminal drawer"])
+    if "drawer" in result.get("error", "") or page.title():
+        raise SystemExit("Suggested or activated an unrelated drawer")
+    phrase("open terminal drawer")
+    phrase("open right sidebar")
+    if page.title() != "TR" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Explicit pane commands did not select the requested controls")
+
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
     page.set_content("""
