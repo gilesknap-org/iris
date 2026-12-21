@@ -122,7 +122,8 @@ function pageCommand(command, id, reply, revealed) {
     "nav,main,aside,header,footer,dialog,[role=navigation],[role=region],[role=dialog],[role=menu],[role=listbox],[role=tablist],[role=toolbar]";
   // Named sections can identify a pane without replacing the navigation
   // landmark used to group and number controls.
-  const paneLandmarks = namedSection + "," + landmarks;
+  const panelRoles = "aside,[role=tabpanel],[role=region],[role=complementary]";
+  const paneLandmarks = namedSection + "," + panelRoles;
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
   const visibleText = new WeakSet();
@@ -261,7 +262,7 @@ function pageCommand(command, id, reply, revealed) {
   const controlled = (el) =>
     document.getElementById(el.getAttribute("aria-controls") || "");
   const isPanel = (el) =>
-    el?.matches("aside,[role=tabpanel],[role=region],[role=complementary]") ||
+    el?.matches(panelRoles) ||
     (el?.matches(namedSection) &&
       !!(clean(el.getAttribute("aria-label")) ||
         referencedText(el, "aria-labelledby")));
@@ -289,6 +290,41 @@ function pageCommand(command, id, reply, revealed) {
       (fragment === destination || (expanded && isPanel(fragment)))
     );
   };
+  // Some view strips have no tablist. A pressed-state button and its
+  // own visible “Close <name>” sibling identify a closable view in a pane.
+  const namedPane = (el) =>
+    isPanel(el) && panel.test(panelName(label(el).split(":")[0]));
+  const pairedView = (el, caption) =>
+    el.matches("button,[role=button]") &&
+    el.matches("[aria-pressed=true],[aria-pressed=false]") &&
+    !el.closest("a,form,[role=switch],[aria-checked]") &&
+    !el.hasAttribute("aria-haspopup") &&
+    Array.from(el.parentElement.children).some(
+      (other) =>
+        other !== el &&
+        other.matches("button,[role=button]") &&
+        visible(other) &&
+        !other.closest(excluded) &&
+        !privateNode(other) &&
+        norm(label(other)) === "close " + norm(caption),
+    );
+  // A menu beside the views is a place to look, not proof of its contents.
+  // Never activate an Add action to discover what it does.
+  const chooser = (el) =>
+    el.matches("button,[role=button]") &&
+    el.matches("[aria-haspopup=menu],[aria-haspopup=true]") &&
+    !el.closest("a,form,:disabled,[aria-disabled=true]") &&
+    visible(el) &&
+    namedPane(el.closest(paneLandmarks)) &&
+    /^(add|choose|select|open|show|switch to) (?:a |an |the )?(?:panel |pane )?(?:surface|tab|view)s?$/.test(
+      norm(label(el)),
+    );
+  const viewMenu =
+    root.matches("[role=menu]") &&
+    all(document, "[aria-expanded=true][aria-haspopup]").some(
+      (trigger) => controlled(trigger) === root && chooser(trigger),
+    );
+  const viewStrips = new Set();
   const items = [];
   const candidates = new Set([...all(root, controls), ...text.keys()]);
   for (const el of candidates) {
@@ -353,6 +389,21 @@ function pageCommand(command, id, reply, revealed) {
       const destination = controlled(el);
       const paneRegion = el.closest(paneLandmarks);
       const paneLabel = label(paneRegion);
+      const caption = text.get(el) || title;
+      const view =
+        caption.length <= 150 &&
+        (title === caption || title.startsWith(caption + ",")) &&
+        namedPane(paneRegion) &&
+        pairedView(el, caption);
+      if (view) {
+        row.label = caption;
+        viewStrips.add(el.parentElement.parentElement);
+      }
+      const menuView =
+        viewMenu &&
+        title.length <= 150 &&
+        el.matches("[role=menuitem]") &&
+        !el.matches("[aria-haspopup],[aria-checked],[aria-pressed]");
       // New panel evidence authorizes only a named request, never a
       // contextual model choice or an unrelated toggle command.
       const groupedDestination =
@@ -361,16 +412,16 @@ function pageCommand(command, id, reply, revealed) {
         !el.closest("a") &&
         el.matches("button:not([role]),[role=button]") &&
         group?.matches("[role=group]") &&
-        isPanel(paneRegion) &&
+        namedPane(paneRegion) &&
         paneRegion.contains(group) &&
-        panel.test(panelName(paneLabel)) &&
         /^(open|show|view|switch to) (?:an? |the )?(?:surface|view|pane|panel|tab|page|section|tool|window|destination)s?$/i.test(
           label(group),
         ) &&
         !danger.test(norm(label(group) + " " + paneLabel));
       // Only detach a shortcut suffix with independent keyboard markup.
       // A single trailing letter may otherwise be part of a destination name.
-      const suffix = groupedDestination && title.match(/\s([a-z])$/i);
+      const suffix =
+        (groupedDestination || menuView) && title.match(/\s([a-z])$/i);
       if (suffix) {
         const key = suffix[1].toLowerCase();
         const shortcut = el.querySelector("kbd:last-child");
@@ -380,12 +431,13 @@ function pageCommand(command, id, reply, revealed) {
         )
           row.label = title.slice(0, -2);
       }
+      const namedView = groupedDestination || view || menuView;
       const panelButton =
         opening &&
-        panelMatch(groupedDestination ? row.label : title) &&
-        el.matches("button,[role=button],[role=tab]") &&
+        panelMatch(namedView ? row.label : title) &&
+        (menuView || el.matches("button,[role=button],[role=tab]")) &&
         !el.matches("[aria-checked],[role=switch]") &&
-        ((groupedDestination && norm(row.label) === target) ||
+        ((namedView && norm(row.label) === target) ||
           el.matches("[role=tab]") ||
           isPanel(destination) ||
           !!el.closest("[role=tablist]") ||
@@ -433,6 +485,7 @@ function pageCommand(command, id, reply, revealed) {
       const checkDescription = link
         ? paneControl
         : groupedDestination ||
+          menuView ||
           panel.test(effect) ||
           toggle ||
           el.matches("[role=tab],[aria-controls],[aria-expanded]") ||
@@ -1098,39 +1151,26 @@ function pageCommand(command, id, reply, revealed) {
     if (index < 0) return;
     key = String(index + 1);
   }
-  // A model suggestion cannot establish a relationship to hidden content.
-  // Only suggest an independently eligible, explicitly closed disclosure.
   function missingDestination() {
-    const panels = keys.filter((k) => {
-      const { el, visibility } = entries[k - 1];
-      return (
-        visibility &&
-        panel.test(panelName(rows[k].label)) &&
-        rows[k].on === false &&
-        !rows[k].selected &&
-        !rows[k].current &&
-        !el.closest("a,[role=switch],[aria-checked]") &&
-        el.matches("button,[role=button]") &&
-        !closesPane(rows[k].label)
-      );
-    });
-    const names = panels
-      .slice(0, 3)
-      .map((k) => "“open " + panelName(rows[k].label) + "”");
+    const menus = entries.filter(
+      ({ el, row }) =>
+        row.expanded === false && viewStrips.has(el.parentElement) && chooser(el),
+    );
     return blocked(
       "destination-hidden",
-      names.length
-        ? "I can’t see that destination. To check a pane, say " +
-            names.join(" or ") +
-            ". Once it opens, ask again so I can check the updated page."
-        : "I can’t see a unique destination. Reveal the pane manually, then ask again.",
+      menus.length === 1
+        ? "I can’t locate that destination. Check the “" +
+          menus[0].row.label +
+          "” menu, then say open followed by a listed view."
+        : "I can’t locate that destination. Reveal it manually, then name a visible control.",
     );
   }
   if (verb === "open") {
     if (
       Object.hasOwn(rows, key) &&
-      panel.test(panelName(rows[key].label)) &&
-      panelName(rows[key].label) !== panelName(target)
+      (chooser(entries[key - 1].el) ||
+        (panel.test(panelName(rows[key].label)) &&
+          panelName(rows[key].label) !== panelName(target)))
     )
       return missingDestination();
     if (!keys.includes(key))
@@ -1160,7 +1200,10 @@ function pageCommand(command, id, reply, revealed) {
     );
     if (
       navigate &&
-      options.length < 2 &&
+      (options.length < 2 ||
+        options.some(
+          (k) => panel.test(panelName(rows[k].label)) && !panelMatch(rows[k].label),
+        )) &&
       !note.startsWith("Haiku unavailable")
     ) {
       return missingDestination();

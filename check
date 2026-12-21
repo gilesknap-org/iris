@@ -1016,7 +1016,7 @@ def run(ctx, audio, haiku, keys):
     for proposal in (["open", "Toggle right panel"], ["clarify"]):
         result = panel_request("open files", proposal)
         if (result.get("category") != "destination-hidden" or
-                "open right panel" not in result["error"] or page.title()):
+                "right panel" in result["error"].lower() or page.title()):
             raise SystemExit("Expected guidance without opening an unknown pane")
     phrase("open right panel")
     guidance = panel_request("click files")
@@ -1030,6 +1030,106 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Stripped a real part of a button label")
     if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Grouped pane navigation changed the wrong control or editor")
+
+    # Existing views use paired close and pressed-state buttons. A popup
+    # next to the strip does not expose its destinations while closed.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle terminal drawer</button>
+      <button aria-pressed="true" onclick="document.title+='X'">Toggle right panel</button>
+      <div role="region" aria-label="Workspace panel: Side chat">
+        <div><div id="strip">
+          <div>
+            <button aria-label="Close Side chat" onclick="document.title+='X'">×</button>
+            <button aria-pressed="true" onclick="activateView(this,'S')"><span>Side chat</span></button>
+          </div>
+          <div>
+            <button aria-label="Close Linked items" onclick="document.title+='X'">×</button>
+            <button aria-pressed="false" onclick="activateView(this,'L')"><span>Linked items</span></button>
+          </div>
+          <button id="chooser" aria-label="Add panel surface" aria-haspopup="menu" aria-expanded="false"
+            onclick="document.title+='X'">+</button>
+        </div></div>
+        <div><button aria-pressed="false" onclick="document.title+='X'">Sync</button></div>
+        <div><button hidden aria-label="Close Billing">×</button>
+          <button aria-pressed="false" onclick="document.title+='X'">Billing</button></div>
+      </div>
+      <script>
+        function activateView(button, letter) {
+          document.title+=letter;
+          for (const item of strip.querySelectorAll('[aria-pressed]')) item.ariaPressed=item===button;
+        }
+      </script>
+    """)
+    page.locator("textarea").focus()
+    for name in ("side chat", "linked items", "linked items", "side chat", "side chat"):
+        phrase("open " + name)
+    for name in ("sync", "billing", "close side chat", "add panel surface"):
+        phrase("open " + name, "?")
+    if haiku:
+        phrase("open files", "?")
+        page.get_by_role("status").filter(has_text="Add panel surface").wait_for(timeout=2000)
+    for proposal in (["open", "Toggle terminal drawer"], ["open", "Add panel surface"], ["clarify"]):
+        result = panel_request("open files", proposal)
+        if (result.get("category") != "destination-hidden" or
+                "Add panel surface" not in result["error"] or "drawer" in result["error"].lower()):
+            raise SystemExit("Missing view was routed to an unrelated drawer")
+    if page.title() != "LS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Existing view selection toggled the wrong control or changed the editor")
+    # Simulate the user revealing the chooser. No menu item is eligible
+    # from its label alone until the expanded trigger identifies this menu.
+    page.evaluate("""() => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <div role="menu" id="views">
+          <div role="menuitem" aria-keyshortcuts="F">Files <kbd>F</kbd></div>
+          <div role="menuitem" onclick="document.title+='X'">Delete notes</div>
+          <div role="menuitem" aria-disabled="true" onclick="document.title+='X'">Extras</div>
+        </div>`);
+      views.firstElementChild.onclick = () => {
+        chooser.insertAdjacentHTML("beforebegin", `
+          <div><button aria-label="Close Files" onclick="document.title+='X'">×</button>
+            <button aria-pressed="false" onclick="activateView(this,'F')">Files</button></div>`);
+        activateView(chooser.previousElementSibling.lastElementChild, 'F');
+        chooser.ariaExpanded=false;
+        chooser.removeAttribute("aria-controls");
+        views.remove();
+      };
+    }""")
+    phrase("open files", "?")
+    page.evaluate("""() => {
+      chooser.ariaExpanded=true;
+      chooser.setAttribute("aria-controls","views");
+    }""")
+    phrase("open delete notes", "?")
+    phrase("open extras", "?")
+    phrase("open files")
+    phrase("open files")
+    if page.title() != "LSF":
+        raise SystemExit("Failed to select the visible view in its related menu")
+
+    page.set_content("""
+      <main contenteditable="true">Observations</main>
+      <section aria-label="Weather pane">
+        <header>
+          <span><button aria-pressed="false" onclick="document.title+='W';this.ariaPressed=true">Wind</button>
+            <button aria-label="Close Wind" onclick="document.title+='X'">×</button></span>
+          <span><button aria-pressed="false" onclick="document.title+='X'">Clouds</button>
+            <button aria-label="Close Radar">×</button></span>
+          <span><button aria-pressed="false" onclick="document.title+='X'">Delete station</button>
+            <button aria-label="Close Delete station">×</button></span>
+        </header>
+      </section>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle tools drawer</button>
+    """)
+    page.locator("main").focus()
+    phrase("open wind")
+    phrase("open wind")
+    phrase("open clouds", "?")
+    phrase("open delete station", "?")
+    result = panel_request("open forecast", ["open", "Toggle tools drawer"])
+    if ("drawer" in result["error"].lower() or page.title() != "W" or
+            page.locator("main").inner_text() != "Observations"):
+        raise SystemExit("Unrelated pane layout or unknown destination failed")
 
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
