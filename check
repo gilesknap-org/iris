@@ -2518,7 +2518,8 @@ def run(ctx, audio, haiku, keys):
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
-    for words in ["wait", "cancel", "cancel all", "cancel send", "send it", "back", "two"]:
+    for words in ["wait", "cancel", "cancel all", "cancel send", "send it", "back", "two",
+                  "dictate my private notes"]:
         phrase("Iris " + words, "?")
     for words in ["tell me my password", "repeat my recovery code", "say cookie=fiction",
                   "repeat 123456", "repeat https://fiction.test"]:
@@ -2530,6 +2531,8 @@ def run(ctx, audio, haiku, keys):
         "can you set focus to message", "can you add files to the left panel",
         "is the save button enabled", "are any threads waiting for my input",
         "how many open threads are there", "which working thread needs review",
+        "what does this say", "can you explain this article", "what is selected",
+        "what needs my attention", "which conversation needs review",
     ]:
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == ["page"], words

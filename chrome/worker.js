@@ -793,12 +793,15 @@ function newTabDestination(transcript) {
 // Decide before pageCommand builds any visible rows.
 function generalQuestion(command, phrase) {
   if (!command) {
+    // A stray wake word must not send intended dictation to Haiku.
+    if (/^dictate\b/.test(phrase)) return false;
     // Standalone draft controls and late dialog replies stay local.
     return !/^(wait|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/.test(phrase);
   }
   const request = command.replace(/^(can|could) you (please )?/, "");
   // Page references take priority over general descriptions and questions.
   if (
+    /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
     /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|is visible$|are visible$)\b/.test(command) ||
     /\b(which|what(?! is | are )|this|the|my|current|these|those|any|how many) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar)\b/.test(request)
   )
