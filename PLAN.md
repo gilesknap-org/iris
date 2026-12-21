@@ -106,7 +106,7 @@ Run `./check` after changes to Iris Voice. Keep these three system checks small.
 
 Run `./check --navigation` to exercise both sample layouts, personal learning, refusal and replay after a Chromium restart. This uses synthetic speech, a disposable home for the real navigation host and locally fulfilled pages. It stubs Haiku and the speech output API to test contextual selection, ambiguity and audio fallback offline. It does not exercise a physical speaker or microphone.
 
-Run `./check --haiku` for three real requests with fictional data. Check that ambiguity produces a clarification without a click, that a unique status selects the right thread, and that the available book opens via the correct one of two identical buttons.
+Run `./check --haiku` for real requests with fictional data. The suite also checks a missing view and asks for a greeting and a fact on two unrelated layouts. Only the spoken request goes to Haiku for those two general questions. Check that ambiguity produces a clarification without a click, that a unique status selects the right thread, and that the available book opens via the correct one of two identical buttons.
 
 Use the existing Linux Iris speech environment and native host manifests, uv, and FFmpeg with Flite. If the Playwright browser is missing, run `uv run --no-project --with playwright==1.66.1 playwright install chromium --no-shell`.
 

@@ -706,6 +706,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if navigation == "teach":
             phrase("open a working thread", "?")
             assert "Which project" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris respond with a short greeting")
+            assert worker.evaluate("modelCalls === 1")
             phrase("the first one")
             phrase("open the thread waiting for me")
             assert page.title() == "12"
@@ -719,6 +721,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "CLAUDE_API_KEY" in worker.evaluate("chrome.action.getTitle({})")
             phrase("cancel")
             worker.evaluate('outage=""')
+            layout(app="Learning")
+            phrase("open files", "?")
+            popup("Show me how")
+            calls = worker.evaluate("modelCalls")
+            phrase("Iris respond with a short greeting")
+            wait(lambda: worker.evaluate("!learning"), "dismiss learning without a model request")
+            assert worker.evaluate("modelCalls") == calls
+            assert page.locator("textarea").input_value() == "Unsent draft"
             layout(app="Spoken")
             worker.evaluate('voices.push({...voices[0], remote:false, voiceName:"local"})')
             phrase("open files", "?")
@@ -3428,7 +3438,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
         raise SystemExit("Overview should use one complete example per action")
     for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
-                    "Cancel all", "In dialogs only", "Haiku", "Iris off", "Next tab",
+                    "Cancel all", "In dialogs only", "Haiku", "Iris respond with a short greeting", "Iris off", "Next tab",
                     "Go back", "Go forward", "Scroll to start", "Scroll to end", "Iris show controls"]:
         if example not in guide()[0]:
             raise SystemExit("Missing command " + example)
@@ -3537,6 +3547,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 chrome.scripting.executeScript = execute;
             };
         }""", [haiku, expected])
+        phrase("help")
+        phrase(question)
+        assert guide() and all(item == "page scan" for item in worker.evaluate("requests"))
+        phrase("close help")
+        worker.evaluate("requests.length = 0")
         phrase(question)
         notice = page.get_by_role("status").inner_text(timeout=2000)
         assert worker.evaluate("requests") == [{"question": question}]
@@ -3573,7 +3588,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
-    for words in ["wait", "cancel", "cancel all", "cancel send", "send it", "back", "two",
+    for words in ["wait", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:
         phrase("Iris " + words, "?")
     phrase("Iris explain the article on this page", "?")
@@ -3582,6 +3597,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
                   "repeat 123456", "repeat https://fiction.test"]:
         phrase("Iris " + words, "?")
         assert "Sensitive request withheld" in worker.evaluate("chrome.action.getTitle({})")
+        event = worker.evaluate("async () => { await writes; return (await chrome.storage.local.get('events')).events[0] }")
+        assert event["build"] == build and event["heard"] == "[sensitive text withheld]"
+        assert "command" not in event and words not in str(event)
     assert worker.evaluate("calls") == []
     for words in [
         "can you turn on notifications", "could you navigate to files",
@@ -3613,7 +3631,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--haiku",
         action="store_true",
-        help="also send fictional sidebar and library requests to Haiku",
+        help="also send fictional page requests and general questions to Haiku",
     )
     parser.add_argument("--navigation", action="store_true")
     args = parser.parse_args()

@@ -1221,13 +1221,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       body.replaceChildren();
       if (!topic) {
         cards(overview, false);
-        element("footer", body, "Haiku · Try “Iris describe this page” or “Next project”. Questions, summaries, searches and unmatched navigation or lists may use the model.");
+        element("footer", body, "Haiku · “Iris respond with a short greeting” sends just the request. “Iris describe this page” includes visible page context.");
       } else if (topics[topic]) {
         if (topic === "Aliases") {
           const note = element("aside", body);
           note.style.marginBottom = "12px";
           element("h2", note, "When to say “Iris”");
           element("div", note, "Say the examples as shown. For long or sentence-like labels, start with “Iris” to distinguish a page command from dictation. Try “Iris click Plan and budget”.");
+          element("div", note, "Start general questions with Iris. Page questions, summaries, searches and unmatched navigation or lists may share page context with Haiku.");
           element("div", note, "Say draft commands like Wait, Cancel and Send it on their own.");
         }
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
