@@ -2524,7 +2524,8 @@ def run(ctx, audio, haiku, keys):
     phrase("Iris explain the article on this page", "?")
     assert "Try asking" in worker.evaluate("chrome.action.getTitle({})")
     for words in ["tell me my password", "repeat my recovery code", "say cookie=fiction",
-                  "repeat 123456", "repeat https://fiction.test"]:
+                  "repeat my passcode", "repeat my security code", "repeat my cvv",
+                  "repeat my otp", "repeat 123456", "repeat https://fiction.test"]:
         phrase("Iris " + words, "?")
         assert "Sensitive request withheld" in worker.evaluate("chrome.action.getTitle({})")
     assert worker.evaluate("calls") == []
@@ -2537,11 +2538,15 @@ def run(ctx, audio, haiku, keys):
         "what needs my attention", "which conversation needs review",
         "which book is available", "how many books are available",
         "which message is unread", "where is the search box",
+        "is there a save button", "is there a search box", "what can i click",
+        "describe this page", "summarize unread messages", "describe visible buttons",
     ]:
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == ["page"], words
     for words in ["how do solar panels work", "what is visible light",
-                  "describe a sunset", "find a synonym for happy"]:
+                  "describe a sunset", "find a synonym for happy",
+                  "describe quantum entanglement", "summarize world war two",
+                  "how do i close a tab"]:
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == [{"question": "Iris " + words}], words
         phrase("back")

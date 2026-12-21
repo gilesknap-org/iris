@@ -27,7 +27,7 @@ chrome.runtime.onMessage.addListener(({ action }, sender, respond) => {
 // Shared by diagnostics and the request-only Haiku path. Keep in sync with
 // the page filter, which runs in a separate Chrome execution context.
 const sensitive =
-  /pass[ -]?word|passphrase|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|cookie\s*[:=]|seed phrase|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|\w+:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,}/i;
+  /pass[ -]?word|passphrase|pass[ -]?code|security.code|\b(cvv|otp)\b|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|cookie\s*[:=]|seed phrase|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|\w+:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,}/i;
 
 function logEntry(transcript, command, stage = "speech") {
   if (!recording || transcript == null) return;
