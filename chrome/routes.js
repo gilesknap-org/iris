@@ -104,7 +104,13 @@ async function runNavigation(session, context, active) {
       args: [id, scope, { intent, ...route }],
     })
     .catch(() => []);
+  if (frame?.result?.stale && active()) {
+    if (declined.has(JSON.stringify(scope)))
+      throw Error("Navigation changed. Open the view manually.");
+    return runNavigation({ ...session, route: {} }, context, active);
+  }
   if (frame?.result?.invitation) {
+    speakLearning(session, false);
     context.keepNotice = true;
     throw Error(frame.result.invitation);
   }
@@ -113,3 +119,61 @@ async function runNavigation(session, context, active) {
     throw Error(frame?.result?.error || "Navigation interrupted");
   return frame.result.text;
 }
+
+// Never pass a command, page label or preview to a synthesizer. Skip audio
+// when Chrome can't identify a local voice or someone else is speaking.
+let readingUntil = 0,
+  promptEnded = 0;
+async function speakLearning(session, review) {
+  if (session !== learning || Date.now() < readingUntil) return;
+  session.review ||= review;
+  try {
+    const voices = await chrome.tts.getVoices();
+    const voice = voices.find(
+      (v) =>
+        v.remote === false &&
+        v.voiceName &&
+        /^en\b/i.test(v.lang) &&
+        v.eventTypes?.includes("end"),
+    );
+    if (
+      !voice ||
+      (await chrome.tts.isSpeaking()) ||
+      session !== learning ||
+      Date.now() < readingUntil ||
+      session.review !== review
+    )
+      return;
+    const text = review
+      ? "Remember how to open this view on this site?"
+      : "I don’t know how to open this view yet. Show me how.";
+    // Bound the microphone guard even if a voice provider never reports end.
+    readingUntil = Date.now() + 10000;
+    await chrome.tts.speak(text, {
+      voiceName: voice.voiceName,
+      lang: voice.lang,
+      extensionId: voice.extensionId,
+      enqueue: true,
+      requiredEventTypes: ["end"],
+      onEvent(event) {
+        if (["end", "interrupted", "cancelled", "error"].includes(event.type)) {
+          readingUntil = 0;
+          promptEnded = Date.now();
+          if (!review && session.review) speakLearning(session, true);
+        }
+      },
+    });
+  } catch {
+    readingUntil = 0;
+  }
+}
+chrome.runtime.onMessage.addListener(({ reviewLearning }, sender) => {
+  if (
+    learning &&
+    reviewLearning === learning.id &&
+    sender.documentId === learning.target.documentIds[0]
+  ) {
+    learning.review = true;
+    speakLearning(learning, true);
+  }
+});

@@ -207,7 +207,10 @@ function toggle() {
       const active = () => listener === port && current === revision;
       if (speaking) {
         replyStart = speechStart ?? Date.now();
-        teaching = replyStart <= learningClosed ? "closed" : learning;
+        teaching =
+          replyStart <= Math.max(learningClosed, promptEnded, readingUntil)
+            ? "closed"
+            : learning;
         if (teaching) {
           editor = null;
           return status("MIC", "Listening for a learning reply");
@@ -823,15 +826,16 @@ async function navigate(
   }
   if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
-  if (
-    session &&
-    (first.result.teachable || first.result.category === "pane-missing")
-  ) {
+  function invite() {
     if (declined.has(JSON.stringify(session.scope)))
       throw Error("I can’t locate that destination. Open it manually.");
     return runNavigation(session, context, active);
   }
-  if (!first.result.rows) return response(first.result);
+  const teachable = session && first.result.teachable;
+  if (!first.result.rows) {
+    if (teachable || (session && first.result.category === "pane-missing")) return invite();
+    return response(first.result);
+  }
   if (context.localOnly)
     throw Error("Focus the intended editor or say Iris before a page request");
   if (trace) {
@@ -848,7 +852,10 @@ async function navigate(
       rows: first.result.rows,
       application: first.result.application,
     },
-  );
+  ).catch((error) => {
+    if (!teachable) throw error;
+    return ["clarify", "", "Haiku unavailable"];
+  });
   if (!active()) return;
   if (trace) {
     if (!reply[2]?.startsWith("Haiku unavailable"))
@@ -865,5 +872,8 @@ async function navigate(
   });
   if (!last?.result) throw Error("Page changed. Please repeat the request");
   if (trace && last.result.category) trace.category = last.result.category;
+  if (!active()) return;
+  if (teachable && (last.result.category === "destination-hidden" ||
+      reply[2]?.startsWith("Haiku unavailable"))) return invite();
   return response(last.result);
 }

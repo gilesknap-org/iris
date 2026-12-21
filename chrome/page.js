@@ -1,6 +1,6 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
-function pageCommand(command, id, reply, dialogue, revealed) {
+function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   if (
     !document.hasFocus() ||
     document.hidden ||
@@ -611,6 +611,11 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   }
   if (id === "route") {
     if (root !== document.body && !viewMenu) return;
+    // A known label that now fails the safety checks is a veto, not an
+    // invitation to bypass it with another control or a new recording.
+    if (routeSteps && items.some(({ kind, row, reason }) =>
+      !kind && reason && routeSteps.some(([, , name]) => name === norm(row.label))
+    )) return;
     return items.filter(({ kind }) => kind).map(({ el, kind, row }) => ({
       el, step: [kind, row.role, norm(row.label)],
       trigger: viewMenu && norm(label(menuTriggers[0]) || menuTriggers[0].innerText),

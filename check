@@ -139,7 +139,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         ),
     )
     page = ctx.pages[0]
-    page.goto("http://127.0.0.1:3773/fictional")
+    page.goto("http://127.0.0.1:3774/fictional")
     ctx.new_page()
     page.bring_to_front()
 
@@ -483,6 +483,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.goto("http://127.0.0.1:3773/demo")
             page.set_content(f"""
               <meta name="application-name" content="{app}">
+              <div role="dialog" aria-modal="true" style="display:none"></div>
               <textarea>Unsent draft</textarea>
               <button id="toggle" aria-pressed="{str(state != 'closed').lower()}"
                 onclick="this.ariaPressed=true;pane.hidden=false;document.title+='P'">{label}</button>
@@ -552,8 +553,61 @@ def run(ctx, audio, haiku, keys, navigation=None):
             with sqlite3.connect(db) as conn:
                 return conn.execute("select count(*) from routes").fetchone()[0] == count
 
+        # No real model calls or audio output. Leave the navigation host intact.
+        worker.evaluate("""() => {
+          const native = chrome.runtime.sendNativeMessage;
+          chrome.runtime.sendNativeMessage = async (host, request) => {
+            if (!host.endsWith(".haiku")) return native(host, request);
+            const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
+            if (request.command === "open the available book")
+              return ["open", ids[1], ""];
+            if (request.command === "open a working thread")
+              return ["clarify", ids[0]+","+ids[2], "Which project?"];
+            if (request.command === "open the thread waiting for me")
+              return ["open", ids[1], ""];
+            return ["clarify", "", "Missing destination"];
+          };
+          globalThis.readings = [];
+          globalThis.voices = [{voiceName:"remote", remote:true, lang:"en", eventTypes:["end"]}];
+          chrome.tts.getVoices = async () => voices;
+          chrome.tts.isSpeaking = async () => !!globalThis.busy;
+          chrome.tts.speak = async (text, options) => {
+            readings.push([text, options.voiceName]);
+            globalThis.finishPrompt = () => options.onEvent({type:"end"});
+          };
+        }""")
         if navigation == "teach":
-            layout(app="T3 Code")
+            phrase("open a working thread", "?")
+            assert "Which project" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("the first one")
+            phrase("open the thread waiting for me")
+            assert page.title() == "12"
+            page.goto("https://catalog.test/")
+            phrase("open the available book")
+            assert page.title() == "B" and not worker.evaluate("learning")
+            layout(app="Spoken")
+            worker.evaluate('voices.push({...voices[0], remote:false, voiceName:"local"})')
+            phrase("open files", "?")
+            wait(lambda: worker.evaluate("readings.length === 1"), "spoken invitation")
+            phrase("yes")
+            popup("Show me how")
+            worker.evaluate("finishPrompt()")
+            for button in ["#toggle", "#pick", "#files"]:
+                page.locator(button).click()
+            popup("Remember how")
+            wait(lambda: worker.evaluate("readings.length === 2"), "spoken review")
+            assert worker.evaluate(r"readings.every(([s,v])=>v==='local' && !/files|draft|yes|no\b/i.test(s))")
+            phrase("yes")
+            popup("Remember how")
+            worker.evaluate("finishPrompt();globalThis.busy=true")
+            phrase("no")
+            layout(app="Busy")
+            phrase("open files", "?")
+            phrase("cancel")
+            assert worker.evaluate("readings.length === 2")
+            worker.evaluate("busy=false;voices.pop()")
+            layout(app="")
+            page.locator("meta").first.evaluate("el=>el.remove()")
             phrase("open files")
             assert page.title() == "PMF" and not db.exists()
             weather("Observatory")
@@ -577,7 +631,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             phrase("no")
             layout(app="Decline")
+            page.evaluate("""() => {
+              pick.onmousedown=pick.onclick; pick.onclick=null;
+              const focus = document.createElement("input");
+              document.body.append(focus);
+              files.onclick=()=>{showView();focus.focus();setTimeout(()=>pick.focus(),120)};
+            }""")
             demonstrate(mouse=True)
+            page.wait_for_timeout(200)
+            popup("Remember how")
             phrase("no")
             layout(app="Decline")
             phrase("open files", "?")
@@ -635,14 +697,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             answer_click("Yes")
             wait(lambda: saved(2), "second route")
-            # Teach with the pack absent, then install it before restarting.
-            pack = keys.parents[1] / "NativeMessagingHosts/knowledge.db"
-            pack.unlink()
+            # A stale shipped route can be taught over while still installed.
             layout(app="T3 Code", label="Show tools drawer")
             demonstrate(mouse=True)
             phrase("yes")
             wait(lambda: saved(3), "personal override")
-            shutil.copy(ROOT / "knowledge.db", pack)
+
             with sqlite3.connect(db) as conn:
                 assert conn.execute("pragma user_version").fetchone() == (1,)
                 records = str(conn.execute("select * from routes").fetchall()).lower()
@@ -670,8 +730,35 @@ def run(ctx, audio, haiku, keys, navigation=None):
             layout()
             page.evaluate("toggle.setAttribute('type','submit')")
             phrase("open files", "?")
-            assert not page.title()
+            assert not page.title() and not worker.evaluate("learning")
+            layout()
+            page.evaluate("""() => {
+                toggle.onclick = () => {
+                    document.title+='P';
+                    window.dispatchEvent(new Event('blur'));
+                    pane.hidden=false;
+                };
+            }""")
+            phrase("open files", "?")
+            assert page.title() == "P" and not worker.evaluate("learning")
+            layout(label="Show side panel")
+            page.evaluate("""() => {
+                document.body.insertAdjacentHTML("beforeend",
+                    '<button role="tab" aria-selected="false">Files</button>');
+                document.querySelector('[role=tab]').onclick = function() {
+                    this.ariaSelected=true; document.title+='T';
+                }
+            }""")
+            phrase("open files")
+            assert page.title() == "T"
             layout(app="T3 Code", label="Show tools drawer")
+            phrase("open files")
+            assert page.title() == "PMF"
+            layout(label="Show side panel")
+            demonstrate(mouse=True)
+            phrase("yes")
+            wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "relearned route")
+            layout(label="Show side panel")
             phrase("open files")
             assert page.title() == "PMF"
             weather()
@@ -1126,7 +1213,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     notes.fill("")
     page.set_viewport_size({"width": 1280, "height": 720})
     phrase("Iris dictate here", "OK")
-    wait(lambda: worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "saved editor")
+    wait(lambda: worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3774')"), "saved editor")
     page.evaluate("""() => {
       document.querySelector('textarea').outerHTML='<textarea aria-label="New title"></textarea><aside><textarea></textarea></aside>';
       document.querySelector('[aria-pressed]').focus();
@@ -1156,7 +1243,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.locator("textarea").focus()
     page.locator("textarea").evaluate("el=>el.ariaLabel='notes'")
     phrase("Iris clear dictation target", "OK")
-    wait(lambda: not worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "clear preference")
+    wait(lambda: not worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3774')"), "clear preference")
     check_fallback(page.locator("[aria-pressed]"))
     page.evaluate("""() => {
         window.keys=[];

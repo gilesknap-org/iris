@@ -13,10 +13,23 @@ async function navigation(id, scope, route) {
     location.origin === scope.origin &&
     (document.querySelector('meta[name="application-name"]')?.content.trim() ||
       "") === scope.application &&
-    !document.querySelector(
-      "dialog[open],[role=dialog]:not([hidden]),[role=alertdialog]:not([hidden]),[aria-modal=true]",
+    !Array.from(
+      document.querySelectorAll(
+        "dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]",
+      ),
+    ).some(
+      (el) =>
+        el.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        }) &&
+        !el.closest("[inert],[hidden],[aria-hidden=true]") &&
+        el.getClientRects().length,
     );
-  const scan = () => (valid() ? pageCommand("open " + intent, "route") : null);
+  const scan = () =>
+    valid()
+      ? pageCommand("open " + intent, "route", null, null, false, route.steps)
+      : null;
   const destination = ({ step: [kind, , name] }) =>
     !["pane", "chooser"].includes(kind) && name === intent;
   const arrived = (items) =>
@@ -43,6 +56,7 @@ async function navigation(id, scope, route) {
     // open views and related menu are interchangeable entries to that view.
     function index(item) {
       const [kind, role] = item.step;
+      if (kind === "tab" && destination(item)) return steps.length - 1;
       if (kind === "menu" && item.trigger !== steps.at(-2)?.[2]) return -1;
       if (
         destination(item) &&
@@ -69,7 +83,9 @@ async function navigation(id, scope, route) {
           };
         if (arrived(items)) return { text: intent + " is already open" };
         const next = Math.max(-1, ...items.map(index));
-        if (next <= last) return changed;
+        // Never try another action after a failed step. Only a missing path
+        // in an unchanged document can offer a fresh demonstration.
+        if (next <= last) return { stale: true };
         const choices = items.filter((item) => index(item) === next);
         if (choices.length !== 1)
           return {
@@ -90,7 +106,7 @@ async function navigation(id, scope, route) {
           if (!after || abort.signal.aborted) return changed;
           if (arrived(after)) return { text: "Opened " + intent };
           if (after.some((candidate) => index(candidate) > last)) break;
-          if (attempt === 15) return changed;
+          if (attempt === 15) return { stale: true };
         }
       }
       return changed;
@@ -156,6 +172,7 @@ async function navigation(id, scope, route) {
     if (!live() || !destination({ step: steps.at(-1) || [] })) return close();
     reviewAt = Date.now();
     timeout(12000);
+    chrome.runtime.sendMessage({ reviewLearning: id }).catch(() => {});
     render(
       "Remember how to open " +
         name +
@@ -189,35 +206,37 @@ async function navigation(id, scope, route) {
   ])
     listen(event, () => close());
   window.addEventListener("blur", () => close(), { signal: abort.signal });
+  // A view can autofocus its search box or restore focus to its trigger
+  // after the menu closes. Actual editing and deliberate field clicks cancel.
   listen("focusin", (e) => {
-    if (
-      e.target !== host &&
-      (reviewAt ||
-        e.target.closest(
-          "input,textarea,select,[contenteditable],[role=textbox],iframe",
-        ))
-    )
-      close();
+    if (e.target.closest("input[type=password],[autocomplete],iframe")) close();
   });
-  listen("pointerdown", (e) => {
-    if (
-      e.target !== host &&
-      (reviewAt ||
-        !e.target.closest("button,[role=button],[role=tab],[role=menuitem]"))
-    )
-      close();
-  });
-  let keyboard;
-  async function activate(el) {
+  let pressed, keyboard;
+  function candidate(el) {
     const items = scan();
     const item = items?.find((item) => item.el.contains(el));
+    if (
+      !item ||
+      items.filter((other) => matches(other.step, item.step)).length !== 1
+    )
+      return;
+    return item;
+  }
+  listen("pointerdown", (e) => {
+    if (e.target === host || !e.isTrusted) return;
+    // Press may reveal a menu before click. Resolve against the old root,
+    // but only commit the step for a click on the same control.
+    pressed = candidate(e.target);
+    if (reviewAt || !pressed) close();
+  });
+  listen("pointercancel", () => close());
+  async function activate(item) {
     if (
       !live() ||
       !item ||
       item.open ||
       reviewAt ||
       steps.length >= 3 ||
-      items.filter((other) => matches(other.step, item.step)).length !== 1 ||
       (item.step[0] === "menu") !== (steps.at(-1)?.[0] === "chooser") ||
       (item.trigger && item.trigger !== steps.at(-1)?.[2]) ||
       (!destination(item) && !["pane", "chooser"].includes(item.step[0])) ||
@@ -257,7 +276,7 @@ async function navigation(id, scope, route) {
         document.getElementById(
           e.target.getAttribute("aria-activedescendant"),
         ) || e.target;
-      activate(keyboard);
+      activate(candidate(keyboard));
     } else if (!/^(Tab|Shift|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
       close();
   });
@@ -267,7 +286,10 @@ async function navigation(id, scope, route) {
       keyboard = null;
       return;
     }
-    activate(e.target);
+    const item = pressed;
+    pressed = null;
+    if (!item?.el.contains(e.target)) return close();
+    activate(item);
   });
   return { invitation };
 }

@@ -20,11 +20,13 @@ Only visible controls in the current page or active overlay are considered. The 
 
 ## Learning a hidden view
 
-Run `./install` to register the navigation host alongside the existing hosts, then reload the extension. Try “Open Files”. When Iris cannot find a matching control, it can invite you to show the way. Use the mouse, Tab, arrow keys and Enter in the same document. Iris watches for up to 20 seconds. Click Cancel or say “Cancel” to stop. Switching tabs, leaving the page, interacting with a field or activating an unrelated control ends the demonstration.
+Run `./install` to register the navigation host alongside the existing hosts, then reload the extension. Try “Open Files”. Iris tries existing routes and visible navigation first. Contextual requests still use Haiku when available, including its ordinary visible-page context. If the destination is missing, Iris can invite you to show the way. Use the mouse, Tab, arrow keys and Enter in the same document. Iris watches for up to 20 seconds. Click Cancel or say “Cancel” to stop. Switching tabs, leaving the page, clicking or editing a field or activating an unrelated control ends the demonstration.
+
+Iris displays the invitation and review on screen. With Chrome’s text-to-speech permission it also speaks a generic invitation and question if Chrome reports an idle local English voice with completion events. Only fixed phrases go to speech synthesis. Read the destination name and route in the popup. If speech is busy or unavailable, use the visual prompt. Wait until Iris finishes speaking before answering. Iris ignores speech started during playback to avoid hearing itself, with a ten-second limit if the voice fails to signal completion.
 
 Iris recognizes a pane disclosure, an optional view menu and a named destination. A selected tab or active view opens the review automatically. If the last step has no clear selection signal, say “Done” to review it. Check the labels in the preview and click or say “Yes” within 12 seconds to save. “No” suppresses another invitation for the same command on that site and application while the worker runs. Dismissal, unrelated speech and timeout discard the candidate. Speech that began in the prompt stays with it even if recognition finishes after dismissal.
 
-Repeat the original request to use a saved route. Iris starts with the last visible step it can verify and leaves an active destination alone. It stops if a control is missing, ambiguous, unsafe or fails to reveal the expected next step. Open the view manually if its labels or relationships have changed. Iris cannot verify invisible changes in page behavior. This first version targets short English view names and in-page navigation. It does not replay recorded keys, links, form actions or arbitrary button clicks.
+Repeat the original request to use a saved route. Iris starts with the last visible step it can verify and leaves an active destination alone. It stops if a control is missing, ambiguous, unsafe or fails to reveal the expected next step. When a route goes stale, demonstrate the new path if invited. Yes replaces a personal route or overrides the installed sample, which remains unchanged. After a partial replay, reopen the starting pane state before trying again if you need to teach the whole route. An interruption or unsafe control stops replay. Iris cannot verify invisible changes in page behavior. This first version targets short English view names and in-page navigation. It does not replay recorded keys, links, form actions or arbitrary button clicks.
 
 ### Local storage and sample routes
 
@@ -32,7 +34,7 @@ Both SQLite files use `PRAGMA user_version = 1`. Each row keys a normalized comm
 
 Only Yes writes to `~/.local/share/iris/navigation.db`. The navigation store omits URL paths, field contents, audio, pointer positions and keystrokes. Optional diagnostics still follow the logging settings below. Personal rows take priority over the read-only `knowledge.db` in the checkout. A disabled personal row shadows a shipped command. No configuration edits are required to learn. There is no management interface yet.
 
-Rebuild the samples with `python3 navigation.py --build`. The T3 Code sample uses `http://127.0.0.1:3773` with application name “T3 Code” for Files, Side Chat and Linked Items. The unrelated Observatory fixture uses `https://weather.test` for Forecast. These are exact fixture scopes. Other origins or application names use discovery and personal routes.
+Rebuild the samples with `python3 navigation.py --build`. The T3 Code sample uses `http://127.0.0.1:3773` for Files, Side Chat and Linked Items. It matches application name “T3 Code” or absent application-name metadata on that exact origin. The installed 0.1.17 client lists its name in the web manifest, which Iris does not fetch. Other apps on this same origin without metadata share that scope. The unrelated Observatory fixture uses `https://weather.test` for Forecast. These are exact fixture scopes. Other origins or application names use discovery and personal routes.
 
 ## Other commands
 
@@ -80,7 +82,7 @@ Start with DOM or accessibility summaries. Earlier synthetic trials reached 34/3
 
 Run `./check` after changes to Iris Voice. Keep these three system checks small. They cover toolbar and voice modes, opening and switching tabs, and visible controls on a fictional sidebar and library catalog. The runner calls the toolbar handler, feeds synthetic speech to the local recognizer, and loads the extension in disposable Chromium. It substitutes a recording device for the virtual keyboard and relays its keys only to disposable Chromium. It leaves the real microphone, keyboard and browser session alone.
 
-Run `./check --navigation` to exercise both sample layouts, personal learning, refusal and replay after a Chromium restart. This uses synthetic speech, a disposable home for the real navigation host and locally fulfilled pages. It does not need Haiku.
+Run `./check --navigation` to exercise both sample layouts, personal learning, refusal and replay after a Chromium restart. This uses synthetic speech, a disposable home for the real navigation host and locally fulfilled pages. It stubs Haiku and the speech output API to test contextual selection, ambiguity and audio fallback offline. It does not exercise a physical speaker or microphone.
 
 Run `./check --haiku` for three real requests with fictional data. Check that ambiguity produces a clarification without a click, that a unique status selects the right thread, and that the available book opens via the correct one of two identical buttons.
 
