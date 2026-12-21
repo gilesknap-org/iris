@@ -143,6 +143,9 @@ function editorAction(
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
   );
   const modal = visibleDialog();
+  if (text == null && !focusName)
+    globalThis.irisHintEditors = (root) =>
+      candidates().filter((node) => root.contains(node) && !fieldProblem(node, true));
   const reuse =
     (preferred || learned) &&
     !active.matches("input,textarea,select,iframe,[role=textbox]") &&
@@ -213,9 +216,10 @@ function editorAction(
   }
   const field = el.matches("textarea,input");
   if (!field && !el.isContentEditable) return "control";
-  const fieldProblem = () => {
+  function fieldProblem(el, hint = false) {
+    const field = el.matches("textarea,input");
     const dialog = visibleDialog();
-    if (dialog && (reuse || !dialog.contains(el)))
+    if (dialog && ((!hint && reuse) || !dialog.contains(el)))
       return "A visible dialog is outside the editor. Close it and retry";
     if (
       field
@@ -261,10 +265,10 @@ function editorAction(
         return warning(previous === source ? source : previous + " and " + source);
     }
     if (!visible(el)) return "Editor is covered or outside the visible page";
-  };
+  }
   const blocked = (reason) =>
     text == null && !focusName ? { mode: "blocked", reason } : reason;
-  const problem = fieldProblem();
+  const problem = fieldProblem(el);
   if (problem) return blocked(problem);
   // Only an explicit operation can clear a field. Literal speech is always a string.
   if (clearAll) {
@@ -462,7 +466,7 @@ function editorAction(
       location.href !== old.url ||
       boxes.length !== 1 ||
       boxes[0] !== el ||
-      fieldProblem() ||
+      fieldProblem(el) ||
       read() !== old.initial
     )
       return "focus or destination changed";
@@ -508,7 +512,7 @@ function editorAction(
     document.activeElement !== el ||
     !document.hasFocus() ||
     document.hidden ||
-    fieldProblem() ||
+    fieldProblem(el) ||
     read() !==
       initial.slice(0, before.length) + addition + initial.slice(before.length)
   )
@@ -562,7 +566,7 @@ function editorAction(
         draft.cancel(reason);
         return reason;
       }
-      const problem = fieldProblem();
+      const problem = fieldProblem(el);
       if (problem) return problem;
       if (action === "erase") {
         if (!field && !wholeDraft) {

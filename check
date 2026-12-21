@@ -427,6 +427,15 @@ def run(ctx, audio, haiku, keys):
         feed((b"IRIS-FIXTURE " + words.encode()).ljust(1024, bytes(1)))
         badge(expected)
 
+    def model_rows():
+        return worker.evaluate("""async () => {
+          const [tab] = await chrome.tabs.query({active:true});
+          const [capture] = await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand, args:["open the available book","check"]
+          });
+          return capture.result.rows;
+        }""")
+
     def begin_speech():
         worker.evaluate("""() => {
             const original = captureEditor;
@@ -482,6 +491,42 @@ def run(ctx, audio, haiku, keys):
     badge("ON")
     say("Iris off", "ZZ")
     say("Hey Iris", "ON")
+    # Three navigation hints precede the two eligible fields (DS and DL).
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML("beforeend", `
+            <form>
+              <button type=button>Start</button>
+              <input type=password><input aria-label="Verification code">
+              <textarea readonly></textarea><input disabled>
+              <div contenteditable=true>Fictional prompt draft</div>
+              <textarea>Fictional notes draft</textarea>
+            </form>`);
+        const form = document.querySelector("form");
+        form.querySelector("button").focus();
+        window.edits = [];
+        for (const event of ["click","input","keydown","submit"])
+            form.addEventListener(event, e => { e.preventDefault(); edits.push(event) });
+    }""")
+    for code, selector in [
+        ("delta sierra", "[contenteditable]"),
+        ("delta lima", "textarea:not([readonly])"),
+    ]:
+        phrase("Iris show links")
+        phrase("click " + code)
+        if not page.locator(selector).evaluate("el => el === document.activeElement"):
+            raise SystemExit("Wrong editor hint target")
+    phrase("Iris show links")
+    page.locator("[contenteditable]").evaluate("el => el.ariaReadOnly = 'true'")
+    phrase("click delta sierra", "?")
+    if page.evaluate("""() => [
+        document.querySelector("[contenteditable]").textContent,
+        document.activeElement.value, edits
+    ]""") != ["Fictional prompt draft", "Fictional notes draft", []]:
+        raise SystemExit("Editor hint changed focus, edited a draft or sent input")
+    rows = model_rows()
+    if not rows or "Fictional prompt draft" in str(rows) or "Fictional notes draft" in str(rows):
+        raise SystemExit("Editor drafts exposed in page description")
+    page.locator("form").evaluate("el => el.remove()")
     page.evaluate("""() => {
         const editor = document.createElement("div");
         editor.contentEditable = "true";
@@ -1344,13 +1389,7 @@ def run(ctx, audio, haiku, keys):
     assert not page.get_by_role("status").count()
     assert not page.title()
     # Inspect the actual browser-to-model boundary before enabling the optional call.
-    snapshot = worker.evaluate("""async () => {
-      const [tab] = await chrome.tabs.query({active:true});
-      const [capture] = await chrome.scripting.executeScript({
-        target:{tabId:tab.id}, func:pageCommand, args:["open the available book","check"]
-      });
-      return capture.result.rows;
-    }""")
+    snapshot = model_rows()
     if any(
         marker in str(snapshot)
         for marker in (
@@ -1405,9 +1444,16 @@ def run(ctx, audio, haiku, keys):
     phrase("more fictional notes")
     if not page.locator("textarea").input_value().startswith("Notes again more"):
         raise SystemExit("Catalog preference failed")
+    page.locator("button").first.evaluate("el => el.addEventListener('click', () => el.focus())")
     phrase("Iris show links")
     phrase("click delta foxtrot")
     wait(lambda: page.title()=="A","first eligible duplicate hint")
+    if not page.locator("button").first.evaluate("el => el === document.activeElement"):
+        raise SystemExit("Control hint lost focus to an editor")
+    phrase("Iris show links")
+    phrase("click delta kilo")
+    if not page.locator("textarea").evaluate("el => el === document.activeElement && el.value.startsWith('Notes again more')"):
+        raise SystemExit("Catalog editor hint failed")
     phrase("help")
     phrase("Panels")
     wait(lambda: "No eligible panes in this view." in guide()[0], "library panes")

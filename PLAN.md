@@ -22,7 +22,7 @@ Only visible controls in the current page or active overlay are considered. The 
 
 ## Other commands
 
-Say “Help” for the local guide, then “Panes” or “Controls”, “Back” and “Close help”. “Iris show links” displays Iris’s own two-letter hints for eligible controls for 15 seconds. Say “Click Delta Foxtrot” for DF or “Cancel”. External Vimium integration is unavailable.
+Say “Help” for the local guide, then “Panes” or “Controls”, “Back” and “Close help”. “Iris show links” displays Iris’s own two-letter hints for eligible controls and visible editable text fields for 15 seconds. Selecting a field only focuses it, leaving drafts intact. Protected fields are skipped and field contents stay local. Say “Click Delta Foxtrot” for DF or “Cancel”. External Vimium integration is unavailable.
 
 While Help, a page answer, a clarification question, a list, hints, a choice or a confirmation is open, Iris treats speech as a reply, even if the dialog closes before recognition finishes. Say “Back” to return from a Help topic or dismiss the top level. Say “Scroll down” or “Scroll up” to read a list. For duplicate controls, try “the second one”. Dismiss the dialog before dictating or giving another command.
 
