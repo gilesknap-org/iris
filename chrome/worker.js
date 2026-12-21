@@ -1,4 +1,11 @@
-importScripts("keys.js", "page.js", "editor.js", "history.js");
+importScripts(
+  "keys.js",
+  "page.js",
+  "editor.js",
+  "history.js",
+  "navigation.js",
+  "routes.js",
+);
 // A distinct toolbar symbol when both voice extensions are pinned.
 const icon = new OffscreenCanvas(32, 32);
 const pen = icon.getContext("2d");
@@ -175,6 +182,7 @@ function toggle() {
       return;
     }
     clearDialogue();
+    cancelLearning();
     clearPrompt();
     interruptSend();
     listener.disconnect();
@@ -190,6 +198,7 @@ function toggle() {
     const error = chrome.runtime.lastError?.message;
     if (port !== listener) return;
     clearDialogue();
+    cancelLearning();
     clearPrompt();
     interruptSend();
     listener = undefined;
@@ -206,7 +215,7 @@ function toggle() {
   let retained;
   let interrupted = false;
   let answering;
-  let choosing;
+  let choosing, teaching, replyStart;
   let lastInsertion = 0,
     onset = 0;
   port.onMessage.addListener(
@@ -229,6 +238,15 @@ function toggle() {
       const current = ++revision;
       const active = () => listener === port && current === revision;
       if (speaking) {
+        replyStart = speechStart ?? Date.now();
+        teaching =
+          replyStart <= Math.max(learningClosed, promptEnded, readingUntil)
+            ? "closed"
+            : learning;
+        if (teaching) {
+          editor = null;
+          return status("MIC", "Listening for a learning reply");
+        }
         // The deadline is for starting a reply, not finishing recognition.
         if (dialogue && (speechStart ?? Date.now()) >= dialogue.expires)
           clearDialogue();
@@ -250,6 +268,25 @@ function toggle() {
         editor = captureEditor(speechStart);
         return status("MIC", "Hearing speech…", "#3846b5");
       }
+      if ((teaching || learning) && awake === undefined && !ready) {
+        const session = teaching;
+        teaching = null;
+        if (session && session === learning) {
+          const word =
+            (phrase || draft) &&
+            transcript
+              ?.trim()
+              .toLowerCase()
+              .replace(/[.!?]+$/, "");
+          // Empty VAD segments are noise. Dictation escapes and other
+          // nonempty transcripts must still dismiss the prompt.
+          if (transcript !== "" || phrase !== "")
+            await finishLearning(session, word || "", replyStart);
+          if (session === learning) status("OK", "Learning");
+        } else status("OK", "Learning reply ignored");
+        return;
+      }
+      teaching = null;
       if (answering || confirmation) {
         editor = null;
         const prompt = answering;
@@ -276,6 +313,7 @@ function toggle() {
       editor = null;
       standby = awake === false;
       if (standby || ready || awake) {
+        cancelLearning();
         clearDialogue();
         clearPrompt();
         interruptSend();
@@ -835,8 +873,18 @@ async function navigate(
     context.answer = result.answer;
     return result.text;
   }
+  const session = scope ? null : await lookupNavigation(command, context, id);
+  if (!active()) return;
+  const stored = session?.route.steps;
+  if (stored) {
+    const result = await runNavigation(session, context, active);
+    if (result !== null || !active()) return result;
+    // No step matched and nothing was activated. Try ordinary local
+    // resolution (including links), never a model call on replay.
+    session.route = {};
+  }
   let [first] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
+    target: context.target,
     func: pageCommand,
     args: [command, id, null, request],
   });
@@ -858,7 +906,20 @@ async function navigate(
   }
   if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
-  if (!first.result.rows) return response(first.result);
+  function invite() {
+    if (declined.has(JSON.stringify(session.scope)))
+      throw Error("I can’t locate that destination. Open it manually.");
+    return runNavigation(session, context, active);
+  }
+  const teachable = session && first.result.teachable;
+  if (!first.result.rows) {
+    if (teachable || (session && first.result.category === "pane-missing")) return invite();
+    return response(first.result);
+  }
+  if (stored) {
+    if (teachable) return invite();
+    throw Error("Navigation changed. Check the visible destination.");
+  }
   if (context.localOnly)
     throw Error("Focus the intended editor or say Iris before a page request");
   if (trace) {
@@ -875,7 +936,10 @@ async function navigate(
       rows: first.result.rows,
       application: first.result.application,
     },
-  );
+  ).catch((error) => {
+    if (!teachable) throw error;
+    return ["clarify", "", "Haiku unavailable. Check the Iris native host."];
+  });
   if (!active()) return;
   if (trace) {
     if (!reply[2]?.startsWith("Haiku unavailable"))
@@ -892,5 +956,19 @@ async function navigate(
   });
   if (!last?.result) throw Error("Page changed. Please repeat the request");
   if (trace && last.result.category) trace.category = last.result.category;
+  if (!active()) return;
+  if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
+    // Only show fixed recovery guidance, never arbitrary host/model text.
+    const reason = reply[2];
+    session.route.outage = "Haiku unavailable. " + (
+      reason.includes("CLAUDE_API_KEY") ? "Check CLAUDE_API_KEY in ~/.env." :
+      reason.includes("rate limit") ? "Rate limit reached. Try again shortly." :
+      reason.includes("native host") ? "Check the Iris native host." :
+      "Try again later or use an exact label."
+    );
+    if (declined.has(JSON.stringify(session.scope))) throw Error(session.route.outage);
+    return invite();
+  }
+  if (teachable && last.result.category === "destination-hidden") return invite();
   return response(last.result);
 }

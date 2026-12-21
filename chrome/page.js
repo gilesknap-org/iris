@@ -1,6 +1,6 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
-function pageCommand(command, id, reply, dialogue, revealed) {
+function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   if (
     !document.hasFocus() ||
     document.hidden ||
@@ -80,12 +80,16 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     return { text: command, keepNotice: true };
   }
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
-  previous?.remove();
+  if (id !== "route") previous?.remove();
   const overlays = all(
     document,
     "dialog[open],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[aria-modal=true],:popover-open",
   ).filter(
-    (el) => el !== state.guide?.host && el !== state.hints?.host && visible(el),
+    (el) =>
+      el !== state.learning?.host &&
+      el !== state.guide?.host &&
+      el !== state.hints?.host &&
+      visible(el),
   );
   const root =
     overlays.findLast((el) => el.contains(document.activeElement)) ||
@@ -335,7 +339,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         norm(label(other)) === "close " + norm(caption),
     );
   // A menu beside the views is a place to look, not proof of its contents.
-  // Never activate an Add action to discover what it does.
+  // Only a reviewed route may open a known view chooser.
   const chooser = (el) =>
     el.matches("button,[role=button]") &&
     el.matches("[aria-haspopup=menu],[aria-haspopup=true]") &&
@@ -343,13 +347,14 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     visible(el) &&
     namedPane(el.closest(paneLandmarks)) &&
     /^(add|choose|select|open|show|switch to) (?:a |an |the )?(?:panel |pane )?(?:surface|tab|view)s?$/.test(
-      norm(label(el)),
+      norm(label(el) || (id === "route" && el.innerText) || ""),
     );
-  const viewMenu =
-    root.matches("[role=menu]") &&
-    all(document, "[aria-expanded=true][aria-haspopup]").some(
-      (trigger) => controlled(trigger) === root && chooser(trigger),
-    );
+  const menuTriggers = root.matches("[role=menu]")
+    ? all(document, "[aria-expanded=true][aria-haspopup]").filter(
+        (trigger) => controlled(trigger) === root && chooser(trigger),
+      )
+    : [];
+  const viewMenu = menuTriggers.length === 1;
   const viewStrips = new Set();
   const items = [];
   const candidates = new Set([...all(root, controls), ...text.keys()]);
@@ -383,7 +388,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         ? "link"
         : el.getAttribute("role") || el.localName;
     if (!/^[a-z]{1,20}$/.test(role) || sensitive.test(role)) continue;
-    let reason, visibility, preference, paneControl;
+    let reason, visibility, preference, paneControl, kind;
     const row = { role, label: title.slice(0, 150) };
     if (region)
       row.region = clean(
@@ -481,10 +486,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         view && region === paneRegion ? "" : row.region,
         view ? paneLabel.split(":")[0] : paneLabel,
       ].join(" ");
-      const sensitiveContext =
-        /\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i.test(
-          context,
-        );
+      const sensitiveArea =
+        /\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i;
+      const sensitiveContext = sensitiveArea.test(context);
       visibility =
         (panelButton || panel.test(effect)) &&
         !sensitiveContext &&
@@ -566,6 +570,34 @@ function pageCommand(command, id, reply, dialogue, revealed) {
             context,
           )) &&
         !reason;
+      // Only return live elements to the in-document route runner. A menu
+      // disclosure may say "Add a view", but no other Add action qualifies.
+      if (
+        id === "route" && !sensitiveContext && !link && !el.form &&
+        !el.closest("form,[aria-disabled=true],:disabled,[aria-checked]") &&
+        !el.matches("[type=submit],[type=reset],[role=switch],[formaction],[form]") &&
+        !el.closest("[role=form],[role=switch],[role=checkbox],[role=radio]") &&
+        name !== null && !unsafeReference(el) &&
+        !danger.test(norm(description)) &&
+        !sensitiveArea.test(
+          description + " " + el.getAttribute("aria-description"),
+        )
+      ) {
+        if (chooser(el) && /^(true|false)$/.test(el.getAttribute("aria-expanded")) &&
+            !danger.test(norm([el.title, el.getAttribute("aria-description")].join(" "))) &&
+            !danger.test(norm(el.textContent).replace(/^add /, "")))
+          kind = "chooser";
+        else if (row.navigable && visibility && !danger.test(norm(context)) &&
+                 !danger.test(norm(el.textContent)) &&
+                 !closesPane(title)) {
+          if (menuView) kind = "menu";
+          else if (groupedDestination) kind = "group";
+          else if (view) kind = "view";
+          else if (role === "tab") kind = "tab";
+          else if (role === "button" && panel.test(effect) && row.on !== undefined &&
+                   !el.hasAttribute("aria-haspopup")) kind = "pane";
+        }
+      }
       if (!row.navigable && !reason) {
         if (
           (groupedDestination || view) &&
@@ -585,8 +617,22 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     ]);
     items.push({
       el, row, rect, group, region, identity, title, reason, visibility, preference,
-      paneControl,
+      paneControl, kind,
     });
+  }
+  if (id === "route") {
+    if (root !== document.body && !viewMenu) return;
+    // A known label that now fails the safety checks is a veto, not an
+    // invitation to bypass it with another control or a new recording.
+    if (routeSteps && items.some(({ kind, row, reason }) =>
+      !kind && reason && routeSteps.some(([, , name]) => name === norm(row.label))
+    )) return;
+    return items.filter(({ kind }) => kind).map(({ el, kind, row }) => ({
+      el, step: [kind, row.role, norm(row.label)],
+      trigger: viewMenu && norm(label(menuTriggers[0]) || menuTriggers[0].innerText),
+      open: row.on === true || (row.selected && row.on !== false &&
+        (!controlled(el) || rendered(controlled(el)))),
+    }));
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
   const chosen = items
@@ -1763,14 +1809,17 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           return activate(group[position(numbered[1])]);
       }
     }
+    const teachable = opening && !danger.test(command) && root === document.body &&
+      !/^(first|second|third|fourth|fifth|next|previous) /.test(target) &&
+      !items.some(({ row }) => row.navigable !== undefined && norm(row.label) === target);
     if (!entries.length)
-      return notice("No visible controls or readable text.", true);
+      return { ...notice("No visible controls or readable text.", true), teachable };
     state.snapshot = snapshot;
     setTimeout(() => {
       if (state.snapshot === snapshot) delete state.snapshot;
     }, 20000);
     if (new TextEncoder().encode(JSON.stringify(rows)).length > 63000)
-      return notice("Too many controls. Narrow the view and try again.", true);
+      return { ...notice("Too many controls. Narrow the view and try again.", true), teachable };
     const app = document
       .querySelector('meta[name="application-name"]')
       ?.content.trim();
@@ -1778,7 +1827,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       app && /^[a-z][a-z -]{0,30}$/i.test(app) && !sensitive.test(app)
         ? app
         : undefined;
-    return { rows, application };
+    return { rows, application, teachable };
   }
   const prior = state.snapshot;
   if (prior?.id !== id) return;
