@@ -817,6 +817,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 page.locator(button).click()
             phrase("done")
             popup("Remember how")
+            for sound in ("Mm.", "umm", "Ah!", "Hmm?"):
+                phrase(sound, "ON")
+                popup("Remember how")
+                assert worker.evaluate("!!learning")
             phrase("dictate yes")
             assert not db.exists()
             layout(app="Dismiss")
@@ -1210,6 +1214,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.wait_for_timeout(2100)
     if rich.inner_text() != "keep this draft" or page.evaluate("sent") != delays:
         raise SystemExit("Standalone mumble changed or sent the draft")
+    rich.fill("")
+    phrase("dictate hmm", "2s")
+    phrase("wait")
+    if rich.inner_text() != "hmm":
+        raise SystemExit("Explicit dictation lost a standalone mumble")
     rich.fill("")
     for words in ["Hmm, let me think", "Umm, I’ll check", "yes", "no", "uh-huh"]:
         phrase(words, "2s")
@@ -3394,6 +3403,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
         content, _, fits, _, _ = guide()
         if not fits or not content.startswith("Iris · " + topic.title()):
             raise SystemExit(f"Missing or clipped {topic} topic")
+        if topic == "navigation" and not all(example in content for example in (
+                "Go back", "Go forward", "Scroll to start", "Scroll to end", "Learning a route", "Done")):
+            raise SystemExit("Incomplete navigation help")
         if topic == "aliases" and not all(example in content for example in (
                 "Iris show panels", "Hit F2", "Iris click Plan and budget", "Wait, Cancel and Send it")):
             raise SystemExit("Missing alternative vocabulary")
@@ -3417,7 +3429,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         raise SystemExit("Overview should use one complete example per action")
     for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
                     "Cancel all", "In dialogs only", "Haiku", "Iris off", "Next tab",
-                    "Iris show controls"]:
+                    "Go back", "Go forward", "Scroll to start", "Scroll to end", "Iris show controls"]:
         if example not in guide()[0]:
             raise SystemExit("Missing command " + example)
     for example in ("Click Settings", "Open Notifications", "Focus Search", "Expand Details",

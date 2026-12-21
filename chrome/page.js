@@ -912,9 +912,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ["Previous tab", "Switch left"],
         ["Scroll down", "Move down the page"],
         ["Scroll up", "Move up the page"],
-        ["Click Settings", "Use a visible label"],
-        ["Open Notifications", "Open a view"],
-        ["Expand Details", "Reveal a section"],
+        ["Scroll to start", "Jump to the top"],
+        ["Scroll to end", "Jump to the bottom"],
+        ["Go back", "Previous page"],
+        ["Go forward", "Next page in history"],
         ["Open second project", "Choose by position"],
         ["Switch project to Atlas", "Name before a comma"],
       ]],
@@ -932,6 +933,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       ["Focus & controls", ["Controls"], [
         ["Iris show controls", "List clickable labels"],
         ["Iris show panes", "List views and states"],
+        ["Click Settings", "Use a visible label"],
+        ["Open Notifications", "Open a view"],
+        ["Expand Details", "Reveal a section"],
         ["Focus Search", "Pick a field by label"],
         ["Tab", "Focus the next control"],
         ["Shift Tab", "Focus the previous control"],
@@ -1002,11 +1006,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ]],
       ],
       Navigation: [
-        ["Browser tabs", [
+        ["Browser tabs & history", [
           ["Open a new tab", "Open a blank tab in this window."],
           ["Open a new tab to example dot org", "One HTTPS domain, without a path."],
           ["Next tab", "Move one browser tab to the right."],
           ["Previous tab", "Move one browser tab to the left."],
+          ["Go back", "Visit the previous page in this tab."],
+          ["Go forward", "Move ahead in this tab’s history."],
+        ]],
+        ["Scrolling", [
+          ["Scroll to start", "Jump to the top of the page or pane."],
+          ["Scroll to end", "Jump to the bottom of the page or pane."],
           ["Scroll up", "Read earlier content."],
           ["Scroll down", "Read further down the page."],
         ]],
@@ -1015,6 +1025,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Click Settings", "If asked, say “second”."],
           ["Switch project to Atlas", "Match the name before a comma."],
           ["Open second project", "Use first through fifth in a uniform Projects region."],
+        ]],
+        ["Learning a route", [
+          ["Open Notifications", "If invited, show the steps with the mouse or keyboard."],
+          ["Done", "Finish demonstrating if Iris hasn’t detected the destination."],
+          ["Yes", "Save the previewed route. Say No to discard it."],
         ]],
         ["Panes & settings", [
           ["Expand Details", "Reveal a named view."],
@@ -1134,7 +1149,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       @media(min-width:1150px){
         main:not(.detail){grid-template-columns:repeat(3,minmax(0,1fr))}
         section{font-size:clamp(14px,1.7dvh,15px);line-height:1.25}
-        p{padding:clamp(1px,1dvh - 6px,4px) 0}
+        p{padding:clamp(.75px,1dvh - 6.5px,4px) 0}
         aside{padding:clamp(7px,3dvh - 14px,14px) 14px}
         nav{padding:8px 16px}article{padding:8px 12px}footer,small{margin-top:5px}h2{margin-bottom:4px}main{gap:9px}
       }
