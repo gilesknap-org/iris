@@ -105,6 +105,7 @@ async function runNavigation(session, context, active) {
     })
     .catch(() => []);
   if (frame?.result?.stale && active()) {
+    if (!frame.result.prefix) return null;
     if (declined.has(JSON.stringify(scope)))
       throw Error("Navigation changed. Open the view manually.");
     return runNavigation(

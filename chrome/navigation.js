@@ -44,6 +44,7 @@ async function navigation(id, scope, route) {
   if (route.steps) {
     const steps = route.steps;
     const end = steps.at(-1);
+    const key = JSON.stringify([scope, steps]);
     if (
       !end ||
       !destination({ step: end }) ||
@@ -97,6 +98,18 @@ async function navigation(id, scope, route) {
             error: "Several controls match. Open the intended one manually.",
           };
         const item = choices[0];
+        // After an ineffective intermediate activation, a repeat request
+        // from the same document can teach the missing step instead.
+        const failed = state.failedNavigation;
+        if (failed?.key === key && failed.index >= next && !item.open) {
+          const pane = items.find(
+            (entry) =>
+              entry.step[0] === "pane" &&
+              entry.open &&
+              matches(entry.step, steps[0]),
+          );
+          return { stale: true, prefix: pane ? [steps[0]] : [] };
+        }
         if (item.open) {
           // Keep a verified pane prefix in the preview when reteaching
           // the rest of a route. Never toggle the open pane closed.
@@ -107,7 +120,7 @@ async function navigation(id, scope, route) {
         // Only the demonstrated control gets its observed activation phase.
         // A shorter alternative (e.g. a tab instead of a menu) uses click.
         const phase = matches(item.step, steps[next]) && steps[next][3];
-        if (phase === "mousedown" || phase === "pointerdown") {
+        function press(phase) {
           const EventClass = phase === "mousedown" ? MouseEvent : PointerEvent;
           ownPress = new EventClass(phase, {
             bubbles: true,
@@ -118,8 +131,29 @@ async function navigation(id, scope, route) {
             isPrimary: true,
             view: window,
           });
-          item.el.dispatchEvent(ownPress);
+          const proceed = item.el.dispatchEvent(ownPress);
           ownPress = null;
+          return proceed;
+        }
+        if (phase === "mousedown" || phase === "pointerdown") press(phase);
+        else if (phase === "focus" && item.step[0] === "tab")
+          item.el.focus({ preventScroll: true });
+        else if (phase === "press" && item.step[0] === "chooser") {
+          // Keyboard-opened menus may have no click handler. Send the mouse
+          // compatibility event only while this same chooser remains closed.
+          if (press("pointerdown")) {
+            await wait();
+            const current = scan()?.filter((entry) =>
+              matches(entry.step, item.step),
+            );
+            if (
+              !abort.signal.aborted &&
+              current?.length === 1 &&
+              current[0].el === item.el &&
+              !current[0].open
+            )
+              press("mousedown");
+          }
         } else item.el.click();
         last = next;
         const unverified = {
@@ -134,7 +168,13 @@ async function navigation(id, scope, route) {
           if (!after || abort.signal.aborted) return unverified;
           if (arrived(after)) return { text: "Opened " + intent };
           if (after.some((candidate) => index(candidate) > last)) break;
-          if (attempt === 15) return unverified;
+          if (attempt === 15) {
+            if (last < steps.length - 1) {
+              state.failedNavigation = { key, index: last };
+              unverified.error += " Repeat the request to show me how.";
+            }
+            return unverified;
+          }
         }
       }
       return changed;
@@ -172,6 +212,7 @@ async function navigation(id, scope, route) {
   function close(answer) {
     if (abort.signal.aborted) return;
     const save = answer === "yes" && reviewAt && live();
+    if (save) delete state.failedNavigation;
     abort.abort();
     clearTimeout(timer);
     host.remove();
@@ -296,8 +337,18 @@ async function navigation(id, scope, route) {
     render("Learning · Say Done to review", ["Cancel"]);
   }
   listen("keydown", (e) => {
+    if (reviewAt && e.key === "Shift") return;
+    if (reviewAt && e.isTrusted && e.key === "Tab") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const [yes, no] = shadow.querySelectorAll("button");
+      const current = shadow.activeElement;
+      (current ? (current === yes ? no : yes) : e.shiftKey ? no : yes).focus();
+      return;
+    }
     if (e.target === host) {
       if (e.key === "Escape") close();
+      if (reviewAt) e.stopImmediatePropagation();
       return;
     }
     if (reviewAt && ["Enter", "Escape", " "].includes(e.key)) {
@@ -313,17 +364,53 @@ async function navigation(id, scope, route) {
     )
       return close();
     if (["Enter", " "].includes(e.key) && e.isTrusted) {
-      keyboard =
+      keyboard = candidate(
         document.getElementById(
           e.target.getAttribute("aria-activedescendant"),
-        ) || e.target;
-      activate(candidate(keyboard));
+        ) || e.target,
+      );
+      // A chooser that opens directly on keydown needs a press. Native
+      // keyboard clicks below replace this hint before recording continues.
+      if (keyboard?.step[0] === "chooser") keyboard.step.push("press");
+      activate(keyboard);
+    } else if (
+      e.isTrusted &&
+      /^Arrow/.test(e.key) &&
+      e.target.closest("[role=tablist]")
+    ) {
+      const list = e.target.closest("[role=tablist]");
+      const tab = scan()?.find(
+        (item) =>
+          item.step[0] === "tab" &&
+          destination(item) &&
+          !item.open &&
+          list.contains(item.el),
+      );
+      if (tab)
+        setTimeout(() => {
+          if (
+            abort.signal.aborted ||
+            reviewAt ||
+            document.activeElement !== tab.el
+          )
+            return;
+          const selected = candidate(tab.el);
+          if (selected?.open && matches(tab.step, selected.step)) {
+            tab.step.push("focus");
+            activate(tab);
+          }
+        }, 0);
     } else if (!/^(Tab|Shift|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
       close();
   });
   listen("click", (e) => {
     if (e.target === host || !e.isTrusted) return;
-    if (e.detail === 0 && keyboard?.contains(e.target)) {
+    if (e.detail === 0 && keyboard?.el.contains(e.target)) {
+      if (
+        keyboard.step[3] === "press" &&
+        !keyboard.el.matches("[aria-expanded=true]")
+      )
+        keyboard.step.pop();
       keyboard = null;
       return;
     }

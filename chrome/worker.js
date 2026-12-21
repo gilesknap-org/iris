@@ -246,7 +246,10 @@ function toggle() {
               ?.trim()
               .toLowerCase()
               .replace(/[.!?]+$/, "");
-          await finishLearning(session, word || "", replyStart);
+          // Empty VAD segments are noise. Dictation escapes and other
+          // nonempty transcripts must still dismiss the prompt.
+          if (transcript !== "" || phrase !== "")
+            await finishLearning(session, word || "", replyStart);
           if (session === learning) status("OK", "Learning");
         } else status("OK", "Learning reply ignored");
         return;
@@ -802,7 +805,14 @@ async function navigate(
   }
   const session = scope ? null : await lookupNavigation(command, context, id);
   if (!active()) return;
-  if (session?.route.steps) return runNavigation(session, context, active);
+  const stored = session?.route.steps;
+  if (stored) {
+    const result = await runNavigation(session, context, active);
+    if (result !== null || !active()) return result;
+    // No step matched and nothing was activated. Try ordinary local
+    // resolution (including links), never a model call on replay.
+    session.route = {};
+  }
   let [first] = await chrome.scripting.executeScript({
     target: context.target,
     func: pageCommand,
@@ -835,6 +845,10 @@ async function navigate(
   if (!first.result.rows) {
     if (teachable || (session && first.result.category === "pane-missing")) return invite();
     return response(first.result);
+  }
+  if (stored) {
+    if (teachable) return invite();
+    throw Error("Navigation changed. Check the visible destination.");
   }
   if (context.localOnly)
     throw Error("Focus the intended editor or say Iris before a page request");
