@@ -303,6 +303,27 @@ function editorAction(
   if (indirect && field && el.selectionStart !== el.selectionEnd)
     return "selection";
   const read = () => (field ? el.value : el.innerText);
+  const currentCaret = () => [
+    ...(field
+      ? [el.selectionStart, el.selectionEnd, el.selectionDirection]
+      : []),
+    selection.anchorNode,
+    selection.anchorOffset,
+    selection.focusNode,
+    selection.focusOffset,
+  ];
+  const caret = currentCaret();
+  const reserve = (reason) => {
+    globalThis.irisEnter?.release();
+    const release = () => {
+      el.removeEventListener("input", release);
+      clearTimeout(timer);
+      if (globalThis.irisEnter?.id === id) delete globalThis.irisEnter;
+    };
+    const timer = setTimeout(release, 120000);
+    globalThis.irisEnter = { id, el, reason, text: read(), release };
+    el.addEventListener("input", release);
+  };
   const prepareEnter = () => {
     for (const popup of document.querySelectorAll(
       "dialog[open],[aria-modal=true],[role=listbox]",
@@ -322,21 +343,20 @@ function editorAction(
     // Keep the reservation local and release it on the next edit.
     const previous = globalThis.irisEnter;
     if (previous?.el === el && previous.text === read())
-      return "Enter already requested for this text";
-    previous?.release();
-    const release = () => {
-      el.removeEventListener("input", release);
-      clearTimeout(timer);
-      if (globalThis.irisEnter?.id === id) delete globalThis.irisEnter;
-    };
-    const timer = setTimeout(release, 120000);
-    globalThis.irisEnter = { id, el, text: read(), release };
-    el.addEventListener("input", release);
+      return previous.reason || "Enter already requested for this text";
+    reserve();
     return true;
   };
   if (text?.sendNow === true) {
     if (indirect || !globalThis.irisKeys?.valid(id))
       return "Focus or input changed";
+    if (caret.some((value, i) => value !== globalThis.irisCaret.caret[i]))
+      return "caret changed";
+    const tracked = globalThis.irisDraft;
+    if (tracked?.el === el && tracked.recoveryOnly && tracked.text === read()) {
+      const reason = tracked.check();
+      if (reason) return reason;
+    }
     if (globalThis.irisCaret.initial !== read()) return "content changed";
     if (field ? el.selectionStart !== el.selectionEnd : !selection.isCollapsed)
       return "Deselect the text before saying Send it";
@@ -352,16 +372,17 @@ function editorAction(
     }
     return prepareEnter();
   }
-  const currentCaret = () => [
-    ...(field
-      ? [el.selectionStart, el.selectionEnd, el.selectionDirection]
-      : []),
-    selection.anchorNode,
-    selection.anchorOffset,
-    selection.focusNode,
-    selection.focusOffset,
-  ];
-  const caret = currentCaret();
+  const interruption = (event) => {
+    if (!event) return "expired capture";
+    if (event.type === "submit") return "form submission attempted";
+    if (event.type === "keydown") return "keyboard activity";
+    if (event.type === "pointerdown") return "pointer activity";
+    if (event.type === "selectionchange") return "caret changed";
+    if (/input/.test(event.type)) return "content changed";
+    if (["blur", "focusin", "visibilitychange"].includes(event.type))
+      return "focus changed";
+    return "destination changed";
+  };
   if (text == null && !focusName) {
     globalThis.irisCaret?.abort?.abort();
     // A page can clear the editor without an input event before the next Tab.
@@ -418,13 +439,7 @@ function editorAction(
       if (globalThis.irisCaret?.id === id)
         globalThis.irisCaret = {
           id,
-          reason: !event
-            ? "expired capture"
-            : event.type === "selectionchange"
-              ? "selection changed"
-              : /input/.test(event.type)
-                ? "content changed"
-                : "interrupted by " + event.type,
+          reason: interruption(event),
         };
     };
     for (const event of ["blur", "beforeinput", "input", "keydown"])
@@ -497,6 +512,7 @@ function editorAction(
     previous.url === location.href &&
     previous.text === initial &&
     previous.id === retainedId &&
+    !previous.recoveryOnly &&
     !previous.check() &&
     previous.end === before.length;
   const wholeDraft = continuing ? previous.wholeDraft : !initial;
@@ -506,17 +522,21 @@ function editorAction(
   if (!document.execCommand("insertText", false, addition))
     return "insertion rejected";
   const end = before.length + addition.length;
+  const uncertain = (status) => {
+    reserve("Check the insertion and send manually");
+    return status;
+  };
+  if (location.href !== old.url || document.activeElement !== el)
+    return uncertain("moved");
+  if (!collapsed) return uncertain("replacement");
   if (
-    !collapsed ||
-    location.href !== old.url ||
-    document.activeElement !== el ||
     !document.hasFocus() ||
     document.hidden ||
     fieldProblem(el) ||
     read() !==
-      initial.slice(0, before.length) + addition + initial.slice(before.length)
+    initial.slice(0, before.length) + addition + initial.slice(before.length)
   )
-    return "unverified";
+    return uncertain("unverified");
   if (background && !reuse) return "background";
   // A fresh, verified insertion in the focused editor starts its own timer.
   // Existing text in an indirectly selected editor still requires explicit send.
@@ -560,15 +580,24 @@ function editorAction(
       abort.abort();
       if (globalThis.irisDraft === draft) globalThis.irisDraft = { id, reason };
     },
+    pause(reason) {
+      draft.paused = reason;
+      if (reason === "focus changed" || reason === "caret changed")
+        draft.recoveryOnly = true;
+    },
     finish(action) {
       const reason = draft.check();
       if (reason) {
-        draft.cancel(reason);
+        if (reason === "focus changed" || reason === "caret changed")
+          draft.pause(reason);
+        else draft.cancel(reason);
         return reason;
       }
       const problem = fieldProblem(el);
       if (problem) return problem;
       if (action === "erase") {
+        if (draft.recoveryOnly)
+          return "Focus or caret moved. Review and remove text manually";
         if (!field && !wholeDraft) {
           // Only select the verified dictation, never the surrounding rich text.
           // Rendered line breaks or embedded objects can make offsets ambiguous.
@@ -606,24 +635,38 @@ function editorAction(
     },
   };
   globalThis.irisDraft = draft;
+  const navigationKey = (event) => {
+    if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) return true;
+    if (event.ctrlKey || event.altKey || event.metaKey) return false;
+    return [
+      "Tab", "Escape", "Home", "End", "PageUp", "PageDown",
+      "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+    ].includes(event.key);
+  };
   const invalidate = (event) => {
-    const reason =
-      event.type === "selectionchange"
-        ? "caret changed"
-        : /input/.test(event.type)
-          ? "content changed"
-          : event.type;
-    if (event.type === "selectionchange" && atEnd()) return;
-    // Stop the countdown immediately. A click or intercepted Tab can leave
-    // the same draft intact. Actual focus, caret and content changes still cancel it.
-    highlight?.cancel();
+    // A page can handle submit itself and leave the draft text unchanged.
     if (
-      event.type === "pointerdown" ||
-      (event.type === "keydown" && ["Tab", "Escape"].includes(event.key))
+      event.type === "submit" &&
+      event.target !== (field ? el.form : el.closest("form"))
     )
-      draft.paused = reason;
+      return;
+    if (event.type === "selectionchange" && atEnd()) return;
+    // Focus transitions can move the selection too. Never re-arm the timer.
+    // Only a fresh command can use the snapshot after checking it again.
+    highlight?.cancel();
+    if (event.type === "submit") reserve("form submission attempted");
+    if (event.type === "keydown" && event.key === "Enter" && document.activeElement === el)
+      reserve("Enter already requested for this text");
+    const notify = armed && !draft.paused;
+    const reason =
+      event.type === "keydown" && navigationKey(event)
+        ? "navigation key"
+        : interruption(event);
+    if (["focus changed", "caret changed", "pointer activity", "navigation key"].includes(reason))
+      draft.pause(reason);
     else draft.cancel(reason);
-    chrome.runtime.sendMessage({ cancelledDraft: id, reason }).catch(() => {});
+    if (notify)
+      chrome.runtime.sendMessage({ cancelledDraft: id, reason }).catch(() => {});
   };
   for (const event of [
     "keydown",
@@ -631,6 +674,7 @@ function editorAction(
     "beforeinput",
     "input",
     "selectionchange",
+    "submit",
     "visibilitychange",
     "pagehide",
     "popstate",

@@ -848,6 +848,8 @@ def run(ctx, audio, haiku, keys):
         "document.querySelector('textarea').focus()",
         "document.querySelector('textarea').focus(); el.focus()",
         "el.setAttribute('aria-readonly', 'true')",
+        "getSelection().collapse(el.firstChild, 0)",
+        "document.querySelector('textarea').focus(); el.innerText='changed'; el.focus(); getSelection().collapse(el,1)",
         "history.pushState({}, '', '#other')",
     ]:
         rich.fill("held example")
@@ -858,6 +860,49 @@ def run(ctx, audio, haiku, keys):
     if delivered != before:
         raise SystemExit("Enter sent to an unsafe or changed destination")
     notes.fill("")
+    delays = page.evaluate("sent")
+    rich.fill("")
+    phrase("recover this draft", "2s")
+    page.locator("textarea").click()
+    badge("OK")
+    title = worker.evaluate("chrome.action.getTitle({})")
+    if "already sent" not in title or "unchanged dictation" not in title:
+        raise SystemExit("Missing click recovery guidance")
+    phrase("send it", "?")
+    title = worker.evaluate("chrome.action.getTitle({})")
+    if "empty" not in title.lower():
+        raise SystemExit("Missing focus recovery advice")
+    begin_speech()
+    rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
+    phrase("finish:send it", "?")
+    if "focus" not in worker.evaluate("chrome.action.getTitle({})").lower():
+        raise SystemExit("Missing command verification diagnosis")
+    page.wait_for_timeout(2100)
+    if rich.inner_text() != "recover this draft" or page.evaluate("sent") != delays:
+        raise SystemExit("Refocus changed or sent the draft")
+    phrase("send it")
+    phrase("send it", "?")
+    if len(page.evaluate("sent")) != len(delays) + 1:
+        raise SystemExit("Expected one explicit Enter on the recovered draft")
+    delays = page.evaluate("sent")
+    rich.evaluate("""el => {
+        const form = el.closest("form");
+        form.insertAdjacentHTML("beforeend", '<button type="submit">Post</button>');
+        window.submissions = 0;
+        form.onsubmit = event => { event.preventDefault(); window.submissions++; };
+    }""")
+    rich.fill("")
+    phrase("post this draft", "2s")
+    page.locator("form button").click()
+    badge("OK")
+    rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
+    phrase("send it", "?")
+    if "Form submission attempted" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing manual submission warning")
+    if (page.evaluate("submissions") != 1 or rich.inner_text() != "post this draft"
+            or page.evaluate("sent") != delays):
+        raise SystemExit("Repeated or changed a manually submitted draft")
+    page.locator("form button").evaluate("el => el.remove()")
     page.locator("textarea").focus()
     page.set_viewport_size({"width": 460, "height": 340})
     page.evaluate("""() => {
@@ -1108,7 +1153,7 @@ def run(ctx, audio, haiku, keys):
     if not any(e.get("command") == "next tab" for e in events) or not any(
         e["route"] == "dictation"
         and "think" in e["heard"]
-        and e["response"] == "Pressed Enter" and e.get("schedule") == "Enter scheduled"
+        and e["response"].startswith("Enter dispatched") and e.get("schedule") == "Enter scheduled"
         for e in events
     ):
         raise SystemExit(
@@ -1477,6 +1522,88 @@ def run(ctx, audio, haiku, keys):
     check_fallback(page.locator("button").first)
     overlap(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
+    notes_box = page.locator("textarea")
+    notes_box.evaluate("""el => {
+        window.enters = [];
+        el.onkeydown = e => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                enters.push([e.ctrlKey, e.altKey, e.shiftKey, e.metaKey]);
+            }
+        };
+    }""")
+    for shortcuts in [False, True]:
+        notes_box.fill("")
+        if shortcuts:
+            phrase("Control A")
+            phrase("Alt F")
+        phrase("ordinary notes", "2s")
+        badge("OK")
+        if "Enter dispatched" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Expected dispatch feedback despite intercepted Enter")
+        phrase("send it", "?")
+        phrase("more notes", "2s")
+        notes_box.evaluate("el => document.querySelector('button').focus()")
+        badge("OK")
+        notes_box.focus()
+        page.wait_for_timeout(2100)
+        if len(page.evaluate("enters")) != (3 if shortcuts else 1):
+            raise SystemExit("Refocus resumed the countdown")
+        phrase("send it")
+        phrase("send it", "?")
+        if notes_box.input_value() != "ordinary notes more notes":
+            raise SystemExit("Unexpected change to recovered notes")
+    if page.evaluate("enters") != [[False] * 4] * 4:
+        raise SystemExit("Missing, repeated or modified Enter after shortcuts")
+    phrase("Control A")
+    phrase("Alt F")
+    if notes_box.evaluate("el => [el.selectionStart,el.selectionEnd]") != [0, len("ordinary notes more notes")]:
+        raise SystemExit("Shortcuts did not preserve the selection")
+    phrase("replacement notes", "?")
+    if "Selection replaced" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing selection replacement diagnosis")
+    phrase("send it", "?")
+    if notes_box.input_value() != "replacement notes":
+        raise SystemExit("Lost replacement text")
+    notes_box.evaluate("el => el.addEventListener('input', () => el.value += '!', {once:true})")
+    phrase("extra notes", "?")
+    if "Could not verify inserted text" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing post-insertion diagnosis")
+    phrase("send it", "?")
+    if notes_box.input_value() != "replacement notes extra notes!" or len(page.evaluate("enters")) != 4:
+        raise SystemExit("Unverified insertion changed or sent")
+    # Use real focus traversal and caret keys, then intercept manual Enter
+    # without changing the text, just as an app handling submission might.
+    notes_box.evaluate("el => el.insertAdjacentHTML('afterend','<button id=next>Next</button>')")
+    notes_box.fill("")
+    phrase("keyboard return", "2s")
+    page.keyboard.press("Tab")
+    badge("OK")
+    if "already sent" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing Tab recovery guidance")
+    if not page.locator("#next").evaluate("el => el === document.activeElement"):
+        raise SystemExit("Tab did not leave the editor")
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Alt")
+    page.keyboard.press("Home")
+    phrase("send it", "?")
+    page.keyboard.press("End")
+    phrase("send it")
+    if len(page.evaluate("enters")) != 5:
+        raise SystemExit("Keyboard return lost the unchanged draft")
+    for key in ["Enter", "Control+Enter"]:
+        notes_box.fill("")
+        phrase("manual submission", "2s")
+        page.keyboard.press("ArrowLeft")
+        badge("OK")
+        page.keyboard.press("End")
+        page.keyboard.press(key)
+        phrase("send it", "?")
+    if page.evaluate("enters")[5:] != [[False] * 4, [True, False, False, False]]:
+        raise SystemExit("Repeated manual Enter after pausing")
+    page.locator("#next").evaluate("el => el.remove()")
+    notes_box.evaluate("el => el.onkeydown = null")
+    notes_box.fill("")
     page.keyboard.type("Existing notes")
     phrase("new dictation", "2s")
     phrase("cancel")
