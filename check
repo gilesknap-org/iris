@@ -673,11 +673,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 popup("Remember how")
                 phrase("no")
             layout(app="Keyboard")
+            draft = page.locator("textarea")
+            draft.evaluate("el => document.body.append(el)")
+            draft.focus()
             phrase("open files", "?")
-            for key in ["Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
+            for key in ["Shift+Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
                 page.keyboard.press(key)
             popup("Remember how")
             phrase("no")
+            assert draft.input_value() == "Unsent draft"
             layout(app="Decline")
             page.evaluate("""() => {
               pick.onmousedown=pick.onclick; pick.onclick=null;

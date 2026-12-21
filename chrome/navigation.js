@@ -346,7 +346,7 @@ async function navigation(id, scope, route) {
     render("Learning · Say Done to review", ["Cancel"]);
   }
   listen("keydown", (e) => {
-    if (reviewAt && e.key === "Shift") return;
+    if (e.key === "Shift") return;
     if (reviewAt && e.isTrusted && e.key === "Tab") {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -409,7 +409,7 @@ async function navigation(id, scope, route) {
             activate(tab);
           }
         }, 0);
-    } else if (!/^(Tab|Shift|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
+    } else if (!/^(Tab|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
       close();
   });
   listen("click", (e) => {
