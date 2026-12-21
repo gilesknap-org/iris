@@ -1065,19 +1065,31 @@ def run(ctx, audio, haiku, keys):
       document.body.insertAdjacentHTML("beforeend",'<button aria-pressed="false" onclick="this.ariaPressed=true;this.nextSibling.hidden=false">Toggle project details panel</button><button hidden>View history</button><button disabled>Open forbidden</button>');
     }""")
     phrase("help", "OK")
-    def guide():
-        return worker.evaluate("""async () => {
+    def guide(button=None):
+        return worker.evaluate("""async name => {
           const [tab]=await chrome.tabs.query({active:true});
-          const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+          const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},args:[name],func:name=>{
             const host=globalThis.irisPage?.guide?.host;
             if (!host) return "";
             const root=chrome.dom.openOrClosedShadowRoot(host);
             const body=root.querySelector("article");
-            return [root.querySelector("section").innerText,body.scrollHeight<=body.clientHeight];
+            if (name) {
+              const b=[...root.querySelectorAll("button")].find(b=>b.textContent===name);
+              b.scrollIntoView({block:"nearest"});
+              const r=b.getBoundingClientRect();
+              return [r.x+r.width/2,r.y+r.height/2];
+            }
+            const rows = {};
+            for (const card of body.querySelectorAll("main > aside"))
+              rows[card.offsetTop] = (rows[card.offsetTop] || 0) + 1;
+            return [root.querySelector("section").innerText,body.scrollHeight<=body.clientHeight,
+                    body.scrollWidth<=body.clientWidth,body.scrollTop,Object.values(rows)];
           }});
           return frame.result;
-        }""")
-    wait(lambda: guide() and guide()[1], "compact help index")
+        }""", button)
+    wait(lambda: guide() and "Iris show controls" in guide()[0], "command reference")
+    if guide()[1] or not guide()[2]:
+        raise SystemExit("Narrow Help should scroll vertically only")
     for words in ["pains", "Panels", "panes"]:
         phrase(words, "OK")
         wait(lambda: guide()[0].startswith("Iris · Panes") and "project details" in guide()[0],
@@ -1111,7 +1123,7 @@ def run(ctx, audio, haiku, keys):
     draft = notes.input_value()
     before_dialogs = delivered
     discovery = "Iris which controls can you click on this page"
-    phrase(discovery)
+    phrase("Iris show controls")
     page.get_by_role("status").filter(has_text="view history").wait_for(timeout=2500)
     for words in ["dictate hello", "send it", "cancel all", "Enter", "toggle project details", "open a new tab"]:
         phrase(words)
@@ -1120,6 +1132,8 @@ def run(ctx, audio, haiku, keys):
     page.wait_for_timeout(2200)
     if notes.input_value() != draft or not page.get_by_text("View history").is_visible():
         raise SystemExit("Discovery speech changed or sent the draft or activated the page")
+    # Hover pauses response expiry. Keep the pointer outside the wider list.
+    page.mouse.move(0, 0)
     phrase("Iris which panes are visible")
     begin_speech()
     for _ in range(4):
@@ -2833,6 +2847,123 @@ def run(ctx, audio, haiku, keys):
         if editor.input_value() != sentence:
             raise SystemExit("Scroll phrase interrupted dictation")
         phrase("cancel")
+    # Keep extra speech after the bounded diagnostics history assertions.
+    page.set_viewport_size({"width": 460, "height": 340})
+    phrase("help")
+    phrase("scroll down")
+    if not guide()[3]:
+        raise SystemExit("Help did not scroll")
+    page.mouse.click(*guide("Keyboard"))
+    wait(lambda: "Combinations" in guide()[0], "keyboard topic")
+    page.mouse.click(*guide("Back"))
+    phrase("dictation")
+    if not all(word in guide()[0] for word in ["Starting", "Pausing", "Correcting", "Sending"]):
+        raise SystemExit("Missing dictation sections")
+    phrase("back")
+    for topic in ("aliases", "navigation", "keyboard", "hints", "dictation", "listening"):
+        phrase(topic)
+        content, _, fits, _, _ = guide()
+        if not fits or not content.startswith("Iris · " + topic.title()):
+            raise SystemExit(f"Missing or clipped {topic} topic")
+        if topic == "aliases" and not all(example in content for example in (
+                "Iris show panels", "Hit F2", "Iris click Plan and budget", "Wait, Cancel and Send it")):
+            raise SystemExit("Missing alternative vocabulary")
+        if any(text in content for text in ("/", "Library", "Iris show visible controls",
+                                            "Iris give me a list", "Open a new browser tab")):
+            raise SystemExit(f"Redundant example on {topic}")
+    phrase("back")
+    for height in (720, 768, 800, 801, 825, 850, 900):
+        page.set_viewport_size({"width": 1280, "height": height})
+        wait(lambda: guide()[1] and guide()[2], f"single-screen reference at {height}px")
+    for width, height in ((1920, 1080), (1536, 730)):
+        page.set_viewport_size({"width": width, "height": height})
+        _, fits_height, fits_width, _, rows = guide()
+        if rows != [3, 3] or not (fits_height and fits_width):
+            raise SystemExit(f"Expected two rows of three cards at {width}×{height}, got {rows}")
+    page.mouse.click(*guide("Aliases"))
+    wait(lambda: "Iris · Aliases" in guide()[0], "clickable aliases")
+    phrase("back")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
+        raise SystemExit("Overview should use one complete example per action")
+    for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
+                    "Cancel all", "In dialogs only", "Haiku", "Iris off", "Next tab",
+                    "Iris show controls"]:
+        if example not in guide()[0]:
+            raise SystemExit("Missing command " + example)
+    for example in ("Click Settings", "Open Notifications", "Focus Search", "Expand Details",
+                    "Turn on dark mode", "Turn off dark mode", "Toggle side panel",
+                    "Open second project", "Switch project to Atlas"):
+        if example not in guide()[0] or not worker.evaluate("s => isBrowserCommand(s)", example.lower()):
+            raise SystemExit(f"Missing or unsafe short command {example}")
+    phrase("close help")
+
+    # A heading in a finished article cannot describe a later sibling link.
+    page.set_content("""
+      <textarea>Existing draft</textarea>
+      <main><article><h2>Release notes</h2></article>
+      <div><a href="#plan" onclick="event.preventDefault();document.title='Opened'">Plan and budget</a></div>
+      <button>Show filters</button></main>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris show controls")
+    response = page.get_by_role("status")
+    response.filter(has_text="plan and budget").wait_for(timeout=2000)
+    if "Release notes" in response.inner_text() or "Iris click" not in response.inner_text():
+        raise SystemExit("Misleading controls heading or missing wake word")
+    phrase("back")
+    phrase("Iris click plan and budget")
+    if page.title() != "Opened" or not page.evaluate("document.activeElement.value === 'Existing draft'"):
+        raise SystemExit("Following the controls instruction disturbed the focused draft")
+
+    # A three-column timetable and a wrapping gallery of labelled articles.
+    for timetable in (True, False):
+        tags = ["nav", "main", "aside"] if timetable else ["article"] * 9
+        names = ["Routes", "Schedules", "Stations"] if timetable else [
+            f"Gallery {n}" for n in range(9)
+        ]
+        page.set_content("""
+          <style>body{margin:0}div{display:grid;grid-template-columns:repeat(3,1fr)}
+          button{font:12px system-ui;padding:1px}h3{margin:0}</style>
+          <textarea>Existing draft</textarea><div>""" + "".join(
+            f'<{tag} aria-label="{name}"><h3>{name}</h3>' +
+            "".join(f'<button role="tab" aria-selected="false">View {n}</button>'
+                    for n in range(18 if timetable else 6)) +
+            f'</{tag}>' for tag, name in zip(tags, names)
+        ) + "</div>")
+        page.locator("textarea").focus()
+        for width in (1280, 390):
+            page.set_viewport_size({"width": width, "height": 720})
+            phrase("help")
+            page.mouse.click(*guide("Controls"))
+            content, _, fits, _, _ = guide()
+            if (not fits or "Iris show controls" not in content or names[0] not in content or names[-1] not in content
+                    or content.count("Iris click") != 1 or "first to fifth" not in content):
+                raise SystemExit("Missing grouped controls or horizontal overflow")
+            if width == 1280 and not all(area in content for area in ("Left", "Centre", "Right")):
+                raise SystemExit("Missing screen areas")
+            if width == 390:
+                phrase("scroll down")
+                offset = guide()[3]
+                page.locator("button").first.evaluate("b => b.ariaSelected='true'")
+                wait(lambda: "selected" in guide()[0], "live control state")
+                if not offset or guide()[3] != offset:
+                    raise SystemExit("Controls refresh lost scroll position")
+            phrase("panes")
+            if names[0] not in guide()[0] or not guide()[2]:
+                raise SystemExit("Missing pane context")
+            page.keyboard.press("Escape")
+            wait(lambda: not guide(), "Escape closes Help")
+            phrase("Iris show controls")
+            response = page.get_by_role("status")
+            response.filter(has_text=names[0]).wait_for(timeout=2000)
+            if not response.evaluate("el => el.scrollWidth <= el.clientWidth"):
+                raise SystemExit("Direct controls list overflowed")
+            phrase("back")
+            phrase("help")
+            page.mouse.click(*guide("Close help"))
+            if guide() or not page.evaluate("document.activeElement.value === 'Existing draft'"):
+                raise SystemExit("Help disturbed the focused draft")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")
