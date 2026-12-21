@@ -639,10 +639,12 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       if (topic === "panes" && !isPane(row)) continue;
       const name = norm(row.label);
       if (!name || danger.test(name)) continue;
-      const { el, rect } = entries[k - 1];
+      const { el, rect, group } = entries[k - 1];
       const landmark = el.closest(areas);
-      const bounds = landmark?.getBoundingClientRect();
-      const area = bounds && bounds.width < innerWidth * 0.75 ? bounds : rect;
+      // Keep a card together when its buttons straddle a screen third.
+      const area = [landmark, group]
+        .map((node) => node?.getBoundingClientRect())
+        .find((r) => r?.width && r.width < innerWidth * 0.75) || rect;
       const x = (Math.max(0, area.left) + Math.min(innerWidth, area.right)) / 2;
       const side = innerWidth < 640 ? "" : x < innerWidth / 3 ? "Left" :
         x > innerWidth * 2 / 3 ? "Right" : "Centre";
