@@ -225,11 +225,19 @@ def run(ctx, audio, haiku, keys):
         phrase("hidden editor", "?")
         if page.locator("#fixture-copy").input_value():
             raise SystemExit("Fallback switched to a duplicate of the hidden editor")
-        page.locator("#fixture-copy").evaluate("el => el.remove()")
         primary.evaluate("el => el.hidden = false")
+        copy = page.locator("#fixture-copy")
+        copy.evaluate("el => el.style.cssText='position:fixed;left:-200vw'")
+        phrase("offscreen duplicate", "?")
+        copy.evaluate("el => el.readOnly = true")
+        begin_speech()
+        copy.evaluate("el => el.readOnly = false")
+        phrase("finish:late duplicate", "?")
+        copy.evaluate("el => el.readOnly = true")
         side.focus()
         button.click()
         phrase("second message")
+        copy.evaluate("el => el.remove()")
         if primary.input_value() != "first message second message":
             raise SystemExit("Focus alone changed the default")
         side.evaluate("el => el.setSelectionRange(7,7)")
@@ -298,6 +306,20 @@ def run(ctx, audio, haiku, keys):
         phrase("what do you think about this idea", "?")
         if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
             raise SystemExit("Ambiguous speech did not stay local")
+        page.evaluate("""() => {
+            document.body.insertAdjacentHTML('beforeend',
+              '<svg id="fixture-svg" tabindex="0" width="20" height="20"></svg>');
+            document.querySelector('#fixture-svg').focus();
+        }""")
+        svg = page.locator("#fixture-svg")
+        if not svg.evaluate("el => el === document.activeElement"):
+            raise SystemExit("SVG focus fixture failed")
+        if not worker.evaluate("captureEditor()").get("learnedMiss"):
+            raise SystemExit("SVG focus bypassed learned miss routing")
+        phrase("what do you think about this idea", "?")
+        if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Speech at an SVG control did not stay local")
+        svg.evaluate("el => el.remove()")
         hidden.evaluate("el => el.remove()")
         side.evaluate("el => el.hidden=true")
         page.evaluate("document.activeElement.blur()")
@@ -334,6 +356,19 @@ def run(ctx, audio, haiku, keys):
         if worker.evaluate("captureEditor()").get("preferred"):
             raise SystemExit("Clearing the target left a fallback")
         page.locator("#fixture-side").evaluate("el => el.remove()")
+        page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+            '<footer id="fixture-rich"><div contenteditable="true" style="min-height:2em">' +
+            '<div contenteditable="false" style="display:inline-block">Topic</div> Notes</div></footer>')""")
+        composer = page.locator("#fixture-rich > div")
+        composer.evaluate("el => {el.focus(); getSelection().collapse(el.lastChild, el.lastChild.length)}")
+        phrase("first note", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("extra note")
+        if not composer.inner_text().endswith("first note extra note"):
+            raise SystemExit("Noneditable chip blocked a return to its composer")
+        phrase("Iris clear dictation target")
+        page.locator("#fixture-rich").evaluate("el => el.remove()")
         primary.fill("")
 
     def active_tab():

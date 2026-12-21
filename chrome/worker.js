@@ -439,6 +439,7 @@ function toggle() {
               target.preferred,
               null,
               retained?.used ? null : (retained?.id ?? null),
+              target.usingLearned,
             ],
           });
           const statusCode = insert?.result?.status ?? insert?.result;

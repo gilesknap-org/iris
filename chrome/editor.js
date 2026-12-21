@@ -95,7 +95,7 @@ function editorAction(
         exposed(x, (bottom + y) / 2))
     );
   };
-  const candidates = () =>
+  const eligibleEditors = () =>
     [...document.querySelectorAll("textarea,input,[contenteditable]")].filter(
       (node) =>
         (node.matches("textarea,input")
@@ -103,9 +103,9 @@ function editorAction(
               "input:is([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=file],[type=image],[type=color],[type=range])",
             )
           : node.isContentEditable && !node.parentElement?.isContentEditable) &&
-        !node.matches(":disabled,[readonly],[aria-readonly=true]") &&
-        visible(node),
+        !node.matches(":disabled,[readonly],[aria-readonly=true]"),
     );
+  const candidates = () => eligibleEditors().filter(visible);
   // Structural hints only. Names, paths and editor contents stay out of storage.
   const shape = (node) =>
     JSON.stringify([
@@ -141,8 +141,13 @@ function editorAction(
     !active.matches("input,textarea,select,iframe,[role=textbox]") &&
     !active.isContentEditable;
   const indirect = background || reuse;
-  const matchesDefault = () =>
-    candidates().filter((node) => shape(node) === preferred);
+  const matchesDefault = () => {
+    const matches = eligibleEditors().filter((node) => shape(node) === preferred);
+    // If one copy is visible, the original may still be in a hidden panel.
+    // Keep every editable match for the ambiguity check, including after focus.
+    if (learned && matches.some(visible)) return matches;
+    return matches.filter(visible);
+  };
   let el = active;
   if (focusName) {
     const names = (node) => [
@@ -177,7 +182,9 @@ function editorAction(
   } else if (reuse) {
     const matches = matchesDefault();
     // A shadow host can hide the actual focused field from document.activeElement.
-    const root = active.shadowRoot || chrome.dom?.openOrClosedShadowRoot(active);
+    const root =
+      active.shadowRoot ||
+      (active instanceof HTMLElement && chrome.dom?.openOrClosedShadowRoot(active));
     if (root?.activeElement || modal || !selection.isCollapsed)
       return "missing";
     if (learned && !matches.length) {
@@ -189,14 +196,6 @@ function editorAction(
       if (count > 1) return "multiple";
     }
     if (matches.length !== 1) return "missing";
-    // The original editor may still be on the page in a hidden panel.
-    if (
-      learned &&
-      [...document.querySelectorAll("textarea,input,[contenteditable]")].some(
-        (node) => node !== matches[0] && shape(node) === preferred,
-      )
-    )
-      return "missing";
     el = matches[0];
   } else if (background) {
     if (!selection.isCollapsed) return "selection";
@@ -685,6 +684,7 @@ async function inspectEditor(tab) {
     site,
     learningKey,
     pinned: !!pinned,
+    usingLearned: learned,
     learnedMiss: learned && ["none", "control", "multiple"].includes(frame.result),
     preferred,
     mode: frame.result.mode ?? frame.result,
