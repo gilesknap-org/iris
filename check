@@ -705,7 +705,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
         }""")
         if navigation == "teach":
             phrase("open a working thread", "?")
-            assert "Which project" in worker.evaluate("chrome.action.getTitle({})")
+            choices = page.get_by_role("status").inner_text()
+            assert "1. Project 1, Working" in choices and "\n2. Project 3, Working" in choices
             phrase("Iris respond with a short greeting")
             assert worker.evaluate("modelCalls === 1")
             phrase("the first one")
@@ -2129,6 +2130,44 @@ def run(ctx, audio, haiku, keys, navigation=None):
             "Haiku to select only the thread needing input",
         )
     page.goto("https://catalog.test/")
+    for answer in ("two", "number two", "switch to two", "second"):
+        page.set_content(CATALOG + "<textarea>Draft</textarea>")
+        page.locator("textarea").focus()
+        phrase("click view details", "?")
+        choices = page.get_by_role("status").inner_text()
+        assert "1. Harbour Lights · View details · On loan" in choices
+        assert "\n2. Hidden Garden · View details · Available" in choices
+        phrase(answer)
+        assert page.title() == "B" and page.locator("textarea").input_value() == "Draft"
+    phrase("click view details", "?")
+    page.locator("article").last.evaluate("el=>el.remove()")
+    phrase("two", "?")
+    assert page.title() == "B" and page.locator("textarea").input_value() == "Draft"
+
+    shared = "Atlas, " + "Expedition notes " * 10
+    page.set_content(f"""
+      <nav aria-label="Journeys">
+        <button onclick="document.title+='X'">{shared}Waiting</button>
+        <button onclick="document.title+='Y'">{shared}Ready</button>
+      </nav><textarea>Draft</textarea>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris switch to Atlas", "?")
+    choices = page.get_by_role("status").inner_text()
+    assert f"1. {shared}Waiting" in choices and f"\n2. {shared}Ready" in choices
+    phrase("two")
+    assert page.title() == "Y"
+    page.set_content("""
+      <nav><button>Atlas, Waiting</button>
+        <button onclick="document.title+='Y'">Atlas, Ready</button></nav>
+      <textarea>Draft</textarea>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris switch to Atlas", "?")
+    page.locator("button").first.evaluate("el=>el.textContent='Atlas, Complete'")
+    phrase("two")
+    assert page.title() == "Y" and page.locator("textarea").input_value() == "Draft"
+
     # Repeated labels without group headings still work on an unchanged page.
     page.set_content("""
       <nav><a href="#home" onclick="event.preventDefault();document.title+='X'">Settings</a></nav>
@@ -2303,7 +2342,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         raise SystemExit("Choice reply escaped to the page")
     phrase("click view details", "?")
     phrase("fifth")
-    page.get_by_role("status").filter(has_text="Say first, second or Back").wait_for(timeout=2000)
+    page.get_by_role("status").filter(has_text="Say a number or Back").wait_for(timeout=2000)
     # The spoken number refers to the order at clarification time.
     page.evaluate("document.querySelector('main').prepend(document.querySelectorAll('article')[1])")
     phrase("the second one")

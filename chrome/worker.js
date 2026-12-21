@@ -139,7 +139,10 @@ async function feedback(
 ) {
   message = message
     .replace(/\b(?:https?|file|chrome-extension):\/\/\S+/gi, "[address]")
-    .replace(/[ \t]+(?=•\s|\d+[.)]\s)/g, context.dialogue ? " " : "\n");
+    .replace(
+      /[ \t]+(?=•\s|\d+[.)]\s)/g,
+      context.dialogue || (context.responseId && !context.answer) ? " " : "\n",
+    );
   const color =
     badge === "!" ? "#963021" : badge === "?" ? "#995900" : "#126451";
   status(badge, message + ". " + help, color);
