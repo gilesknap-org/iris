@@ -708,7 +708,7 @@ async function navigate(
     context.answer = result.answer;
     return result.text;
   }
-  const [first] = await chrome.scripting.executeScript({
+  let [first] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: pageCommand,
     args: [command, id, null, request],
@@ -716,6 +716,20 @@ async function navigate(
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
+  if (first.result.reveal) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (!active()) return;
+    if (trace) trace.category = "pane-changed";
+    [first] = await chrome.scripting.executeScript({
+      target: context.target,
+      func: pageCommand,
+      args: [command, id, null, null, true],
+    });
+    if (!first?.result || !active())
+      throw Error("Pane changed. Please repeat the request");
+    if (trace) delete trace.category;
+  }
+  if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
   if (!first.result.rows) return response(first.result);
   if (trace) {
@@ -748,5 +762,6 @@ async function navigate(
     args: [command, id, reply, request],
   });
   if (!last?.result) throw Error("Page changed. Please repeat the request");
+  if (trace && last.result.category) trace.category = last.result.category;
   return response(last.result);
 }

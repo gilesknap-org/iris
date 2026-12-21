@@ -1,6 +1,6 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
-function pageCommand(command, id, reply, dialogue) {
+function pageCommand(command, id, reply, dialogue, revealed) {
   if (
     !document.hasFocus() ||
     document.hidden ||
@@ -9,6 +9,9 @@ function pageCommand(command, id, reply, dialogue) {
     return;
   const state = (globalThis.irisPage ||= {});
   const all = (root, selector) => Array.from(root.querySelectorAll(selector));
+  const rendered = (el) =>
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    !el.closest("[inert],[hidden],[aria-hidden=true]");
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     return (
@@ -18,8 +21,7 @@ function pageCommand(command, id, reply, dialogue) {
       r.right > 0 &&
       r.top < innerHeight &&
       r.left < innerWidth &&
-      el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      !el.closest("[inert],[hidden],[aria-hidden=true]")
+      rendered(el)
     );
   };
   const hit = (el, r) =>
@@ -59,6 +61,28 @@ function pageCommand(command, id, reply, dialogue) {
     overlays.findLast((el) => el.contains(document.activeElement)) ||
     overlays.at(-1) ||
     document.body;
+  const blocked = (category, error) => ({ category, error });
+  const changed = () =>
+    blocked(
+      "pane-changed",
+      "The pane or focus changed. Name the visible destination again.",
+    );
+  const pane = state.reveal;
+  delete state.reveal;
+  if (
+    revealed &&
+    (pane?.id !== id ||
+      pane.root !== root ||
+      pane.url !== location.href ||
+      pane.focus !== document.activeElement ||
+      !root.contains(pane.trigger) ||
+      pane.trigger.getAttribute("aria-controls") !== pane.container.id ||
+      document.getElementById(pane.container.id) !== pane.container ||
+      !visible(pane.container) ||
+      !visible(pane.trigger) ||
+      !pane.trigger.matches("[aria-expanded=true],[aria-pressed=true]"))
+  )
+    return changed();
   const notice = (text, error = false) =>
     error ? { error: text } : { text, answer: true };
   if (/^scroll (up|down)$/.test(command)) {
@@ -94,10 +118,15 @@ function pageCommand(command, id, reply, dialogue) {
     "a[href],button,summary,[role=link],[role=button],[role=tab],[role=treeitem],[role=menuitem],[role=option],[role=switch]";
   const groups =
     "article,li,tr,section,fieldset,[role=row],[role=listitem],[role=group],[role=article]";
+  const namedSection = "section:not([role]):is([aria-label],[aria-labelledby])";
   const landmarks =
     "nav,main,aside,header,footer,dialog,[role=navigation],[role=region],[role=dialog],[role=menu],[role=listbox],[role=tablist],[role=toolbar]";
+  // Named sections can identify a pane without replacing the navigation
+  // landmark used to group and number controls.
+  const paneLandmarks = namedSection + "," + landmarks;
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
+  const visibleText = new WeakSet();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const tainted = new Set();
   for (let node; (node = walker.nextNode());) {
@@ -118,29 +147,91 @@ function pageCommand(command, id, reply, dialogue) {
       )
     )
       continue;
+    visibleText.add(node);
     const owner =
       el.closest(controls + "," + headings + ",[role=status],p,dt,dd") || el;
     if (sensitive.test(node.data))
       tainted.add(el.closest("p,li,tr,dl,label,div,section") || owner);
     text.set(owner, clean((text.get(owner) || "") + " " + node.data));
   }
+  // Never assemble a partial accessible name from the visible subset of
+  // its references. Missing or hidden words could reverse the action.
+  const referencedText = (el, attribute) => {
+    const ids = clean(el?.getAttribute(attribute));
+    if (!ids) return "";
+    const parts = [];
+    for (const id of ids.split(/\s+/)) {
+      const node = document.getElementById(id);
+      if (!node || privateNode(node)) return null;
+      const descendants = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const words = [];
+      for (let child; (child = descendants.nextNode());) {
+        if (!child.data.trim()) continue;
+        if (!visibleText.has(child) || privateNode(child.parentElement)) {
+          // A single hidden reference may repeat the control's own visible
+          // text. Never substitute a hidden name or accept a partial match.
+          if (
+            attribute === "aria-labelledby" &&
+            ids === id &&
+            text.get(el) &&
+            clean(node.textContent) === text.get(el)
+          )
+            return text.get(el);
+          return null;
+        }
+        words.push(child.data);
+      }
+      const part = clean(words.join(" "));
+      if (!part || part !== clean(node.textContent)) return null;
+      parts.push(part);
+    }
+    return parts.join(" ");
+  };
   const label = (el) =>
     clean(
       el?.getAttribute("aria-label") ||
+        referencedText(el, "aria-labelledby") ||
         text.get(el) ||
         el?.getAttribute("title"),
     );
   const safe = (s, n = 120) => (sensitive.test(s) ? "" : s.slice(0, n));
   const danger =
     /\b(send|submit|approve|accept|authorize|confirm|delete|remove|discard|destroy|merge|pay|buy|order|purchase|checkout|publish|post|save|apply|upload|download|install|execute|run|close|archive|unsubscribe|sign ?out|log ?out|sign ?in|log ?in|reset|revoke|grant|share|deploy|cancel|reject|enable|disable|block|report|invite|create|new|edit|update|start|stop|commit|push|transfer|allow|deny|disconnect|uninstall|erase|clear|add|join|subscribe)\b/i;
+  // Local veto only. Check both inline words split across spans and
+  // separate words placed in adjacent elements or references.
+  const unsafeReference = (el) => {
+    const words = [];
+    for (const id of clean(el.getAttribute("aria-labelledby")).split(/\s+/)) {
+      const node = document.getElementById(id);
+      if (!node) continue;
+      if (
+        danger.test(norm(node.textContent)) ||
+        danger.test(norm(node.getAttribute("aria-label") || ""))
+      )
+        return true;
+      const descendants = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      for (let child; (child = descendants.nextNode());) words.push(child.data);
+    }
+    return danger.test(norm(words.join(" ")));
+  };
+  // Keyboard instructions for reordering can mention both a new position
+  // and cancelling the drag. Keep all other action words in the veto scan.
+  const descriptionForSafety = (value) => {
+    const help = clean(value);
+    if (!/\b(drag|dragging|draggable|drop|reorder)\b/i.test(help)) return help;
+    return help
+      .replace(/\b(in|to) (its|a|the|their) new position\b/gi, "$1 $2 position")
+      .replace(/\bpress (?:esc|escape) to cancel(?=[.!?]|$)/gi, "");
+  };
   const privateNode = (el) => {
     for (let p = el; p; p = p.parentElement) if (tainted.has(p)) return true;
     return false;
   };
+  const closesPane = (value) => /^(hide|collapse)( |$)/.test(norm(value));
   const panelName = (value) =>
     norm(value)
       .replace(/^toggle (.+ )?details$/, "$& panel")
-      .replace(/^(?:toggle|show|open|hide|expand|collapse) (?:the )?/, "")
+      .replace(/^(?:toggle|show|open|view|hide|expand|collapse) (?:the )?/, "")
       .replace(/\bpane$/, "panel")
       .replace(/^(left|right) side panel$/, "$1 panel");
   const panel = /^(?:(?:[a-z0-9]+) ){0,3}(?:panel|sidebar|drawer)$/;
@@ -154,6 +245,51 @@ function pageCommand(command, id, reply, dialogue) {
       "I can’t add controls. To navigate, say Iris open followed by a visible label.",
       true,
     );
+  // Recompute eligibility for an ordinal using the original request.
+  // The choice still has to pass the full snapshot check below.
+  const ordinal = command.match(
+    /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/,
+  );
+  const followup = ordinal && state.choice?.opening;
+  if (followup) target = state.choice.target;
+  // Hint setup and execution must use the same generic eligibility.
+  // “Show links” does not name a destination called Links.
+  const hintScan = command === "show links" || id === "hint";
+  const opening =
+    !hintScan &&
+    (!!followup ||
+      /^(open|show|expand|switch to|view|select|go to) /.test(command));
+  const controlled = (el) =>
+    document.getElementById(el.getAttribute("aria-controls") || "");
+  const isPanel = (el) =>
+    el?.matches("aside,[role=tabpanel],[role=region],[role=complementary]") ||
+    (el?.matches(namedSection) &&
+      !!(clean(el.getAttribute("aria-label")) ||
+        referencedText(el, "aria-labelledby")));
+  // An anchor can operate a disclosure. Expansion alone also occurs on
+  // ordinary links, so require a role, pane label or explicit relationship.
+  const disclosureLink = (el, title, destination) => {
+    if (el.matches("[role=button],[role=tab]")) return true;
+    const expanded = el.hasAttribute("aria-expanded");
+    if (
+      expanded &&
+      (panel.test(panelName(title)) ||
+        /^toggle /i.test(title) ||
+        el.hasAttribute("aria-controls"))
+    )
+      return true;
+    if (
+      typeof el.href !== "string" ||
+      !el.hash ||
+      el.href.split("#")[0] !== location.href.split("#")[0]
+    )
+      return false;
+    const fragment = document.getElementById(el.hash.slice(1));
+    return (
+      !!fragment &&
+      (fragment === destination || (expanded && isPanel(fragment)))
+    );
+  };
   const items = [];
   const candidates = new Set([...all(root, controls), ...text.keys()]);
   for (const el of candidates) {
@@ -162,7 +298,20 @@ function pageCommand(command, id, reply, dialogue) {
     if (!control && el.closest(controls)) continue;
     const rect = el.getBoundingClientRect();
     if (control && !hit(el, rect)) continue;
-    const title = control ? label(el) : text.get(el);
+    const name = control && referencedText(el, "aria-labelledby");
+    // An ordinary link has an independently checked URL and visible caption.
+    // Incomplete references may veto that link, never supply matching text.
+    const captionOnly =
+      name === null &&
+      el.matches("a[href]:is(:not([role]),[role=link])") &&
+      !el.matches(
+        "[aria-controls],[aria-expanded],[aria-pressed],[aria-selected],[aria-checked],[aria-haspopup]",
+      ) &&
+      !el.closest("[role=tablist]") &&
+      !!norm(text.get(el) || "") &&
+      !panel.test(panelName(text.get(el))) &&
+      !/^(toggle|hide|collapse|expand) /i.test(text.get(el));
+    const title = control && !captionOnly ? label(el) : text.get(el);
     if (!title || sensitive.test(title) || sensitive.test(text.get(el) || ""))
       continue;
     const region = el.closest(landmarks);
@@ -173,6 +322,7 @@ function pageCommand(command, id, reply, dialogue) {
         ? "link"
         : el.getAttribute("role") || el.localName;
     if (!/^[a-z]{1,20}$/.test(role) || sensitive.test(role)) continue;
+    let reason, visibility, preference, paneControl;
     const row = { role, label: title.slice(0, 150) };
     if (region)
       row.region = clean(
@@ -201,22 +351,72 @@ function pageCommand(command, id, reply, dialogue) {
         el.getAttribute("aria-pressed");
       if (state === "true" || state === "false") row.on = state === "true";
       const effect = panelName(title);
-      const visibility =
-        panel.test(effect) &&
-        !/\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i.test(
-          [title, text.get(el), el.title, row.group, row.region].join(" "),
+      const destination = controlled(el);
+      const paneRegion = el.closest(paneLandmarks);
+      const paneLabel = label(paneRegion);
+      // New panel evidence authorizes only a named request, never a
+      // contextual model choice or an unrelated toggle command.
+      const groupedDestination =
+        title.length <= 150 &&
+        !toggle &&
+        !el.closest("a") &&
+        el.matches("button:not([role]),[role=button]") &&
+        group?.matches("[role=group]") &&
+        isPanel(paneRegion) &&
+        paneRegion.contains(group) &&
+        panel.test(panelName(paneLabel)) &&
+        /^(open|show|view|switch to) (?:an? |the )?(?:surface|view|pane|panel|tab|page|section|tool|window|destination)s?$/i.test(
+          label(group),
         ) &&
-        (/^(toggle|show|hide|open|expand|collapse) /i.test(title) ||
+        !danger.test(norm(label(group) + " " + paneLabel));
+      // Only detach a shortcut suffix with independent keyboard markup.
+      // A single trailing letter may otherwise be part of a destination name.
+      const suffix = groupedDestination && title.match(/\s([a-z])$/i);
+      if (suffix) {
+        const key = suffix[1].toLowerCase();
+        const shortcut = el.querySelector("kbd:last-child");
+        if (
+          clean(el.getAttribute("aria-keyshortcuts")).toLowerCase() === key ||
+          (shortcut && visible(shortcut) && norm(shortcut.textContent) === key)
+        )
+          row.label = title.slice(0, -2);
+      }
+      const panelButton =
+        opening &&
+        panelMatch(groupedDestination ? row.label : title) &&
+        el.matches("button,[role=button],[role=tab]") &&
+        !el.matches("[aria-checked],[role=switch]") &&
+        ((groupedDestination && norm(row.label) === target) ||
+          el.matches("[role=tab]") ||
+          isPanel(destination) ||
+          !!el.closest("[role=tablist]") ||
+          (!!el.closest("[role=toolbar]") &&
+            /\b(panels|panes|views)\b/i.test(
+              label(el.closest("[role=toolbar]")),
+            )));
+      const context = [
+        title, text.get(el), el.title, row.group, row.region, paneLabel,
+      ].join(" ");
+      visibility =
+        (panelButton || panel.test(effect)) &&
+        !/\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i.test(
+          context,
+        ) &&
+        (panelButton ||
+          /^(toggle|show|hide|open|expand|collapse) /i.test(title) ||
           el.hasAttribute("aria-expanded") ||
           /^(?:(?:left|right|side|details|main|navigation|information|tools) ){0,3}(?:panel|sidebar|drawer)$/.test(
             effect,
           ));
-      const preference =
+      preference =
         toggle &&
         theme.test(effect) &&
         effect === target &&
         /^(turn on|turn off|toggle|switch to) /.test(command);
       const link = el.closest("a");
+      paneControl = link
+        ? disclosureLink(el, title, destination)
+        : role !== "link";
       const allowed = link
         ? /^https?:$/.test(link.protocol) &&
           !link.hasAttribute("download") &&
@@ -231,19 +431,63 @@ function pageCommand(command, id, reply, dialogue) {
           ) ||
           !!el.closest("nav,[role=navigation],[role=tablist]") ||
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
+      const checkDescription = link
+        ? paneControl
+        : groupedDestination ||
+          panel.test(effect) ||
+          toggle ||
+          el.matches("[role=tab],[aria-controls],[aria-expanded]") ||
+          !!el.closest("[role=tablist],[role=toolbar]");
+      // Description text can only veto an action. Reveal matching below
+      // independently requires every referenced word to be visible.
+      const description = checkDescription
+        ? clean(el.getAttribute("aria-describedby"))
+            .split(/\s+/)
+            .map((id) =>
+              descriptionForSafety(document.getElementById(id)?.textContent),
+            )
+            .join(" ")
+        : "";
+      if (el.closest("[aria-disabled=true],:disabled")) reason = "disabled";
+      else if (name === null && !captionOnly) reason = "incomplete";
+      else if (
+        el.closest("form") ||
+        el.form ||
+        el.matches("button[type=submit]") ||
+        (captionOnly && unsafeReference(el)) ||
+        danger.test(
+          norm(
+            [
+              title,
+              text.get(el),
+              el.title,
+              captionOnly ? el.getAttribute("aria-label") : name,
+              checkDescription
+                ? descriptionForSafety(el.getAttribute("aria-description"))
+                : "",
+              description,
+            ].join(" "),
+          ),
+        )
+      )
+        reason = "action";
       row.navigable =
         !!allowed &&
         (!toggle || visibility || preference) &&
         (!toggle ||
           !/\b(permission|access|security|privacy|admin|camera|microphone|location)\b/i.test(
-            [title, text.get(el), el.title, row.group, row.region].join(" "),
+            context,
           )) &&
-        !el.closest("[aria-disabled=true],:disabled,form") &&
-        !danger.test(
-          norm(title + " " + (text.get(el) || "") + " " + el.title),
-        ) &&
-        !el.matches("button[type=submit]") &&
-        !el.form;
+        !reason;
+      if (!row.navigable && !reason) {
+        if (
+          groupedDestination &&
+          command.startsWith("click ") &&
+          target === norm(row.label)
+        )
+          reason = "name-required";
+        else reason = toggle ? "toggle" : "unverified";
+      }
     }
     const identity = JSON.stringify([
       row,
@@ -251,7 +495,10 @@ function pageCommand(command, id, reply, dialogue) {
       el.closest("a")?.href,
       el.getAttribute("aria-controls"),
     ]);
-    items.push({ el, row, rect, group, region, identity, title });
+    items.push({
+      el, row, rect, group, region, identity, title, reason, visibility, preference,
+      paneControl,
+    });
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
   const chosen = items
@@ -681,9 +928,6 @@ function pageCommand(command, id, reply, dialogue) {
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );
-  const ordinal = command.match(
-    /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/,
-  );
   const position = (word) =>
     ["first", "second", "third", "fourth", "fifth"].indexOf(word);
   function panelMatch(label) {
@@ -693,8 +937,49 @@ function pageCommand(command, id, reply, dialogue) {
       (panel.test(name) && name === panelName(target) + " panel")
     );
   }
+  function unavailable(reason) {
+    const messages = {
+      "name-required": "To open that view, say “open " + target + "”.",
+      incomplete: "I can’t verify the whole control label. Check it manually.",
+      disabled: "That control is disabled. Try again when it is enabled.",
+      action: "That control could submit or change data. Review it manually.",
+      toggle: "I can’t verify that switch opens a pane. Check it manually.",
+      unverified:
+        "No navigation role or panel relationship found. Open the control manually.",
+    };
+    return blocked(reason, messages[reason]);
+  }
+  function controlsOpenPane(el, row, destination) {
+    if (
+      !destination ||
+      !rendered(destination) ||
+      el.matches("[role=tab],[aria-selected],[aria-pressed],[aria-expanded]")
+    )
+      return false;
+    const name =
+      clean(destination.getAttribute("aria-label")) ||
+      referencedText(destination, "aria-labelledby") ||
+      text.get(destination.querySelector(headings));
+    const effect = panelName(row.label);
+    if (name && [effect, effect + " panel"].includes(panelName(name)))
+      return true;
+    // Pagination can update a named pane from inside or outside it.
+    // A different name requires disclosure evidence on the control.
+    return (
+      isPanel(destination) &&
+      ((!name &&
+        !destination.contains(el) &&
+        destination.matches("aside,[role=tabpanel],[role=complementary]")) ||
+        panel.test(effect) ||
+        /^toggle /i.test(row.label)) &&
+      !all(root, "[aria-controls]").some(
+        (other) => other !== el && controlled(other) === destination,
+      )
+    );
+  }
   function activate(key) {
-    if (!keys.includes(key) || (!navigate && !ordinal) || danger.test(command))
+    if (danger.test(command)) return unavailable("action");
+    if (!keys.includes(key) || (!navigate && !ordinal))
       return notice(
         "I can’t verify safe navigation. Review and confirm the action manually on the page.",
         true,
@@ -713,16 +998,43 @@ function pageCommand(command, id, reply, dialogue) {
         true,
       );
     const row = rows[key];
+    const destination = controlled(el);
+    const { paneControl } = entries[key - 1];
+    // Matching strips action verbs. Recheck the action on the chosen
+    // control, including ordinary links and model or ordinal choices.
+    if (opening && closesPane(row.label))
+      return { text: "That pane is already open" };
+    const toggleLabel = /^toggle( |$)/.test(norm(row.label));
+    if (
+      opening &&
+      (paneControl || toggleLabel) &&
+      !entries[key - 1].preference &&
+      (row.on === true ||
+        ((row.selected || row.current) &&
+          row.on !== false &&
+          (!destination || rendered(destination))) ||
+        (el.matches("summary") && el.parentElement.open) ||
+        controlsOpenPane(el, row, destination))
+    )
+      return { text: row.label + " is already open" };
+    if (
+      opening &&
+      toggleLabel &&
+      row.on === undefined &&
+      (!destination || destination.checkVisibility())
+    )
+      return blocked(
+        "unknown-state",
+        "I can’t tell whether this pane is open. Check it before saying toggle.",
+      );
     if (
       el.matches("[aria-pressed],[role=switch],[aria-checked]") ||
-      (panel.test(panelName(row.label)) && row.on !== undefined)
+      (paneControl && panel.test(panelName(row.label)) && row.on !== undefined)
     ) {
       if (
-        !navigate ||
+        (!navigate && !followup) ||
         !panelMatch(row.label) ||
-        !/^(toggle|open|show|expand|turn on|turn off|switch to|click) /.test(
-          command,
-        )
+        (!opening && !/^(toggle|turn on|turn off|click) /.test(command))
       )
         return notice("Name the exact panel or preference to toggle.", true);
       if (!/^(toggle|click) /.test(command)) {
@@ -740,6 +1052,15 @@ function pageCommand(command, id, reply, dialogue) {
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
+  function rememberChoice(keys) {
+    state.choice = {
+      ...snapshot,
+      keys,
+      opening,
+      target,
+      expires: Date.now() + 12000,
+    };
+  }
   if (selectedKey) return activate(selectedKey);
   if (!reply) {
     const pending = state.choice;
@@ -747,31 +1068,116 @@ function pageCommand(command, id, reply, dialogue) {
     if (ordinal) {
       if (!same(pending) || Date.now() > pending.expires)
         return notice("Please name the control again.", true);
-      return activate(pending.keys[position(ordinal[1])]);
+      const key = pending.keys[position(ordinal[1])];
+      if (danger.test(pending.target)) return unavailable("action");
+      if (
+        followup &&
+        rows[key] &&
+        panel.test(panelName(rows[key].label)) &&
+        !panelMatch(rows[key].label)
+      )
+        return missingDestination();
+      return activate(key);
     }
-    if (!entries.length)
-      return notice("No visible controls or readable text.", true);
     if (navigate && !dialogue) {
-      const exact = Object.keys(rows).filter(
-        (k) =>
-          rows[k].navigable !== undefined &&
-          (norm(rows[k].label) === target ||
-            (panel.test(panelName(rows[k].label)) &&
-              panelMatch(rows[k].label)) ||
-            (/^switch /.test(command) &&
-              norm(rows[k].label.split(",")[0]) === target)),
-      );
+      const matches = Object.keys(rows).filter((k) => {
+        const row = rows[k];
+        const el = entries[k - 1].el;
+        if (
+          row.navigable === undefined ||
+          (revealed && !pane.container.contains(el))
+        )
+          return false;
+        return (
+          norm(row.label) === target ||
+          (panel.test(panelName(row.label)) && panelMatch(row.label)) ||
+          (opening &&
+            panelMatch(row.label) &&
+            (/^(open|show|expand|view|toggle|hide|collapse) /i.test(row.label) ||
+              el.matches(
+                "[role=tab],[aria-expanded],[aria-controls],[aria-pressed]",
+              ))) ||
+          (/^switch /.test(command) && norm(row.label.split(",")[0]) === target)
+        );
+      });
+      const eligible = matches.filter((k) => rows[k].navigable);
+      const literal = eligible.filter((k) => norm(rows[k].label) === target);
+      const exact = literal.length ? literal : eligible;
+      if (!exact.length && matches.length) {
+        if (
+          opening &&
+          matches.some(
+            (k) =>
+              entries[k - 1].reason === "unverified" &&
+              closesPane(rows[k].label),
+          )
+        )
+          return { text: "That pane is already open" };
+        return unavailable(entries[matches[0] - 1].reason);
+      }
       if (exact.length === 1) return activate(exact[0]);
       if (exact.length > 1) {
-        state.choice = {
-          ...snapshot,
-          keys: exact,
-          expires: Date.now() + 12000,
-        };
-        return notice(
+        rememberChoice(exact);
+        return blocked(
+          "ambiguous",
           "Which one? Say “the first one” or “the second one” in screen order.",
-          true,
         );
+      }
+      if (revealed)
+        return blocked(
+          "pane-missing",
+          "The pane opened without a matching control. Check its labels and try again.",
+        );
+      if (opening && target && !danger.test(command)) {
+        // Only use an explicit destination list on a visible disclosure.
+        // Hidden descendants never supply labels or authorize a click.
+        const listed = Object.keys(rows).filter((k) => {
+          const el = entries[k - 1].el;
+          const container = controlled(el);
+          return (
+            rows[k].on === false &&
+            !closesPane(rows[k].label) &&
+            panel.test(panelName(rows[k].label)) &&
+            el.matches("button,[role=button]") &&
+            !el.closest("a,[aria-checked],[role=switch]") &&
+            container &&
+            root.contains(container) &&
+            !container.checkVisibility() &&
+            [
+              el.title,
+              el.getAttribute("aria-description"),
+              referencedText(el, "aria-describedby"),
+            ].some(
+              (list) =>
+                list &&
+                !sensitive.test(list) &&
+                list.split(/[,;:|]/).some((part) => norm(part) === target),
+            )
+          );
+        });
+        const parents = listed.filter(
+          (k) => rows[k].navigable && entries[k - 1].visibility,
+        );
+        if (listed.length && !parents.length)
+          return unavailable(entries[listed[0] - 1].reason || "unverified");
+        if (parents.length > 1)
+          return blocked(
+            "pane-ambiguous",
+            "Several panes list that destination. Say open followed by a pane label.",
+          );
+        if (parents.length === 1) {
+          const trigger = entries[parents[0] - 1].el;
+          state.reveal = {
+            id,
+            root,
+            focus: snapshot.focus,
+            url: snapshot.url,
+            trigger,
+            container: controlled(trigger),
+          };
+          trigger.click();
+          return { reveal: true };
+        }
       }
       const numbered = target.match(
         /^(first|second|third|fourth|fifth) (\w+)$/,
@@ -793,6 +1199,8 @@ function pageCommand(command, id, reply, dialogue) {
           return activate(group[position(numbered[1])]);
       }
     }
+    if (!entries.length)
+      return notice("No visible controls or readable text.", true);
     state.snapshot = snapshot;
     setTimeout(() => {
       if (state.snapshot === snapshot) delete state.snapshot;
@@ -856,7 +1264,41 @@ function pageCommand(command, id, reply, dialogue) {
     if (index < 0) return;
     key = String(index + 1);
   }
+  // A model suggestion cannot establish a relationship to hidden content.
+  // Only suggest an independently eligible, explicitly closed disclosure.
+  function missingDestination() {
+    const panels = keys.filter((k) => {
+      const { el, visibility } = entries[k - 1];
+      return (
+        visibility &&
+        panel.test(panelName(rows[k].label)) &&
+        rows[k].on === false &&
+        !rows[k].selected &&
+        !rows[k].current &&
+        !el.closest("a,[role=switch],[aria-checked]") &&
+        el.matches("button,[role=button]") &&
+        !closesPane(rows[k].label)
+      );
+    });
+    const names = panels
+      .slice(0, 3)
+      .map((k) => "“open " + panelName(rows[k].label) + "”");
+    return blocked(
+      "destination-hidden",
+      names.length
+        ? "I can’t see that destination. To check a pane, say " +
+            names.join(" or ") +
+            ". Once it opens, ask again so I can check the updated page."
+        : "I can’t see a unique destination. Reveal the pane manually, then ask again.",
+    );
+  }
   if (verb === "open") {
+    if (
+      Object.hasOwn(rows, key) &&
+      panel.test(panelName(rows[key].label)) &&
+      panelName(rows[key].label) !== panelName(target)
+    )
+      return missingDestination();
     if (!keys.includes(key))
       return notice(
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
@@ -868,24 +1310,8 @@ function pageCommand(command, id, reply, dialogue) {
         rows[k].group === rows[key].group &&
         rows[k].region === rows[key].region,
     );
-    if (duplicates.length === 1) {
-      if (
-        panel.test(panelName(rows[key].label)) &&
-        panelName(rows[key].label) !== panelName(target)
-      )
-        return notice(
-          "I can’t verify that destination. To look there, name the visible control: " +
-            rows[key].label,
-          true,
-        );
-      return activate(key);
-    }
-    if (navigate)
-      state.choice = {
-        ...snapshot,
-        keys: duplicates,
-        expires: Date.now() + 12000,
-      };
+    if (duplicates.length === 1) return activate(key);
+    if (navigate) rememberChoice(duplicates);
     return notice(
       "Multiple controls match. Please specify their position.",
       true,
@@ -903,28 +1329,9 @@ function pageCommand(command, id, reply, dialogue) {
       options.length < 2 &&
       !note.startsWith("Haiku unavailable")
     ) {
-      const panels = keys.filter(
-        (k) =>
-          panel.test(panelName(rows[k].label)) &&
-          panelName(rows[k].label) !== panelName(target) &&
-          rows[k].on !== true,
-      );
-      const step = panels.length === 1 ? panels[0] : undefined;
-      return notice(
-        step
-          ? "I can’t see that destination. Say “open " +
-              panelName(rows[step].label) +
-              "” to look there, then name a visible control."
-          : "I can’t see a unique destination. Name a visible control or reveal more of the page.",
-        true,
-      );
+      return missingDestination();
     }
-    if (navigate && options.length > 1)
-      state.choice = {
-        ...snapshot,
-        keys: options,
-        expires: Date.now() + 12000,
-      };
+    if (navigate && options.length > 1) rememberChoice(options);
   }
   return notice(
     (!sensitive.test(note) && note) || "Please repeat the request.",

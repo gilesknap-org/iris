@@ -83,7 +83,7 @@ base branch and test suite. The letters below stand for full commit SHAs.
    directly when required by T3. Start a second fresh Opus review of the
    whole B-to-C change. Even if A passed, run two independent reviews
    before the first push. Review every later change again, including
-   rebases and CI fixes. Stop after four rounds if unresolved. Escalate
+   rebases and CI fixes. Stop after eight rounds if unresolved. Escalate
    disputes with both views. Record deferred cases under “Not handled”.
 5. Confirm checks passed on reviewed C and the branch still points there.
    Never publish a secret even in an intermediate commit. Clean the

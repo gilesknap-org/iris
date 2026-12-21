@@ -1062,6 +1062,536 @@ def run(ctx, audio, haiku, keys):
             or page.locator("textarea").input_value() != notes
         ):
             raise SystemExit(f"Stale dictation guard failed after {change}")
+    page.set_content("""
+      <textarea>Unfinished notes</textarea>
+      <button disabled>Side Chat</button>
+      <button aria-controls="discussion" aria-pressed="false"
+        onclick="document.title+='C';this.ariaPressed=true;discussion.hidden=false">Side Chat</button>
+      <aside id="discussion" hidden>Discussion</aside>
+      <button aria-expanded="false" aria-controls="shelf" aria-description="Files, Linked Items"
+        onclick="document.title+='P';this.ariaExpanded=true;setTimeout(()=>shelf.hidden=false,60)">Library panel</button>
+      <aside><h2>Files</h2></aside>
+      <aside id="shelf" hidden>
+        <button role="tab" onclick="document.title+='F';this.ariaSelected=true">Files</button>
+        <button role="tab" onclick="document.title+='L'">Linked Items</button>
+      </aside>
+      <button role="tab" onclick="document.title+='X'">Reviews</button>
+      <button role="tab" onclick="document.title+='R'">Reviews</button>
+      <button disabled>Loans</button>
+      <button aria-expanded="false" aria-controls="a" aria-description="Authors, Approval"
+        onclick="document.title+='X'">Access panel</button>
+      <aside hidden id="a"></aside>
+      <button aria-expanded="false" aria-controls="b" aria-description="Genres"
+        onclick="document.title+='X'">Books panel</button>
+      <aside hidden id="b"></aside>
+      <button aria-expanded="false" aria-controls="c" aria-description="Genres"
+        onclick="document.title+='X'">Music panel</button>
+      <aside hidden id="c"></aside>
+      <button aria-expanded="false" aria-controls="indexPane" aria-description="Glossary"
+        onclick="this.ariaExpanded=true;indexPane.hidden=false;indexPane.outerHTML=indexPane.outerHTML">Index panel</button>
+      <aside hidden id="indexPane"><button role="tab" onclick="document.title+='X'">Glossary</button></aside>
+      <button aria-controls="reading" onclick="document.title+='X'">Reading list</button>
+      <aside id="reading" aria-label="Reading list">Selections</aside>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='M';this.ariaPressed=true">Map</button>
+      </div>
+      <button aria-expanded="false" aria-controls="shelf" aria-description="Delete records"
+        onclick="document.title+='X'">Records</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Tracking</button>
+      <form><button aria-controls="shelf" onclick="document.title+='X'">Renewals</button></form>
+    """)
+    page.locator("textarea").focus()
+    for name in ("side chat", "side chat", "files", "files", "linked items"):
+        phrase("open " + name)
+    phrase("open reading list")
+    phrase("open map")
+    for name, category in [
+        ("glossary", "pane-changed"),
+        ("reviews", "ambiguous"),
+        ("loans", "disabled"),
+        ("tracking", "toggle"),
+        ("authors", "unverified"),
+        ("genres", "pane-ambiguous"),
+        ("records", "action"),
+        ("renewals", "action"),
+    ]:
+        phrase("open " + name, "?")
+        wait(lambda: options.evaluate(
+            "async () => (await chrome.storage.local.get('events')).events[0].category"
+        ) == category, category)
+        if category == "ambiguous":
+            phrase("the second one")
+    if page.title() != "CPFLMR" or not page.evaluate(
+        "document.activeElement.value === 'Unfinished notes'"
+    ):
+        raise SystemExit("Panel navigation misfired or disturbed the focused editor")
+    # A closed pane does not reveal what it contains. Exercise both kinds
+    # of model response locally without depending on a particular proposal.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="this.ariaPressed=true;workspace.hidden=false;document.title+='P'">Toggle right panel</button>
+      <aside aria-label="Files">Unrelated heading</aside>
+      <div hidden id="workspace" role="region" aria-label="Workspace panel">
+        <div role="group" aria-label="Open a surface">
+          <div><div><button onclick="document.title+='F'">Files <kbd>F</kbd></button></div></div>
+          <div><button aria-keyshortcuts="L" onclick="document.title+='L'">Linked items L</button></div>
+          <div><button aria-label="Side chat S" onclick="document.title+='S'">Side chat <kbd>S</kbd></button></div>
+          <button disabled onclick="document.title+='X'">News</button>
+          <button aria-label="History" onclick="document.title+='X'">Delete history</button>
+          <button aria-pressed="false" onclick="document.title+='X'">Sync</button>
+          <form><button onclick="document.title+='X'">Orders</button></form>
+          <button onclick="document.title+='X'">Room B</button>
+        </div>
+        <div role="group" aria-label="Actions"><button onclick="document.title+='X'">Billing</button></div>
+      </div>
+      <div role="group" aria-label="Open a view"><button onclick="document.title+='X'">Notes</button></div>
+    """)
+    page.locator("textarea").focus()
+    def panel_request(command, proposal=None):
+        return worker.evaluate("""async ([command, proposal]) => {
+          const [tab] = await chrome.tabs.query({active:true});
+          const run = async (...args) => (await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand, args:[command,"fixture",...args]
+          }))[0].result;
+          const first = await run();
+          if (!proposal) return first;
+          const [verb, ...labels] = proposal;
+          const ids = labels.map(label => {
+            const key = Object.keys(first.rows).find(k => first.rows[k].label === label);
+            if (!key) throw Error("Missing fixture control: " + label);
+            return key;
+          });
+          return run([verb, ids.join(","), verb === "clarify" ? "Which one?" : ""]);
+        }""", [command, proposal])
+    for proposal in (["open", "Toggle right panel"], ["clarify"]):
+        result = panel_request("open files", proposal)
+        if (result.get("category") != "destination-hidden" or
+                "open right panel" not in result["error"] or page.title()):
+            raise SystemExit("Expected guidance without opening an unknown pane")
+    phrase("open right panel")
+    guidance = panel_request("click files")
+    if "open files" not in guidance.get("error", "") or page.title() != "P":
+        raise SystemExit("Expected open-by-name guidance without a click")
+    for name in ("files", "linked items", "side chat"):
+        phrase("open " + name)
+    for name in ("news", "history", "sync", "orders", "billing", "notes"):
+        phrase("open " + name, "?")
+    if "rows" not in panel_request("open room"):
+        raise SystemExit("Stripped a real part of a button label")
+    if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Grouped pane navigation changed the wrong control or editor")
+
+    # “Show links” must not grant named-view eligibility to a Links button.
+    # Only the two ordinary anchors below should receive hints.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='X'">Links</button>
+      </div>
+      <aside aria-label="Reference panel">
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='X'">Links</button>
+        </div>
+      </aside>
+      <span id="private" hidden>Hidden canary</span>
+      <h2 id="distant" style="position:absolute;top:200vh">Distant canary</h2>
+      <a id="read" aria-labelledby="read private" href="#article"
+         onclick="event.preventDefault();document.title+='R'">Read more</a>
+      <a aria-labelledby="distant" href="#details"
+         onclick="event.preventDefault();document.title+='D'">View details</a>
+      <span id="warning" hidden>Close</span>
+      <a id="bad" aria-labelledby="warning bad" href="#unsafe"
+         onclick="event.preventDefault();document.title+='X'">Account</a>
+      <span id="icon" hidden aria-label="Delete"></span>
+      <a aria-labelledby="icon" href="#profile"
+         onclick="event.preventDefault();document.title+='X'">Profile</a>
+      <a role="tab" aria-labelledby="private" href="#tab"
+         onclick="event.preventDefault();document.title+='X'">Overview</a>
+      <a aria-controls="extra" aria-labelledby="private" href="#extra"
+         onclick="event.preventDefault();document.title+='X'">Extras</a>
+      <aside id="extra" hidden></aside>
+    """)
+    page.locator("textarea").focus()
+    snapshot = panel_request("open hidden canary")["rows"]
+    if "canary" in str(snapshot).lower() or "Close" in str(snapshot):
+        raise SystemExit("Hidden or offscreen link references reached the model")
+    if [row["label"] for row in snapshot.values() if row.get("navigable")] != [
+        "Read more", "View details"
+    ]:
+        raise SystemExit("Incorrect eligibility for links with partial labels")
+    phrase("open read more")
+    phrase("open view details")
+    for pair in ("delta foxtrot", "delta juliet"):
+        phrase("Iris show links")
+        phrase("click " + pair)
+    for name in ("account", "profile", "overview", "extras"):
+        phrase("open " + name, "?")
+    if page.title() != "RDRD" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Link fallback or hints activated an unexpected control")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <aside id="feed" aria-label="Feed">
+        <button aria-controls="feed" onclick="document.title+='N'">Next page</button>
+      </aside>
+      <aside id="notes" aria-label="Notes">
+        <button aria-controls="notes" onclick="document.title+='X'">Notes</button>
+      </aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("open next page")
+    phrase("open notes")
+    if page.title() != "N":
+        raise SystemExit("Confused pagination within a pane with opening the pane")
+
+    # “Open” must not reverse a disclosure, even on ordinary links.
+    for tag, label in [
+        ('a href="#"', "Hide comments"),
+        ('a href="?comments=0"', "Hide comments"),
+        ('a href="#c"', "Collapse comments"),
+        ('span role="link"', "Hide comments"),
+    ]:
+        page.set_content(f"""
+          <textarea>Draft</textarea>
+          <nav><{tag} onclick="event.preventDefault();document.title+='C'">{label}</{tag.split()[0]}></nav>
+          <div id="c">Discussion</div>
+        """)
+        page.locator("textarea").focus()
+        for command in ("open comments", "Iris view comments", "expand comments"):
+            phrase(command)
+        if page.title() or not page.evaluate("document.activeElement.value === 'Draft'"):
+            raise SystemExit(f"Opening comments activated {tag} or changed the editor")
+        phrase("click " + label.lower())
+        if page.title() != "C":
+            raise SystemExit("Explicit click on a safe disclosure link failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <nav>
+        <a href="#" onclick="event.preventDefault();document.title+='X'">Hide comments</a>
+        <span role="link" onclick="document.title+='X'">Collapse comments</span>
+        <a href="#filters" onclick="event.preventDefault();document.title+='T'">Toggle filters</a>
+        <span role="link" aria-expanded="true" onclick="document.title+='X'">Toggle tools</span>
+        <a href="#sort" aria-expanded="false"
+           onclick="event.preventDefault();document.title+='S';this.ariaExpanded=true">Toggle sorting</a>
+      </nav>
+      <aside id="filters">Options</aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("open comments", "?")
+    phrase("the second one")
+    result = panel_request("open discussion", ["open", "Hide comments"])
+    if "already open" not in result.get("text", ""):
+        raise SystemExit("Model proposal bypassed opening intent")
+    choices = ["clarify", "Hide comments", "Toggle filters"]
+    panel_request("open discussion", choices)
+    phrase("the first one")
+    panel_request("open discussion", choices)
+    phrase("the second one", "?")
+    if panel_request("open filters").get("category") != "unknown-state":
+        raise SystemExit("Stateless toggle link did not fail closed")
+    phrase("open tools")
+    phrase("open sorting")
+    phrase("open sorting")
+    phrase("click toggle filters")
+    if page.title() != "ST" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Opening or explicitly clicking a toggle link misfired")
+
+    # Disclosure semantics can coexist with a real href. Opening a pane
+    # twice must leave it open, while an explicit collapsed state permits a click.
+    for label, attributes, fragment in [
+        ("Right panel", 'role="button" aria-controls="f"', "f"),
+        ("Toggle right panel", 'role="button" aria-controls="f"', "f"),
+        ("Filters", 'role="button" aria-controls="f"', "f"),
+        ("Filters", 'role="tab" aria-controls="f"', "f"),
+        ("Right panel", "", "other"),
+        ("Filters", 'aria-controls="f"', "f"),
+        ("Filters", "", "f"),
+    ]:
+        page.set_content(f"""
+          <textarea>Draft</textarea>
+          <a href="#{fragment}" {attributes} aria-expanded="true"
+             onclick="event.preventDefault();document.title+='F';this.ariaExpanded=true;f.hidden=false">{label}</a>
+          <aside id="f" aria-label="Filters">Options</aside>
+        """)
+        page.locator("textarea").focus()
+        command = "open " + label.lower().removeprefix("toggle ")
+        phrase(command)
+        if page.title():
+            raise SystemExit(f"Clicked an expanded anchor disclosure: {label} {attributes}")
+        page.evaluate("""() => {
+          document.querySelector('a').ariaExpanded=false;
+          document.getElementById('f').hidden=true;
+        }""")
+        phrase(command)
+        phrase(command)
+        if page.title() != "F" or not page.locator("#f").is_visible():
+            raise SystemExit(f"Failed to open anchor exactly once: {label} {attributes}")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <span id="warning" hidden>Delete hidden canary</span>
+      <a href="#f" role="button" aria-expanded="false" aria-describedby="warning"
+         onclick="document.title+='X'">History</a>
+      <a href="#f" aria-controls="f" aria-description="Delete records"
+         onclick="document.title+='X'">Records</a>
+      <a href="#delete" role="button" aria-expanded="false"
+         onclick="document.title+='X'">Notes</a>
+      <a href="#f" role="button" aria-expanded="false" download
+         onclick="document.title+='X'">Files</a>
+      <aside id="f" hidden>Content</aside>
+      <button aria-controls="matches" onclick="document.title+='N'">Next page</button>
+      <aside id="matches" aria-label="Results">Items</aside>
+    """)
+    page.locator("textarea").focus()
+    for name in ("history", "records", "notes", "files"):
+        phrase("open " + name, "?")
+    if "hidden canary" in str(panel_request("open documentation")["rows"]):
+        raise SystemExit("Disclosed hidden anchor description")
+    phrase("open next page")
+    if page.title() != "N" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Anchor guard or pagination outside a named aside failed")
+
+    # The same chooser label must survive hint and clarification rescans.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <a href="#guide" aria-describedby="help" onclick="event.preventDefault();document.title+='G'">Guide</a>
+      <span id="help">Links open in a new tab</span>
+      <a href="#manual" aria-expanded="true" onclick="event.preventDefault();document.title+='M'">Manual</a>
+      <a href="#chat" aria-current="true" onclick="event.preventDefault();document.title+='C'">Chat</a>
+      <button aria-pressed="false" aria-controls="chat" onclick="document.title+='X'">Toggle chat</button>
+      <aside id="chat" hidden></aside>
+      <aside aria-label="Tools panel">
+        <div role="group" aria-label="Open a view">
+          <button aria-keyshortcuts="V" onclick="document.title+='X'">Viewer V</button>
+        </div>
+      </aside>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris show links")
+    phrase("click delta foxtrot")
+    phrase("open manual")
+    phrase("open chat")
+    result = panel_request("open documentation", ["clarify", "Guide", "Manual"])
+    if not result.get("error"):
+        raise SystemExit("Expected model clarification")
+    phrase("the first one")
+    if page.title() != "GMCG":
+        raise SystemExit("Hint, ordinary link, exact match or clarification failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-controls="files" onclick="document.title+='X'">Files</button>
+      <aside aria-label="Files" id="files">
+        <button aria-controls="files" onclick="document.title+='X'">Close</button>
+      </aside>
+      <div role="tablist">
+        <span id="hidden" hidden>Close hidden canary</span><span id="name">Reports</span>
+        <button aria-label="Charts" aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button aria-label="Reports" aria-labelledby="hidden name" onclick="document.title+='X'">×</button>
+        <button onclick="document.title+='A'">Reports</button>
+        <button onclick="document.title+='B'">Reports</button>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    phrase("open files")
+    if panel_request("open charts").get("category") != "incomplete":
+        raise SystemExit("Accepted an incomplete reference through its fallback label")
+    snapshot = panel_request("open documentation")["rows"]
+    if "hidden canary" in str(snapshot) or sum(
+        row.get("navigable", False) for row in snapshot.values() if row["label"] == "Reports"
+    ) != 2:
+        raise SystemExit("Incomplete label disclosed or eligible for navigation")
+    phrase("open reports", "?")
+    phrase("the first one")
+    if page.title() != "A":
+        raise SystemExit("Closed an open pane or selected an incomplete label")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div id="wrapper"><h3>Guide</h3></div>
+      <a href="#guide" aria-labelledby="wrapper" onclick="event.preventDefault();document.title+='G'">?</a>
+      <span hidden id="repeat">Manual</span>
+      <a href="#manual" aria-labelledby="repeat" onclick="event.preventDefault();document.title+='M'">Manual</a>
+      <span hidden id="hint">Hidden canary</span>
+      <button role="tab" aria-describedby="hint" onclick="document.title+='R'">Reports</button>
+      <span hidden id="unsafe">Delete hidden canary</span>
+      <button role="tab" aria-describedby="unsafe" onclick="document.title+='X'">History</button>
+      <span hidden id="list">Invoices, Hidden canary</span>
+      <button aria-expanded="false" aria-controls="library" aria-describedby="list"
+        onclick="document.title+='X'">Library panel</button><aside hidden id="library"></aside>
+      <button aria-controls="content" onclick="document.title+='N'">Next page</button>
+      <div id="content">Current results</div>
+      <button aria-controls="filters" onclick="document.title+='X'">Toggle filters</button><div id="filters">Options</div>
+      <button aria-controls="files" onclick="document.title+='X'">Files</button>
+      <aside id="files" aria-label="Files" style="position:absolute;top:200vh">Details</aside>
+    """)
+    page.locator("textarea").focus()
+    result = panel_request("open invoices")
+    if "rows" not in result or "hidden canary" in str(result).lower():
+        raise SystemExit("Used a hidden description to reveal or describe a pane")
+    for name in ("guide", "manual", "reports", "next page", "files"):
+        phrase("open " + name)
+    if panel_request("open history").get("category") != "action":
+        raise SystemExit("Ignored hidden action warning")
+    if panel_request("open filters").get("category") != "unknown-state":
+        raise SystemExit("Assumed a stateless toggle was safe")
+    if page.title() != "GMRN":
+        raise SystemExit("Reference, pagination or offscreen pane guard failed")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-expanded="true" onclick="document.title+='X'">Files</button>
+      <button aria-expanded="false" onclick="document.title+='F'">Folders</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Files</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle tools panel</button>
+    """)
+    page.locator("textarea").focus()
+    documents = ["clarify", "Files", "Folders"]
+    for proposal in (documents, ["open", "Files"]):
+        if not panel_request("open documents", proposal).get("error"):
+            raise SystemExit("Expected a choice of destinations")
+        phrase("the first one")
+    panel_request("open documents", documents)
+    phrase("the second one")
+    panel_request("open delete documents", documents)
+    phrase("the second one", "?")
+    panel_request("open documents", ["clarify", "Files", "Toggle tools panel"])
+    phrase("the second one", "?")
+    if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("An ordinal lost the original opening request or its safeguards")
+
+    # Reordering help can describe keyboard cancellation. It cannot
+    # authorize actions or expose the hidden description to the model.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <span id="sort" hidden>Drop the item in its new position, or press Escape to cancel.</span>
+      <button role="tab" aria-describedby="sort" onclick="document.title+='F'">Files</button>
+      <span id="warning" hidden>Delete the original</span>
+      <button role="tab" aria-describedby="sort warning" onclick="document.title+='X'">Copies</button>
+      <span id="stop" hidden>Drag an item or press Escape to cancel membership.</span>
+      <button role="tab" aria-describedby="stop" onclick="document.title+='X'">Members</button>
+      <button aria-controls="results" onclick="document.title+='N'">Next page</button>
+      <div id="results" role="region" aria-label="Results">Results 1–10</div>
+      <button aria-controls="more" onclick="document.title+='M'">Show more results</button>
+      <div id="more" role="region" aria-label="Results">Other results</div>
+      <button aria-controls="notes" onclick="document.title+='X'">Notes</button>
+      <section id="notes" aria-label="Notes panel">Already open</section>
+      <section aria-labelledby="chartsName">
+        <h2 id="chartsName">Chart panel</h2>
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='T'">Trends</button>
+        </div>
+      </section>
+      <button role="switch" aria-checked="true" onclick="document.title+='X'">Dark mode</button>
+    """)
+    page.locator("textarea").focus()
+    snapshot = panel_request("open documentation")["rows"]
+    if any(word in str(snapshot).lower() for word in ("position", "escape", "membership", "original")):
+        raise SystemExit("Exposed hidden drag instructions or warnings")
+    for command in ("open files", "click files", "open next page", "open more results",
+                    "open notes", "open trends"):
+        phrase(command)
+    for command in ("open copies", "click copies", "open members"):
+        if panel_request(command).get("category") != "action":
+            raise SystemExit("Reordering help masked a consequential action")
+    if panel_request("switch to dark mode").get("text") != "Dark mode is already on":
+        raise SystemExit("Active display preference mistaken for an open pane")
+    if page.title() != "FFNMT" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Sortable tab, named section or pagination failed")
+
+    # Selection identifies an item even while its disclosure is closed.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="tree">
+        <button role="treeitem" aria-selected="true" aria-expanded="false"
+          onclick="document.title+='S';this.ariaExpanded=true">src</button>
+      </div>
+      <nav>
+        <button aria-current="page" aria-expanded="false"
+          onclick="document.title+='R';this.ariaExpanded=true">Reports</button>
+        <button aria-current="true" aria-controls="summary"
+          onclick="document.title+='D';summary.hidden=false">Details</button>
+      </nav>
+      <aside hidden id="summary">Summary</aside>
+      <button role="tab" aria-selected="true" aria-expanded="false" aria-controls="files"
+        onclick="document.title+='F';this.ariaExpanded=true;files.hidden=false">Files</button>
+      <aside hidden id="files">Directory</aside>
+      <button role="tab" aria-selected="true" aria-controls="chart"
+        onclick="document.title+='X'">Chart</button>
+      <div role="tabpanel" id="chart" style="position:absolute;top:200vh">Graph</div>
+      <nav aria-label="Threads">
+        <section aria-label="Pinned">
+          <button onclick="document.title+='X'">Planning</button>
+          <button onclick="document.title+='T'">Design</button>
+        </section>
+      </nav>
+    """)
+    page.locator("textarea").focus()
+    phrase("expand src")
+    phrase("expand src")
+    page.locator("[role=treeitem]").evaluate("el => el.ariaExpanded=false")
+    phrase("open src")
+    for name in ("reports", "details", "files"):
+        phrase("open " + name)
+        phrase("open " + name)
+    page.evaluate("""() => {
+      document.querySelector('[aria-controls="files"]').removeAttribute('aria-expanded');
+      document.getElementById('files').hidden=true;
+    }""")
+    phrase("open files")
+    phrase("open files")
+    phrase("open chart")
+    if not panel_request("open second thread").get("text"):
+        raise SystemExit("Named section obscured the local navigation landmark")
+    if page.title() != "SSRDFFT" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Selection masked a collapsed item or reopened an active pane")
+
+    # Shared visible content is not evidence that every view is active.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-expanded="false" aria-controls="charts" aria-description="Rainfall"
+        onclick="document.title+='P';this.ariaExpanded=true;charts.hidden=false">Weather panel</button>
+      <aside hidden id="charts" aria-label="Weather panel">
+        <button aria-pressed="true" aria-controls="plot" onclick="document.title+='X'">Wind</button>
+        <button aria-pressed="false" aria-controls="plot" onclick="document.title+='R'">Rainfall</button>
+        <section role="region" aria-label="Rainfall" id="plot">Graph</section>
+        <div role="group" aria-label="Switch to a view">
+          <button onclick="document.title+='T'">Temperature</button>
+        </div>
+      </aside>
+      <section role="region" aria-label="Files">
+        <button aria-expanded="false" aria-controls="details" onclick="document.title+='F'">Files</button>
+        <div id="details">Preview</div>
+      </section>
+      <aside aria-label="Clouds">
+        <button role="tab" aria-controls="sky" onclick="document.title+='C'">Clouds</button>
+        <div id="sky">Sky</div>
+      </aside>
+      <aside><h2>Projects</h2></aside>
+      <a href="#projects" onclick="event.preventDefault();document.title+='A'">Projects</a>
+    """)
+    page.locator("textarea").focus()
+    for name in ("rainfall", "wind", "rainfall", "temperature", "files", "clouds", "projects"):
+        phrase("open " + name)
+    if page.title() != "PRRTFCA" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Visible content masked a destination or reopened an active view")
+    page.set_content("""
+      <header><span id="legend">Forecast</span></header>
+      <main contenteditable="true">Weather notes</main>
+      <footer role="tablist">
+        <button role="tab" aria-labelledby="legend" aria-selected="false"
+          onclick="document.title+='W';this.ariaSelected=true">☀</button>
+        <button onclick="document.title+='X'">Hide radar</button>
+      </footer>
+    """)
+    page.locator("main").focus()
+    phrase("open forecast")
+    phrase("open forecast")
+    phrase("open radar")
+    if page.title() != "W" or page.locator("main").inner_text() != "Weather notes":
+        raise SystemExit("Panel navigation failed on the weather page")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")
