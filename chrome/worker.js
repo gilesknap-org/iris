@@ -862,7 +862,7 @@ function generalQuestion(command, phrase) {
     // A stray wake word must not send intended dictation to Haiku.
     if (/^dictate\b/.test(phrase)) return false;
     // Standalone draft controls and late dialog replies stay local.
-    return !/^(wait|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/.test(phrase);
+    return !/^(wait|hold on|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/.test(phrase);
   }
   const request = command.replace(/^(can|could) you (please )?/, "");
   // Page references take priority over general descriptions and questions.

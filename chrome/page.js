@@ -1046,8 +1046,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Iris clear dictation target", "Forget pinned and learned targets."],
           ["Dictate next tab", "Insert “next tab” literally."],
         ]],
+        ["Command drafts", [
+          ["Slash plan", "Start an empty editor with /plan without sending."],
+          ["Dollar tide table", "Insert $tide-table in an empty editor without sending."],
+        ]],
         ["Pausing", [
-          ["Wait", "Keep the text and stop automatic Enter."],
+          ["Wait", "Say Wait, Hold on or Cancel send alone to keep the draft unsent."],
           ["Escape", "Press the key to interrupt the countdown."],
           ["See you tomorrow", "New dictation can restart the two-second timer, even after typing."],
         ]],

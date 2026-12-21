@@ -3405,7 +3405,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
     wait(lambda: "Combinations" in guide()[0], "keyboard topic")
     page.mouse.click(*guide("Back"))
     phrase("dictation")
-    if not all(word in guide()[0] for word in ["Starting", "Pausing", "Correcting", "Sending"]):
+    if not all(word in guide()[0] for word in [
+            "Starting", "Pausing", "Correcting", "Sending", "Hold on", "Cancel send",
+            "Slash plan", "/plan", "Dollar tide table", "$tide-table"]):
         raise SystemExit("Missing dictation sections")
     phrase("back")
     for topic in ("aliases", "navigation", "keyboard", "hints", "dictation", "listening"):
@@ -3419,7 +3421,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if topic == "aliases" and not all(example in content for example in (
                 "Iris show panels", "Hit F2", "Iris click Plan and budget", "Wait, Cancel and Send it")):
             raise SystemExit("Missing alternative vocabulary")
-        if any(text in content for text in ("/", "Library", "Iris show visible controls",
+        if any(text in content.replace("/plan", "") for text in ("/", "Library", "Iris show visible controls",
                                             "Iris give me a list", "Open a new browser tab")):
             raise SystemExit(f"Redundant example on {topic}")
     phrase("back")
@@ -3588,7 +3590,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
-    for words in ["wait", "cancel", "cancel all", "cancel send", "send it", "two",
+    for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:
         phrase("Iris " + words, "?")
     phrase("Iris explain the article on this page", "?")
