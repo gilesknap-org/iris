@@ -24,11 +24,18 @@ chrome.runtime.onMessage.addListener(({ action }, sender, respond) => {
   return true;
 });
 
+// Shared by diagnostics and the request-only Haiku path. Keep in sync with
+// the page filter, which runs in a separate Chrome execution context.
+const sensitive =
+  /pass[ -]?word|passphrase|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|cookie\s*[:=]|seed phrase|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|\w+:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,}/i;
+
 function logEntry(transcript, command, stage = "speech") {
   if (!recording || transcript == null) return;
   const session = recording;
   const started = Date.now();
+  const manifest = chrome.runtime.getManifest();
   const entry = {
+    build: manifest.version_name || manifest.version,
     time: new Date(started).toISOString(),
     heard: transcript || "(no words recognized)",
     command,
@@ -39,8 +46,6 @@ function logEntry(transcript, command, stage = "speech") {
     entry,
     finish(outcome, response) {
       Object.assign(entry, { outcome, response, ms: Date.now() - started });
-      const sensitive =
-        /pass[ -]?word|passphrase|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|seed phrase|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|\w+:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,}/i;
       if (
         entry.editor === "blocked" ||
         (entry.stage === "insert" && outcome !== "completed") ||
