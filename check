@@ -3449,7 +3449,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.set_viewport_size({"width": 1280, "height": 720})
     if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
         raise SystemExit("Overview should use one complete example per action")
-    for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
+    for example in ["Iris show panes", "Iris show links", "Iris close popup", "Iris dictate here", "Press Enter",
                     "Cancel all", "In dialogs only", "Haiku", "Iris respond with a short greeting", "Iris off", "Next tab",
                     "Go back", "Go forward", "Scroll to start", "Scroll to end", "Iris show controls"]:
         if example not in guide()[0]:
@@ -3567,6 +3567,34 @@ def run(ctx, audio, haiku, keys, navigation=None):
         assert not guide() and page.evaluate("hits") == [1, 2, 0]
         assert page.evaluate("document.activeElement.value === 'Existing draft' && !window.sent")
 
+    page.set_content("""
+      <textarea>Unsent</textarea>
+      <dialog><button id="outer">Options</button>
+        <div hidden role="menu" onkeydown="if(event.key==='Escape'){event.stopPropagation();this.hidden=true}">
+          <button id="inner">Details</button></div>
+      </dialog>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris close popup", "?")
+    page.evaluate("document.querySelector('dialog').showModal()")
+    page.evaluate("inner.parentElement.hidden=false; inner.focus()")
+    phrase("Iris close popup")
+    assert page.evaluate("document.activeElement === outer && outer.closest('dialog').open")
+    assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
+    phrase("Iris close pop up")
+    assert page.evaluate("document.activeElement.value === 'Unsent' && !document.querySelector('dialog').open")
+    phrase("Iris close popup", "?")
+    assert page.evaluate("document.activeElement.value === 'Unsent'")
+    page.evaluate("""() => {
+      document.body.insertAdjacentHTML("beforeend", '<div popover id="options">Options</div><div popover id="other">Other</div>');
+      document.querySelector("#options").showPopover();
+    }""")
+    begin_speech()
+    page.evaluate("document.querySelector('#other').showPopover()")
+    phrase("finish:Iris close popup", "?")
+    assert page.locator("#other:popover-open").count() == 1
+    phrase("Iris close popup")
+    assert page.evaluate("document.activeElement.value === 'Unsent'")
     for words, literal in [("showlinks", "showlinks"), ("dictate Iris showlinks", "Iris showlinks")]:
         page.locator("textarea").fill("")
         phrase(words, "2s")

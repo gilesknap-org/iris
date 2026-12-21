@@ -57,6 +57,56 @@ function editorAction(
       !document.hidden &&
       location.href === url &&
       !active.matches("iframe,object,embed");
+    // Bind dismissal to the visible layer at speech onset. Keep only DOM
+    // references for focus restoration, never editor values.
+    const popupSelector = "dialog[open],:popover-open,[role=dialog],[role=alertdialog],[aria-modal=true],[role=menu],[role=listbox]";
+    const previousFocus = globalThis.irisReturnFocus ||= new WeakMap();
+    const rememberFocus = globalThis.irisRememberFocus ||= (event) => {
+      const layer = event.target.closest(popupSelector);
+      if (layer && event.relatedTarget && !layer.contains(event.relatedTarget))
+        previousFocus.set(layer, event.relatedTarget);
+    };
+    document.addEventListener("focusin", rememberFocus, true);
+    const layers = () => Array.from(document.querySelectorAll(popupSelector)).filter((el) => {
+      if (el === globalThis.irisPage?.notice || el.closest("[hidden],[inert],[aria-hidden=true]") ||
+          !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+      // An inline listbox or menu can be permanent page content.
+      if (el.matches("[role=menu],[role=listbox]") && !el.contains(active) &&
+          !el.matches(":popover-open") && !["fixed", "absolute"].includes(getComputedStyle(el).position))
+        return false;
+      const r = el.getBoundingClientRect();
+      return r.width && r.height && r.bottom > 0 && r.right > 0 &&
+        r.top < innerHeight && r.left < innerWidth;
+    });
+    const currentPopup = () => {
+      const visible = layers();
+      const inner = visible.filter((el) => !visible.some((other) => el !== other && el.contains(other)));
+      return inner.find((el) => el.contains(active)) || (inner.length === 1 && inner[0]);
+    };
+    const popup = currentPopup();
+    keys.dismiss = async (token) => {
+      if (!keys.valid(token) || !popup || currentPopup() !== popup)
+        return { error: "No clear active popup. Focus it and try again." };
+      const previous = previousFocus.get(popup);
+      if (popup.matches("dialog[open]")) popup.requestClose();
+      else if (popup.matches(":popover-open")) popup.hidePopover();
+      else {
+        const target = popup.contains(active) ? active : popup;
+        target.dispatchEvent(new KeyboardEvent("keydown", {
+          key: "Escape", code: "Escape", bubbles: true, cancelable: true,
+        }));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const remaining = layers();
+      if (remaining.includes(popup))
+        return { error: "Popup still open. Use its dismiss control." };
+      if (previous?.isConnected && document.activeElement === document.body &&
+          (!remaining.length || remaining.some((el) => el.contains(previous))))
+        previous.focus({ preventScroll: true });
+      return { text: remaining.length
+        ? "Another popup remains. Say Iris close popup again."
+        : "Popup closed" };
+    };
     keys.valid = (token) => !keys.signal.aborted && keys.sameTarget(token);
     for (const event of [
       "blur",

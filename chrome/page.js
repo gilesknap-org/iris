@@ -954,6 +954,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       ["Focus & controls", ["Controls"], [
         ["Iris show controls", "List clickable labels"],
         ["Iris show panes", "List views and states"],
+        ["Iris close popup", "Dismiss one popup"],
         ["Click Settings", "Use a visible label"],
         ["Open Notifications", "Open a view"],
         ["Expand Details", "Reveal a section"],
@@ -1054,6 +1055,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Yes", "Save the previewed route. Say No to discard it."],
         ]],
         ["Panes & settings", [
+          ["Iris close popup", "Dismiss the active popup. Repeat for another layer."],
           ["Expand Details", "Reveal a named view."],
           ["Toggle side panel", "Change a panel’s current state."],
           ["Turn on dark mode", "Enable a visible preference."],

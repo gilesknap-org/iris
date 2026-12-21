@@ -596,6 +596,17 @@ function toggle() {
             result = "Opened a new browser tab";
           }
           context.keepNotice = true;
+        } else if (addressed && /^close pop ?up$/.test(command)) {
+          if (!target.target) throw Error("Focus the popup first");
+          context.target = target.target;
+          const [frame] = await chrome.scripting.executeScript({
+            target: target.target,
+            func: (id) => globalThis.irisKeys?.dismiss(id),
+            args: [target.id],
+          });
+          if (!frame?.result?.text)
+            throw Error(frame?.result?.error || "Popup changed. Try again.");
+          result = frame.result.text;
         } else if (command === "help" || (addressed && command === "show links")) {
           result = await navigate(command, port, active, log?.entry, context);
         } else if (

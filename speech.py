@@ -91,7 +91,7 @@ def route(words, awake, transcript):
         emit(draft=words, transcript=transcript)
     elif (
         command == "help"
-        or (wake and command in ("dictate here", "clear dictation target"))
+        or (wake and command in ("dictate here", "clear dictation target", "close popup", "close pop up"))
         or (wake and re.fullmatch(r"(?:give me (?:a |the )?list of|list) .{1,160}", command))
         or COMMAND.fullmatch(command)
     ):
