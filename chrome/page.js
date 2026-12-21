@@ -1164,7 +1164,8 @@ function pageCommand(command, id, reply, revealed) {
   function missingDestination() {
     // A missing pane type or side can explain a near match. Offer the
     // exact command without authorizing a click or an ordinal shortcut.
-    if (opening && target && !danger.test(target)) {
+    const action = opening ? "open" : command.match(/^(toggle|click) /)?.[1];
+    if (action && target && !danger.test(target)) {
       const names = keys
         .filter((k) => {
           const { el, visibility } = entries[k - 1];
@@ -1178,11 +1179,13 @@ function pageCommand(command, id, reply, revealed) {
             (name.replace(/ (panel|sidebar|drawer)$/, "") === target ||
               name.replace(/^(left|right) /, "") === target),
         );
-      const commands = [...new Set(names)].map((name) => "“open " + name + "”");
+      const commands = [...new Set(names)].map(
+        (name) => "“" + action + " " + name + "”",
+      );
       if (commands.length)
         return blocked(
           commands.length > 1 ? "ambiguous" : "name-required",
-          (commands.length > 1 ? "Which pane? Say " : "To open that pane, say ") +
+          (commands.length > 1 ? "Which pane? Say " : "Say ") +
             commands.join(" or ") + ".",
         );
     }

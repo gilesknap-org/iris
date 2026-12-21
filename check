@@ -1177,17 +1177,22 @@ def run(ctx, audio, haiku, keys):
     result = panel_request("open terminal", ["open", "Toggle terminal drawer"])
     if result.get("category") != "name-required" or "open terminal drawer" not in result["error"]:
         raise SystemExit("Missing exact drawer guidance")
-    result = panel_request("open sidebar", ["clarify", "Toggle left sidebar", "Toggle right sidebar"])
-    if result.get("category") != "ambiguous" or not all(
-        name in result["error"] for name in ("open left sidebar", "open right sidebar")
-    ):
-        raise SystemExit("Missing exact sidebar choices")
+    for verb in ("open", "toggle", "click"):
+        for proposal in (["clarify", "Toggle left sidebar", "Toggle right sidebar"],
+                         ["open", "Toggle right sidebar"]):
+            result = panel_request(verb + " sidebar", proposal)
+            if result.get("category") != "ambiguous" or page.title() or not all(
+                f"“{verb} {side} sidebar”" in result["error"] for side in ("left", "right")
+            ):
+                raise SystemExit(f"Expected exact {verb} sidebar choices without activation")
     result = panel_request("open files", ["open", "Toggle terminal drawer"])
     if "drawer" in result.get("error", "") or page.title():
         raise SystemExit("Suggested or activated an unrelated drawer")
     phrase("open terminal drawer")
-    phrase("open right sidebar")
-    if page.title() != "TR" or not page.evaluate("document.activeElement.value === 'Draft'"):
+    for verb in ("open", "toggle", "click"):
+        phrase(verb + " left sidebar")
+        phrase(verb + " right sidebar")
+    if page.title() != "TXRXRXR" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Explicit pane commands did not select the requested controls")
 
     # “Show links” must not grant named-view eligibility to a Links button.
