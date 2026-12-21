@@ -844,7 +844,7 @@ function isBrowserCommand(command) {
   // Other relative navigation is a command when a short noun follows.
   if (/^(next|previous) [a-z]+$/.test(command)) return true;
   return (
-    /^scroll (?:up|down)$|^(?:the )?(?:first|second|third|fourth|fifth)(?: one)?$/.test(
+    /^scroll (?:up|down|to top|to bottom)$|^(?:the )?(?:first|second|third|fourth|fifth)(?: one)?$/.test(
       command,
     ) ||
     (/^(?:open|click|select|focus|turn on|turn off|switch to|go to|jump to|take me to|expand|toggle) /.test(
