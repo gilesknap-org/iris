@@ -145,10 +145,7 @@ function toggle() {
           (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
         lastInsertion = 0;
         interruptSend("speech detected");
-        editor = captureEditor().catch(() => ({
-          mode: "blocked",
-          reason: "Could not inspect the focused page. Check site access",
-        }));
+        editor = captureEditor();
         return status("MIC", "Hearing speech…", "#3846b5");
       }
       if (answering || confirmation) {
@@ -315,7 +312,36 @@ function toggle() {
       try {
         let result;
         const chord = phrase && parseKey(phrase);
-        if (command === "help" || (addressed && command === "show links")) {
+        // Long requests can exceed the page-command limit. The explicit
+        // “dictate” escape omits phrase, so it still inserts literal text.
+        if (newTabRequest.test(phrase)) {
+          if (log) log.entry.stage = "browser";
+          const destination = newTabDestination(transcript);
+          if (destination === null)
+            return feedback(
+              "?",
+              "Repeat the full command. Say “open a new browser tab” alone or add a domain like example dot org",
+              context,
+              log,
+              "clarification",
+            );
+          const win = await chrome.windows.getLastFocused();
+          if (!win.focused) throw Error("Focus Chrome first");
+          const [source] = await chrome.tabs.query({
+            windowId: win.id,
+            active: true,
+          });
+          if (!active()) return superseded();
+          if (!source || source.id !== target.sourceTabId)
+            throw Error("Focus changed. Repeat the new tab request");
+          await chrome.tabs.create({
+            windowId: win.id,
+            active: true,
+            url: destination,
+          });
+          context.keepNotice = true;
+          result = "Opened a new browser tab";
+        } else if (command === "help" || (addressed && command === "show links")) {
           result = await navigate(command, port, active, log?.entry, context);
         } else if (
           addressed &&
@@ -481,6 +507,35 @@ function toggle() {
   );
 }
 chrome.action.onClicked.addListener(toggle);
+
+const newTabRequest =
+  /^(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: |$)/;
+
+// Speech normalization removes punctuation. Only navigate when the original
+// suffix names a single host. Never reconstruct a URL from stripped words.
+function newTabDestination(transcript) {
+  const suffix = transcript
+    .toLowerCase()
+    .match(/\btab\b(.*)$/)?.[1]?.trim()
+    .replace(/[.!?]+$/, "")
+    .replace(/^[,.]\s+/, "")
+    .replace(/(?:^|,? )please$/, "");
+  if (suffix === undefined) return null;
+  if (/^(?:now|right now|here|for me|in (?:this |the )?browser|in this window)?$/.test(suffix))
+    return undefined;
+  const host = suffix
+    .replace(/^please,? /, "")
+    .replace(/^(?:(?:and (?:then )?)?(?:go to|open|visit)|to|for|at|with|on) /, "")
+    .replace(/ dot /g, ".")
+    .replace(/^https:\/\//, "")
+    .replace(/\/$/, "");
+  if (
+    host.length > 253 ||
+    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)
+  )
+    return null;
+  return "https://" + host;
+}
 
 async function navigate(
   command,
