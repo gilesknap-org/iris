@@ -81,6 +81,9 @@ class Dictation:
                 self.draft = None
             return
         start, self.start = self.start, None
+        if event.get("draft") == "cancel all":
+            print("Cancel all requires Iris Voice in Chrome", flush=True)
+            return
         if not start or snapshot() != start:
             self.clear()
             return

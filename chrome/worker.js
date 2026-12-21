@@ -138,6 +138,7 @@ function toggle() {
       const active = () => listener === port && current === revision;
       if (speaking) {
         answering = confirmation;
+        if (answering) return status("MIC", "Listening for Yes or No");
         onset = performance.now();
         interrupted =
           !!pending ||
@@ -152,12 +153,23 @@ function toggle() {
       }
       if (answering || confirmation) {
         editor = null;
-        const approve =
-          answering && answering === confirmation && phrase === "confirm";
+        const prompt = answering;
         answering = null;
-        if (confirmation) await answerShortcut(approve);
-        else status("OK", "Shortcut cancelled");
-        if (!awake && awake !== false && !ready) return;
+        if (awake === undefined && !ready) {
+          if (!confirmation) return status("OK", "Confirmation cancelled");
+          // Match the complete utterance, before command prefixes or dictation escapes.
+          const reply = transcript
+            ?.trim()
+            .toLowerCase()
+            .replace(/[.!?]+$/, "");
+          if (
+            prompt !== confirmation ||
+            (!phrase && !draft) ||
+            !["yes", "no", "cancel", "back"].includes(reply)
+          )
+            return status("OK", confirmation.question + " Say Yes or No");
+          return answerConfirmation(reply === "yes");
+        }
       }
       const start = editor;
       editor = null;
@@ -234,6 +246,41 @@ function toggle() {
       if (draft) {
         if (draft === "wait" || draft === "cancel send")
           return feedback("OK", "Draft kept", { active }, log, "cancelled");
+        if (draft === "cancel all") {
+          const saved = retained;
+          if (target.mode !== "editable")
+            return feedback(
+              "?",
+              target.reason ||
+                "Focus an editable field before saying Cancel all",
+              { active },
+              log,
+              "not completed",
+            );
+          try {
+            const question = await requestConfirmation(
+              target,
+              null,
+              () => listener === port && !standby,
+              async () => {
+                const reason = await clearField(target);
+                if (!reason && retained === saved) retained = null;
+                return reason;
+              },
+            );
+            status("OK", question);
+            return log?.finish("awaiting confirmation", question);
+          } catch {
+            clearPrompt();
+            return feedback(
+              "?",
+              "Confirmation unavailable. Text kept",
+              { active },
+              log,
+              "not completed",
+            );
+          }
+        }
         const saved = retained;
         const erase = draft === "cancel";
         const reason =
@@ -294,7 +341,7 @@ function toggle() {
         } else if (chord) {
           if (chord.action) {
             context.keepNotice = true;
-            result = await requestShortcut(
+            result = await requestConfirmation(
               target,
               phrase,
               () => listener === port && !standby,
@@ -358,7 +405,6 @@ function toggle() {
             pending: "Enter scheduled",
             background: "Background editor",
             unverified: "Inserted text or selection changed",
-            unowned: "Existing text without a matching draft",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
           }[insert?.result];
           if (log) log.entry.schedule = schedule || "Insertion failed";

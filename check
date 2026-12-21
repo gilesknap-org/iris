@@ -392,6 +392,90 @@ def run(ctx, audio, haiku, keys):
     delays = page.evaluate("sent")
     if len(delays) != count + 1:
         raise SystemExit("Uncertain delivery was repeated or never exercised")
+    rich.fill("")
+    phrase("first sentence", "2s")
+    rich.evaluate("""el => el.addEventListener('pointerdown', e => e.preventDefault(), {once:true})""")
+    rich.click()
+    badge("OK")
+    page.wait_for_timeout(2100)
+    if page.evaluate("sent") != delays:
+        raise SystemExit("Click failed to pause Enter")
+    phrase("second sentence", "2s")
+    rich.evaluate("""el => el.addEventListener('keydown', e => e.preventDefault(), {once:true})""")
+    phrase("hit tab")
+    phrase("send it")
+    phrase("send it", "?")
+    if len(page.evaluate("sent")) != len(delays) + 1:
+        raise SystemExit("Intercepted Tab lost or repeated the draft")
+    rich.fill("")
+    phrase("another sentence", "2s")
+    phrase("hit tab")
+    phrase("send it", "?")
+    if not page.locator("textarea").evaluate("el => el === document.activeElement"):
+        raise SystemExit("Expected Tab to leave the draft")
+    rich.fill("")
+    phrase("typed example", "2s")
+    page.keyboard.type(" manually")
+    badge("OK")
+    phrase("send it", "?")
+    phrase("continued speech", "2s")
+    phrase("more words", "2s")
+    phrase("cancel")
+    if rich.inner_text() != "typed example manually":
+        raise SystemExit("Cancel removed existing rich text")
+    phrase("final addition", "2s")
+    badge("OK")
+    phrase("send it", "?")
+    if len(page.evaluate("sent")) != len(delays) + 2:
+        raise SystemExit("Expected one automatic Enter after manual editing")
+    delays = page.evaluate("sent")
+    rich.fill("typed before")
+    phrase("dictate cancel all", "2s")
+    phrase("wait")
+    if rich.inner_text().lower() != "typed before cancel all":
+        raise SystemExit("Literal Cancel all misinterpreted")
+    def confirming():
+        return worker.evaluate("Boolean(confirmation)")
+
+    phrase("cancel all")
+    for ignored in ["ordinary words", "send it", "yes please", "dictate yes", "Iris show links", "confirm"]:
+        phrase(ignored)
+        if not confirming() or rich.inner_text().lower() != "typed before cancel all":
+            raise SystemExit("Confirmation accepted unrelated speech")
+    phrase("no")
+    if confirming() or rich.inner_text().lower() != "typed before cancel all":
+        raise SystemExit("No should keep the text")
+    phrase("cancel all")
+    # Keep microphone silence streaming while the prompt expires.
+    for _ in range(3):
+        page.wait_for_timeout(3500)
+        feed(bytes(1024))
+    if confirming() or rich.inner_text().lower() != "typed before cancel all":
+        raise SystemExit("Confirmation timeout should keep the text")
+    for decline in ["cancel", "back"]:
+        phrase("cancel all")
+        phrase(decline)
+        if confirming() or rich.inner_text().lower() != "typed before cancel all":
+            raise SystemExit("Expected a negative answer")
+    phrase("cancel all")
+    phrase("yes")
+    phrase("send it", "?")
+    if rich.text_content() or page.evaluate("sent") != delays:
+        raise SystemExit("Cancel all failed in rich editor")
+    rich.fill("manual content")
+    phrase("cancel all")
+    page.keyboard.type(" extra")
+    page.keyboard.press("ArrowLeft")
+    phrase("yes")
+    if rich.text_content():
+        raise SystemExit("Cancel all required unchanged contents or caret")
+    rich.fill("keep original")
+    phrase("cancel all")
+    page.locator("textarea").fill("keep other field")
+    wait(lambda: not confirming(), "close confirmation on focus change")
+    if rich.inner_text() != "keep original" or page.locator("textarea").input_value() != "keep other field":
+        raise SystemExit("Cancel all modified the wrong editor")
+    page.locator("textarea").fill("")
     for change in [
         "el.innerText = 'manual change'",
         "getSelection().collapse(el.firstChild, 0)",
@@ -608,6 +692,9 @@ def run(ctx, audio, haiku, keys):
     page.reload()
     say("this is a fictional draft", "?")
     page.get_by_role("status").filter(has_text="protected").wait_for(timeout=2000)
+    page.locator("input").focus()
+    phrase("cancel all", "?")
+    page.evaluate("document.activeElement.blur()")
     if page.locator("input").input_value() != "fictional-hidden-password":
         raise SystemExit("Protected field changed")
     page.evaluate("""() => {
@@ -638,6 +725,43 @@ def run(ctx, audio, haiku, keys):
     phrase("Iris clear dictation target")
     page.locator("textarea").fill("")
     check_covered_editor(page.locator("textarea"))
+    page.keyboard.type("Existing notes")
+    phrase("new dictation", "2s")
+    phrase("cancel")
+    if page.locator("textarea").input_value() != "Existing notes":
+        raise SystemExit("Cancel removed typed notes")
+    phrase("new dictation", "2s")
+    badge("OK")
+    if page.locator("textarea").input_value() != "Existing notes new dictation\n":
+        raise SystemExit("Missing Enter after typed notes")
+    page.evaluate("document.activeElement.blur(); getSelection().removeAllRanges()")
+    phrase("cancel all", "?")
+    if not page.locator("textarea").input_value():
+        raise SystemExit("Cancel all cleared an inferred editor")
+    page.locator("textarea").focus()
+    def click_answer(name):
+        point = worker.evaluate("""async name => {
+          const [tab]=await chrome.tabs.query({active:true});
+          const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:name=>{
+            const host=globalThis.irisPrompt.host;
+            const root=chrome.dom.openOrClosedShadowRoot(host);
+            if (!root.textContent.includes("Clear all text in the current field?")) return null;
+            const button=[...root.querySelectorAll("button")].find(b=>b.textContent===name);
+            const r=button.getBoundingClientRect();
+            return [r.x+r.width/2,r.y+r.height/2];
+          },args:[name]});
+          return frame.result;
+        }""", name)
+        page.mouse.click(*point)
+        wait(lambda: not confirming(), "click confirmation answer")
+
+    phrase("cancel all")
+    click_answer("No")
+    if not page.locator("textarea").input_value():
+        raise SystemExit("Clicking No removed text")
+    phrase("cancel all")
+    click_answer("Yes")
+    wait(lambda: not page.locator("textarea").input_value(), "click Yes to clear")
     phrase("catalog notes", "2s")
     phrase("wait")
     phrase("another line", "2s")

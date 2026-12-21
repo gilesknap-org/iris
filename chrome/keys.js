@@ -155,17 +155,30 @@ function clearPrompt() {
       .catch(() => {});
 }
 
-async function requestShortcut(target, words, connected) {
-  const chord = parseKey(words);
-  if (chord.blocked || !chord.action || !target.target)
+async function requestConfirmation(target, words, connected, onClear) {
+  const clearing = !!onClear;
+  const chord = clearing ? null : parseKey(words);
+  if (!target.target || (!clearing && (chord.blocked || !chord.action)))
     throw Error("Shortcut blocked");
-  const prompt = { target, words, connected, expires: Date.now() + 10000 };
+  const question = clearing
+    ? "Clear all text in the current field?"
+    : chord.action + " (" + chord.label + ")?";
+  const prompt = {
+    target,
+    words,
+    connected,
+    onClear,
+    question,
+    expires: Date.now() + 10000,
+  };
   confirmation = prompt;
   const { chime } = await chrome.storage.local.get("chime");
   const [frame] = await chrome.scripting.executeScript({
     target: target.target,
-    func: (id, label, sound) => {
-      if (!globalThis.irisKeys?.valid(id)) return false;
+    func: (id, label, sound, clearing) => {
+      const keys = globalThis.irisKeys;
+      if (!(clearing ? keys?.sameTarget(id) : keys?.valid(id))) return false;
+      globalThis.irisPage?.notice?.remove();
       const host = document.createElement("div");
       host.popover = "manual";
       host.style.cssText =
@@ -191,13 +204,25 @@ async function requestShortcut(target, words, connected) {
         delete globalThis.irisPrompt;
         chrome.runtime.sendMessage({ dismiss: id }).catch(() => {});
       };
-      shadow.append(label + " · Say Confirm or Cancel within 10 seconds. ");
-      for (const name of ["Confirm", "Cancel"]) {
+      host.setAttribute("role", "alert");
+      host.setAttribute("aria-label", label);
+      const message = document.createElement("div");
+      message.textContent = label;
+      message.style.fontWeight = "600";
+      shadow.append(message);
+      const hint = document.createElement("div");
+      hint.textContent = "Say Yes or No within 10 seconds.";
+      hint.style.cssText = "font-size:14px;color:#ded9fc;margin:5px 0 14px";
+      shadow.append(hint);
+      for (const name of ["Yes", "No"]) {
         const button = document.createElement("button");
         button.textContent = name;
+        button.style.cssText =
+          "padding:7px 22px;margin-right:8px;border:none;border-radius:7px;cursor:pointer;font:inherit;background:" +
+          (name === "Yes" ? "#83ede1" : "#eeeaff");
         button.onmousedown = (e) => e.preventDefault();
         button.onclick = (e) => {
-          if (name === "Confirm" && e.isTrusted && valid())
+          if (name === "Yes" && e.isTrusted && valid())
             chrome.runtime.sendMessage({ approve: id });
           else close(id);
         };
@@ -205,6 +230,12 @@ async function requestShortcut(target, words, connected) {
       }
       document.body.append(host);
       host.showPopover();
+      if (
+        host.getBoundingClientRect().bottom >=
+          focus.getBoundingClientRect().top &&
+        focus !== document.body
+      )
+        host.style.inset = "auto 0 15px";
       globalThis.irisPrompt = { close, valid, host, id };
       for (const event of [
         "blur",
@@ -219,6 +250,13 @@ async function requestShortcut(target, words, connected) {
         window.addEventListener(
           event,
           (e) => {
+            if (
+              clearing &&
+              e.target === focus &&
+              e.type === "keydown" &&
+              e.key !== "Escape"
+            )
+              return;
             if (e.target !== host) close(id);
           },
           { capture: true, signal: abort.signal },
@@ -236,26 +274,31 @@ async function requestShortcut(target, words, connected) {
       }
       return valid();
     },
-    args: [target.id, chord.label + " · " + chord.action, !!chime],
+    args: [target.id, question, !!chime, clearing],
   });
   if (!frame?.result || !connected() || confirmation !== prompt) {
     if (confirmation === prompt) clearPrompt();
-    throw Error("Shortcut cancelled. Prompt unavailable");
+    throw Error("Confirmation unavailable");
   }
   setTimeout(() => {
     if (confirmation === prompt) clearPrompt();
   }, 10000);
-  return "Confirm " + chord.label;
+  return question;
 }
 
-async function answerShortcut(approve) {
+async function answerConfirmation(approve) {
   const request = confirmation;
   confirmation = null;
   if (!request) return;
   const { target, words, connected, expires } = request;
   const active = () => connected() && Date.now() < expires;
   try {
-    if (!approve || !active()) return status("OK", "Shortcut cancelled");
+    if (!approve || !active())
+      return status("OK", request.onClear ? "Text kept" : "Shortcut cancelled");
+    if (request.onClear) {
+      const reason = await request.onClear();
+      return status(reason ? "?" : "OK", reason || "Field cleared");
+    }
     const done = await pressKey(
       target,
       words,
@@ -294,6 +337,9 @@ chrome.runtime.onMessage.addListener(({ approve, dismiss }, sender) => {
     sender.documentId !== confirmation.target.target.documentIds[0]
   )
     return;
-  if (approve === confirmation.target.id) answerShortcut(true);
-  else if (dismiss === confirmation.target.id) clearPrompt();
+  if (approve === confirmation.target.id) answerConfirmation(true);
+  else if (dismiss === confirmation.target.id) {
+    status("OK", confirmation.onClear ? "Text kept" : "Shortcut cancelled");
+    clearPrompt();
+  }
 });

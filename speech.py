@@ -75,7 +75,7 @@ def route(words, awake, transcript):
             unmatched=True,
             transcript=re.sub(r"^dictate[,:]?\s+", "", transcript, flags=re.IGNORECASE),
         )
-    elif words in ("wait", "cancel", "send it", "cancel send"):
+    elif words in ("wait", "cancel", "cancel all", "send it", "cancel send"):
         emit(draft=words, transcript=transcript)
     elif (
         command == "help"

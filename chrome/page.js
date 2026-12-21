@@ -337,7 +337,7 @@ function pageCommand(command, id, reply) {
       Navigation:
         "Next tab · Previous tab · Scroll down · Scroll up\nOpen Library · Click View details · Toggle side panel\nSay Iris before a request to avoid dictation in a field.",
       Dictation:
-        "Set focus to Notes · Iris dictate here · Iris clear dictation target\nSpeak in an editor. Start with Dictate for literal text.\nWait or Escape pauses auto-send. Cancel removes unchanged dictation. Send it presses Enter now.",
+        "Set focus to Notes · Iris dictate here · Iris clear dictation target\nSpeak in an editor. Start with Dictate for literal text.\nDictating after typing restarts auto-send. Wait or Escape pauses it. Cancel removes recent dictation. Cancel all asks before clearing the field. Say Yes or No. Send it presses Enter now.",
       Hints:
         "Iris show links · Click Delta Foxtrot · Cancel\nIris labels eligible controls for 15 seconds. Vimium hints are unavailable here.",
       Keyboard:

@@ -9,7 +9,17 @@ function editorAction(
   retainedId,
 ) {
   if (origin && location.origin !== origin) return "unfocused";
-  if (text != null) {
+  const clearAll = text?.clearAll === true;
+  if (clearAll) {
+    const prompt = globalThis.irisPrompt;
+    if (
+      prompt?.id !== id ||
+      !prompt.valid() ||
+      !globalThis.irisKeys?.sameTarget(id)
+    )
+      return "Focus or destination changed";
+    prompt.close(id);
+  } else if (text != null) {
     const capture = globalThis.irisCaret;
     if (capture?.id !== id) return "superseded capture";
     if (capture.reason) return capture.reason;
@@ -26,14 +36,14 @@ function editorAction(
     const keys = new AbortController();
     globalThis.irisKeys = keys;
     const url = location.href;
-    keys.valid = (token) =>
+    keys.sameTarget = (token) =>
       token === id &&
-      !keys.signal.aborted &&
       document.activeElement === active &&
       document.hasFocus() &&
       !document.hidden &&
       location.href === url &&
       !active.matches("iframe,object,embed");
+    keys.valid = (token) => !keys.signal.aborted && keys.sameTarget(token);
     for (const event of [
       "blur",
       "focusin",
@@ -213,6 +223,26 @@ function editorAction(
     text == null && !focusName ? { mode: "blocked", reason } : reason;
   const problem = fieldProblem();
   if (problem) return blocked(problem);
+  // Only an explicit operation can clear a field. Literal speech is always a string.
+  if (clearAll) {
+    if (indirect || el !== active)
+      return "Focus the editor before saying Cancel all";
+    globalThis.irisCaret?.abort?.abort();
+    delete globalThis.irisCaret;
+    if (globalThis.irisDraft?.el === el)
+      globalThis.irisDraft.cancel("field cleared");
+    if (field) el.setSelectionRange(0, el.value.length);
+    else selection.selectAllChildren(el);
+    if (field ? el.value.length : !selection.isCollapsed)
+      document.execCommand("delete");
+    return (
+      (field
+        ? !el.value
+        : !el.textContent &&
+          !el.querySelector("img,[contenteditable=false]")) ||
+      "Could not clear the whole field"
+    );
+  }
   if (focusName) {
     el.focus({ preventScroll: true });
     return document.activeElement === el ? true : "Could not focus that field";
@@ -342,7 +372,7 @@ function editorAction(
     previous.id === retainedId &&
     !previous.check() &&
     previous.end === before.length;
-  const owned = continuing ? previous.owned : !initial;
+  const wholeDraft = continuing ? previous.wholeDraft : !initial;
   const begin = continuing ? previous.begin : before.length;
   const collapsed = field
     ? el.selectionStart === el.selectionEnd
@@ -360,9 +390,10 @@ function editorAction(
       initial.slice(0, before.length) + addition + initial.slice(before.length)
   )
     return "unverified";
-  if (!field && !owned) return "unowned";
   if (background && !reuse) return "background";
-  const armed = autoSend && owned;
+  // A fresh, verified insertion in the focused editor starts its own timer.
+  // Existing text in an indirectly selected editor still requires explicit send.
+  const armed = autoSend && (!indirect || wholeDraft);
   // Rich editors can replace text nodes while preserving the same caret.
   const atEnd = () => {
     if (field) return el.selectionStart === end && el.selectionEnd === end;
@@ -380,7 +411,7 @@ function editorAction(
     text: read(),
     begin,
     end,
-    owned,
+    wholeDraft,
     check() {
       if (!el.isConnected || location.href !== draft.url)
         return "destination changed";
@@ -406,12 +437,36 @@ function editorAction(
       const problem = fieldProblem();
       if (problem) return problem;
       if (action === "erase") {
-        draft.cancel("draft removed");
-        if (field) el.setSelectionRange(begin, end);
+        if (!field && !wholeDraft) {
+          // Only select the verified dictation, never the surrounding rich text.
+          // Rendered line breaks or embedded objects can make offsets ambiguous.
+          if (
+            el.textContent !== draft.text ||
+            el.querySelector("br,img,[contenteditable=false]")
+          )
+            return "Cannot safely isolate dictation. Draft kept";
+          const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          const range = selection.getRangeAt(0).cloneRange();
+          let remaining = begin;
+          while (nodes.nextNode()) {
+            const node = nodes.currentNode;
+            if (remaining < node.length) {
+              range.setStart(node, remaining);
+              break;
+            }
+            remaining -= node.length;
+          }
+          if (range.toString() !== draft.text.slice(begin, end))
+            return "Cannot safely isolate dictation. Draft kept";
+          selection.removeAllRanges();
+          selection.addRange(range);
+        } else if (field) el.setSelectionRange(begin, end);
         else selection.selectAllChildren(el);
+        draft.cancel("draft removed");
         return document.execCommand("delete") || "deletion rejected";
       }
-      if (!owned) return "existing text";
+      if (action === "send" && (!armed || draft.paused))
+        return draft.paused || "existing text";
       const elapsed = performance.now() - started;
       if (action === "send" && (elapsed < 2000 || elapsed > 3000))
         return "outside countdown window";
@@ -441,7 +496,14 @@ function editorAction(
           ? "content changed"
           : event.type;
     if (event.type === "selectionchange" && atEnd()) return;
-    draft.cancel(reason);
+    // Stop the countdown immediately. A click or intercepted Tab can leave
+    // the same draft intact. Actual focus, caret and content changes still cancel it.
+    if (
+      event.type === "pointerdown" ||
+      (event.type === "keydown" && ["Tab", "Escape"].includes(event.key))
+    )
+      draft.paused = reason;
+    else draft.cancel(reason);
     chrome.runtime.sendMessage({ cancelledDraft: id, reason }).catch(() => {});
   };
   for (const event of [
@@ -493,6 +555,22 @@ async function finishDraft(target, action, active) {
   if (status === "unknown") return unknownDelivery;
   target.used = false;
   return keyFailure(status);
+}
+
+async function clearField(target) {
+  if (target.mode !== "editable")
+    return target.reason || "Focus an editable field before saying Cancel all";
+  try {
+    const [frame] = await chrome.scripting.executeScript({
+      target: target.target,
+      func: editorAction,
+      args: [target.id, { clearAll: true }],
+    });
+    if (frame?.result === true) return;
+    return frame?.result || "Could not verify the field";
+  } catch {
+    return "Check the field. Could not verify removal";
+  }
 }
 
 async function captureEditor() {
