@@ -45,6 +45,10 @@ async function navigation(id, scope, route) {
     const steps = route.steps;
     const end = steps.at(-1);
     const key = JSON.stringify([scope, steps]);
+    function success(text) {
+      if (state.failedNavigation?.key === key) delete state.failedNavigation;
+      return { text };
+    }
     if (
       !end ||
       !destination({ step: end }) ||
@@ -87,7 +91,7 @@ async function navigation(id, scope, route) {
           return {
             error: "Several views match. Open the intended one manually.",
           };
-        if (arrived(items)) return { text: intent + " is already open" };
+        if (arrived(items)) return success(intent + " is already open");
         const next = Math.max(-1, ...items.map(index));
         // Never try another action after a failed step. Only a missing path
         // in an unchanged document can offer a fresh demonstration.
@@ -166,7 +170,7 @@ async function navigation(id, scope, route) {
           await wait();
           const after = scan();
           if (!after || abort.signal.aborted) return unverified;
-          if (arrived(after)) return { text: "Opened " + intent };
+          if (arrived(after)) return success("Opened " + intent);
           if (after.some((candidate) => index(candidate) > last)) break;
           if (attempt === 15) {
             if (last < steps.length - 1) {

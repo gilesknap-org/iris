@@ -855,6 +855,23 @@ def run(ctx, audio, haiku, keys, navigation=None):
             rename_chooser()
             phrase("open files")
             assert page.title() == "PMF"
+            # A late pane can recover without poisoning later requests in this document.
+            layout()
+            page.evaluate("""() => {
+                const open = toggle.onclick;
+                toggle.onclick = () => {
+                    toggle.onclick = open;
+                    window.finishOpening = () => open.call(toggle);
+                };
+            }""")
+            phrase("open files", "?")
+            assert "couldn’t verify the next step" in worker.evaluate("chrome.action.getTitle({})")
+            page.evaluate("finishOpening()")
+            phrase("open files")
+            assert page.title() == "PMF"
+            page.evaluate("() => {pane.hidden=strip.hidden=true; toggle.ariaPressed=false}")
+            phrase("open files")
+            assert page.title() == "PMFPMF" and not worker.evaluate("learning")
             layout()
             page.evaluate("""() => {toggle.onclick=()=>{
                 document.title+='P';toggle.ariaPressed=true;
