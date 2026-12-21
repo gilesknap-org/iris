@@ -2165,19 +2165,25 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.title() == "BB"
     page.reload()
     # A busy neighbouring region must not crowd out a named collection.
-    for tag, name in (("aside", "Linked items"), ("nav", "Reading queue")):
+    for tag, name in (("aside", "Linked items"), ("nav", "Projects"), ("section", "Books")):
+        nested = tag == "aside"
         page.set_content(
             '<nav style="width:45%">' + '<a href="#other">X</a> ' * 90 + '</nav>'
             f'<{tag} aria-label="{name}" style="position:absolute;left:60%;top:300px">'
-            '<a href="#north" onclick="event.preventDefault();document.title+=1">North</a> '
+            + ("<nav>" if nested else "")
+            + '<a href="#north" onclick="event.preventDefault();document.title+=1">North</a> '
             '<a href="#south" onclick="event.preventDefault();document.title+=2">South</a>'
-            f'</{tag}>'
+            + ("</nav>" if nested else "")
+            + f'</{tag}>'
         )
+        prefix = "Books · " if tag == "section" else ""
+        expected_rows = f"1. {prefix}North\n2. {prefix}South"
         short_request = f"Iris list {name.lower()}"
-        phrase(short_request)
-        menu.wait_for(timeout=2000)
-        assert "1. North\n2. South" in menu.inner_text() and not page.title()
-        phrase("back")
+        for request in (short_request, f"Iris show {name.lower()} list"):
+            phrase(request)
+            menu.wait_for(timeout=2000)
+            assert expected_rows in menu.inner_text() and not page.title()
+            phrase("back")
         worker.evaluate("""() => {
             const send = chrome.runtime.sendNativeMessage;
             chrome.runtime.sendNativeMessage = async (host, request) => {
@@ -2189,7 +2195,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         }""")
         phrase(short_request + " in the right hand pane and let me choose a number to select one of them")
         menu.wait_for(timeout=2000)
-        assert "1. North\n2. South" in menu.inner_text() and not page.title()
+        assert expected_rows in menu.inner_text() and not page.title()
         phrase("number two")
         assert page.title() == "2"
     page.reload()
