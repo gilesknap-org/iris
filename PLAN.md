@@ -18,6 +18,8 @@ For diagnosis, right-click the extension icon, choose Options and select Start l
 
 The extension’s native helper calls the Anthropic Messages API directly using `CLAUDE_API_KEY` from `~/.env`. Contextual commands and `./check --haiku` incur API usage. Keep the key out of Chrome, diagnostics and Git.
 
+Say “open” followed by a visible panel or tab name, even while editing. If several controls match, say “the first one” or “the second one” in screen order. Iris can reveal a collapsed pane when its control lists the destination and identifies the pane. It checks the updated pane once before selecting the destination. If the page changes focus or takes longer to load, repeat the command when the pane is visible. With logging enabled, blocked requests include a reason category in diagnostics.
+
 Keep browser commands such as adjacent tabs and scrolling local. Use the same visible controls, headings, nearby text, group relationships and state on every HTTP or HTTPS page. Resolve simple exact matches locally. For contextual requests, ask Haiku for navigation, an answer or clarification. Recheck the document, visible rows, original controls and focus before acting. Avoid site-specific selectors, prompts and command vocabulary.
 
 Chrome needs site access for the pages where Iris runs. After changing the extension, reload it from `chrome://extensions` and check its site access. Only the active top-level document is supported. Cross-origin frames, shadow roots and canvas contents are outside this prototype.

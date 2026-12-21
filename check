@@ -912,6 +912,83 @@ def run(ctx, audio, haiku, keys):
             or page.locator("textarea").input_value() != notes
         ):
             raise SystemExit(f"Stale dictation guard failed after {change}")
+    page.set_content("""
+      <textarea>Unfinished notes</textarea>
+      <button disabled>Side Chat</button>
+      <button aria-controls="discussion" aria-pressed="false"
+        onclick="document.title+='C';this.ariaPressed=true;discussion.hidden=false">Side Chat</button>
+      <aside id="discussion" hidden>Discussion</aside>
+      <button aria-expanded="false" aria-controls="shelf" aria-description="Files, Linked Items"
+        onclick="document.title+='P';this.ariaExpanded=true;setTimeout(()=>shelf.hidden=false,60)">Library panel</button>
+      <aside id="shelf" hidden>
+        <button role="tab" onclick="document.title+='F';this.ariaSelected=true">Files</button>
+        <button role="tab" onclick="document.title+='L'">Linked Items</button>
+      </aside>
+      <button role="tab" onclick="document.title+='X'">Reviews</button>
+      <button role="tab" onclick="document.title+='R'">Reviews</button>
+      <button disabled>Loans</button>
+      <button aria-expanded="false" aria-controls="a" aria-description="Authors, Approval"
+        onclick="document.title+='X'">Access panel</button>
+      <aside hidden id="a"></aside>
+      <button aria-expanded="false" aria-controls="b" aria-description="Genres"
+        onclick="document.title+='X'">Books panel</button>
+      <aside hidden id="b"></aside>
+      <button aria-expanded="false" aria-controls="c" aria-description="Genres"
+        onclick="document.title+='X'">Music panel</button>
+      <aside hidden id="c"></aside>
+      <button aria-expanded="false" aria-controls="indexPane" aria-description="Glossary"
+        onclick="this.ariaExpanded=true;indexPane.hidden=false;indexPane.outerHTML=indexPane.outerHTML">Index panel</button>
+      <aside hidden id="indexPane"><button role="tab" onclick="document.title+='X'">Glossary</button></aside>
+      <button aria-controls="reading" onclick="document.title+='X'">Reading list</button>
+      <aside id="reading" aria-label="Reading list">Selections</aside>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='M';this.ariaPressed=true">Map</button>
+      </div>
+      <button aria-expanded="false" aria-controls="shelf" aria-description="Delete records"
+        onclick="document.title+='X'">Records</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Tracking</button>
+      <form><button aria-controls="shelf" onclick="document.title+='X'">Renewals</button></form>
+    """)
+    page.locator("textarea").focus()
+    for name in ("side chat", "side chat", "files", "files", "linked items"):
+        phrase("open " + name)
+    phrase("open reading list")
+    phrase("open map")
+    for name, category in [
+        ("glossary", "pane-changed"),
+        ("reviews", "ambiguous"),
+        ("loans", "disabled"),
+        ("tracking", "toggle"),
+        ("authors", "unverified"),
+        ("genres", "pane-ambiguous"),
+        ("records", "action"),
+        ("renewals", "action"),
+    ]:
+        phrase("open " + name, "?")
+        wait(lambda: options.evaluate(
+            "async () => (await chrome.storage.local.get('events')).events[0].category"
+        ) == category, category)
+        if category == "ambiguous":
+            phrase("the second one")
+    if page.title() != "CPFLMR" or not page.evaluate(
+        "document.activeElement.value === 'Unfinished notes'"
+    ):
+        raise SystemExit("Panel navigation misfired or disturbed the focused editor")
+    page.set_content("""
+      <header><span id="legend">Forecast</span></header>
+      <main contenteditable="true">Weather notes</main>
+      <footer role="tablist">
+        <button role="tab" aria-labelledby="legend" aria-selected="false"
+          onclick="document.title+='W';this.ariaSelected=true">☀</button>
+        <button onclick="document.title+='X'">Hide radar</button>
+      </footer>
+    """)
+    page.locator("main").focus()
+    phrase("open forecast")
+    phrase("open forecast")
+    phrase("open radar")
+    if page.title() != "W" or page.locator("main").inner_text() != "Weather notes":
+        raise SystemExit("Panel navigation failed on the weather page")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")

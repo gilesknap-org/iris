@@ -562,7 +562,7 @@ async function navigate(
   context.target = { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  const [first] = await chrome.scripting.executeScript({
+  let [first] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: pageCommand,
     args: [command, id],
@@ -570,6 +570,20 @@ async function navigate(
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
+  if (first.result.reveal) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (!active()) return;
+    if (trace) trace.category = "pane-changed";
+    [first] = await chrome.scripting.executeScript({
+      target: context.target,
+      func: pageCommand,
+      args: [command, id, null, true],
+    });
+    if (!first?.result || !active())
+      throw Error("Pane changed. Please repeat the request");
+    if (trace) delete trace.category;
+  }
+  if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
   if (first.result.error) throw Error(first.result.error);
   context.answer = first.result.answer;
