@@ -457,16 +457,21 @@ def run(ctx, audio, haiku, keys):
     phrase("typed example", "2s")
     page.keyboard.type(" manually")
     badge("OK")
-    phrase("send it", "?")
+    phrase("send it")
     phrase("continued speech", "2s")
     phrase("more words", "2s")
     phrase("cancel")
     if rich.inner_text() != "typed example manually":
         raise SystemExit("Cancel removed existing rich text")
+    if len(page.evaluate("sent")) != len(delays) + 2:
+        raise SystemExit("Mixed text was not sent once or Cancel submitted it")
+    phrase("send it")
+    if len(page.evaluate("sent")) != len(delays) + 3:
+        raise SystemExit("Could not send the prefix left by Cancel")
     phrase("final addition", "2s")
     badge("OK")
     phrase("send it", "?")
-    if len(page.evaluate("sent")) != len(delays) + 2:
+    if len(page.evaluate("sent")) != len(delays) + 4:
         raise SystemExit("Expected one automatic Enter after manual editing")
     delays = page.evaluate("sent")
     rich.fill("typed before")
@@ -516,19 +521,64 @@ def run(ctx, audio, haiku, keys):
     if rich.inner_text() != "keep original" or page.locator("textarea").input_value() != "keep other field":
         raise SystemExit("Cancel all modified the wrong editor")
     page.locator("textarea").fill("")
+    rich.fill("")
+    rich.evaluate("""el => el.addEventListener("keydown", event => {
+        if (event.key === "Tab") {
+            event.preventDefault();
+            document.execCommand("insertText", false, "Suggested opening");
+        }
+    }, {once:true})""")
+    phrase("hit tab")
+    if rich.inner_text() != "Suggested opening" or page.evaluate("sent") != delays:
+        raise SystemExit("Tab should only accept the suggestion")
+    phrase("send it")
+    if len(page.evaluate("sent")) != len(delays) + 1:
+        raise SystemExit("Accepted suggestion was not sent once")
+    delays = page.evaluate("sent")
+    notes = page.locator("textarea")
+    notes.focus()
+    page.keyboard.insert_text("Pasted notes")
+    before = delivered
+    phrase("send it")
+    if delivered != before + 1 or not keys.read_text().endswith("ENTER\n"):
+        raise SystemExit("Expected Enter in standalone textarea")
+    notes.fill("")
+    page.keyboard.type("Typed prefix")
+    before = delivered
+    phrase("additional words", "2s")
+    phrase("cancel")
+    if notes.input_value() != "Typed prefix" or delivered != before:
+        raise SystemExit("Cancel should only remove the dictated suffix")
+    phrase("hit enter", "?")
+    phrase("send it")
+    if delivered != before + 1 or notes.input_value().strip() != "Typed prefix":
+        raise SystemExit("Expected one Enter after Cancel")
+    notes.fill("Other text")
+    before = delivered
+    notes.evaluate("el => el.ariaLabel = 'Secret token'")
+    phrase("send it", "?")
+    notes.evaluate("el => el.ariaLabel = 'notes'")
+    notes.evaluate("el => el.setAttribute('readonly', '')")
+    phrase("send it", "?")
+    notes.evaluate("el => el.removeAttribute('readonly')")
+    notes.fill("   ")
+    phrase("send it", "?")
+    notes.fill("Other text")
     for change in [
         "el.innerText = 'manual change'",
-        "getSelection().collapse(el.firstChild, 0)",
+        "document.querySelector('textarea').focus()",
         "document.querySelector('textarea').focus(); el.focus()",
+        "el.setAttribute('aria-readonly', 'true')",
         "history.pushState({}, '', '#other')",
     ]:
-        rich.fill("")
-        phrase("held example", "2s")
-        phrase("wait")
+        rich.fill("held example")
+        begin_speech()
         rich.evaluate("el => {" + change + "}")
-        phrase("send it", "?")
-    if page.evaluate("sent") != delays:
-        raise SystemExit("Changed draft was sent")
+        phrase("finish:send it", "?")
+        rich.evaluate("el => el.removeAttribute('aria-readonly')")
+    if delivered != before:
+        raise SystemExit("Enter sent to an unsafe or changed destination")
+    notes.fill("")
     page.locator("textarea").focus()
     page.set_viewport_size({"width": 460, "height": 340})
     page.evaluate("""() => {
@@ -572,6 +622,12 @@ def run(ctx, audio, haiku, keys):
       document.querySelector('textarea').outerHTML='<textarea aria-label="New title"></textarea><aside><textarea></textarea></aside>';
       document.querySelector('[aria-pressed]').focus();
     }""")
+    page.locator("textarea").first.evaluate("el => el.value = 'Remembered text'")
+    before = delivered
+    phrase("send it", "?")
+    if delivered != before or not page.evaluate("document.activeElement.matches('[aria-pressed]')"):
+        raise SystemExit("Send it followed a remembered editor")
+    page.locator("textarea").first.evaluate("el => el.value = ''")
     phrase("this is a fictional draft", "2s")
     phrase("wait", "OK")
     wait(lambda: page.locator("textarea").first.input_value(), "replacement editor")

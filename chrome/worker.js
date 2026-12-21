@@ -239,7 +239,7 @@ function toggle() {
         status("ON", "Listening");
         return log?.finish("cancelled", "Empty follow-up. Draft kept");
       }
-      if (/^(press|hit) enter$/.test(phrase)) draft = "send it";
+      if (/^(press|hit) enter$/.test(phrase)) draft = "now";
       if (draft) {
         if (draft === "wait" || draft === "cancel send")
           return feedback("OK", "Draft kept", { active }, log, "cancelled");
@@ -280,13 +280,18 @@ function toggle() {
         }
         const saved = retained;
         const erase = draft === "cancel";
-        const reason =
-          !saved || saved.used
-            ? "No unchanged draft available for that action"
-            : saved.target.documentIds[0] !== target.target?.documentIds[0]
-              ? "Draft destination changed"
-              : await finishDraft(saved, erase ? "erase" : "now", active);
-        if (retained === saved && (!reason || saved?.used)) retained = null;
+        let reason;
+        if (draft === "send it") {
+          reason = await finishDraft(target, "explicit", active);
+        } else if (!saved || saved.used) {
+          reason = "No unchanged draft available for that action";
+        } else if (saved.target.documentIds[0] !== target.target?.documentIds[0]) {
+          reason = "Draft destination changed";
+        } else {
+          reason = await finishDraft(saved, erase ? "erase" : "now", active);
+        }
+        if (retained === saved && (!reason || saved?.used || target.used))
+          retained = null;
         const message =
           reason || (erase ? "Dictation removed" : "Pressed Enter");
         const outcome = !reason
