@@ -36,7 +36,7 @@ function clearDialogue() {
 }
 function offerDialogue(menu) {
   dialogue = menu;
-  setTimeout(
+  menu.timer = setTimeout(
     () => {
       if (dialogue === menu) clearDialogue();
     },
@@ -194,10 +194,11 @@ function toggle() {
       const current = ++revision;
       const active = () => listener === port && current === revision;
       if (speaking) {
-        // Reserve the entire utterance even if the menu times out mid-speech.
+        // The deadline is for starting a reply, not finishing recognition.
         if (dialogue && Date.now() >= dialogue.expires) clearDialogue();
         choosing = dialogue;
         if (choosing) {
+          clearTimeout(choosing.timer);
           editor = null;
           interruptSend("choosing a destination");
           return status("MIC", "Listening for a destination or Cancel");
@@ -293,10 +294,10 @@ function toggle() {
           dialogue = null;
           if (result.error)
             return feedback("?", result.error, context, log, "cancelled");
+          context.answer = result.answer;
           if (result.dialogue) {
             context.dialogue = { ...menu, expires: result.dialogue };
             offerDialogue(context.dialogue);
-            context.answer = true;
           }
           return feedback(
             result.dialogue ? "?" : "OK",
@@ -629,10 +630,16 @@ async function navigate(
   context.target = { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  const list = command.match(
-    /^(?:(?:can you |could you )?(?:give me|show me|show) (?:a |the )?list of|list) (?:the )?(?:visible )?(.+?) (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$/,
-  );
-  const request = list ? { scope: list[1] } : null;
+  // Keep “show List of …” available for controls with that exact name.
+  const scope = command
+    .match(
+      /^(?:can you |could you )?(?:list|(?:give me|show me) (?:a |the )?list of|show (?:a|the) list of) (?:the )?(?:visible )?(.+)$/,
+    )?.[1]
+    .replace(
+      / (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$/,
+      "",
+    );
+  const request = scope ? { scope } : null;
   function response(result) {
     if (result.error) throw Error(result.error);
     if (result.dialogue)
