@@ -2493,6 +2493,7 @@ def run(ctx, audio, haiku, keys):
             phrase("scroll to end")
             if area.evaluate("el => el.scrollTop"):
                 raise SystemExit("Missed bottom of bottom-anchored pane")
+            area.evaluate("el => el.style.display = 'block'")
         if delivered != before or page.evaluate("scrollY") or not editor.evaluate(
             "el => el === document.activeElement && el.value === 'Draft'"
         ):
