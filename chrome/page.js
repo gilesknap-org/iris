@@ -1,6 +1,11 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
 function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
+  const interrupted = (error) => ({ error, category: "page-interrupted" });
+  if (reply && document.hidden)
+    return interrupted("Page hidden. Return to the tab and repeat the request.");
+  if (reply && !document.hasFocus())
+    return interrupted("Page lost focus. Refocus it and repeat the request.");
   if (
     !document.hasFocus() ||
     document.hidden ||
@@ -1500,7 +1505,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       if (reply) {
         const prior = state.snapshot;
         delete state.snapshot;
-        if (prior?.id !== id) return;
+        if (prior?.id !== id)
+          return interrupted("Page request expired or was replaced. Repeat the request.");
         if (
           reply[0] === "clarify" &&
           reply[2].startsWith("Haiku unavailable")
@@ -1850,12 +1856,19 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     return { rows, application, teachable };
   }
   const prior = state.snapshot;
-  if (prior?.id !== id) return;
+  if (prior?.id !== id)
+    return interrupted("Page request expired or was replaced. Repeat the request.");
   delete state.snapshot;
   const [verb, originalKey, note] = reply;
   let key = originalKey;
   if (!same(prior)) {
-    if (verb !== "open") return;
+    if (verb !== "open") {
+      if (prior.url !== snapshot.url)
+        return interrupted("Address changed. Check the page and repeat the request.");
+      if (prior.focus !== snapshot.focus)
+        return interrupted("Focus changed. Refocus the page and repeat the request.");
+      return interrupted("Page content changed. Repeat the request when the view settles.");
+    }
     key = liveKey(prior, key, false);
     if (!key) return notice("Page changed. Please name the control again.", true);
   }

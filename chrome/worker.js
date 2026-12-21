@@ -976,13 +976,16 @@ async function navigate(
   if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
   function invite() {
+    if (context.navigationUnavailable) throw Error(navigationSetup);
     if (declined.has(JSON.stringify(session.scope)))
       throw Error("I can’t locate that destination. Open it manually.");
     return runNavigation(session, context, active);
   }
-  const teachable = session && first.result.teachable;
+  const lookupAttempted = session || context.navigationUnavailable;
+  const teachable = lookupAttempted && first.result.teachable;
   if (!first.result.rows) {
-    if (teachable || (session && first.result.category === "pane-missing")) return invite();
+    if (teachable || (lookupAttempted && first.result.category === "pane-missing"))
+      return invite();
     return response(first.result);
   }
   if (stored) {
@@ -1018,16 +1021,24 @@ async function navigate(
         ? "open " + (first.result.rows[reply[1]]?.label || "unknown control")
         : reply[0];
   }
+  // A background tab can still report document focus in Chromium.
+  const currentTab = await chrome.tabs.get(tab.id).catch(() => null);
+  if (!active()) return;
+  if (!currentTab?.active)
+    throw Error("Tab closed or switched. Return to the intended page and repeat the request.");
   const [last] = await chrome.scripting.executeScript({
     target: { tabId: tab.id, documentIds: [first.documentId] },
     func: pageCommand,
     args: [command, id, reply, request],
-  });
-  if (!last?.result) throw Error("Page changed. Please repeat the request");
+  }).catch(() => []);
+  if (!last?.result)
+    throw Error("Original page unavailable. Check the tab and repeat the request.");
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
+  if (last.result.category === "page-interrupted") return response(last.result);
   if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
     // Only show fixed recovery guidance, never arbitrary host/model text.
+    if (context.navigationUnavailable) throw Error(navigationSetup);
     const reason = reply[2];
     session.route.outage = "Haiku unavailable. " + (
       reason.includes("CLAUDE_API_KEY") ? "Check CLAUDE_API_KEY in ~/.env." :

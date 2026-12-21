@@ -206,14 +206,14 @@ async function navigation(id, scope, route) {
   function timeout(ms) {
     clearTimeout(timer);
     deadline = Date.now() + ms;
-    timer = setTimeout(() => close(), ms);
+    timer = setTimeout(() => close(null, reviewAt ? "Review timed out" : "Demonstration timed out"), ms);
   }
   const live = () =>
     valid() &&
     Date.now() < deadline &&
     host.matches(":popover-open") &&
     host.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  function close(answer) {
+  function close(answer, reason = "Control or view did not match") {
     if (abort.signal.aborted) return;
     const save = answer === "yes" && reviewAt && live();
     if (save) delete state.failedNavigation;
@@ -226,6 +226,7 @@ async function navigation(id, scope, route) {
       .sendMessage({
         learning: id,
         closed: state.closedAt,
+        reason: save || answer === "no" || answer === "cancel" ? undefined : reason,
         decline: answer === "no",
         save: save ? steps : undefined,
       })
@@ -259,11 +260,13 @@ async function navigation(id, scope, route) {
     );
   }
   function answer(word, onset) {
-    if (!live() || onset < started) return close();
+    if (onset < started) return close(null, "Speech began before learning");
+    if (!live()) return close(null, "Learning prompt no longer active");
     if (reviewAt && onset >= reviewAt && ["yes", "no"].includes(word))
       return close(word);
     if (!reviewAt && word === "done") return review();
-    close();
+    if (word === "cancel") return close("cancel");
+    close(null, "Unexpected speech");
   }
   const started = Date.now();
   state.learning = { id, host, close, answer };
@@ -274,15 +277,15 @@ async function navigation(id, scope, route) {
   const listen = (event, fn) =>
     window.addEventListener(event, fn, { capture: true, signal: abort.signal });
   for (const event of [
-    "pagehide",
-    "visibilitychange",
     "beforeinput",
     "input",
     "submit",
     "paste",
   ])
-    listen(event, () => close());
-  window.addEventListener("blur", () => close(), { signal: abort.signal });
+    listen(event, () => close(null, "Editing or form activity"));
+  listen("pagehide", () => close(null, "Page left"));
+  listen("visibilitychange", () => close(null, "Tab visibility changed"));
+  window.addEventListener("blur", () => close(null, "Page lost focus"), { signal: abort.signal });
   // A view can autofocus its search box or restore focus to its trigger
   // after the menu closes. Actual editing and deliberate field clicks cancel.
   listen("focusin", (e) => {
@@ -291,7 +294,7 @@ async function navigation(id, scope, route) {
         "input[type=password],[autocomplete]:not([autocomplete=off i]),iframe",
       )
     )
-      close();
+      close(null, "Sensitive field or frame focused");
   });
   let pressed, keyboard;
   function candidate(el) {
@@ -309,7 +312,7 @@ async function navigation(id, scope, route) {
     // Press may reveal a menu before click. Resolve against the old root,
     // but only commit the step for a click on the same control.
     pressed = candidate(e.target);
-    if (reviewAt || !pressed) close();
+    if (reviewAt || !pressed) close(null, reviewAt ? "Clicked outside review" : "Click did not match a navigation control");
   });
   // Capture the first phase that actually exposed a selected or expanded
   // state, before the next event's handlers run. Keep no pointer data.
@@ -320,7 +323,7 @@ async function navigation(id, scope, route) {
   listen("mousedown", (e) => {
     if (e.isTrusted && exposed()) pressed.phase = "pointerdown";
   });
-  listen("pointercancel", () => close());
+  listen("pointercancel", () => close(null, "Pointer action cancelled"));
   async function activate(item) {
     if (
       !live() ||
@@ -355,12 +358,16 @@ async function navigation(id, scope, route) {
       (current ? (current === yes ? no : yes) : e.shiftKey ? no : yes).focus();
       return;
     }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return close("cancel");
+    }
     if (e.target === host) {
-      if (e.key === "Escape") close();
       if (reviewAt) e.stopImmediatePropagation();
       return;
     }
-    if (reviewAt && ["Enter", "Escape", " "].includes(e.key)) {
+    if (reviewAt && ["Enter", " "].includes(e.key)) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }
@@ -371,7 +378,7 @@ async function navigation(id, scope, route) {
       e.altKey ||
       (e.key !== "Tab" && e.target.closest("input,textarea,[contenteditable]"))
     )
-      return close();
+      return close(null, "Keyboard activity interrupted learning");
     if (["Enter", " "].includes(e.key) && e.isTrusted) {
       keyboard = candidate(
         document.getElementById(
@@ -410,7 +417,7 @@ async function navigation(id, scope, route) {
           }
         }, 0);
     } else if (!/^(Tab|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
-      close();
+      close(null, "Unexpected key");
   });
   listen("click", (e) => {
     if (e.target === host || !e.isTrusted) return;
