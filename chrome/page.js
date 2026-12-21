@@ -264,7 +264,6 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       true,
     );
   // Recompute eligibility for an ordinal using the original request.
-  // The choice still has to pass the full snapshot check below.
   const followup = ordinal && selectedChoice?.opening;
   if (followup) target = selectedChoice.target;
   // Hint setup and execution must use the same generic eligibility.
@@ -598,7 +597,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   const signature = JSON.stringify([
     location.href,
     rows,
-    entries.map(({ el }) => [el.closest("a")?.href, label(el)]),
+    entries.map(({ el, identity }) => [identity, label(el)]),
   ]);
   const snapshot = {
     id,
@@ -609,12 +608,78 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     nodes: entries.map((e) => e.el),
     focus: document.activeElement,
   };
-  const same = (old) =>
+  const sameContext = (old) =>
     old &&
-    old.signature === signature &&
+    old.url === location.href &&
     old.root === root &&
-    old.focus === snapshot.focus &&
+    old.focus === snapshot.focus;
+  const same = (old) =>
+    sameContext(old) &&
+    old.signature === signature &&
     snapshot.nodes.every((el, i) => old.nodes[i] === el);
+
+  // Screen coordinates and generated group numbers aren't part of identity.
+  function liveKey(old, key, byNumber) {
+    if (!sameContext(old)) return;
+    const original = old.entries[key - 1];
+    if (!original?.row.navigable) return;
+    const { el, region, group, identity, row } = original;
+    const index = entries.findIndex(
+      (item) =>
+        item.el === el &&
+        item.region === region &&
+        item.group === group &&
+        item.identity === identity,
+    );
+    if (index < 0) return;
+    const current = String(index + 1);
+    if (
+      original.visibility ||
+      original.preference ||
+      row.on !== undefined ||
+      el.matches("summary,[aria-pressed],[aria-checked],[aria-expanded],[role=switch]") ||
+      panel.test(panelName(row.label))
+    ) return;
+    if (byNumber) return current;
+
+    // A spoken label may include the kind of control or collection.
+    const kind = target.split(" ").at(-1);
+    const phrase =
+      kind === row.role || norm(row.region || "").endsWith(" " + kind + "s")
+        ? target.slice(0, -kind.length).trim()
+        : target;
+    if (!phrase) return;
+    const contains = (a, b) => (" " + a + " ").includes(" " + b + " ");
+    const matching = (list) =>
+      list.filter(({ row }) => {
+        if (row.navigable === undefined) return false;
+        const name = norm(row.label.split(",")[0]);
+        return (
+          contains(name, phrase) ||
+          (name.length >= 4 && phrase.startsWith(name + " "))
+        );
+      });
+    const matches = [matching(old.entries), matching(entries)];
+    if (matches.some((list) => list.length)) {
+      if (matches.every((list) => list.length === 1 && list[0].el === el))
+        return current;
+      return;
+    }
+
+    // Contextual requests still work when only an outside feed changes.
+    if (!region) return;
+    const siblings = (list) => list.filter((item) => item.region === region);
+    const before = siblings(old.entries);
+    const after = siblings(entries);
+    if (
+      before.length === after.length &&
+      before.every(
+        (item, i) =>
+          item.el === after[i].el && item.identity === after[i].identity,
+      )
+    ) return current;
+  }
+
   const keys = Object.keys(rows).filter((k) => rows[k].navigable);
   // The guide and direct questions share the same bounded, local action list.
   const isPane = (row) =>
@@ -1185,9 +1250,11 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   if (!reply) {
     delete state.choice;
     if (ordinal) {
-      if (!same(selectedChoice) || Date.now() > selectedChoice.expires)
+      if (!selectedChoice || Date.now() > selectedChoice.expires)
         return notice("Please name the control again.", true);
-      const key = selectedChoice.keys[position(ordinal[1])];
+      let key = selectedChoice.keys[position(ordinal[1])];
+      if (!same(selectedChoice)) key = liveKey(selectedChoice, key, true);
+      if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
       if (
         followup &&
@@ -1341,47 +1408,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   const [verb, originalKey, note] = reply;
   let key = originalKey;
   if (!same(prior)) {
-    // A live feed can change IDs and positions while a navigation region
-    // stays intact. Validate that region and remap by the original DOM node.
-    if (
-      verb !== "open" ||
-      prior.url !== location.href ||
-      prior.root !== root ||
-      prior.focus !== snapshot.focus
-    )
-      return;
-    const target = prior.entries[Number(key) - 1];
-    if (!target?.row.navigable) return;
-    const region = target.region;
-    if (!region || !region.isConnected) return;
-    const name = norm(target.row.label.split(",")[0]);
-    const named =
-      name.length >= 4 &&
-      (" " + norm(command) + " ").includes(" " + name + " ") &&
-      [prior.entries, entries].every(
-        (list) =>
-          list.filter(
-            (item) =>
-              item.row.navigable && norm(item.row.label.split(",")[0]) === name,
-          ).length === 1,
-      );
-    const siblings = (list) =>
-      list.filter(
-        (item) => item.region === region && (!named || item.el === target.el),
-      );
-    const before = siblings(prior.entries);
-    const after = siblings(entries);
-    if (
-      before.length !== after.length ||
-      before.some(
-        (item, i) =>
-          item.el !== after[i].el || item.identity !== after[i].identity,
-      )
-    )
-      return;
-    const index = entries.findIndex((item) => item.el === target.el);
-    if (index < 0) return;
-    key = String(index + 1);
+    if (verb !== "open") return;
+    key = liveKey(prior, key, false);
+    if (!key) return notice("Page changed. Please name the control again.", true);
   }
   function missingDestination() {
     // A missing pane type or side can explain a near match. Offer the

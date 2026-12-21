@@ -1596,6 +1596,8 @@ def run(ctx, audio, haiku, keys):
     phrase("click view details", "?")
     phrase("fifth")
     page.get_by_role("status").filter(has_text="Say first, second or Back").wait_for(timeout=2000)
+    # The spoken number refers to the order at clarification time.
+    page.evaluate("document.querySelector('main').prepend(document.querySelectorAll('article')[1])")
     phrase("the second one")
     wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")
@@ -2405,6 +2407,48 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Named section obscured the local navigation landmark")
     if page.title() != "SSRDFFT" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Selection masked a collapsed item or reopened an active pane")
+
+    # Change live controls between the model's snapshot and its proposal.
+    def live_request(layout, command, mutation, expected, proposal=1):
+        page.set_content("<textarea>Draft</textarea>" + layout)
+        page.locator("textarea").focus()
+        rows = panel_request(command)["rows"]
+        key = [k for k, row in rows.items() if row.get("navigable")][proposal]
+        page.evaluate(mutation)
+        result = worker.evaluate("""async ([command, key]) => {
+          const [tab] = await chrome.tabs.query({active:true});
+          return (await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand,
+            args:[command,"fixture",["open",key,""]]
+          }))[0].result;
+        }""", [command, key])
+        assert page.title() == expected and (expected or result.get("error")), mutation
+        assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    threads = """
+      <nav aria-label="Threads">
+        <button id="other" onclick="document.title+='X'">Planning, Working</button>
+        <button id="dest" onclick="document.title+='T'">Build orchestration, Ready</button>
+      </nav>
+    """
+    switch = "switch to orchestration thread"
+    update = "other.textContent='Planning, Waiting';"
+    live_request(threads, switch, update + "other.parentNode.append(other)", "T")
+    live_request(threads, switch, update, "", proposal=0)
+    for change in [
+        "dest.remove()", "dest.replaceWith(dest.cloneNode(true))",
+        "dest.disabled=true", "dest.textContent='Delete orchestration'",
+        "other.textContent='Release orchestration, Waiting'",
+        "dest.setAttribute('aria-controls','different')",
+    ]:
+        live_request(threads, switch, update + change, "")
+    routes = """
+      <ul><li id="other"><a href="#bus">Bus map</a></li>
+      <li><a href="#rail" id="dest" onclick="event.preventDefault();document.title+='R'">
+        Regional rail map</a></li></ul>
+    """
+    live_request(routes, "open rail map", "other.remove()", "R")
+    live_request(routes, "open rail map", "other.remove();dest.href='#bus'", "")
 
     # Shared visible content is not evidence that every view is active.
     page.set_content("""
