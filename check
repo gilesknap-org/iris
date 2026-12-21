@@ -2474,9 +2474,16 @@ def run(ctx, audio, haiku, keys):
     if not all(word in guide()[0] for word in ["Starting", "Pausing", "Correcting", "Sending"]):
         raise SystemExit("Missing dictation sections")
     phrase("back")
-    phrase("aliases")
-    if not guide()[2] or "Iris show visible controls" not in guide()[0] or "Cancel send" not in guide()[0]:
-        raise SystemExit("Missing or clipped aliases")
+    for topic in ("aliases", "navigation", "keyboard", "hints", "dictation", "listening"):
+        phrase(topic)
+        content, _, fits, _ = guide()
+        if not fits or not content.startswith("Iris · " + topic.title()):
+            raise SystemExit(f"Missing or clipped {topic} topic")
+        if topic == "aliases" and ("Iris show panels" not in content or "Hit F2" not in content):
+            raise SystemExit("Missing alternative vocabulary")
+        if any(text in content for text in ("/", "Library", "Iris show visible controls",
+                                            "Iris give me a list", "Open a new browser tab")):
+            raise SystemExit(f"Redundant example on {topic}")
     phrase("back")
     for height in (720, 768, 800, 801, 825, 850, 900):
         page.set_viewport_size({"width": 1280, "height": height})
@@ -2488,7 +2495,7 @@ def run(ctx, audio, haiku, keys):
     if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
         raise SystemExit("Overview should use one complete example per action")
     for example in ["Iris show panes", "Iris show links", "Iris dictate here", "Press Enter",
-                    "Cancel all", "In dialogs only", "Haiku", "Iris stop", "Next tab",
+                    "Cancel all", "In dialogs only", "Haiku", "Iris off", "Next tab",
                     "Iris click Settings", "Iris open Notifications", "Iris focus Search",
                     "Iris expand Details", "Iris turn on dark mode", "Iris show controls"]:
         if example not in guide()[0]:
