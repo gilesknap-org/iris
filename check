@@ -2530,7 +2530,13 @@ def run(ctx, audio, haiku, keys):
     """
     live_request(folders, "open the source files folder", "feed.textContent='News'", "F")
     notes = "other.textContent='Notes, Waiting';"
-    live_request(folders, "open the source files folder", notes, "F")
+    for request in [
+        "open the source files folder", "click the source files folder",
+        "click on source files folder", "jump to source files folder",
+        "take me to source files",
+    ]:
+        live_request(folders, request, notes, "F")
+    live_request(folders, "toggle source files folder", notes, "")
     live_request(folders, "open the source files folder", notes + "dest.ariaExpanded='true'", "")
     live_request(folders, "open the source folder", notes, "")
     pane = folders.replace('id="dest"', 'id="dest" aria-controls="files"') + '<aside hidden id="files"></aside>'

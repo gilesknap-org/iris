@@ -671,7 +671,10 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       );
     };
     // Remove request wording, never arbitrary words from a destination.
-    const request = target.replace(/^(?:jump to|take me to) (?:the )?/, "");
+    const disclosure = row.expanded !== undefined;
+    const request = disclosure && command.startsWith("click on ")
+      ? target.replace(/^on (?:the )?/, "")
+      : target.replace(/^(?:jump to|take me to) (?:the )?/, "");
     const subject = request
       .replace(/^(?:me )?(?:the|my) /, "")
       .replace(/ please$/, "")
@@ -699,12 +702,12 @@ function pageCommand(command, id, reply, dialogue, revealed) {
 
     // A plain collapsed disclosure can be opened by its full name. Its
     // expanded state is part of the identity checked above.
-    const disclosure = row.expanded !== undefined;
+    const openDisclosure = opening || /^(click|jump to|take me to) /.test(command);
     if (
       original.visibility ||
       original.preference ||
       (disclosure &&
-        (byNumber || !opening || row.on !== false || isPanel(controlled(el)))) ||
+        (byNumber || !openDisclosure || row.on !== false || isPanel(controlled(el)))) ||
       el.matches("summary,[aria-pressed],[aria-checked],[role=switch]") ||
       /^toggle( |$)/.test(norm(row.label)) ||
       panel.test(panelName(row.label))
