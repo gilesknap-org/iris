@@ -1737,6 +1737,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (revealed && !contains(pane.container, item.el)) return changed();
       return activate(localKey(item));
     }
+    if (exact.length > 1 && exact.every((item) => item.row.navigable &&
+        entries.includes(item) && (!revealed || contains(pane.container, item.el))))
+      return askWhich(exact.map(localKey));
+    // A final full stop on a dotted abbreviation is lost in speech routing.
+    // Preserve internal punctuation so a similar filename cannot qualify.
+    if (!exact.length && controls.some(({ title }) =>
+        title.toLowerCase().replace(/\.$/, "") === target)) {
+      target = norm(target);
+      return;
+    }
     // Dotted project names and descriptions can need contextual matching.
     // Keep a plain filename miss local when only similar names are present.
     if (!exact.length && (descriptive || controls.some(dottedPrefix)))
@@ -1821,6 +1831,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
+  function askWhich(matches) {
+    rememberChoice(matches);
+    return question(
+      "Which one? Say “the first one” or “the second one” in screen order.",
+      "ambiguous",
+    );
+  }
   function rememberChoice(keys) {
     state.choice = {
       ...snapshot,
@@ -1891,13 +1908,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return unavailable(entries[matches[0] - 1].reason);
       }
       if (exact.length === 1) return activate(exact[0]);
-      if (exact.length > 1) {
-        rememberChoice(exact);
-        return question(
-          "Which one? Say “the first one” or “the second one” in screen order.",
-          "ambiguous",
-        );
-      }
+      if (exact.length > 1) return askWhich(exact);
       if (revealed)
         return blocked(
           "pane-missing",

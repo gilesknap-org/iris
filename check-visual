@@ -111,7 +111,7 @@ def run(ctx):
         elapsed = (time.monotonic() - start) * 1000
         if not expected:
             assert result[0].startswith((
-                "Page changed.", "Please name one visible file", "Please say the exact filename",
+                "Page changed.", "Which one?", "Please name one visible file", "Please say the exact filename",
                 "I can’t locate", "Multiple controls match", "That target isn't",
                 "That control is disabled", "The pane or focus changed", "Missing",
             )), (command, result)

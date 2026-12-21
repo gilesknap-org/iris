@@ -3555,6 +3555,17 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 raise SystemExit("Help disturbed the focused draft")
     page.goto("https://catalog.test/")
     page.set_content("""
+      <nav><button onclick="document.title+='U'">U.S.</button>
+      <button role="tab" onclick="document.title+='T'">README.md</button></nav>
+      <div role="treeitem" onclick="document.title+='F'">README.md</div>
+    """)
+    phrase("Iris click U.S.")
+    assert page.title() == "U"
+    phrase("Iris open README.md", "?")
+    assert page.title() == "U"
+    phrase("the first one")
+    assert page.title() == "UT"
+    page.set_content("""
       <nav><button aria-label="Guide"><x-icon></x-icon></button></nav><aside></aside><textarea></textarea>
       <script>document.querySelector("x-icon").attachShadow({mode:"open"}).innerHTML =
         '<span style="display:block;width:40px">◆</span>'</script>
