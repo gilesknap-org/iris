@@ -32,11 +32,12 @@ def build():
         db.executescript(SCHEMA)
         for intent in ("files", "side chat", "linked items"):
             for command in ("open " + intent, "show " + intent):
-                write(db, "http://127.0.0.1:3773", "T3 Code", command, intent, [
-                    ["pane", "button", "toggle right panel"],
-                    ["chooser", "button", "add panel surface"],
-                    ["menu", "menuitem", intent],
-                ])
+                for app in ("T3 Code", ""):
+                    write(db, "http://127.0.0.1:3773", app, command, intent, [
+                        ["pane", "button", "toggle right panel"],
+                        ["chooser", "button", "add panel surface"],
+                        ["menu", "menuitem", intent],
+                    ])
         write(db, "https://weather.test", "Observatory", "open forecast", "forecast", [
             ["pane", "button", "show tools drawer"],
             ["tab", "tab", "forecast"],
