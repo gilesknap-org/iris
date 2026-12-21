@@ -190,7 +190,7 @@ def run(ctx, audio, haiku):
         window.sent=[];
         form.querySelector("button").onclick=()=>window.sent.push(performance.now()-window.typed);
         form.oninput=()=>window.typed=performance.now();
-        document.body.insertAdjacentHTML("beforeend","<textarea></textarea>");
+        document.body.insertAdjacentHTML("beforeend",'<textarea aria-label="notes"></textarea>');
         form.firstChild.focus();
     }""")
     say("what do you think about this idea", "2s")
@@ -208,6 +208,14 @@ def run(ctx, audio, haiku):
     page.wait_for_timeout(2100)
     if page.evaluate("window.sent") != delays:
         raise SystemExit("Escape failed to cancel send")
+    say("set focus to notes", "OK")
+    wait(lambda: page.evaluate("document.activeElement.tagName === 'TEXTAREA'"), "named field focus")
+    say("this is a fictional draft", "OK")
+    wait(lambda: page.locator("textarea").input_value(), "notes dictation")
+    say("cancel", "OK")
+    wait(lambda: not page.locator("textarea").input_value(), "remove only dictated text")
+    if page.evaluate("window.sent") != delays:
+        raise SystemExit("Focus or draft control sent a message")
     page.evaluate("document.activeElement.blur()")
     say("this is a fictional draft", "?")
     page.get_by_role("status").filter(has_text="Several text boxes").wait_for(timeout=2000)

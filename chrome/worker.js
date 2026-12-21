@@ -112,13 +112,16 @@ function toggle() {
   });
   let revision = 0;
   let editor;
+  let retained;
   let interrupted = false;
+  let lastInsertion = 0;
   port.onMessage.addListener(
     async ({
       ready,
       awake,
       command,
       speaking,
+      draft,
       unmatched,
       check,
       transcript,
@@ -128,7 +131,11 @@ function toggle() {
       const current = ++revision;
       const active = () => listener === port && current === revision;
       if (speaking) {
-        interrupted = !!pending;
+        interrupted =
+          !!pending ||
+          (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
+        lastInsertion = 0;
+        if (pending) retained = pending;
         const pause = interruptSend("pause");
         editor = Promise.resolve(pause)
           .then(captureEditor)
@@ -162,12 +169,34 @@ function toggle() {
       const superseded = () =>
         log?.finish("superseded", "New speech or microphone stopped");
       if (!active()) return superseded();
-      if (
-        interrupted &&
-        /^(wait|cancel|cancel send)[.!?]*$/i.test(transcript)
-      ) {
+      if (interrupted && !transcript) {
         return feedback("OK", "Draft kept", { active }, log, "cancelled");
       }
+      if (draft) {
+        if (draft === "wait" || draft === "cancel send")
+          return feedback("OK", "Draft kept", { active }, log, "cancelled");
+        const saved = retained;
+        retained = null;
+        const erase = draft === "cancel";
+        const done =
+          saved &&
+          saved.target.documentIds[0] === target.target?.documentIds[0] &&
+          (await finishDraft(saved, erase ? "erase" : "now"));
+        return feedback(
+          done ? "OK" : "?",
+          done
+            ? erase
+              ? "Dictation removed"
+              : "Clicked Send"
+            : "No unchanged draft available for that action",
+          { active },
+          log,
+          done ? "completed" : "not completed",
+        );
+      }
+      const focus = command?.match(
+        /^(?:set focus (?:to|on)|focus(?: on)?) (?:the )?(.+)$/,
+      );
       const dictate =
         !addressed &&
         transcript &&
@@ -176,7 +205,21 @@ function toggle() {
       const context = { active };
       try {
         let result;
-        if (dictate) {
+        if (focus && (addressed || isBrowserCommand(command))) {
+          if (!target.target) throw Error("Focus a web page first");
+          const [frame] = await chrome.scripting.executeScript({
+            target: target.target,
+            func: editorAction,
+            args: [target.id, null, false, focus[1]],
+          });
+          if (frame?.result !== true)
+            throw Error(
+              frame?.result === "blocked"
+                ? "Field unavailable or protected"
+                : frame?.result || "Focus changed",
+            );
+          result = "Focused " + focus[1];
+        } else if (dictate) {
           context.target = target.target;
           if (log) {
             log.entry.route = "dictation";
@@ -210,6 +253,9 @@ function toggle() {
             func: editorAction,
             args: [target.id, transcript, autoSend],
           });
+          if (insert?.result === "draft") retained = target;
+          if (["draft", "pending", true].includes(insert?.result))
+            lastInsertion = performance.now();
           if (insert?.result === "pending") {
             if (log) log.entry.stage = "send";
             if (!active()) {
@@ -236,7 +282,7 @@ function toggle() {
               pending === target &&
               (await interruptSend(active() && enabled ? "send" : "cancel"));
             result = sent ? "Clicked Send" : "Draft kept";
-          } else if (insert?.result !== true)
+          } else if (insert?.result !== true && insert?.result !== "draft")
             throw Error(
               "Could not insert. Check the page, editor and selection, then repeat",
             );
@@ -316,7 +362,7 @@ async function navigate(
   status("AI", "Asking Haiku about the visible page", "#5941a8");
   const reply = await chrome.runtime.sendNativeMessage(
     "org.gilesknap.iris.haiku",
-    { command, rows: first.result.rows },
+    { command, rows: first.result.rows, application: first.result.application },
   );
   if (!active()) return;
   if (trace) {

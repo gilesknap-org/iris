@@ -1,5 +1,5 @@
 // Bind speech to the caret at speech onset. Draft contents stay in the document.
-function editorAction(id, text, autoSend) {
+function editorAction(id, text, autoSend, focusName) {
   const active = document.activeElement;
   if (document.hidden || !document.hasFocus() || !active) return "unfocused";
   const selection = getSelection();
@@ -36,7 +36,37 @@ function editorAction(id, text, autoSend) {
         visible(node),
     );
   let el = active;
-  if (background) {
+  if (focusName) {
+    const names = (node) => [
+      node.getAttribute("aria-label"),
+      node.getAttribute("aria-placeholder"),
+      node.placeholder,
+      node.title,
+      ...Array.from(node.labels || [], (label) => label.innerText),
+      (node.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((key) => document.getElementById(key)?.innerText)
+        .join(" "),
+      node
+        .closest("section,aside,form,[role=group]")
+        ?.getAttribute("aria-label"),
+    ];
+    const matches = candidates().filter((node) =>
+      names(node).some(
+        (name) =>
+          name &&
+          name
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, " ")
+            .trim() === focusName,
+      ),
+    );
+    if (matches.length !== 1)
+      return matches.length
+        ? "Several fields match. Say a unique field label"
+        : "No visible field matches. Say the field label";
+    el = matches[0];
+  } else if (background) {
     if (!selection.isCollapsed) return "selection";
     const boxes = candidates();
     if (!boxes.length) return "none";
@@ -73,6 +103,10 @@ function editorAction(id, text, autoSend) {
       !visible(el)
     );
   if (!safe()) return "blocked";
+  if (focusName) {
+    el.focus({ preventScroll: true });
+    return document.activeElement === el ? true : "Could not focus that field";
+  }
   const inside = () =>
     selection.rangeCount &&
     el.contains(selection.anchorNode) &&
@@ -91,7 +125,7 @@ function editorAction(id, text, autoSend) {
     selection.focusOffset,
   ];
   if (text === undefined) {
-    globalThis.irisPending?.cancel();
+    if (!globalThis.irisDraft?.continuing) globalThis.irisPending?.cancel();
     globalThis.irisCaret?.abort.abort();
     const abort = new AbortController();
     globalThis.irisCaret = {
@@ -170,36 +204,45 @@ function editorAction(id, text, autoSend) {
   }
   const prefix =
     before && !/\s$/.test(before) && !/^[.,!?;:]/.test(text) ? " " : "";
-  const initial = read();
+  const initial =
+    !field && !el.textContent && !el.querySelector(":not(br)") ? "" : read();
   const previous = globalThis.irisDraft;
-  const owned =
-    !initial.trim() ||
-    (previous?.el === el &&
-      previous.url === location.href &&
-      previous.text === initial &&
-      previous.continuing);
-  delete globalThis.irisDraft;
+  const continuing =
+    previous?.el === el &&
+    previous.url === location.href &&
+    previous.text === initial &&
+    previous.continuing &&
+    previous.end === before.length;
+  const owned = continuing ? previous.owned : !initial;
+  const begin = continuing ? previous.begin : before.length;
+  const collapsed = field
+    ? el.selectionStart === el.selectionEnd
+    : selection.isCollapsed;
+  globalThis.irisPending?.cancel();
   const addition = prefix + text;
   if (!document.execCommand("insertText", false, addition)) return false;
+  const end = before.length + addition.length;
   if (
     background ||
-    !autoSend ||
+    !collapsed ||
     location.href !== old.url ||
-    !owned ||
-    el.matches("input") ||
     document.activeElement !== el ||
-    read().trim() !== (initial + addition).trim()
+    read() !==
+      initial.slice(0, before.length) +
+        addition +
+        initial.slice(before.length) ||
+    (!field && !owned)
   )
     return true;
   const scope = el.closest("form,[role=form],[role=group]");
-  if (
-    !scope ||
+  const canSend = () =>
+    owned &&
+    !el.matches("input") &&
+    scope?.contains(el) &&
     scope.querySelectorAll(
       "textarea,[contenteditable=true],[contenteditable=plaintext-only]",
-    ).length !== 1 ||
-    scope.querySelector("input[type=file]:not(:disabled)")?.files?.length
-  )
-    return true;
+    ).length === 1 &&
+    !scope.querySelector("input[type=file]:not(:disabled)")?.files?.length;
   const label = (b) =>
     (b.getAttribute("aria-label") || b.innerText || b.title || "").trim();
   const buttons = () =>
@@ -208,9 +251,17 @@ function editorAction(id, text, autoSend) {
         /^(send|send message|submit message)$/i.test(label(b)) &&
         b.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
     );
-  const [button, another] = buttons();
-  if (!button || another) return true;
-  const draft = { el, url: location.href, text: read(), continuing: false };
+  const [button, another] = canSend() ? buttons() : [];
+  const armed = autoSend && button && !another;
+  const draft = {
+    el,
+    url: location.href,
+    text: read(),
+    begin,
+    end,
+    owned,
+    continuing: !armed,
+  };
   globalThis.irisDraft = draft;
   const abort = new AbortController();
   const started = performance.now();
@@ -219,8 +270,7 @@ function editorAction(id, text, autoSend) {
     if (event)
       chrome.runtime.sendMessage({ cancelledDraft: id }).catch(() => {});
     if (globalThis.irisPending?.id === id) delete globalThis.irisPending;
-    if (globalThis.irisDraft === draft && !draft.continuing)
-      delete globalThis.irisDraft;
+    if (globalThis.irisDraft === draft) delete globalThis.irisDraft;
   };
   for (const event of [
     "keydown",
@@ -247,19 +297,33 @@ function editorAction(id, text, autoSend) {
         !document.hidden &&
         location.href === draft.url &&
         document.activeElement === el &&
-        read() === draft.text &&
-        scope.contains(el) &&
-        buttons().length === 1 &&
-        buttons()[0] === button &&
-        !button.closest(
-          ":disabled,[inert],[aria-disabled=true],[aria-busy=true]",
-        ) &&
-        !document.querySelector(
-          "dialog[open],[aria-modal=true],[role=listbox]:not([hidden])",
-        );
-      draft.continuing = valid && action === "pause";
+        read() === draft.text;
+      if (valid && action === "pause") {
+        draft.continuing = true;
+        return true;
+      }
       cancel();
-      if (!valid || action !== "send" || elapsed < 2000 || elapsed > 3000)
+      if (!valid) return false;
+      if (action === "erase") {
+        if (field) el.setSelectionRange(begin, end);
+        else selection.selectAllChildren(el);
+        return document.execCommand("delete");
+      }
+      if (
+        (action !== "now" &&
+          (action !== "send" || elapsed < 2000 || elapsed > 3000)) ||
+        !button ||
+        another ||
+        !canSend() ||
+        buttons().length !== 1 ||
+        buttons()[0] !== button ||
+        button.closest(
+          ":disabled,[inert],[aria-disabled=true],[aria-busy=true]",
+        ) ||
+        document.querySelector(
+          "dialog[open],[aria-modal=true],[role=listbox]:not([hidden])",
+        )
+      )
         return false;
       const rect = button.getBoundingClientRect();
       if (
@@ -275,8 +339,8 @@ function editorAction(id, text, autoSend) {
       return true;
     },
   };
-  setTimeout(cancel, 3100);
-  return "pending";
+  setTimeout(cancel, 60000);
+  return armed ? "pending" : "draft";
 }
 
 async function finishDraft(target, action) {
@@ -317,13 +381,19 @@ async function captureEditor() {
 
 function isBrowserCommand(command) {
   if (!command) return false;
+  if (
+    /^(?:set focus (?:to|on)|switch \w+ to) |^add .+ (?:panel|pane) to .+ (?:panel|pane)$/.test(
+      command,
+    )
+  )
+    return true;
   // Other relative navigation is a command when a short noun follows.
   if (/^(next|previous) [a-z]+$/.test(command)) return true;
   return (
     /^scroll (?:up|down)$|^(?:the )?(?:first|second|third|fourth|fifth)(?: one)?$/.test(
       command,
     ) ||
-    (/^(?:open|click|select|switch to|go to|jump to|take me to|expand|toggle) /.test(
+    (/^(?:open|click|select|focus|turn on|turn off|switch to|go to|jump to|take me to|expand|toggle) /.test(
       command,
     ) &&
       command.split(" ").length <= 10 &&

@@ -42,7 +42,7 @@ def load():
 # Keep unrelated speech local. Page vocabulary belongs to the current snapshot.
 COMMAND = re.compile(
     r"(?:(?:next|previous|scroll|toggle|open|show|switch|go|take|jump|expand|"
-    r"view|click|select|find|read|describe|summarise|summarize|which|what|what's|"
+    r"focus|set focus|turn on|turn off|add .+ (?:panel|pane) to|view|click|select|find|read|describe|summarise|summarize|which|what|what's|"
     r"where|where's|who|how|is|are|do|does|tell|can you|could you) .{1,160}|"
     r"(?:the )?(?:first|second|third|fourth|fifth)(?: one)?)"
 )
@@ -70,6 +70,13 @@ def route(words, awake, transcript):
     command = re.sub(r"^switched to ", "switch to ", command)
     if command in ("mic check", "microphone check", "help"):
         emit(check=True, transcript=transcript)
+    elif words.startswith("dictate "):
+        emit(
+            unmatched=True,
+            transcript=re.sub(r"^dictate[,:]?\s+", "", transcript, flags=re.I),
+        )
+    elif words in ("wait", "cancel", "send it", "cancel send"):
+        emit(draft=words, transcript=transcript)
     elif COMMAND.fullmatch(command):
         emit(command=command, transcript=transcript, addressed=bool(wake))
     else:

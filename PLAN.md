@@ -2,7 +2,9 @@
 
 Iris Voice is a standalone Chrome extension. Click the toolbar icon to listen. Say “Iris stop” or “Iris off” for standby, then click or say “Hey Iris” to wake. Click while awake to release the microphone. The older terminal prototype remains a separate T3 dry run.
 
-Focus a text field or editable composer and speak normally to dictate. Clear navigation phrases still run as commands. Prefix a browser request with “Iris” to bypass dictation. The extension checks that the original editor and selection are still active before inserting text. With auto-send enabled (the default), a new dictated message gets a two-second countdown when the editor has one clearly labelled Send button in its form or group. Press Escape or say “wait” to keep the draft. Further speech pauses sending. Editing or losing focus cancels it. Turn off automatic sending in extension Options.
+Focus a text field or editable composer and speak normally to dictate. Clear navigation phrases still run as commands. Prefix a browser request with “Iris” to bypass dictation or say “dictate” before text that sounds like a command. Say “set focus to” followed by a unique field label. The extension checks that the original editor and selection are still active before inserting text. With auto-send enabled (the default), a new dictated message gets a two-second countdown when the editor has one clearly labelled Send button in its form or group. Press Escape or say “wait” to keep the draft. Further speech pauses sending. Continue dictating to restart the countdown. Say “cancel” to remove unchanged dictation or “send it” to use the verified Send button immediately. These commands must stand alone. Editing or losing focus cancels it. Turn off automatic sending in extension Options.
+
+For a Linux desktop editor, stop the extension microphone and run `/usr/bin/python3 desktop.py` from this checkout. Add `--auto-enter` to enable the two-second timer. This separate local mode uses the existing speech environment and AT-SPI EditableText. It inserts a newline in multiline fields or requests the original widget’s Activate action. It cannot emulate arbitrary Enter shortcuts. It skips selected text and unsupported fields, including Chromium fields without EditableText. Use the extension for Chrome. Stop the helper with Ctrl+C.
 
 For diagnosis, right-click the extension icon, choose Options and select Start logging. Logging stays on across reloads and restarts until stopped. The latest 200 entries stay in local extension storage, including recognized dictation, missed commands, decisions, responses and errors. Redaction can miss sensitive text. Clear history removes saved entries. Export JSON produces a separate copy. Review it before sharing.
 
@@ -32,7 +34,7 @@ Chrome needs site access for the pages where Iris runs. After changing the exten
 
 ## Boundaries for this iteration
 
-Giles approved sending visible screen context from the dedicated open-source browser account to Haiku for contextual commands. Visible conversation text can be included. Filter likely secrets locally and exclude field values, editable areas, code blocks and unrelated tabs. Filtering is imperfect. Use fictional pages for automated checks. Keep audio and full snapshots out of diagnostics, and keep diagnostic exports out of Git. Use existing credentials without copying them. Only the local dictation countdown may send a message. Never allow model proposals to send or approve work. Leave Dexter and user tabs intact.
+Giles approved sending visible screen context from the dedicated open-source browser account to Haiku for contextual commands. Visible conversation text can be included. Filter likely secrets locally and exclude field values, editable areas, code blocks and unrelated tabs. Filtering is imperfect. Use fictional pages for automated checks. Keep audio and full snapshots out of diagnostics, and keep diagnostic exports out of Git. Use existing credentials without copying them. Only the local dictation countdown or standalone “send it” may send a message. Never allow model proposals to send or approve work. Leave Dexter and user tabs intact.
 
 Start with DOM or accessibility summaries. Earlier synthetic trials reached 34/35 on T3 using generic structured fields. Grouping sibling controls helped on alternative layouts. A small live sidebar sample reached 10/12 with labels and geometry. These results justify trying the approach in a real session. They do not establish that automatic actions are safe.
 
@@ -44,4 +46,4 @@ Run `./check --haiku` for three real requests with fictional data. Check that am
 
 Use the existing Linux Iris speech environment and native host manifests, uv, and FFmpeg with Flite. If the Playwright browser is missing, run `uv run --no-project --with playwright==1.66.1 playwright install chromium --no-shell`.
 
-No unit tests, CI, extra documentation, packaging or release work. Report how to run the prototype and what failed in the thread.
+No unit tests, CI, extra documentation or packaging. Report how to run the prototype and what failed in the thread.

@@ -82,7 +82,7 @@ function pageCommand(command, id, reply) {
   const norm = (s) => clean(s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " "));
   if (sensitive.test(command)) return { error: "Sensitive request withheld" };
   const controls =
-    "a[href],button,summary,[role=link],[role=button],[role=tab],[role=treeitem],[role=menuitem],[role=option]";
+    "a[href],button,summary,[role=link],[role=button],[role=tab],[role=treeitem],[role=menuitem],[role=option],[role=switch]";
   const groups =
     "article,li,tr,section,fieldset,[role=row],[role=listitem],[role=group],[role=article]";
   const landmarks =
@@ -128,6 +128,23 @@ function pageCommand(command, id, reply) {
     for (let p = el; p; p = p.parentElement) if (tainted.has(p)) return true;
     return false;
   };
+  const panelName = (value) =>
+    norm(value)
+      .replace(/^(?:toggle|show|open|hide|expand|collapse) (?:the )?/, "")
+      .replace(/\bpane$/, "panel")
+      .replace(/^(left|right) side panel$/, "$1 panel");
+  const panel =
+    /^(?:(?:left|right|side|details|main|navigation|information|tools) ){0,3}(?:panel|sidebar|drawer)$/;
+  const theme = /^(?:dark|light) (?:mode|theme)$/;
+  const target = command.replace(
+    /^(?:open|show|switch(?: \w+)? to|go to|click|view|select|toggle|expand|turn on|turn off) (?:the )?/,
+    "",
+  );
+  if (/^add /.test(command))
+    return notice(
+      "I can’t add controls. To navigate, say Iris open followed by a visible label.",
+      true,
+    );
   const items = [];
   const candidates = new Set([...all(root, controls), ...text.keys()]);
   for (const el of candidates) {
@@ -168,6 +185,19 @@ function pageCommand(command, id, reply) {
       if (el.matches(":focus")) row.focused = true;
       if (el.hasAttribute("aria-expanded"))
         row.expanded = el.getAttribute("aria-expanded") === "true";
+      const toggle = el.matches("[aria-pressed],[role=switch],[aria-checked]");
+      const state =
+        el.getAttribute("aria-expanded") ??
+        el.getAttribute("aria-checked") ??
+        el.getAttribute("aria-pressed");
+      if (state === "true" || state === "false") row.on = state === "true";
+      const effect = panelName(title);
+      const visibility = panel.test(effect);
+      const preference =
+        toggle &&
+        theme.test(effect) &&
+        effect === target &&
+        /^(turn on|turn off|toggle|switch to) /.test(command);
       const link = el.closest("a");
       const allowed = link
         ? /^https?:$/.test(link.protocol) &&
@@ -176,16 +206,21 @@ function pageCommand(command, id, reply) {
           !link.password &&
           !danger.test(norm(link.href)) &&
           !sensitive.test(link.search)
-        : el.matches(
+        : visibility ||
+          preference ||
+          el.matches(
             "summary,[role=tab],[role=treeitem],[aria-expanded],[aria-controls],[aria-current]",
           ) ||
           !!el.closest("nav,[role=navigation],[role=tablist]") ||
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
       row.navigable =
         !!allowed &&
-        !el.closest(
-          "[aria-disabled=true],:disabled,[aria-pressed],[role=switch],form",
-        ) &&
+        (!toggle || visibility || preference) &&
+        (!toggle ||
+          !/\b(permission|access|security|privacy|admin|camera|microphone|location)\b/i.test(
+            [title, text.get(el), el.title, row.group, row.region].join(" "),
+          )) &&
+        !el.closest("[aria-disabled=true],:disabled,form") &&
         !danger.test(
           norm(title + " " + (text.get(el) || "") + " " + el.title),
         ) &&
@@ -235,7 +270,7 @@ function pageCommand(command, id, reply) {
     snapshot.nodes.every((el, i) => old.nodes[i] === el);
   const keys = Object.keys(rows).filter((k) => rows[k].navigable);
   const navigate =
-    /^(open|show|switch to|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
+    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );
   const ordinal = command.match(
@@ -245,7 +280,10 @@ function pageCommand(command, id, reply) {
     ["first", "second", "third", "fourth", "fifth"].indexOf(word);
   function activate(key) {
     if (!keys.includes(key) || (!navigate && !ordinal) || danger.test(command))
-      return notice("That action is unavailable.", true);
+      return notice(
+        "I can’t verify safe navigation. Review and confirm the action manually on the page.",
+        true,
+      );
     const el = entries[Number(key) - 1].el;
     if (!el.isConnected || !hit(el, el.getBoundingClientRect())) return;
     const link = el.closest("a");
@@ -259,8 +297,34 @@ function pageCommand(command, id, reply) {
         "For an external link, say “open” followed by its exact label.",
         true,
       );
+    const row = rows[key];
+    if (
+      el.matches("[aria-pressed],[role=switch],[aria-checked]") ||
+      (panel.test(panelName(row.label)) && row.on !== undefined)
+    ) {
+      const name = panelName(row.label);
+      if (
+        !navigate ||
+        panelName(target) !== name ||
+        !/^(toggle|open|show|expand|turn on|turn off|switch to|click) /.test(
+          command,
+        )
+      )
+        return notice("Name the exact panel or preference to toggle.", true);
+      if (!/^(toggle|click) /.test(command)) {
+        if (row.on === undefined)
+          return notice(
+            "Current state unknown. Check the control first.",
+            true,
+          );
+        if (row.on === !command.startsWith("turn off "))
+          return { text: row.label + " is already " + (row.on ? "on" : "off") };
+      }
+    }
     el.click();
-    return { text: "Opened " + rows[key].label };
+    return {
+      text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
+    };
   }
   if (!reply) {
     const pending = state.choice;
@@ -272,14 +336,15 @@ function pageCommand(command, id, reply) {
     }
     if (!entries.length)
       return notice("No visible controls or readable text.", true);
-    const target = command.replace(
-      /^(open|show|switch to|go to|click|view|select) (the )?/,
-      "",
-    );
     if (navigate) {
       const exact = Object.keys(rows).filter(
         (k) =>
-          rows[k].navigable !== undefined && norm(rows[k].label) === target,
+          rows[k].navigable !== undefined &&
+          (norm(rows[k].label) === target ||
+            (panel.test(panelName(target)) &&
+              panelName(rows[k].label) === panelName(target)) ||
+            (/^switch /.test(command) &&
+              norm(rows[k].label.split(",")[0]) === target)),
       );
       if (exact.length === 1) return activate(exact[0]);
       if (exact.length > 1) {
@@ -319,7 +384,14 @@ function pageCommand(command, id, reply) {
     }, 20000);
     if (new TextEncoder().encode(JSON.stringify(rows)).length > 63000)
       return notice("Too many controls. Narrow the view and try again.", true);
-    return { rows };
+    const app = document
+      .querySelector('meta[name="application-name"]')
+      ?.content.trim();
+    const application =
+      app && /^[a-z][a-z -]{0,30}$/i.test(app) && !sensitive.test(app)
+        ? app
+        : undefined;
+    return { rows, application };
   }
   const prior = state.snapshot;
   if (prior?.id !== id) return;
@@ -370,14 +442,29 @@ function pageCommand(command, id, reply) {
     key = String(index + 1);
   }
   if (verb === "open") {
-    if (!keys.includes(key)) return notice("No safe match.", true);
+    if (!keys.includes(key))
+      return notice(
+        "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
+        true,
+      );
     const duplicates = keys.filter(
       (k) =>
         rows[k].label === rows[key].label &&
         rows[k].group === rows[key].group &&
         rows[k].region === rows[key].region,
     );
-    if (duplicates.length === 1) return activate(key);
+    if (duplicates.length === 1) {
+      if (
+        panel.test(panelName(rows[key].label)) &&
+        panelName(rows[key].label) !== panelName(target)
+      )
+        return notice(
+          "I can’t verify that destination. To look there, name the visible control: " +
+            rows[key].label,
+          true,
+        );
+      return activate(key);
+    }
     if (navigate)
       state.choice = {
         ...snapshot,
@@ -396,6 +483,27 @@ function pageCommand(command, id, reply) {
         .map((s) => s.trim())
         .includes(k),
     );
+    if (
+      navigate &&
+      options.length < 2 &&
+      !note.startsWith("Haiku unavailable")
+    ) {
+      const panels = keys.filter(
+        (k) =>
+          panel.test(panelName(rows[k].label)) &&
+          panelName(rows[k].label) !== panelName(target) &&
+          rows[k].on !== true,
+      );
+      const step = panels.length === 1 ? panels[0] : undefined;
+      return notice(
+        step
+          ? "I can’t see that destination. Say “open " +
+              panelName(rows[step].label) +
+              "” to look there, then name a visible control."
+          : "I can’t see a unique destination. Name a visible control or reveal more of the page.",
+        true,
+      );
+    }
     if (navigate && options.length > 1)
       state.choice = {
         ...snapshot,
