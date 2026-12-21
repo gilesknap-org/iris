@@ -26,6 +26,7 @@ function clearDialogue() {
       func: (id) => {
         const state = globalThis.irisPage;
         if (state?.dialogue?.id === id) {
+          state.closedAt = Date.now();
           state.dialogue.box?.remove();
           delete state.dialogue;
         }
@@ -122,7 +123,8 @@ async function feedback(
       args: [
         message,
         badge === "OK" && !context.answer,
-        context.dialogue?.id || null,
+        context.responseId ?? null,
+        !!context.responseId && !context.answer,
       ],
     });
     if (log && notice?.result) log.entry.display = "toast";
@@ -182,6 +184,7 @@ function toggle() {
       awake,
       command,
       speaking,
+      speechStart,
       phrase,
       draft,
       unmatched,
@@ -195,7 +198,8 @@ function toggle() {
       const active = () => listener === port && current === revision;
       if (speaking) {
         // The deadline is for starting a reply, not finishing recognition.
-        if (dialogue && Date.now() >= dialogue.expires) clearDialogue();
+        if (dialogue && (speechStart ?? Date.now()) >= dialogue.expires)
+          clearDialogue();
         choosing = dialogue;
         if (choosing) {
           clearTimeout(choosing.timer);
@@ -211,7 +215,7 @@ function toggle() {
           (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
         lastInsertion = 0;
         interruptSend("speech detected");
-        editor = captureEditor();
+        editor = captureEditor(speechStart);
         return status("MIC", "Hearing speech…", "#3846b5");
       }
       if (answering || confirmation) {
@@ -239,18 +243,13 @@ function toggle() {
       const start = editor;
       editor = null;
       standby = awake === false;
-      if (standby || ready || awake || check) {
+      if (standby || ready || awake) {
         clearDialogue();
         clearPrompt();
         interruptSend();
         retained = null;
-        const result = standby
-          ? "Standby"
-          : check
-            ? "Microphone and speech recognition working"
-            : "Listening";
+        const result = standby ? "Standby" : "Listening";
         const log = logEntry(transcript);
-        if (check) return feedback("OK", result, { active }, log, "mode");
         log?.finish("mode", result);
         if (standby)
           return status(
@@ -292,6 +291,7 @@ function toggle() {
           if (result.error)
             return feedback("?", result.error, context, log, "cancelled");
           context.answer = result.answer;
+          if (result.answer) context.responseId = menu.id;
           if (result.dialogue) {
             context.dialogue = { ...menu, expires: result.dialogue };
             offerDialogue(context.dialogue);
@@ -322,19 +322,29 @@ function toggle() {
       const superseded = () =>
         log?.finish("superseded", "New speech or microphone stopped");
       if (!active()) return superseded();
-      if (target.mode === "hints") {
+      if (target.mode === "closed") {
+        status("OK", "Dialog closed");
+        return log?.finish("cancelled", "Dialog closed");
+      }
+      if (target.mode === "hints" || target.mode === "response") {
+        // Literal dictation and mic checks have no command phrase. Never
+        // interpret their transcript as a choice or dismissal.
+        const word = phrase || draft || (transcript ? "unsupported" : "");
+        const hint =
+          hintLetters(phrase) ||
+          (["back", "cancel", "escape"].includes(word) ? "cancel" : "repeat");
         const [frame] = await chrome.scripting
           .executeScript({
             target: target.target,
             func: pageCommand,
-            args: [hintLetters(phrase) || "cancel", "hint"],
+            args: target.mode === "hints" ? [hint, "hint"] : [word, "response"],
           })
           .catch(() => []);
         const action = frame?.result;
         return feedback(
           action?.text ? "OK" : "?",
-          action?.text || action?.error || "Hints cancelled",
-          { active, target: target.target },
+          action?.text || action?.error || "Dialog closed",
+          { active, target: target.target, keepNotice: action?.keepNotice },
           log,
         );
       }
@@ -343,11 +353,21 @@ function toggle() {
           .executeScript({
             target: target.target,
             func: (word) => globalThis.irisPage?.guide?.render(word),
-            args: [phrase || draft || "help"],
+            args: [phrase || draft || ""],
           })
           .catch(() => {});
         status("OK", "Help");
         return log?.finish("completed", "Help");
+      }
+      if (check) {
+        retained = null;
+        return feedback(
+          "OK",
+          "Microphone and speech recognition working",
+          { active },
+          log,
+          "mode",
+        );
       }
       if (phrase?.startsWith("click ") && hintLetters(phrase))
         return feedback(
@@ -701,6 +721,7 @@ async function navigate(
     );
   const request = scope ? { scope } : null;
   function response(result) {
+    if (result.answer || result.prompt) context.responseId = id;
     if (result.error) throw Error(result.error);
     if (result.dialogue)
       context.dialogue = {
