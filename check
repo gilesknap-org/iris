@@ -5,7 +5,9 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
+import sqlite3
 import tempfile
 import time
 from pathlib import Path
@@ -110,10 +112,20 @@ with open(sys.argv[2], "rb", buffering=0) as pipe:
         host.chmod(0o700)
         manifest["path"] = str(host)
         (folder / name).write_text(json.dumps(manifest))
+    # Use the real navigation host with a disposable HOME.
+    name = "org.gilesknap.iris.navigation"
+    manifest.update(name=name, path=str(folder / "navigation"))
+    host = folder / "navigation"
+    shutil.copy(ROOT / "navigation.py", folder)
+    shutil.copy(ROOT / "knowledge.db", folder)
+    host.write_text("#!/bin/sh\nexport HOME=" + shlex.quote(str(profile)) +
+                    "\nexec /usr/bin/python3 " + shlex.quote(str(folder / "navigation.py")) + "\n")
+    host.chmod(0o700)
+    (folder / (name + ".json")).write_text(json.dumps(manifest))
     return os.open(source / "pcm", os.O_RDWR | os.O_NONBLOCK)
 
 
-def run(ctx, audio, haiku, keys):
+def run(ctx, audio, haiku, keys, navigation=None):
     worker = (
         ctx.service_workers[0]
         if ctx.service_workers
@@ -460,6 +472,216 @@ def run(ctx, audio, haiku, keys):
         phrase("yes")
         if editor.evaluate("el => el.value ?? el.textContent"):
             raise SystemExit("Cancel all failed after overlapping speech")
+
+    if navigation:
+        db = keys.parents[1] / ".local/share/iris/navigation.db"
+        worker.evaluate("toggle()")
+        feed(bytes(4096))
+        badge("ON")
+
+        def layout(state="closed", app="Studio", label="Toggle right panel"):
+            page.goto("http://127.0.0.1:3773/demo")
+            page.set_content(f"""
+              <meta name="application-name" content="{app}">
+              <textarea>Unsent draft</textarea>
+              <button id="toggle" aria-pressed="{str(state != 'closed').lower()}"
+                onclick="this.ariaPressed=true;pane.hidden=false;document.title+='P'">{label}</button>
+              <aside id="pane" aria-label="Workspace panel" {'hidden' if state == 'closed' else ''}>
+                <div role="group" aria-label="Open a view" {'hidden' if state != 'empty' else ''}>
+                  <button onclick="showView()">Files</button>
+                </div>
+                <div id="strip" {'hidden' if state != 'open' else ''}>
+                  <button aria-label="Close Files">×</button>
+                  <button aria-pressed="true" onclick="document.title+='X'">Files</button>
+                </div>
+                <button id="pick" aria-label="Add panel surface" aria-haspopup="menu" aria-controls="choices"
+                  aria-expanded="{str(state == 'menu').lower()}"
+                  onclick="this.ariaExpanded=true;choices.hidden=false;document.title+='M'">Add panel surface</button>
+              </aside>
+              <div role="menu" id="choices" {'hidden' if state != 'menu' else ''}>
+                <button role="menuitem" onkeydown="if(event.key==='ArrowDown')files.focus()">Other</button>
+                <button role="menuitem" id="files" onclick="showView()">Files</button>
+              </div>
+              <script>
+              function showView() {{
+                choices.hidden=true;pick.ariaExpanded=false;strip.hidden=false;
+                pane.firstElementChild.hidden=true; document.title+='F';
+              }}
+              </script>
+            """)
+            page.locator("textarea").focus()
+
+        def weather(app="Sky"):
+            page.goto("https://weather.test/demo")
+            page.set_content(f"""
+              <meta name="application-name" content="{app}">
+              <main contenteditable tabindex="-1">Weather notes</main>
+              <button aria-expanded="false" aria-controls="tools"
+                onclick="this.ariaExpanded=true;tools.hidden=false;document.title+='D'">Show tools drawer</button>
+              <footer role="tablist" hidden id="tools">
+                <button role="tab" aria-selected="false"
+                  onclick="this.ariaSelected=true;document.title+='T'">Forecast</button>
+              </footer>""")
+
+        def popup(text):
+            page.locator('[role=alert][aria-label*="' + text + '"]').wait_for(timeout=3000)
+
+        def demonstrate(mouse=False):
+            phrase("open files", "?")
+            popup("Show me how")
+            page.locator("#toggle").click()
+            page.locator("#pick").click()
+            if mouse:
+                page.locator("#files").click()
+            else:
+                page.get_by_text("Other").focus()
+                page.keyboard.press("ArrowDown")
+                page.keyboard.press("Enter")
+            popup("Remember how")
+
+        def answer_click(word):
+            # The consent controls live in a closed shadow root.
+            box = page.locator("[role=alert]").bounding_box()
+            page.mouse.click(box["x"] + box["width"] - (42 if word == "No" else 110),
+                             box["y"] + box["height"] / 2)
+            wait(lambda: worker.evaluate("!learning"), "dismissal")
+
+        def saved(count):
+            if not db.exists():
+                return False
+            with sqlite3.connect(db) as conn:
+                return conn.execute("select count(*) from routes").fetchone()[0] == count
+
+        if navigation == "teach":
+            layout(app="T3 Code")
+            phrase("open files")
+            assert page.title() == "PMF" and not db.exists()
+            weather("Observatory")
+            phrase("open forecast")
+            assert page.title() == "DT" and not db.exists()
+            for app, mixed in [("Rain", False), ("Cloud", True)]:
+                weather(app)
+                phrase("open forecast", "?")
+                page.get_by_text("Show tools drawer").click()
+                if mixed:
+                    page.keyboard.press("Tab")
+                    page.keyboard.press("Enter")
+                else:
+                    page.get_by_role("tab").click()
+                popup("Remember how")
+                phrase("no")
+            layout(app="Keyboard")
+            phrase("open files", "?")
+            for key in ["Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
+                page.keyboard.press(key)
+            popup("Remember how")
+            phrase("no")
+            layout(app="Decline")
+            demonstrate(mouse=True)
+            phrase("no")
+            layout(app="Decline")
+            phrase("open files", "?")
+            assert not page.locator("[role=alert]").count()
+            layout(app="Timeout")
+            demonstrate(mouse=True)
+            started = page.evaluate("Date.now()")
+            for _ in range(3):
+                page.wait_for_timeout(3500)
+                feed(bytes(1024))
+            page.locator("[role=alert]").wait_for(state="detached", timeout=15000)
+            page.locator("textarea").focus()
+            phrase(f"onset:{started}:press enter")
+            assert not keys.exists() and not db.exists()
+            layout(app="Cancel")
+            phrase("open files", "?")
+            phrase("cancel")
+            assert not page.locator("[role=alert]").count()
+            phrase("open files", "?")
+            page.evaluate("""() => {
+                const field = document.createElement('input');
+                field.type = 'password'; document.body.append(field); field.focus();
+            }""")
+            wait(lambda: worker.evaluate("!learning"), "sensitive focus")
+            layout(app="Switch")
+            demonstrate()
+            ctx.pages[1].bring_to_front()
+            wait(lambda: worker.evaluate("!learning"), "tab switch")
+            page.bring_to_front()
+            layout(app="Done")
+            page.evaluate("files.onclick=()=>choices.hidden=true")
+            phrase("open files", "?")
+            for button in ["#toggle", "#pick", "#files"]:
+                page.locator(button).click()
+            phrase("done")
+            popup("Remember how")
+            phrase("dictate yes")
+            assert not db.exists()
+            layout(app="Dismiss")
+            demonstrate()
+            phrase("begin:", "MIC")
+            answer_click("No")
+            page.locator("textarea").focus()
+            phrase("finish:yes")
+            assert page.locator("textarea").input_value() == "Unsent draft" and not db.exists()
+            layout()
+            demonstrate()
+            phrase("yes")
+            wait(lambda: saved(1), "personal route")
+            weather()
+            phrase("open forecast", "?")
+            popup("Show me how")
+            for key in ["Tab", "Enter", "Tab", "Enter"]:
+                page.keyboard.press(key)
+            popup("Remember how")
+            answer_click("Yes")
+            wait(lambda: saved(2), "second route")
+            # Teach with the pack absent, then install it before restarting.
+            pack = keys.parents[1] / "NativeMessagingHosts/knowledge.db"
+            pack.unlink()
+            layout(app="T3 Code", label="Show tools drawer")
+            demonstrate(mouse=True)
+            phrase("yes")
+            wait(lambda: saved(3), "personal override")
+            shutil.copy(ROOT / "knowledge.db", pack)
+            with sqlite3.connect(db) as conn:
+                assert conn.execute("pragma user_version").fetchone() == (1,)
+                records = str(conn.execute("select * from routes").fetchall()).lower()
+                assert all(word not in records for word in (
+                    "draft", "/demo", "weather notes", "arrowdown", "enter", "password"
+                ))
+        else:
+            for state, expected in [("closed","PMF"), ("occupied","MF"), ("empty","F"),
+                                    ("menu","F"), ("open","")]:
+                layout(state)
+                page.evaluate("choices.prepend(files)")
+                phrase("open files")
+                assert page.title() == expected and page.locator("textarea").input_value() == "Unsent draft"
+            layout("menu")
+            page.evaluate("choices.append(files.cloneNode(true))")
+            phrase("open files", "?")
+            assert not page.title()
+            layout("occupied")
+            page.evaluate("pick.setAttribute('aria-description','Delete everything')")
+            phrase("open files", "?")
+            assert not page.title()
+            layout(label="Delete panel")
+            phrase("open files", "?")
+            assert not page.title()
+            layout()
+            page.evaluate("toggle.setAttribute('type','submit')")
+            phrase("open files", "?")
+            assert not page.title()
+            layout(app="T3 Code", label="Show tools drawer")
+            phrase("open files")
+            assert page.title() == "PMF"
+            weather()
+            phrase("open forecast")
+            phrase("open forecast")
+            assert page.title() == "DT" and page.locator("main").inner_text() == "Weather notes"
+        worker.evaluate("toggle()")
+        badge("")
+        print("Navigation passed", navigation)
+        return
 
     options = ctx.new_page()
     options.goto(worker.url.replace("worker.js", "diagnostics.html"))
@@ -1629,7 +1851,8 @@ def run(ctx, audio, haiku, keys):
         phrase("open " + name, "?")
     if haiku:
         phrase("open files", "?")
-        page.get_by_role("status").filter(has_text="Add panel surface").wait_for(timeout=2000)
+        page.locator('[role=alert][aria-label*="Show me how"]').wait_for(timeout=2000)
+        phrase("cancel")
     for proposal in (["open", "Toggle terminal drawer"], ["open", "Add panel surface"], ["clarify"]):
         result = panel_request("open files", proposal)
         if (result.get("category") != "destination-hidden" or
@@ -2179,25 +2402,27 @@ if __name__ == "__main__":
         action="store_true",
         help="also send fictional sidebar and library requests to Haiku",
     )
+    parser.add_argument("--navigation", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         profile = Path(tmp) / "profile"
         audio = hosts(profile, args.haiku)
         try:
-            ctx = pw.chromium.launch_persistent_context(
-                profile,
-                channel="chromium",
-                headless=True,
-                env=dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/config"),
-                args=[
-                    f"--disable-extensions-except={EXT}",
-                    f"--load-extension={EXT}",
-                    "--disable-background-networking",
-                ],
-            )
-            try:
-                run(ctx, audio, args.haiku, profile / "audio/keys")
-            finally:
-                ctx.close()
+            for phase in (["teach", "restart"] if args.navigation else [None]):
+                ctx = pw.chromium.launch_persistent_context(
+                    profile,
+                    channel="chromium",
+                    headless=True,
+                    env=dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/config"),
+                    args=[
+                        f"--disable-extensions-except={EXT}",
+                        f"--load-extension={EXT}",
+                        "--disable-background-networking",
+                    ],
+                )
+                try:
+                    run(ctx, audio, args.haiku, profile / "audio/keys", phase)
+                finally:
+                    ctx.close()
         finally:
             os.close(audio)

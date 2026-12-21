@@ -18,6 +18,22 @@ While the list is active, Iris treats speech as a reply, including draft command
 
 Only visible controls in the current page or active overlay are considered. The scan is limited to 80 controls. Iris skips destinations marked current or selected, external links, toggles and controls it cannot verify. Scroll first to reveal more choices. Iris matches visible region names and control types locally and can ask Haiku to identify other groups. Replies are matched locally. Numbering stays tied to the original controls even if live updates move them. Iris tries the original selected control even if other choices disappear. If that control disappears, is replaced, changes its label or destination, or becomes unavailable, ask for a fresh list. A page can change what a button does without a visible change, so check the result.
 
+## Learning a hidden view
+
+Run `./install` to register the navigation host alongside the existing hosts, then reload the extension. Try “Open Files”. When Iris cannot find a matching control, it can invite you to show the way. Use the mouse, Tab, arrow keys and Enter in the same document. Iris watches for up to 20 seconds. Click Cancel or say “Cancel” to stop. Switching tabs, leaving the page, interacting with a field or activating an unrelated control ends the demonstration.
+
+Iris recognizes a pane disclosure, an optional view menu and a named destination. A selected tab or active view opens the review automatically. If the last step has no clear selection signal, say “Done” to review it. Check the labels in the preview and click or say “Yes” within 12 seconds to save. “No” suppresses another invitation for the same command on that site and application while the worker runs. Dismissal, unrelated speech and timeout discard the candidate. Speech that began in the prompt stays with it even if recognition finishes after dismissal.
+
+Repeat the original request to use a saved route. Iris starts with the last visible step it can verify and leaves an active destination alone. It stops if a control is missing, ambiguous, unsafe or fails to reveal the expected next step. Open the view manually if its labels or relationships have changed. Iris cannot verify invisible changes in page behavior. This first version targets short English view names and in-page navigation. It does not replay recorded keys, links, form actions or arbitrary button clicks.
+
+### Local storage and sample routes
+
+Both SQLite files use `PRAGMA user_version = 1`. Each row keys a normalized command by exact origin and the page’s application-name metadata (empty when absent). An alias is another command for the same intent. Steps contain a relationship, accessible role and normalized label. A pane must reveal a later step, a chooser must identify its menu, and the destination must become active. An empty pane’s view group or an existing view can provide a shorter path. Both shipped and personal routes undergo the same checks.
+
+Only Yes writes to `~/.local/share/iris/navigation.db`. The navigation store omits URL paths, field contents, audio, pointer positions and keystrokes. Optional diagnostics still follow the logging settings below. Personal rows take priority over the read-only `knowledge.db` in the checkout. A disabled personal row shadows a shipped command. No configuration edits are required to learn. There is no management interface yet.
+
+Rebuild the samples with `python3 navigation.py --build`. The T3 Code sample uses `http://127.0.0.1:3773` with application name “T3 Code” for Files, Side Chat and Linked Items. The unrelated Observatory fixture uses `https://weather.test` for Forecast. These are exact fixture scopes. Other origins or application names use discovery and personal routes.
+
 ## Other commands
 
 Say “Help” for the local guide, then “Panes” or “Controls”, “Back” and “Close help”. “Iris show links” displays Iris’s own two-letter hints for eligible controls for 15 seconds. Say “Click Delta Foxtrot” for DF or “Cancel”. External Vimium integration is unavailable.
@@ -63,6 +79,8 @@ Start with DOM or accessibility summaries. Earlier synthetic trials reached 34/3
 ## Prototype checks
 
 Run `./check` after changes to Iris Voice. Keep these three system checks small. They cover toolbar and voice modes, opening and switching tabs, and visible controls on a fictional sidebar and library catalog. The runner calls the toolbar handler, feeds synthetic speech to the local recognizer, and loads the extension in disposable Chromium. It substitutes a recording device for the virtual keyboard and relays its keys only to disposable Chromium. It leaves the real microphone, keyboard and browser session alone.
+
+Run `./check --navigation` to exercise both sample layouts, personal learning, refusal and replay after a Chromium restart. This uses synthetic speech, a disposable home for the real navigation host and locally fulfilled pages. It does not need Haiku.
 
 Run `./check --haiku` for three real requests with fictional data. Check that ambiguity produces a clarification without a click, that a unique status selects the right thread, and that the available book opens via the correct one of two identical buttons.
 
