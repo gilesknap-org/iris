@@ -119,8 +119,10 @@ function pageCommand(command, id, reply, revealed) {
     "article,li,tr,section,fieldset,[role=row],[role=listitem],[role=group],[role=article]";
   const namedSection = "section:not([role]):is([aria-label],[aria-labelledby])";
   const landmarks =
-    namedSection +
-    ",nav,main,aside,header,footer,dialog,[role=navigation],[role=region],[role=dialog],[role=menu],[role=listbox],[role=tablist],[role=toolbar]";
+    "nav,main,aside,header,footer,dialog,[role=navigation],[role=region],[role=dialog],[role=menu],[role=listbox],[role=tablist],[role=toolbar]";
+  // Named sections can identify a pane without replacing the navigation
+  // landmark used to group and number controls.
+  const paneLandmarks = namedSection + "," + landmarks;
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
   const visibleText = new WeakSet();
@@ -324,6 +326,8 @@ function pageCommand(command, id, reply, revealed) {
       if (state === "true" || state === "false") row.on = state === "true";
       const effect = panelName(title);
       const destination = controlled(el);
+      const paneRegion = el.closest(paneLandmarks);
+      const paneLabel = label(paneRegion);
       // New panel evidence authorizes only a named request, never a
       // contextual model choice or an unrelated toggle command.
       const groupedDestination =
@@ -332,13 +336,13 @@ function pageCommand(command, id, reply, revealed) {
         !el.closest("a") &&
         el.matches("button:not([role]),[role=button]") &&
         group?.matches("[role=group]") &&
-        isPanel(region) &&
-        region.contains(group) &&
-        panel.test(panelName(label(region))) &&
+        isPanel(paneRegion) &&
+        paneRegion.contains(group) &&
+        panel.test(panelName(paneLabel)) &&
         /^(open|show|view|switch to) (?:an? |the )?(?:surface|view|pane|panel|tab|page|section|tool|window|destination)s?$/i.test(
           label(group),
         ) &&
-        !danger.test(norm(label(group) + " " + label(region)));
+        !danger.test(norm(label(group) + " " + paneLabel));
       // Only detach a shortcut suffix with independent keyboard markup.
       // A single trailing letter may otherwise be part of a destination name.
       const suffix = groupedDestination && title.match(/\s([a-z])$/i);
@@ -364,10 +368,13 @@ function pageCommand(command, id, reply, revealed) {
             /\b(panels|panes|views)\b/i.test(
               label(el.closest("[role=toolbar]")),
             )));
+      const context = [
+        title, text.get(el), el.title, row.group, row.region, paneLabel,
+      ].join(" ");
       visibility =
         (panelButton || panel.test(effect)) &&
         !/\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i.test(
-          [title, text.get(el), el.title, row.group, row.region].join(" "),
+          context,
         ) &&
         (panelButton ||
           /^(toggle|show|hide|open|expand|collapse) /i.test(title) ||
@@ -440,7 +447,7 @@ function pageCommand(command, id, reply, revealed) {
         (!toggle || visibility || preference) &&
         (!toggle ||
           !/\b(permission|access|security|privacy|admin|camera|microphone|location)\b/i.test(
-            [title, text.get(el), el.title, row.group, row.region].join(" "),
+            context,
           )) &&
         !reason;
       if (!row.navigable && !reason) {
@@ -802,9 +809,10 @@ function pageCommand(command, id, reply, revealed) {
       opening &&
       paneControl &&
       !entries[key - 1].preference &&
-      (row.selected ||
-        row.current ||
-        row.on === true ||
+      (row.on === true ||
+        ((row.selected || row.current) &&
+          row.on !== false &&
+          (!destination || rendered(destination))) ||
         /^(hide|collapse) /i.test(row.label) ||
         (el.matches("summary") && el.parentElement.open) ||
         controlsOpenPane(el, row, destination))

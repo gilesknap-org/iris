@@ -1247,6 +1247,53 @@ def run(ctx, audio, haiku, keys):
     if page.title() != "FFNMT" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Sortable tab, named section or pagination failed")
 
+    # Selection identifies an item even while its disclosure is closed.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <div role="tree">
+        <button role="treeitem" aria-selected="true" aria-expanded="false"
+          onclick="document.title+='S';this.ariaExpanded=true">src</button>
+      </div>
+      <nav>
+        <button aria-current="page" aria-expanded="false"
+          onclick="document.title+='R';this.ariaExpanded=true">Reports</button>
+        <button aria-current="true" aria-controls="summary"
+          onclick="document.title+='D';summary.hidden=false">Details</button>
+      </nav>
+      <aside hidden id="summary">Summary</aside>
+      <button role="tab" aria-selected="true" aria-expanded="false" aria-controls="files"
+        onclick="document.title+='F';this.ariaExpanded=true;files.hidden=false">Files</button>
+      <aside hidden id="files">Directory</aside>
+      <button role="tab" aria-selected="true" aria-controls="chart"
+        onclick="document.title+='X'">Chart</button>
+      <div role="tabpanel" id="chart" style="position:absolute;top:200vh">Graph</div>
+      <nav aria-label="Threads">
+        <section aria-label="Pinned">
+          <button onclick="document.title+='X'">Planning</button>
+          <button onclick="document.title+='T'">Design</button>
+        </section>
+      </nav>
+    """)
+    page.locator("textarea").focus()
+    phrase("expand src")
+    phrase("expand src")
+    page.locator("[role=treeitem]").evaluate("el => el.ariaExpanded=false")
+    phrase("open src")
+    for name in ("reports", "details", "files"):
+        phrase("open " + name)
+        phrase("open " + name)
+    page.evaluate("""() => {
+      document.querySelector('[aria-controls="files"]').removeAttribute('aria-expanded');
+      document.getElementById('files').hidden=true;
+    }""")
+    phrase("open files")
+    phrase("open files")
+    phrase("open chart")
+    if not panel_request("open second thread").get("text"):
+        raise SystemExit("Named section obscured the local navigation landmark")
+    if page.title() != "SSRDFFT" or not page.evaluate("document.activeElement.value === 'Draft'"):
+        raise SystemExit("Selection masked a collapsed item or reopened an active pane")
+
     # Shared visible content is not evidence that every view is active.
     page.set_content("""
       <textarea>Draft</textarea>
