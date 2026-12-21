@@ -509,9 +509,10 @@ function toggle() {
         const chord = phrase && parseKey(phrase);
         // Long requests can exceed the page-command limit. The explicit
         // “dictate” escape omits phrase, so it still inserts literal text.
-        if (newTabRequest.test(phrase)) {
+        const direction = phrase?.match(/^(?:go )?(back|forward)$/)?.[1];
+        if (direction || newTabRequest.test(phrase)) {
           if (log) log.entry.stage = "browser";
-          const destination = newTabDestination(transcript);
+          const destination = direction ? undefined : newTabDestination(transcript);
           if (destination === null)
             return feedback(
               "?",
@@ -528,14 +529,24 @@ function toggle() {
           });
           if (!active()) return superseded();
           if (!source || source.id !== target.sourceTabId)
-            throw Error("Focus changed. Repeat the new tab request");
-          await chrome.tabs.create({
-            windowId: win.id,
-            active: true,
-            url: destination,
-          });
+            throw Error("Focus changed. Repeat the browser request");
+          if (direction) {
+            try {
+              if (direction === "back") await chrome.tabs.goBack(source.id);
+              else await chrome.tabs.goForward(source.id);
+            } catch {
+              throw Error("Cannot go " + direction + " in this tab");
+            }
+            result = "Went " + direction;
+          } else {
+            await chrome.tabs.create({
+              windowId: win.id,
+              active: true,
+              url: destination,
+            });
+            result = "Opened a new browser tab";
+          }
           context.keepNotice = true;
-          result = "Opened a new browser tab";
         } else if (command === "help" || (addressed && command === "show links")) {
           result = await navigate(command, port, active, log?.entry, context);
         } else if (
