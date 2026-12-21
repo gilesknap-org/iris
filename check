@@ -3555,7 +3555,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 raise SystemExit("Help disturbed the focused draft")
     page.goto("https://catalog.test/")
     page.set_content("""
-      <nav><button>Guide</button></nav><aside></aside><textarea></textarea>
+      <nav><button aria-label="Guide"><x-icon></x-icon></button></nav><aside></aside><textarea></textarea>
+      <script>document.querySelector("x-icon").attachShadow({mode:"open"}).innerHTML =
+        '<span style="display:block;width:40px">◆</span>'</script>
       <script>document.querySelector("aside").attachShadow({mode:"open"}).innerHTML =
         '<div role="treeitem" aria-label="atlas.md" onclick="document.title+=1">atlas.md</div>' +
         '<div role="treeitem" aria-label="atlas.txt" onclick="document.title+=2">atlas.txt</div>'</script>
@@ -3574,6 +3576,19 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("wait")
     assert page.locator("textarea").input_value() == "choose atlas dot txt"
     assert page.title() == "121"
+    # List choices must recheck the same link across the shadow boundary.
+    page.set_content("""
+      <a href="#shelf" onclick="event.preventDefault()"><x-shelf></x-shelf></a>
+      <script>document.querySelector("x-shelf").attachShadow({mode:"open"}).innerHTML =
+        '<button onclick="document.title=1">Shelf</button>'</script>
+    """)
+    phrase("Iris list buttons")
+    phrase("one")
+    assert page.title() == "1"
+    phrase("Iris list buttons")
+    page.locator("a").evaluate('el => el.href = "#other"')
+    phrase("one", "?")
+    assert page.title() == "1"
     # Only the utterance may leave the worker, even with a focused draft.
     for url, question, expected in [
         ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),

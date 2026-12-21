@@ -10,6 +10,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const state = (globalThis.irisPage ||= {});
   const all = (root, selector) => Array.from(root.querySelectorAll(selector));
   const parent = (el) => el.assignedSlot || el.parentElement || el.getRootNode().host;
+  // Follow the composed tree, including light DOM assigned to a shadow slot.
+  function contains(ancestor, node) {
+    for (; node; node = parent(node)) if (node === ancestor) return true;
+    return false;
+  }
   function closest(el, selector) {
     for (; el; el = parent(el)) if (el.matches(selector)) return el;
     return null;
@@ -36,13 +41,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   function atPoint(x, y) {
     let node = document.elementsFromPoint(x, y).find((el) => el !== state.guide?.host);
     while (node?.shadowRoot) {
-      const child = node.shadowRoot.elementFromPoint(x, y);
-      if (!child || child === node) break;
+      // A slotted text hit can retarget elementFromPoint to the host.
+      const child = node.shadowRoot.elementsFromPoint(x, y)[0];
+      if (!child || child.getRootNode() !== node.shadowRoot) break;
       node = child;
     }
     return node;
   }
-  const hit = (el, r) => el.contains(atPoint(
+  const hit = (el, r) => contains(el, atPoint(
     (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
     (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2,
   ));
@@ -105,7 +111,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       visible(el),
   );
   const root =
-    overlays.findLast((el) => el.contains(document.activeElement)) ||
+    overlays.findLast((el) => contains(el, document.activeElement)) ||
     overlays.at(-1) ||
     document.body;
   const blocked = (category, error) => ({ category, error });
@@ -122,7 +128,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       pane.root !== root ||
       pane.url !== location.href ||
       pane.focus !== document.activeElement ||
-      !root.contains(pane.trigger) ||
+      !contains(root, pane.trigger) ||
       pane.trigger.getAttribute("aria-controls") !== pane.container.id ||
       pane.trigger.getRootNode().getElementById(pane.container.id) !== pane.container ||
       !visible(pane.container) ||
@@ -174,19 +180,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
   const visibleText = new WeakSet();
-  const scopes = [root];
-  for (const tree of roots.slice(1))
-    if (scopes.some((scope) => scope.contains(tree.host))) scopes.push(tree);
   function* textNodes() {
-    for (const scope of scopes) {
+    for (const scope of roots) {
       const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
       for (let node; (node = walker.nextNode());) yield node;
     }
   }
   const tainted = new Set();
   for (const node of textNodes()) {
-    const el = node.parentElement;
-    if (!el || !node.data.trim() || closest(el, excluded) || !visible(el)) continue;
+    if (!node.data.trim() || !contains(root, node)) continue;
+    const origin = parent(node);
+    // A slot has no layout box. Test its painted text against the enclosing
+    // control while retaining the slot's own visibility and exclusions.
+    const el = closest(origin, ":not(slot)");
+    if (!el || closest(origin, excluded) || !visible(el) ||
+        closest(origin, "[inert],[hidden],[aria-hidden=true]")) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const lines = [...range.getClientRects()];
@@ -378,7 +386,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const viewMenu = menuTriggers.length === 1;
   const viewStrips = new Set();
   const items = [];
-  const candidates = new Set([...scopes.flatMap((scope) => all(scope, controls)), ...text.keys()]);
+  const candidates = new Set([
+    ...roots.flatMap((tree) => all(tree, controls)).filter((el) => contains(root, el)),
+    ...text.keys(),
+  ]);
   for (const el of candidates) {
     if (closest(el, excluded) || privateNode(el) || !visible(el)) continue;
     const control = el.matches(controls);
@@ -465,7 +476,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         el.matches("button:not([role]),[role=button]") &&
         group?.matches("[role=group]") &&
         namedPane(paneRegion) &&
-        paneRegion.contains(group) &&
+        contains(paneRegion, group) &&
         /^(open|show|view|switch to) (?:an? |the )?(?:surface|view|pane|panel|tab|page|section|tool|window|destination)s?$/i.test(
           label(group),
         ) &&
@@ -741,9 +752,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (old?.id !== id || !unchanged(old) || visualViewport.scale !== 1) return;
     const masks = [];
     const mask = (el) => {
-      if (!el || !visible(el)) return;
+      // Accessibility exclusions can still paint pixels, even when inert.
+      if (!el) return;
       const { x, y, width, height } = el.getBoundingClientRect();
-      masks.push([x, y, width, height]);
+      if (width && height && x < innerWidth && y < innerHeight && x + width > 0 && y + height > 0)
+        masks.push([x, y, width, height]);
     };
     // Only the active overlay is relevant when it obscures a larger page.
     if (root !== document.body) {
@@ -755,8 +768,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     for (const tree of roots) {
       for (const el of all(tree, excluded + ",iframe,object,embed,video")) mask(el);
       const walker = document.createTreeWalker(tree, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walker.nextNode());)
-        if (sensitive.test(node.data)) mask(node.parentElement || tree.host);
+      for (let node; (node = walker.nextNode());) {
+        if (!node.data.trim()) continue;
+        const secret = sensitive.test(node.data);
+        if (!secret && !closest(parent(node), "[aria-hidden=true],[inert]")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        mask(range);
+        if (secret) mask(node.parentElement || tree.host);
+      }
     }
     return { width: innerWidth, height: innerHeight, masks };
   }
@@ -1490,7 +1510,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           item.el === option.el &&
           item.title === option.title &&
           (same(original) || sameChoice(option.description, item)) &&
-          item.el.closest("a")?.href === option.href &&
+          closest(item.el, "a")?.href === option.href &&
           item.el.getAttribute("aria-controls") === option.controls
         );
       });
@@ -1654,7 +1674,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return (
       isPanel(destination) &&
       ((!name &&
-        !destination.contains(el) &&
+        !contains(destination, el) &&
         destination.matches("aside,[role=tabpanel],[role=complementary]")) ||
         panel.test(effect) ||
         /^toggle /i.test(row.label)) &&
@@ -1672,6 +1692,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     keys.push(key);
     return key;
   }
+  const fileLabel = (name) => /\S\.[a-z0-9]*[a-z][a-z0-9]*$/i.test(name);
   function activate(key) {
     if (danger.test(command)) return unavailable("action");
     if (!keys.includes(key) || (!navigate && !ordinal))
@@ -1779,12 +1800,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       return activate(key);
     }
     if (navigate && !dialogue) {
-      // Preserve spoken punctuation and never delegate a near filename.
-      if (/ dot [a-z0-9]+$/.test(target)) {
-        const filename = target.replaceAll(" dot ", ".");
+      // A literal label such as “polka dot dress” takes priority. Count all
+      // filename matches before choosing, including separator collisions.
+      if (/ dot [a-z0-9]+$/.test(target) &&
+          !items.some(({ row }) => row.navigable !== undefined && norm(row.label) === target)) {
+        const filename = norm(target.replaceAll(" dot ", "."));
         const files = items.filter(({ row }) => row.navigable !== undefined &&
-          /\.[a-z0-9]+$/i.test(row.label));
-        const exact = files.filter(({ title }) => title.toLowerCase() === filename);
+          fileLabel(row.label));
+        const exact = files.filter(({ title }) => norm(title) === filename);
         if (exact.length === 1) {
           if (!exact[0].row.navigable) return unavailable(exact[0].reason);
           return activate(localKey(exact[0]));
@@ -1799,7 +1822,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         const el = entries[k - 1].el;
         if (
           row.navigable === undefined ||
-          (revealed && !pane.container.contains(el))
+          (revealed && !contains(pane.container, el))
         )
           return false;
         return (
@@ -1855,7 +1878,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             el.matches("button,[role=button]") &&
             !closest(el, "a,[aria-checked],[role=switch]") &&
             container &&
-            root.contains(container) &&
+            contains(root, container) &&
             !container.checkVisibility() &&
             [
               el.title,
@@ -1938,9 +1961,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   delete state.snapshot;
   const [verb, originalKey, note] = reply;
   let key = originalKey;
-  if (visual && !unchanged(prior)) return changed();
   if (verb === "point") {
-    if (!visual || !Array.isArray(originalKey)) return changed();
+    if (!visual || !Array.isArray(originalKey) || !unchanged(prior)) return changed();
     const [x, y] = originalKey;
     const el = closest(atPoint(x, y), controls);
     const item = items.find((candidate) => candidate.el === el);
@@ -2008,9 +2030,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
         true,
       );
-    if (/^(choose|select) /.test(command) && /\.[a-z0-9]+$/i.test(rows[key].label) &&
-        norm(rows[key].label) !== target)
-      return question("Please say the exact filename, including its extension.");
+    if (fileLabel(rows[key].label)) {
+      const requested = target.match(/^(.+) (?:file|document)$/)?.[1];
+      const matches = items.filter(({ row, title }) => row.navigable !== undefined &&
+        fileLabel(title) && (norm(title) === target ||
+          norm(title.slice(0, title.lastIndexOf("."))) === requested));
+      if (matches.length !== 1 || matches[0] !== entries[key - 1])
+        return question("Please say the exact filename, including its extension.");
+    }
     const duplicates = keys.filter(
       (k) =>
         rows[k].label === rows[key].label &&

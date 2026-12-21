@@ -47,6 +47,7 @@ def run(ctx):
         globalThis.capture = chrome.tabs.captureVisibleTab;
         globalThis.calls = 0;
         chrome.runtime.sendNativeMessage = async (host, request) => {
+            if (host.endsWith(".navigation")) return null;
             if (!host.endsWith(".haiku")) throw Error("Unexpected host");
             calls++;
             const {rows, image} = request;
@@ -62,8 +63,16 @@ def run(ctx):
                 const canvas = new OffscreenCanvas(1280,720).getContext("2d");
                 canvas.drawImage(bitmap,0,0);
                 bitmap.close();
-                const [r,g,b] = canvas.getImageData(80,320,1,1).data;
-                if (r+g+b > 15) throw Error("Unmasked field");
+                for (const y of [320,400,480]) {
+                    const [r,g,b] = canvas.getImageData(80,y,1,1).data;
+                    if (r+g+b > 15) throw Error("Unmasked private pixels");
+                }
+            }
+            if (globalThis.tick) {
+                const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+                await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                    document.querySelector("p").textContent = "Working 13s";
+                }});
             }
             const key = Object.keys(rows).find(k => rows[k].label === proposal);
             if (Array.isArray(proposal)) {
@@ -104,8 +113,36 @@ def run(ctx):
             samples.append(elapsed)
             page.wait_for_timeout(550)
 
+    page.set_content("""<nav>
+        <button aria-label="Settings" onclick="document.title='S'"><x-icon></x-icon></button>
+        <x-button>Atlas</x-button>
+        <button onclick="document.title='P'">Polka dot dress</button></nav>
+        <div role="treeitem" onclick="document.title='M'">my-file.md</div>
+        <script>
+        document.querySelector("x-icon").attachShadow({mode:"open"}).innerHTML =
+            '<span style="display:block;width:40px">◆</span>';
+        document.querySelector("x-button").attachShadow({mode:"open"}).innerHTML =
+            '<button onclick="document.title=1"><slot></slot></button>';
+        </script>""")
+    case("click settings", None, "S", False, 0)
+    case("click atlas", None, "1", False, 0)
+    case("click polka dot dress", None, "P", False, 0)
+    case("choose my file dot md", None, "M", False, 0)
+    page.locator("[role=treeitem]").evaluate('el => el.textContent="my_file.md"')
+    case("select my file dot md", None, "M", False, 0)
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+        '<div role="treeitem" onclick="document.title=2">my-file.md</div>')""")
+    case("choose my file dot md", None, "", False, 0)
+    page.set_content("""<nav><button onclick="document.title='X'">Atlas</button></nav>
+        <x-modal><button onclick="document.title='D'">Atlas</button></x-modal>
+        <script>document.querySelector("x-modal").attachShadow({mode:"open"}).innerHTML =
+            '<div role="dialog"><nav><slot></slot></nav></div>'</script>""")
+    case("click atlas", None, "D", False, 0)
     page.set_content("""<nav><button aria-label="Atlas" onclick="document.title='A'">◆</button>
         <button aria-label="Compass" onclick="document.title='C'">◆</button></nav>
+        <p>Working 12s</p>
+        <div aria-hidden="true" style="position:absolute;left:50px;top:480px;width:300px;height:60px;background:orange">Password placeholder</div>
+        <pre inert style="position:absolute;left:50px;top:580px;width:300px;height:60px;margin:0;background:red">Private editor</pre>
         <aside></aside><textarea style="position:absolute;left:50px;top:380px;height:60px">fictional-private</textarea>
         <script>document.querySelector("aside").attachShadow({mode:"open"}).innerHTML =
         '<div role="treeitem" aria-label="map.md" onclick="document.title=1">map.md</div>' +
@@ -123,11 +160,17 @@ def run(ctx):
     case("select maps dot md", None, "2", False, 0)
     case("choose mast dot md", None, "", False, 0)
     case("click the compass icon", "Compass", "C")
+    worker.evaluate("globalThis.tick = true")
     case("click the left diamond", "Atlas", "A")
+    worker.evaluate("globalThis.tick = false")
     case("click the missing star", None)
     case("click the map document", "map.md", "1")
     worker.evaluate("globalThis.checkMask = false")
-    case("choose mast md", "maps.md")
+    for verb in ["choose", "select", "open", "click"]:
+        case(verb + " mast md", "maps.md")
+    page.evaluate("""document.querySelector("nav").insertAdjacentHTML("beforeend",
+        '<button onclick="document.title=5">Version 2.0</button>')""")
+    case("select the latest version", "Version 2.0", "5")
     case("which item is visible", None, "", False)
     worker.evaluate("() => { chrome.tabs.captureVisibleTab = async () => { throw Error('quota') } }")
     case("click the compass icon", "Compass", "C", False)
@@ -174,11 +217,15 @@ def run(ctx):
     # 80 earlier controls exhaust the model budget. CSS (1200,600) maps to
     # (960,480) in the 1280x720 image of a 1600x900 viewport at DPR 1.5.
     page.set_content("<nav>" + "".join(f"<button>Bay {i}</button>" for i in range(80)) +
-        """</nav><aside style="position:absolute;left:1150px;top:580px;width:100px"></aside>
+        """</nav><p>Working 12s</p><aside style="position:absolute;left:1150px;top:580px;width:100px"></aside>
         <script>document.querySelector("aside").attachShadow({mode:"open"}).innerHTML =
         '<div role="treeitem" style="height:40px" onclick="document.title=3">Orchid</div>'</script>""")
     case("click the flower at bottom right", [960, 480], "3")
     case("click the flower at bottom right", [1280, 480])
+    # The same unrelated timer update tolerated for an ID invalidates a point.
+    worker.evaluate("globalThis.tick = true")
+    case("click the flower at bottom right", [960, 480])
+    worker.evaluate("globalThis.tick = false")
     worker.evaluate("globalThis.recycle = true")
     case("click the flower at bottom right", [960, 480])
     print(f"{len(samples)} simulated combined requests passed, median {statistics.median(samples):.0f} ms, "

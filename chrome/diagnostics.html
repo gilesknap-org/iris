@@ -52,8 +52,13 @@
 </style>
 <h1>Iris diagnostics</h1>
 <p>Loaded Iris build <span id="build"></span></p>
-<p><label><input type="checkbox" id="screenshots" /> Send visible tab screenshots with Haiku-assisted navigation and lists</label><br>
-Off by default. Chrome requires access to all URLs. Images can include private text and pictures even after masking. Iris keeps no copies. If capture fails, Iris sends visible page text alone. <span id="permission" role="status"></span></p>
+<p>
+  <label><input type="checkbox" id="screenshots" /> Send visible tab screenshots to Anthropic for Haiku-assisted navigation and lists</label><br>
+  Off by default. Chrome requires access to all URLs. Assume the whole visible tab may be shared
+  with Anthropic. Iris tries to mask private content but can miss text and pictures.
+  Iris keeps no image copies. If capture fails, Iris sends visible page text alone.
+  <span id="permission" role="status"></span>
+</p>
 <p><label><input type="checkbox" id="chime" /> Play a quiet tone for confirmation prompts</label></p>
 <p>
   <label
