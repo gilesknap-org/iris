@@ -682,6 +682,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.evaluate("""() => {
               pick.onmousedown=pick.onclick; pick.onclick=null;
               const focus = document.createElement("input");
+              focus.type = "search";
+              focus.autocomplete = "off";
               document.body.append(focus);
               files.onclick=()=>{showView();focus.focus();setTimeout(()=>pick.focus(),120)};
             }""")
@@ -709,7 +711,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             page.evaluate("""() => {
                 const field = document.createElement('input');
-                field.type = 'password'; document.body.append(field); field.focus();
+                field.type = 'password'; field.autocomplete = 'off';
+                document.body.append(field); field.focus();
             }""")
             wait(lambda: worker.evaluate("!learning"), "sensitive focus")
             layout(app="Switch")

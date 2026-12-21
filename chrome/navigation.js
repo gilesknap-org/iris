@@ -286,7 +286,12 @@ async function navigation(id, scope, route) {
   // A view can autofocus its search box or restore focus to its trigger
   // after the menu closes. Actual editing and deliberate field clicks cancel.
   listen("focusin", (e) => {
-    if (e.target.closest("input[type=password],[autocomplete],iframe")) close();
+    if (
+      e.target.closest(
+        "input[type=password],[autocomplete]:not([autocomplete=off i]),iframe",
+      )
+    )
+      close();
   });
   let pressed, keyboard;
   function candidate(el) {
