@@ -200,6 +200,19 @@ def run(ctx, audio, haiku, keys):
         primary.fill("")
         phrase("first message", "2s")
         phrase("wait")
+        page.evaluate("""() => {
+            const host = document.createElement("div");
+            host.id = "fixture-host";
+            document.body.append(host);
+            host.attachShadow({mode:"open"}).append(document.createElement("input"));
+            host.shadowRoot.firstChild.focus();
+        }""")
+        phrase("shadow message", "?")
+        if primary.input_value() != "first message" or not page.locator("#fixture-host input").evaluate(
+            "el => el.matches(':focus') && !el.value"
+        ):
+            raise SystemExit("Fallback took focus from a shadow editor")
+        page.locator("#fixture-host").evaluate("el => el.remove()")
         side.focus()
         button.click()
         phrase("second message")

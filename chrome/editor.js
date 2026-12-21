@@ -176,7 +176,9 @@ function editorAction(
     el = matches[0];
   } else if (reuse) {
     const matches = matchesDefault();
-    if (modal || !selection.isCollapsed) return "missing";
+    // A shadow host can hide the actual focused field from document.activeElement.
+    if (active.shadowRoot?.activeElement || modal || !selection.isCollapsed)
+      return "missing";
     if (learned && !matches.length) {
       // Keep local page commands available on other layouts. Never infer
       // an unrelated sole field when a known destination is unavailable.
