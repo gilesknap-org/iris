@@ -547,6 +547,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
                              box["y"] + box["height"] / 2)
             wait(lambda: worker.evaluate("!learning"), "dismissal")
 
+        def press_menu(event):
+            page.evaluate("""event => {
+                pick["on" + event] = pick.onclick;
+                pick.onclick = null;
+            }""", event)
+
+        def uncertain():
+            page.evaluate("""() => {files.onclick=()=>{
+                choices.hidden=true;document.title+='F';
+            }}""")
+
+        def rename_chooser():
+            page.evaluate("pick.ariaLabel=pick.textContent='Choose panel surface'")
+
         def saved(count):
             if not db.exists():
                 return False
@@ -558,6 +572,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
             if (!host.endsWith(".haiku")) return native(host, request);
+            if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
             if (request.command === "open the available book")
               return ["open", ids[1], ""];
@@ -585,6 +600,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.goto("https://catalog.test/")
             phrase("open the available book")
             assert page.title() == "B" and not worker.evaluate("learning")
+            layout(app="Offline")
+            worker.evaluate('globalThis.outage="API access denied. Check CLAUDE_API_KEY in ~/.env."')
+            phrase("open a working thread", "?")
+            popup("Check CLAUDE_API_KEY")
+            assert "CLAUDE_API_KEY" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("cancel")
+            worker.evaluate('outage=""')
             layout(app="Spoken")
             worker.evaluate('voices.push({...voices[0], remote:false, voiceName:"local"})')
             phrase("open files", "?")
@@ -703,6 +725,40 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("yes")
             wait(lambda: saved(3), "personal override")
 
+            layout(app="Done")
+            uncertain()
+            phrase("open files", "?")
+            for button in ["#toggle", "#pick", "#files"]:
+                page.locator(button).click()
+            phrase("done")
+            popup("Remember how")
+            phrase("yes")
+            wait(lambda: saved(4), "unverified destination")
+            worker.evaluate('outage="API rate limit reached. Try again shortly."')
+            for count, event in enumerate(["mousedown", "pointerdown"], 5):
+                layout(app=event)
+                press_menu(event)
+                demonstrate(mouse=True)
+                assert page.title() == "PMF"
+                phrase("yes")
+                wait(lambda: saved(count), event)
+            worker.evaluate('outage=""')
+            layout("occupied", app="")
+            rename_chooser()
+            phrase("open files", "?")
+            popup("Show me how")
+            assert not page.title()
+            page.locator("#pick").click()
+            page.locator("#files").click()
+            popup("Remember how")
+            popup("toggle right panel")
+            assert page.title() == "MF"
+            phrase("yes")
+            wait(lambda: saved(7), "retaught from open pane")
+            layout(app="URL")
+            phrase("open files", "?")
+            page.evaluate("location.hash='other'")
+            wait(lambda: worker.evaluate("!learning"), "same-document navigation")
             with sqlite3.connect(db) as conn:
                 assert conn.execute("pragma user_version").fetchone() == (1,)
                 records = str(conn.execute("select * from routes").fetchall()).lower()
@@ -710,6 +766,37 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     "draft", "/demo", "weather notes", "arrowdown", "enter", "password"
                 ))
         else:
+            layout(app="Done")
+            uncertain()
+            phrase("open files", "?")
+            assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == "PMF" and not worker.evaluate("learning"), page.title()
+            for event in ["mousedown", "pointerdown"]:
+                layout(app=event)
+                press_menu(event)
+                # A second activation would close the menu again.
+                page.evaluate("""() => {pick.onclick=()=>{choices.hidden=true;document.title+='X'}}""")
+                phrase("open files")
+                assert page.title() == "PMF"
+            layout(app="")
+            rename_chooser()
+            phrase("open files")
+            assert page.title() == "PMF"
+            layout()
+            page.evaluate("""() => {toggle.onclick=()=>{
+                document.title+='P';toggle.ariaPressed=true;
+                setTimeout(()=>pane.hidden=false,500);
+            }}""")
+            feed(b"IRIS-FIXTURE open files".ljust(1024, bytes(1)))
+            wait(lambda: page.title() == "P", "first step")
+            page.locator("textarea").click()
+            badge("?")
+            assert page.title() == "P" and not worker.evaluate("learning")
+            layout()
+            page.evaluate("() => {files.onclick=()=>{document.title+='F';location.hash='files'}}")
+            phrase("open files", "?")
+            assert page.title() == "PMF" and not worker.evaluate("learning"), page.title()
+            assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
             for state, expected in [("closed","PMF"), ("occupied","MF"), ("empty","F"),
                                     ("menu","F"), ("open","")]:
                 layout(state)

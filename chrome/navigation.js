@@ -39,7 +39,7 @@ async function navigation(id, scope, route) {
     error: "Navigation changed. Open the view manually and check its labels.",
   };
   const wait = () => new Promise((resolve) => setTimeout(resolve, 60));
-  const matches = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const matches = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
   if (route.steps) {
     const steps = route.steps;
@@ -68,10 +68,15 @@ async function navigation(id, scope, route) {
       return steps.findIndex((step) => matches(step, item.step));
     }
     const abort = new AbortController();
+    let ownPress;
     for (const event of ["pointerdown", "keydown", "input", "blur", "pagehide"])
-      window.addEventListener(event, () => abort.abort(), {
-        signal: abort.signal,
-      });
+      window.addEventListener(
+        event,
+        (e) => {
+          if (e !== ownPress) abort.abort();
+        },
+        { capture: event === "pointerdown", signal: abort.signal },
+      );
     try {
       let last = -1;
       for (let count = 0; count < steps.length; count++) {
@@ -85,28 +90,51 @@ async function navigation(id, scope, route) {
         const next = Math.max(-1, ...items.map(index));
         // Never try another action after a failed step. Only a missing path
         // in an unchanged document can offer a fresh demonstration.
-        if (next <= last) return { stale: true };
+        if (next <= last) return last === -1 ? { stale: true } : changed;
         const choices = items.filter((item) => index(item) === next);
         if (choices.length !== 1)
           return {
             error: "Several controls match. Open the intended one manually.",
           };
         const item = choices[0];
-        if (
-          item.open ||
-          (next < steps.length - 1 &&
-            !["pane", "chooser"].includes(item.step[0]))
-        )
+        if (item.open) {
+          // Keep a verified pane prefix in the preview when reteaching
+          // the rest of a route. Never toggle the open pane closed.
+          if (item.step[0] === "pane")
+            return { stale: true, prefix: [steps[next]] };
           return changed;
-        item.el.click();
+        }
+        // Only the demonstrated control gets its observed activation phase.
+        // A shorter alternative (e.g. a tab instead of a menu) uses click.
+        const phase = matches(item.step, steps[next]) && steps[next][3];
+        if (phase === "mousedown" || phase === "pointerdown") {
+          const EventClass = phase === "mousedown" ? MouseEvent : PointerEvent;
+          ownPress = new EventClass(phase, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            buttons: 1,
+            pointerType: "mouse",
+            isPrimary: true,
+            view: window,
+          });
+          item.el.dispatchEvent(ownPress);
+          ownPress = null;
+        } else item.el.click();
         last = next;
+        const unverified = {
+          error:
+            last === steps.length - 1
+              ? "I couldn’t verify that " + intent + " opened. Check the view."
+              : "I couldn’t verify the next step. Check the pane before trying again.",
+        };
         for (let attempt = 0; attempt < 16; attempt++) {
           await wait();
           const after = scan();
-          if (!after || abort.signal.aborted) return changed;
+          if (!after || abort.signal.aborted) return unverified;
           if (arrived(after)) return { text: "Opened " + intent };
           if (after.some((candidate) => index(candidate) > last)) break;
-          if (attempt === 15) return { stale: true };
+          if (attempt === 15) return unverified;
         }
       }
       return changed;
@@ -116,7 +144,7 @@ async function navigation(id, scope, route) {
   }
 
   if (!scan() || state.learning) return changed;
-  const steps = [];
+  const steps = route.prefix || [];
   const abort = new AbortController();
   const host = document.createElement("div");
   host.popover = "manual";
@@ -125,7 +153,11 @@ async function navigation(id, scope, route) {
   const shadow = host.attachShadow({ mode: "closed" });
   host.setAttribute("role", "alert");
   const name = intent[0].toUpperCase() + intent.slice(1);
-  const invitation = "I don’t know how to open " + name + " yet. Show me how.";
+  const invitation =
+    (route.outage ? route.outage + " " : "") +
+    "I don’t know how to open " +
+    name +
+    " yet. Show me how.";
   let reviewAt, timer, deadline;
   function timeout(ms) {
     clearTimeout(timer);
@@ -229,6 +261,15 @@ async function navigation(id, scope, route) {
     pressed = candidate(e.target);
     if (reviewAt || !pressed) close();
   });
+  // Capture the first phase that actually exposed a selected or expanded
+  // state, before the next event's handlers run. Keep no pointer data.
+  const exposed = () =>
+    pressed?.el.matches(
+      "[aria-expanded=true],[aria-pressed=true],[aria-selected=true]",
+    );
+  listen("mousedown", (e) => {
+    if (e.isTrusted && exposed()) pressed.phase = "pointerdown";
+  });
   listen("pointercancel", () => close());
   async function activate(item) {
     if (
@@ -286,6 +327,7 @@ async function navigation(id, scope, route) {
       keyboard = null;
       return;
     }
+    if (exposed()) pressed.step.push(pressed.phase || "mousedown");
     const item = pressed;
     pressed = null;
     if (!item?.el.contains(e.target)) return close();

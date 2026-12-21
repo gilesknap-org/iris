@@ -854,7 +854,7 @@ async function navigate(
     },
   ).catch((error) => {
     if (!teachable) throw error;
-    return ["clarify", "", "Haiku unavailable"];
+    return ["clarify", "", "Haiku unavailable. Check the Iris native host."];
   });
   if (!active()) return;
   if (trace) {
@@ -873,7 +873,18 @@ async function navigate(
   if (!last?.result) throw Error("Page changed. Please repeat the request");
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
-  if (teachable && (last.result.category === "destination-hidden" ||
-      reply[2]?.startsWith("Haiku unavailable"))) return invite();
+  if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
+    // Only show fixed recovery guidance, never arbitrary host/model text.
+    const reason = reply[2];
+    session.route.outage = "Haiku unavailable. " + (
+      reason.includes("CLAUDE_API_KEY") ? "Check CLAUDE_API_KEY in ~/.env." :
+      reason.includes("rate limit") ? "Rate limit reached. Try again shortly." :
+      reason.includes("native host") ? "Check the Iris native host." :
+      "Try again later or use an exact label."
+    );
+    if (declined.has(JSON.stringify(session.scope))) throw Error(session.route.outage);
+    return invite();
+  }
+  if (teachable && last.result.category === "destination-hidden") return invite();
   return response(last.result);
 }

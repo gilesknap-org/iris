@@ -107,7 +107,11 @@ async function runNavigation(session, context, active) {
   if (frame?.result?.stale && active()) {
     if (declined.has(JSON.stringify(scope)))
       throw Error("Navigation changed. Open the view manually.");
-    return runNavigation({ ...session, route: {} }, context, active);
+    return runNavigation(
+      { ...session, route: { prefix: frame.result.prefix || [] } },
+      context,
+      active,
+    );
   }
   if (frame?.result?.invitation) {
     speakLearning(session, false);
