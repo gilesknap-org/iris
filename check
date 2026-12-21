@@ -193,6 +193,194 @@ def run(ctx, audio, haiku, keys):
         if editor.evaluate("el => Boolean(el.value || el.innerText.trim())"):
             raise SystemExit("Could not clear partial-cover draft")
 
+    def check_fallback(button):
+        primary = page.locator("textarea").first
+        page.evaluate("""() => {
+            document.body.insertAdjacentHTML("beforeend",
+              '<aside id="fixture-side"><textarea>Earlier</textarea></aside>');
+        }""")
+        side = page.locator("#fixture-side textarea")
+        primary.fill("")
+        phrase("first message", "2s")
+        phrase("wait")
+        button.focus()
+        before = delivered
+        phrase("send it", "?")
+        if delivered != before or not button.evaluate("el => el === document.activeElement"):
+            raise SystemExit("Send it followed a learned editor")
+        for mode in ("open", "closed"):
+            page.evaluate("""mode => {
+                const host = document.createElement("div");
+                host.id = "fixture-host";
+                document.body.append(host);
+                const root = host.attachShadow({mode});
+                root.append(document.createElement("input"));
+                root.firstChild.focus();
+            }""", mode)
+            phrase("shadow message", "?")
+            if primary.input_value() != "first message" or not page.evaluate(
+                "document.activeElement.id === 'fixture-host'"
+            ):
+                raise SystemExit("Fallback took focus from a shadow editor")
+            page.locator("#fixture-host").evaluate("el => el.remove()")
+        primary.evaluate("""el => {
+            const other = document.createElement("textarea");
+            other.id = "fixture-copy";
+            el.after(other);
+            el.hidden = true;
+        }""")
+        button.focus()
+        phrase("hidden editor", "?")
+        if page.locator("#fixture-copy").input_value():
+            raise SystemExit("Fallback switched to a duplicate of the hidden editor")
+        primary.evaluate("el => el.hidden = false")
+        copy = page.locator("#fixture-copy")
+        copy.evaluate("el => el.style.cssText='position:fixed;left:-200vw'")
+        phrase("offscreen duplicate", "?")
+        copy.evaluate("el => el.readOnly = true")
+        begin_speech()
+        copy.evaluate("el => el.readOnly = false")
+        phrase("finish:late duplicate", "?")
+        copy.evaluate("el => el.readOnly = true")
+        side.focus()
+        button.click()
+        phrase("second message")
+        copy.evaluate("el => el.remove()")
+        if primary.input_value() != "first message second message":
+            raise SystemExit("Focus alone changed the default")
+        side.evaluate("el => el.setSelectionRange(7,7)")
+        side.focus()
+        phrase("wrong field", "2s")
+        if side.evaluate("el => getComputedStyle(el).outlineWidth") != "3px":
+            raise SystemExit("Countdown destination was not highlighted")
+        phrase("more words", "2s")
+        phrase("cancel")
+        page.wait_for_timeout(2100)
+        relay_keys()
+        if side.input_value() != "Earlier":
+            raise SystemExit("Cancelled dictation changed earlier text or sent Enter")
+        side.evaluate("el => el.maxLength=7")
+        phrase("cannot fit")
+        side.evaluate("el => el.removeAttribute('maxlength')")
+        button.focus()
+        phrase("back again")
+        if primary.input_value() != "first message second message back again":
+            raise SystemExit("Cancelled or failed insertion changed the default")
+        # An indistinguishable pair cannot replace the primary by signature.
+        # Cancel must restore it, but kept dictation must retire it.
+        side.fill("")
+        phrase("temporary text", "2s")
+        side.evaluate("el => el.after(document.createElement('textarea'))")
+        pair = side
+        side = pair.first
+        phrase("more text", "2s")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Continued dictation kept an ambiguous fallback")
+        phrase("cancel")
+        button.focus()
+        phrase("restored")
+        if not primary.input_value().endswith(" restored"):
+            raise SystemExit("Cancel in ambiguous editor lost the prior default")
+        side.focus()
+        phrase("keep this", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("dictate nowhere", "?")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Ambiguous dictation left an older destination active")
+        pair.last.evaluate("el => el.remove()")
+        side.fill("")
+        phrase("side message", "2s")
+        phrase("wait")
+        button.focus()
+        page.evaluate("document.body.insertAdjacentHTML('beforeend','<div role=dialog>Question</div>')")
+        phrase("behind dialog", "?")
+        page.locator("[role=dialog]").evaluate("el => el.remove()")
+        side.evaluate("el => el.ariaLabel='Verification code'")
+        phrase("private words", "?")
+        side.evaluate("el => el.removeAttribute('aria-label')")
+        phrase("more here")
+        if side.input_value() != "side message more here":
+            raise SystemExit("Successful dictation did not switch the fallback safely")
+        # A different layout on this origin must still accept local commands.
+        hidden = page.add_style_tag(content="textarea,[contenteditable]{display:none!important}")
+        button.focus()
+        if worker.evaluate("captureEditor()")["mode"] != "control":
+            raise SystemExit("Learned miss suppressed control routing")
+        page.evaluate("document.activeElement.blur()")
+        if worker.evaluate("captureEditor()")["mode"] != "none":
+            raise SystemExit("Learned miss suppressed empty page routing")
+        phrase("which controls are visible")
+        wait(lambda: worker.evaluate("captureEditor()")["mode"] == "response", "local controls list")
+        phrase("back")
+        phrase("what do you think about this idea", "?")
+        if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Ambiguous speech did not stay local")
+        page.evaluate("""() => {
+            document.body.insertAdjacentHTML('beforeend',
+              '<svg id="fixture-svg" tabindex="0" width="20" height="20"></svg>');
+            document.querySelector('#fixture-svg').focus();
+        }""")
+        svg = page.locator("#fixture-svg")
+        if not svg.evaluate("el => el === document.activeElement"):
+            raise SystemExit("SVG focus fixture failed")
+        if not worker.evaluate("captureEditor()").get("learnedMiss"):
+            raise SystemExit("SVG focus bypassed learned miss routing")
+        phrase("what do you think about this idea", "?")
+        if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Speech at an SVG control did not stay local")
+        svg.evaluate("el => el.remove()")
+        hidden.evaluate("el => el.remove()")
+        side.evaluate("el => el.hidden=true")
+        page.evaluate("document.activeElement.blur()")
+        phrase("dictate nowhere", "?")
+        side.evaluate("el => el.hidden=false")
+        if not primary.input_value().endswith(" restored"):
+            raise SystemExit("Missing fallback redirected speech")
+        page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+            '<div role="dialog"><textarea></textarea></div>')""")
+        page.locator("[role=dialog] textarea").focus()
+        phrase("dialog draft", "2s")
+        phrase("wait")
+        page.locator("[role=dialog]").evaluate("el => el.remove()")
+        button.focus()
+        phrase("dictate nowhere", "?")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Dialog dictation left a fallback behind it")
+        primary.focus()
+        phrase("Iris dictate here")
+        primary.evaluate("el => el.hidden=true")
+        button.focus()
+        if worker.evaluate("captureEditor()")["mode"] != "missing":
+            raise SystemExit("Missing pin did not block fallback")
+        primary.evaluate("el => el.hidden=false")
+        side.focus()
+        phrase("one more", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("pinned message")
+        if not primary.input_value().endswith(" pinned message"):
+            raise SystemExit("Automatic learning replaced a pin")
+        phrase("Iris clear dictation target")
+        button.focus()
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Clearing the target left a fallback")
+        page.locator("#fixture-side").evaluate("el => el.remove()")
+        page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+            '<footer id="fixture-rich"><div contenteditable="true" style="min-height:2em">' +
+            '<div contenteditable="false" style="display:inline-block">Topic</div> Notes</div></footer>')""")
+        composer = page.locator("#fixture-rich > div")
+        composer.evaluate("el => {el.focus(); getSelection().collapse(el.lastChild, el.lastChild.length)}")
+        phrase("first note", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("extra note")
+        if not composer.inner_text().endswith("first note extra note"):
+            raise SystemExit("Noneditable chip blocked a return to its composer")
+        phrase("Iris clear dictation target")
+        page.locator("#fixture-rich").evaluate("el => el.remove()")
+        primary.fill("")
+
     def active_tab():
         return worker.evaluate(
             "async () => (await chrome.tabs.query({active:true}))[0].index"
@@ -747,6 +935,7 @@ def run(ctx, audio, haiku, keys):
     page.locator("textarea").evaluate("el=>el.ariaLabel='notes'")
     phrase("Iris clear dictation target", "OK")
     wait(lambda: not worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "clear preference")
+    check_fallback(page.locator("[aria-pressed]"))
     page.evaluate("""() => {
         window.keys=[];
         window.onkeydown=e=>{e.preventDefault();if(e.isTrusted)keys.push(e.code)};
@@ -1209,7 +1398,7 @@ def run(ctx, audio, haiku, keys):
     phrase("the second one")
     wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")
-    page.locator("textarea").fill("")
+    check_fallback(page.locator("button").first)
     overlap(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
     page.keyboard.type("Existing notes")
@@ -1268,14 +1457,14 @@ def run(ctx, audio, haiku, keys):
             page.evaluate("document.activeElement.blur()")
         target = worker.evaluate("captureEditor()")
         page.evaluate(change)
-        inserted = worker.evaluate("""async ({id,target}) => {
+        inserted = worker.evaluate("""async ({id,target,preferred}) => {
             const [frame] = await chrome.scripting.executeScript({
-                target, func:editorAction, args:[id,"stale",true]
+                target, func:editorAction, args:[id,"stale",true,null,preferred]
             });
             return frame.result;
         }""", target)
         if (
-            target["mode"] != ("sole" if change.startswith("history") else "editable")
+            target["mode"] != ("preferred" if change.startswith("history") else "editable")
             or inserted is True
             or page.locator("textarea").input_value() != notes
         ):

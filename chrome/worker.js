@@ -432,6 +432,16 @@ function toggle() {
         } else {
           reason = await finishDraft(saved, erase ? "erase" : "now", active);
         }
+        if (
+          !reason &&
+          erase &&
+          saved.learned &&
+          learnedEditors.get(saved.learningKey) === saved.learned
+        ) {
+          if (saved.previous)
+            learnedEditors.set(saved.learningKey, saved.previous);
+          else learnedEditors.delete(saved.learningKey);
+        }
         if (retained === saved && (!reason || saved?.used || target.used))
           retained = null;
         const message =
@@ -455,7 +465,10 @@ function toggle() {
           ["editable", "preferred", "missing", "sole", "blocked"].includes(
             target.mode,
           ));
-      const context = { active };
+      const context = {
+        active,
+        localOnly: target.learnedMiss && !addressed && !isBrowserCommand(command),
+      };
       try {
         let result;
         const chord = phrase && parseKey(phrase);
@@ -508,6 +521,7 @@ function toggle() {
             await chrome.storage.local.set({ [target.site]: frame.result });
             result = "Dictation target saved for this site";
           } else {
+            learnedEditors.delete(target.learningKey);
             await chrome.storage.local.remove(target.site);
             result = "Dictation target cleared";
           }
@@ -572,21 +586,38 @@ function toggle() {
               target.preferred,
               null,
               retained?.used ? null : (retained?.id ?? null),
+              target.usingLearned,
             ],
           });
+          const statusCode = insert?.result?.status ?? insert?.result;
           const schedule = {
             pending: "Enter scheduled",
             background: "Background editor",
             unverified: "Inserted text or selection changed",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
-          }[insert?.result];
+          }[statusCode];
           if (log) log.entry.schedule = schedule || "Insertion failed";
           if (!schedule)
             throw Error(
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
-          if (["draft", "pending"].includes(insert.result)) retained = target;
-          if (insert?.result === "pending") {
+          if (["draft", "pending"].includes(statusCode)) {
+            if (!target.pinned && target.mode === "editable") {
+              // Recheck the shape each time, but Cancel rolls back the whole
+              // uninterrupted draft, even if its editor has become ambiguous.
+              const current = learnedEditors.get(target.learningKey);
+              target.previous =
+                insert.result.continuing && current && current === retained?.learned
+                  ? retained.previous
+                  : current;
+              // Dialog and ambiguous insertions retire the old destination.
+              // A null shape matches nothing.
+              target.learned = { shape: insert.result.preference };
+              learnedEditors.set(target.learningKey, target.learned);
+            }
+            retained = target;
+          }
+          if (statusCode === "pending") {
             if (log) log.entry.stage = "send";
             if (!active()) return superseded();
             pending = target;
@@ -758,6 +789,8 @@ async function navigate(
   if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
   if (!first.result.rows) return response(first.result);
+  if (context.localOnly)
+    throw Error("Focus the intended editor or say Iris before a page request");
   if (trace) {
     trace.route = "Haiku";
     trace.stage = "model";
