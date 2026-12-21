@@ -8,7 +8,7 @@ After using a button or hint, dictate again to return to the last editor you suc
 
 Say “Iris dictate here” in a focused field to pin its structure across restarts. Dictating elsewhere leaves this fallback pinned. Say “Iris clear dictation target” to forget both the pin and the learned fallback.
 
-If Iris reports a protected label or attribute, check which field has focus. Click the intended non-sensitive editor and repeat. If it remains protected, type instead. The warning names the source of the match without quoting its contents.
+Chrome dictation skips password inputs and unsupported field types. Ordinary text editors can still receive dictation when their labels or suggestions mention passwords, PINs or tokens. Check the destination before speaking and avoid dictating secrets.
 
 ## Choosing a visible destination
 
