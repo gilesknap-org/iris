@@ -260,7 +260,8 @@ async function navigation(id, scope, route) {
     );
   }
   function answer(word, onset) {
-    if (!live() || onset < started) return close();
+    if (onset < started) return close(null, "Speech began before learning");
+    if (!live()) return close(null, "Learning prompt no longer active");
     if (reviewAt && onset >= reviewAt && ["yes", "no"].includes(word))
       return close(word);
     if (!reviewAt && word === "done") return review();
@@ -357,12 +358,16 @@ async function navigation(id, scope, route) {
       (current ? (current === yes ? no : yes) : e.shiftKey ? no : yes).focus();
       return;
     }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return close("cancel");
+    }
     if (e.target === host) {
-      if (e.key === "Escape") close();
       if (reviewAt) e.stopImmediatePropagation();
       return;
     }
-    if (reviewAt && ["Enter", "Escape", " "].includes(e.key)) {
+    if (reviewAt && ["Enter", " "].includes(e.key)) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }

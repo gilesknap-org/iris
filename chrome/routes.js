@@ -2,7 +2,7 @@ const navigationHost = "org.gilesknap.iris.navigation";
 let learning,
   learningClosed = 0;
 const navigationSetup =
-  "Navigation host unavailable. Run ./install from the Iris checkout, reload the extension and repeat the request.";
+  "Navigation host unavailable. Run ./install from the Iris checkout, reload the extension and retry. If already registered, check the navigation host and local database.";
 const declined = new Set();
 
 function finishLearning(session, word, onset) {
@@ -24,10 +24,11 @@ function interrupted(reason) {
 
 function cancelLearning(reason) {
   if (!learning) return;
+  const { target } = learning;
   finishLearning(learning, "cancel", Date.now());
   learningClosed = Date.now();
   learning = null;
-  if (reason) status("OK", interrupted(reason));
+  if (reason) feedback("?", interrupted(reason), { target });
 }
 
 chrome.runtime.onMessage.addListener((message, sender) => {
@@ -42,7 +43,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   learning = null;
   if (message.decline) declined.add(JSON.stringify(session.scope));
   if (message.reason)
-    return feedback("OK", interrupted(message.reason), { target: session.target });
+    return feedback("?", interrupted(message.reason), { target: session.target });
   if (!message.save) return status("OK", "Learning stopped. Nothing saved");
   saveNavigation(session, message.save);
 });

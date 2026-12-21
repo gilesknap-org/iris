@@ -1505,7 +1505,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       if (reply) {
         const prior = state.snapshot;
         delete state.snapshot;
-        if (prior?.id !== id) return;
+        if (prior?.id !== id)
+          return interrupted("Page request expired or was replaced. Repeat the request.");
         if (
           reply[0] === "clarify" &&
           reply[2].startsWith("Haiku unavailable")
