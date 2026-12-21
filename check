@@ -908,11 +908,39 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Lost replacement text")
     notes_box.evaluate("el => el.addEventListener('input', () => el.value += '!', {once:true})")
     phrase("extra notes", "?")
-    if "differed after insertion" not in worker.evaluate("chrome.action.getTitle({})"):
+    if "Could not verify inserted text" not in worker.evaluate("chrome.action.getTitle({})"):
         raise SystemExit("Missing post-insertion diagnosis")
     phrase("send it", "?")
     if notes_box.input_value() != "replacement notes extra notes!" or len(page.evaluate("enters")) != 4:
         raise SystemExit("Unverified insertion changed or sent")
+    # Use real focus traversal and caret keys, then intercept manual Enter
+    # without changing the text, just as an app handling submission might.
+    notes_box.evaluate("el => el.insertAdjacentHTML('afterend','<button id=next>Next</button>')")
+    notes_box.fill("")
+    phrase("keyboard return", "2s")
+    page.keyboard.press("Tab")
+    badge("OK")
+    if not page.locator("#next").evaluate("el => el === document.activeElement"):
+        raise SystemExit("Tab did not leave the editor")
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Alt")
+    page.keyboard.press("Home")
+    phrase("send it", "?")
+    page.keyboard.press("End")
+    phrase("send it")
+    if len(page.evaluate("enters")) != 5:
+        raise SystemExit("Keyboard return lost the unchanged draft")
+    for key in ["Enter", "Control+Enter"]:
+        notes_box.fill("")
+        phrase("manual submission", "2s")
+        page.keyboard.press("ArrowLeft")
+        badge("OK")
+        page.keyboard.press("End")
+        page.keyboard.press(key)
+        phrase("send it", "?")
+    if page.evaluate("enters")[5:] != [[False] * 4, [True, False, False, False]]:
+        raise SystemExit("Repeated manual Enter after pausing")
+    page.locator("#next").evaluate("el => el.remove()")
     notes_box.evaluate("el => el.onkeydown = null")
     notes_box.fill("")
     page.keyboard.type("Existing notes")

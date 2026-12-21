@@ -534,18 +534,28 @@ function editorAction(
     },
   };
   globalThis.irisDraft = draft;
+  const navigationKey = (event) => {
+    if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) return true;
+    if (event.ctrlKey || event.altKey || event.metaKey) return false;
+    return [
+      "Tab", "Escape", "Home", "End", "PageUp", "PageDown",
+      "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+    ].includes(event.key);
+  };
   const invalidate = (event) => {
     if (event.type === "selectionchange" && atEnd()) return;
     // Focus transitions can move the selection too. Never re-arm the timer.
     // Only a fresh command can use the snapshot after checking it again.
+    const notify = armed && !draft.paused;
     const reason = interruption(event);
     if (
       ["focus changed", "caret changed", "pointer activity"].includes(reason) ||
-      (event.type === "keydown" && ["Tab", "Escape"].includes(event.key))
+      (event.type === "keydown" && navigationKey(event))
     )
       draft.pause(reason);
     else draft.cancel(reason);
-    chrome.runtime.sendMessage({ cancelledDraft: id, reason }).catch(() => {});
+    if (notify)
+      chrome.runtime.sendMessage({ cancelledDraft: id, reason }).catch(() => {});
   };
   for (const event of [
     "keydown",

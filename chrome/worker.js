@@ -468,7 +468,7 @@ function toggle() {
             background: "Background editor",
             replacement: "Selection replaced",
             moved: "Focus or destination changed during insertion",
-            unverified: "Editor text differed after insertion",
+            unverified: "Could not verify inserted text",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
           }[insert?.result];
           if (log) log.entry.schedule = schedule || "Insertion failed";
@@ -477,6 +477,7 @@ function toggle() {
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
           if (["replacement", "moved", "unverified"].includes(insert.result)) {
+            if (!active()) return superseded();
             retained = null;
             return feedback(
               "?",
