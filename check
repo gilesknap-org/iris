@@ -5,7 +5,6 @@ import argparse
 import json
 import os
 import shlex
-import shutil
 import subprocess
 import sqlite3
 import tempfile
@@ -114,14 +113,25 @@ with open(sys.argv[2], "rb", buffering=0) as pipe:
         (folder / name).write_text(json.dumps(manifest))
     # Use the real navigation host with a disposable HOME.
     name = "org.gilesknap.iris.navigation"
-    manifest.update(name=name, path=str(folder / "navigation"))
+    # Exercise upgrade registration without changing the installed checkout.
+    cache = profile / ".cache/iris"
+    (cache / "speech/bin").mkdir(parents=True)
+    (cache / "speech/bin/python").symlink_to("/usr/bin/python3")
+    (cache / "models").mkdir()
+    (cache / "models/tokens.txt").touch()
+    subprocess.run([ROOT / "install"], env=dict(os.environ, HOME=str(profile)), check=True)
+    registered = profile / ".config/google-chrome/NativeMessagingHosts" / (name + ".json")
+    registration = json.loads(registered.read_text())
+    assert registration["name"] == name
+    assert registration["allowed_origins"] == manifest["allowed_origins"]
+    launcher = Path(registration["path"])
+    assert os.access(launcher, os.X_OK)
     host = folder / "navigation"
-    shutil.copy(ROOT / "navigation.py", folder)
-    shutil.copy(ROOT / "knowledge.db", folder)
     host.write_text("#!/bin/sh\nexport HOME=" + shlex.quote(str(profile)) +
-                    "\nexec /usr/bin/python3 " + shlex.quote(str(folder / "navigation.py")) + "\n")
+                    "\nexec " + shlex.quote(str(launcher)) + "\n")
     host.chmod(0o700)
-    (folder / (name + ".json")).write_text(json.dumps(manifest))
+    registration["path"] = str(host)
+    (folder / (name + ".json")).write_text(json.dumps(registration))
     return os.open(source / "pcm", os.O_RDWR | os.O_NONBLOCK)
 
 
@@ -684,6 +694,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
           chrome.runtime.sendNativeMessage = async (host, request) => {
             if (!host.endsWith(".haiku")) return native(host, request);
             modelCalls++;
+            if (globalThis.holdModel)
+              await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
             if (request.command === "open the available book")
@@ -714,6 +726,50 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.goto("https://catalog.test/")
             phrase("open the available book")
             assert page.title() == "B" and not worker.evaluate("learning")
+            layout(app="Upgrade")
+            registration = keys.parents[1] / "NativeMessagingHosts/org.gilesknap.iris.navigation.json"
+            missing = registration.rename(registration.with_suffix(".missing"))
+            phrase("open files", "?")
+            page.get_by_role("status").filter(has_text="Run ./install").wait_for(timeout=3000)
+            assert not worker.evaluate("learning") and not db.exists()
+            missing.rename(registration)
+
+            def pending_request():
+                worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
+                phrase("open files", "AI")
+                wait(lambda: worker.evaluate("!!releaseModel"), "pending model response")
+
+            def resume(reason):
+                worker.evaluate("holdModel=false; releaseModel()")
+                badge("?")
+                title = worker.evaluate("chrome.action.getTitle({})")
+                assert reason in title, title
+                assert not worker.evaluate("learning") and not db.exists()
+
+            pending_request()
+            ctx.pages[1].bring_to_front()
+            resume("Tab closed or switched")
+            page.bring_to_front()
+            pending_request()
+            page.locator("#toggle").focus()
+            resume("Focus changed")
+            pending_request()
+            page.evaluate("document.body.appendChild(document.createElement('button')).textContent='Updates'")
+            resume("Page content changed")
+            demonstrate(mouse=True)
+            phrase("no")
+            layout(app="Leaving")
+            pending_request()
+            weather("Replacement")
+            resume("Original page unavailable")
+            assert not page.title() and not page.locator("[role=alert]").count()
+            phrase("open forecast", "?")
+            popup("Show me how")
+            page.locator("main").click()
+            page.get_by_role("status").filter(has_text="Click did not match").wait_for(timeout=3000)
+            assert "repeat the request" in worker.evaluate("chrome.action.getTitle({})")
+            assert not db.exists()
+
             layout(app="Offline")
             worker.evaluate('globalThis.outage="API access denied. Check CLAUDE_API_KEY in ~/.env."')
             phrase("open a working thread", "?")
@@ -728,6 +784,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris respond with a short greeting")
             wait(lambda: worker.evaluate("!learning"), "dismiss learning without a model request")
             assert worker.evaluate("modelCalls") == calls
+            page.get_by_role("status").filter(has_text="Unexpected speech").wait_for(timeout=3000)
             assert page.locator("textarea").input_value() == "Unsent draft"
             layout(app="Spoken")
             worker.evaluate('voices.push({...voices[0], remote:false, voiceName:"local"})')
@@ -801,6 +858,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 page.wait_for_timeout(3500)
                 feed(bytes(1024))
             page.locator("[role=alert]").wait_for(state="detached", timeout=15000)
+            page.get_by_role("status").filter(has_text="Review timed out").wait_for(timeout=3000)
             page.locator("textarea").focus()
             phrase(f"onset:{started}:press enter")
             assert not keys.exists() and not db.exists()

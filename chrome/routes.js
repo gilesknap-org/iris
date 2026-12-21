@@ -1,6 +1,8 @@
 const navigationHost = "org.gilesknap.iris.navigation";
 let learning,
   learningClosed = 0;
+const navigationSetup =
+  "Navigation host unavailable. Run ./install from the Iris checkout, reload the extension and repeat the request.";
 const declined = new Set();
 
 function finishLearning(session, word, onset) {
@@ -16,11 +18,16 @@ function finishLearning(session, word, onset) {
     .catch(() => {});
 }
 
-function cancelLearning() {
+function interrupted(reason) {
+  return "Learning stopped. " + reason + ". Nothing saved. Return to the view and repeat the request.";
+}
+
+function cancelLearning(reason) {
   if (!learning) return;
   finishLearning(learning, "cancel", Date.now());
   learningClosed = Date.now();
   learning = null;
+  if (reason) status("OK", interrupted(reason));
 }
 
 chrome.runtime.onMessage.addListener((message, sender) => {
@@ -34,6 +41,8 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   learningClosed = message.closed;
   learning = null;
   if (message.decline) declined.add(JSON.stringify(session.scope));
+  if (message.reason)
+    return feedback("OK", interrupted(message.reason), { target: session.target });
   if (!message.save) return status("OK", "Learning stopped. Nothing saved");
   saveNavigation(session, message.save);
 });
@@ -48,21 +57,21 @@ async function saveNavigation(session, steps) {
     if (!result.saved) throw Error();
     status("OK", "Remembered " + session.scope.command);
   } catch {
-    status("?", "Could not save navigation. Check the Iris native host");
+    status("?", "Could not save navigation. Check the navigation host and local database");
   }
 }
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  if (learning && learning.target.tabId !== tabId) cancelLearning();
+  if (learning && learning.target.tabId !== tabId) cancelLearning("Tab switched");
 });
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (
     learning?.target.tabId === tabId &&
     (change.url || change.status === "loading")
   )
-    cancelLearning();
+    cancelLearning("Page or address changed");
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (learning?.target.tabId === tabId) cancelLearning();
+  if (learning?.target.tabId === tabId) cancelLearning("Tab closed");
 });
 
 // Pin both the native lookup and subsequent injections to the same document.
@@ -90,6 +99,7 @@ async function lookupNavigation(command, context, id) {
     .sendNativeMessage(navigationHost, scope)
     .catch(() => null);
   if (route) return { id, scope, target, intent, route };
+  context.navigationUnavailable = true;
 }
 
 async function runNavigation(session, context, active) {
