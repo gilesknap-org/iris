@@ -853,20 +853,21 @@ def run(ctx, audio, haiku, keys):
         phrase(request, "?")
         page.get_by_role("status").filter(has_text=note).wait_for(timeout=2000)
 
-    clarification("Iris which thread needs review", "", "Which thread do you mean?")
-    phrase("back")
+    for note in ["Which thread do you mean?", "Please say which project you mean.",
+                 "Please repeat the request."]:
+        clarification("Iris which thread needs review", "", note)
+        phrase("back")
     clarification("Iris find the working thread", "1,3", "Project 1 or Project 3?")
     phrase("first")
-    page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
+    page.get_by_role("status").filter(has_text="repeat the full request").wait_for(timeout=2000)
     phrase("back")
     page.wait_for_timeout(2200)
     relay_keys()
     if draft_box.input_value() != "Existing draft" or page.evaluate("enters") or page.title():
         raise SystemExit("Clarification leaked speech, Enter or navigation")
-    for note in ["Haiku unavailable. Try again?", "Please repeat the request."]:
-        clarification("Iris which thread needs review", "", note)
-        if worker.evaluate("captureEditor()")["mode"] != "editable":
-            raise SystemExit("Retry notice intercepted fresh speech")
+    clarification("Iris which thread needs review", "", "Haiku unavailable. Try again?")
+    if worker.evaluate("captureEditor()")["mode"] != "editable":
+        raise SystemExit("Retry notice intercepted fresh speech")
     draft_box.evaluate("el => el.remove()")
     say("open the second thread", "OK")
     wait(lambda: page.title() == "2", "only the second thread to open")

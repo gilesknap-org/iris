@@ -73,6 +73,7 @@ async function feedback(
         message,
         badge === "OK" && !context.answer,
         context.responseId ?? null,
+        !!context.responseId && !context.answer,
       ],
     });
     if (log && notice?.result) log.entry.display = "toast";

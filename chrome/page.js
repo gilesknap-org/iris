@@ -779,7 +779,7 @@ function pageCommand(command, id, reply) {
         keys: options,
         expires: Date.now() + 12000,
       };
-    if (options.length > 1 || note.includes("?")) return question(note);
+    return question(note);
   }
   return notice(
     (!sensitive.test(note) && note) || "Please repeat the request.",
@@ -788,7 +788,7 @@ function pageCommand(command, id, reply) {
 }
 
 // Inject separately so browser and microphone feedback needs no page scan.
-function showNotice(text, brief, responseId) {
+function showNotice(text, brief, responseId, prompt) {
   if (document.hidden || !document.hasFocus() || !document.body) return false;
   const state = (globalThis.irisPage ||= {});
   state.notice?.remove();
@@ -835,6 +835,7 @@ function showNotice(text, brief, responseId) {
       choice,
       close: dismiss,
       render(word) {
+        if (!word) return { text: "Listening", keepNotice: true };
         if (["back", "cancel", "close", "escape"].includes(word)) {
           dismiss();
           return { text: "Response closed", keepNotice: true };
@@ -848,7 +849,9 @@ function showNotice(text, brief, responseId) {
         }
         hint.textContent = choice
           ? "Say first, second or Back."
-          : "Say Scroll down, Scroll up or Back.";
+          : prompt
+            ? "Say Back, then repeat the full request."
+            : "Say Scroll down, Scroll up or Back.";
         box.scrollTop = 0;
         return { text: hint.textContent, keepNotice: true };
       },
