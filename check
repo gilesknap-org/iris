@@ -1013,6 +1013,8 @@ def run(ctx, audio, haiku, keys):
     page.wait_for_timeout(2200)
     if notes.input_value() != draft or not page.get_by_text("View history").is_visible():
         raise SystemExit("Discovery speech changed or sent the draft or activated the page")
+    # Hover pauses response expiry. Keep the pointer outside the wider list.
+    page.mouse.move(0, 0)
     phrase("Iris which panes are visible")
     begin_speech()
     for _ in range(4):
