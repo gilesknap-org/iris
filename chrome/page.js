@@ -24,11 +24,17 @@ function pageCommand(command, id, reply) {
   };
   const hit = (el, r) =>
     el.contains(
-      document.elementFromPoint(
-        (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
-        (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2,
-      ),
+      document
+        .elementsFromPoint(
+          (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
+          (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2,
+        )
+        .find((node) => node !== state.guide?.host),
     );
+  if (state.guide && command !== "guide refresh") {
+    state.guide.render(command);
+    return { text: "Help", keepNotice: true };
+  }
   const previous = state.notice;
   if (
     /^scroll (up|down)$/.test(command) &&
@@ -45,7 +51,9 @@ function pageCommand(command, id, reply) {
   const overlays = all(
     document,
     "dialog[open],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[aria-modal=true],:popover-open",
-  ).filter(visible);
+  ).filter(
+    (el) => el !== state.guide?.host && el !== state.hints?.host && visible(el),
+  );
   const root =
     overlays.findLast((el) => el.contains(document.activeElement)) ||
     overlays.at(-1) ||
@@ -130,13 +138,13 @@ function pageCommand(command, id, reply) {
   };
   const panelName = (value) =>
     norm(value)
+      .replace(/^toggle (.+ )?details$/, "$& panel")
       .replace(/^(?:toggle|show|open|hide|expand|collapse) (?:the )?/, "")
       .replace(/\bpane$/, "panel")
       .replace(/^(left|right) side panel$/, "$1 panel");
-  const panel =
-    /^(?:(?:left|right|side|details|main|navigation|information|tools) ){0,3}(?:panel|sidebar|drawer)$/;
+  const panel = /^(?:(?:[a-z0-9]+) ){0,3}(?:panel|sidebar|drawer)$/;
   const theme = /^(?:dark|light) (?:mode|theme)$/;
-  const target = command.replace(
+  let target = command.replace(
     /^(?:open|show|switch(?: \w+)? to|go to|click|view|select|toggle|expand|turn on|turn off) (?:the )?/,
     "",
   );
@@ -192,7 +200,16 @@ function pageCommand(command, id, reply) {
         el.getAttribute("aria-pressed");
       if (state === "true" || state === "false") row.on = state === "true";
       const effect = panelName(title);
-      const visibility = panel.test(effect);
+      const visibility =
+        panel.test(effect) &&
+        !/\b(permission|access|security|privacy|admin|camera|microphone|location|payment|tracking|sharing|notifications)\b/i.test(
+          [title, text.get(el), el.title, row.group, row.region].join(" "),
+        ) &&
+        (/^(toggle|show|hide|open|expand|collapse) /i.test(title) ||
+          el.hasAttribute("aria-expanded") ||
+          /^(?:(?:left|right|side|details|main|navigation|information|tools) ){0,3}(?:panel|sidebar|drawer)$/.test(
+            effect,
+          ));
       const preference =
         toggle &&
         theme.test(effect) &&
@@ -269,6 +286,231 @@ function pageCommand(command, id, reply) {
     old.focus === snapshot.focus &&
     snapshot.nodes.every((el, i) => old.nodes[i] === el);
   const keys = Object.keys(rows).filter((k) => rows[k].navigable);
+  // The guide and direct questions share the same bounded, local action list.
+  const isPane = (row) =>
+    panel.test(panelName(row.label)) ||
+    row.role === "tab" ||
+    row.expanded !== undefined;
+  const list = (topic) => {
+    const regions = new Map();
+    for (const k of keys) {
+      const row = rows[k];
+      if (topic === "panes" && !isPane(row)) continue;
+      const region = row.region || "Page";
+      const group = row.group?.replace(/^\d+\s*/, "");
+      const duplicate = keys.some(
+        (other) => other !== k && norm(rows[other].label) === norm(row.label),
+      );
+      const status =
+        row.on !== undefined
+          ? row.on
+            ? "open"
+            : "closed"
+          : row.selected
+            ? "selected"
+            : "";
+      const example = "click " + norm(row.label);
+      if (!norm(row.label) || danger.test(example)) continue;
+      if (!regions.has(region)) regions.set(region, []);
+      regions
+        .get(region)
+        .push(
+          (group ? group + " · " : "") +
+            "“" +
+            example +
+            "”" +
+            (status ? " · " + status : "") +
+            (duplicate ? " · choose by position" : ""),
+        );
+    }
+    return (
+      [...regions]
+        .map(([region, lines]) => region + "\n" + lines.join("\n"))
+        .join("\n\n") || "No eligible " + topic + " in this view."
+    );
+  };
+  if (command === "guide refresh") return list(id);
+  if (command === "help" && id !== "hint") {
+    const topics = {
+      Panes: "",
+      Controls: "",
+      Navigation:
+        "Next tab · Previous tab · Scroll down · Scroll up\nOpen Library · Click View details · Toggle side panel\nSay Iris before a request to avoid dictation in a field.",
+      Dictation:
+        "Set focus to Notes · Iris dictate here · Iris clear dictation target\nSpeak in an editor. Start with Dictate for literal text.\nWait or Escape pauses automatic Enter. Cancel removes unchanged dictation. Send it presses Enter now.",
+      Hints:
+        "Iris show links · Click Delta Foxtrot · Cancel\nIris labels eligible controls for 15 seconds. Vimium hints are unavailable here.",
+      Keyboard:
+        "Tab · Hit Tab · Shift Tab · Control C · Control plus Shift P · Alt X · Press F2 · Arrow left · Page down · Space · Backspace\nEnter presses the key directly. Press Enter or Hit Enter requires an unchanged draft.",
+      Listening:
+        "Microphone check · Iris stop · Hey Iris\nClick the toolbar icon while listening to release the microphone.",
+    };
+    const host = document.createElement("div");
+    host.popover = "manual";
+    host.style.cssText =
+      "all:initial;position:fixed;inset:0;margin:auto;width:min(460px,94vw);height:fit-content;max-height:96dvh;overflow:hidden;border-radius:14px;background:#241d40;color:white;box-shadow:0 6px 40px #0006";
+    const shadow = host.attachShadow({ mode: "closed" });
+    const style = document.createElement("style");
+    style.textContent =
+      "section{display:flex;flex-direction:column;gap:8px;padding:12px;font:16px/1.4 system-ui;max-height:96dvh;box-sizing:border-box}nav{display:grid;grid-template-columns:1fr 1fr;gap:5px}button{background:#49397a;color:white;border:none;border-radius:6px;padding:6px;font:inherit;cursor:pointer}button:hover{background:#6450a0}article{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}header{font-weight:bold;color:#83ede1}";
+    const original = document.activeElement;
+    const box = document.createElement("section"),
+      head = document.createElement("header"),
+      body = document.createElement("article"),
+      nav = document.createElement("nav");
+    shadow.append(style, box);
+    box.append(head, body, nav);
+    let timer;
+    const abort = new AbortController();
+    function close() {
+      clearInterval(timer);
+      abort.abort();
+      const restore = document.activeElement === host;
+      host.remove();
+      if (restore && original.isConnected)
+        original.focus({ preventScroll: true });
+      delete state.guide;
+    }
+    function button(parent, name) {
+      const b = document.createElement("button");
+      b.textContent = name;
+      b.onmousedown = (e) => e.preventDefault();
+      b.onclick = () => render(name.toLowerCase());
+      parent.append(b);
+    }
+    function render(word) {
+      if (["close help", "escape", "cancel"].includes(word)) return close();
+      if (/^scroll (down|up)$/.test(word))
+        return body.scrollBy(
+          0,
+          (word === "scroll down" ? 1 : -1) * body.clientHeight * 0.8,
+        );
+      const topic = Object.keys(topics).find(
+        (name) => name.toLowerCase() === word,
+      );
+      clearInterval(timer);
+      head.textContent = "Iris · " + (topic || "Say a topic");
+      body.replaceChildren();
+      if (!topic) {
+        const menu = document.createElement("nav");
+        for (const name of Object.keys(topics)) button(menu, name);
+        body.append(menu);
+      } else if (topics[topic]) body.textContent = topics[topic];
+      else {
+        const refresh = () => {
+          if (!host.isConnected) return close();
+          const value = pageCommand("guide refresh", word);
+          if (typeof value === "string" && value !== body.textContent)
+            body.textContent = value;
+        };
+        refresh();
+        timer = setInterval(refresh, 1000);
+      }
+      body.scrollTop = 0;
+    }
+    button(nav, "Back");
+    button(nav, "Close help");
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          close();
+        }
+      },
+      { capture: true, signal: abort.signal },
+    );
+    document.body.append(host);
+    host.showPopover();
+    state.guide = { host, render, close };
+    render("help");
+    return { text: "Help", keepNotice: true };
+  }
+  if (
+    id !== "hint" &&
+    /^(which|what|list|show|tell me)\b/.test(command) &&
+    /\b(controls|buttons|links|panes|panels)\b/.test(command) &&
+    !/^(show links|show hints)$/.test(command)
+  )
+    return {
+      text: list(/\b(panes|panels)\b/.test(command) ? "panes" : "controls"),
+      answer: true,
+    };
+  let hintKey;
+  // Vimium's private hint map is unavailable in this isolated world. Bind
+  // spoken pairs to Iris's own eligible DOM nodes, never type hint letters.
+  if (command === "show links" && id !== "hint") {
+    if (!keys.length)
+      return notice("No eligible links or controls here.", true);
+    const alphabet = "dfjkslagh";
+    const map = new Map();
+    const host = document.createElement("div");
+    host.popover = "manual";
+    host.style.cssText =
+      "all:initial;position:fixed;inset:0;pointer-events:none";
+    const shadow = host.attachShadow({ mode: "closed" });
+    const caption = document.createElement("span");
+    caption.style.cssText =
+      "position:fixed;bottom:8px;right:8px;padding:6px 12px;background:#241d40;color:white;font:15px system-ui;border-radius:6px";
+    caption.textContent =
+      "Iris hints · Vimium unavailable · Say Click + two phonetic letters or Cancel";
+    shadow.append(caption);
+    keys.forEach((k, i) => {
+      const code =
+        alphabet[Math.floor(i / alphabet.length)] +
+        alphabet[(i + 1) % alphabet.length];
+      const r = entries[k - 1].rect;
+      const tag = document.createElement("b");
+      tag.style.cssText =
+        "position:fixed;padding:1px 4px;border:1px solid #241d40;border-radius:4px;color:#241d40;background:#ffeb86;font:bold 15px monospace";
+      tag.style.left = Math.max(0, Math.min(innerWidth - 34, r.left)) + "px";
+      tag.style.top = Math.max(0, Math.min(innerHeight - 24, r.top)) + "px";
+      tag.textContent = code.toUpperCase();
+      shadow.append(tag);
+      map.set(code, k);
+    });
+    document.body.append(host);
+    host.showPopover();
+    const abort = new AbortController();
+    const close = () => {
+      abort.abort();
+      host.remove();
+      if (state.hints?.host === host) delete state.hints;
+    };
+    for (const event of [
+      "blur",
+      "focusin",
+      "pointerdown",
+      "keydown",
+      "visibilitychange",
+      "scroll",
+      "resize",
+      "pagehide",
+    ])
+      window.addEventListener(event, close, {
+        capture: true,
+        signal: abort.signal,
+      });
+    state.hints = { host, close, map, snapshot };
+    setTimeout(close, 15000);
+    return {
+      text: "Vimium hints unavailable. Iris hints active for 15 seconds. Say Click and two phonetic letters.",
+      keepNotice: true,
+    };
+  }
+  if (id === "hint") {
+    const hints = state.hints;
+    hints?.close();
+    if (command === "cancel") return { text: "Hints cancelled" };
+    const code = command;
+    const key = hints?.map.get(code);
+    if (!key || !same(hints.snapshot) || !keys.includes(key))
+      return notice("Hint unavailable. Say Iris show links again.", true);
+    hintKey = key;
+    target = norm(rows[key].label);
+    command = "click " + norm(rows[key].label);
+  }
   const navigate =
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
@@ -278,6 +520,13 @@ function pageCommand(command, id, reply) {
   );
   const position = (word) =>
     ["first", "second", "third", "fourth", "fifth"].indexOf(word);
+  function panelMatch(label) {
+    const name = panelName(label);
+    return (
+      name === panelName(target) ||
+      (panel.test(name) && name === panelName(target) + " panel")
+    );
+  }
   function activate(key) {
     if (!keys.includes(key) || (!navigate && !ordinal) || danger.test(command))
       return notice(
@@ -302,10 +551,9 @@ function pageCommand(command, id, reply) {
       el.matches("[aria-pressed],[role=switch],[aria-checked]") ||
       (panel.test(panelName(row.label)) && row.on !== undefined)
     ) {
-      const name = panelName(row.label);
       if (
         !navigate ||
-        panelName(target) !== name ||
+        !panelMatch(row.label) ||
         !/^(toggle|open|show|expand|turn on|turn off|switch to|click) /.test(
           command,
         )
@@ -326,6 +574,7 @@ function pageCommand(command, id, reply) {
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
+  if (hintKey) return activate(hintKey);
   if (!reply) {
     const pending = state.choice;
     delete state.choice;
@@ -341,8 +590,8 @@ function pageCommand(command, id, reply) {
         (k) =>
           rows[k].navigable !== undefined &&
           (norm(rows[k].label) === target ||
-            (panel.test(panelName(target)) &&
-              panelName(rows[k].label) === panelName(target)) ||
+            (panel.test(panelName(rows[k].label)) &&
+              panelMatch(rows[k].label)) ||
             (/^switch /.test(command) &&
               norm(rows[k].label.split(",")[0]) === target)),
       );
@@ -554,4 +803,17 @@ function showNotice(text, brief) {
   box.onpointerleave = resume;
   resume();
   return true;
+}
+
+function hintLetters(phrase) {
+  const words =
+    "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu alfa juliett whisky".split(
+      " ",
+    );
+  const pair = phrase?.match(/^click (\w+) (\w+)$/);
+  return (
+    pair &&
+    pair.slice(1).every((w) => words.includes(w)) &&
+    pair[1][0] + pair[2][0]
+  );
 }

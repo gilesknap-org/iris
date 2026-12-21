@@ -4,10 +4,12 @@ let events = [],
 async function render() {
   const settings = await chrome.storage.local.get([
     "autoSend",
+    "chime",
     "recording",
     "events",
   ]);
   $("autoSend").checked = settings.autoSend !== false;
+  $("chime").checked = !!settings.chime;
   enabled = !!settings.recording;
   events = settings.events || [];
   $("toggle").textContent = enabled ? "Stop logging" : "Start logging";
@@ -35,6 +37,8 @@ async function render() {
         e.outcome,
         e.display,
         e.ms + " ms",
+        e.onsetMs != null && e.onsetMs + " ms from speech start",
+        e.schedule,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -62,6 +66,8 @@ async function change(action) {
     $("state").textContent = "Could not update logging.";
 }
 $("toggle").onclick = () => change(enabled ? "stop" : "start");
+$("chime").onchange = () =>
+  chrome.storage.local.set({ chime: $("chime").checked });
 $("autoSend").onchange = () =>
   chrome.storage.local.set({ autoSend: $("autoSend").checked });
 $("clear").onclick = () => {

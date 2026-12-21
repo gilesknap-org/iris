@@ -47,8 +47,16 @@ import sys
 from types import SimpleNamespace
 sys.path.insert(0, sys.argv[1])
 import speech
+def blocks(pipe):
+    for block in speech.microphone(SimpleNamespace(stdout=pipe)):
+        if block and block.startswith(b"IRIS-FIXTURE "):
+            phrase=block[13:].rstrip(bytes(1)).decode()
+            speech.emit(speaking=True)
+            speech.route(phrase.lower(),True,phrase)
+        else:
+            yield block
 with open(sys.argv[2], "rb", buffering=0) as pipe:
-    speech.listen(*speech.load(), speech.microphone(SimpleNamespace(stdout=pipe)))
+    speech.listen(*speech.load(), blocks(pipe))
 """)
     os.mkfifo(source / "pcm")
     for suffix in ["", ".haiku"] if haiku else [""]:
@@ -103,7 +111,14 @@ def run(ctx, audio, haiku):
             page.wait_for_timeout(10)
 
     def badge(value):
+        silence = time.monotonic() + 4
+
         def matches():
+            nonlocal silence
+            # Real microphones keep streaming silence while Haiku responds.
+            if time.monotonic() >= silence:
+                feed(bytes(1024))
+                silence = time.monotonic() + 4
             actual = worker.evaluate("chrome.action.getBadgeText({})")
             if actual == "!":
                 raise SystemExit(worker.evaluate("chrome.action.getTitle({})"))
@@ -150,6 +165,13 @@ def run(ctx, audio, haiku):
         feed(samples + bytes(-len(samples) % 4096))
         badge(expected)
 
+    def phrase(words, expected="OK"):
+        # Deterministic short phrases that Flite often mistranscribes.
+        print("  Route", words, flush=True)
+        worker.evaluate('chrome.action.setBadgeText({text:"…"})')
+        feed((b"IRIS-FIXTURE " + words.encode()).ljust(1024, bytes(1)))
+        badge(expected)
+
     options = ctx.new_page()
     options.goto(worker.url.replace("worker.js", "diagnostics.html"))
     options.locator("#toggle").click()
@@ -185,10 +207,10 @@ def run(ctx, audio, haiku):
     page.evaluate("""() => {
         const editor=document.querySelector("[contenteditable]");
         editor.remove();
-        document.body.insertAdjacentHTML("beforeend",'<form><div contenteditable="true" style="min-height:2em"></div><button type="button">Send message</button></form>');
+        document.body.insertAdjacentHTML("beforeend",'<form><div contenteditable="true" style="min-height:2em"></div></form>');
         const form=document.querySelector("form");
         window.sent=[];
-        form.querySelector("button").onclick=()=>window.sent.push(performance.now()-window.typed);
+        form.onkeydown=e=>{if(e.key==="Enter" && e.isTrusted){e.preventDefault();window.sent.push(performance.now()-window.typed)}};
         form.oninput=()=>window.typed=performance.now();
         document.body.insertAdjacentHTML("beforeend",'<textarea aria-label="notes"></textarea>');
         form.firstChild.focus();
@@ -208,9 +230,103 @@ def run(ctx, audio, haiku):
     page.wait_for_timeout(2100)
     if page.evaluate("window.sent") != delays:
         raise SystemExit("Escape failed to cancel send")
+    page.locator("[contenteditable]").fill("")
+    say("another fictional example", "2s")
+    say("send it", "OK")
+    wait(lambda: len(page.evaluate("window.sent")) == 2, "immediate Enter")
+    page.wait_for_timeout(2100)
+    delays = page.evaluate("window.sent")
+    if len(delays) != 2 or delays[-1] >= 2000:
+        raise SystemExit("Immediate Enter was delayed or repeated")
+    page.locator("[contenteditable]").fill("")
+    say("another fictional example", "2s")
+    page.locator("textarea").focus()
+    badge("OK")
+    page.wait_for_timeout(2100)
+    if page.evaluate("window.sent") != delays:
+        raise SystemExit("Enter followed focus")
+    page.set_viewport_size({"width": 460, "height": 340})
+    page.evaluate("""() => {
+      document.querySelector('[role=status]')?.remove();
+      document.body.insertAdjacentHTML("beforeend",'<button aria-pressed="false" onclick="this.ariaPressed=true;this.nextSibling.hidden=false">Toggle project details panel</button><button hidden>View history</button><button disabled>Open forbidden</button>');
+    }""")
+    phrase("help", "OK")
+    def guide():
+        return worker.evaluate("""async () => {
+          const [tab]=await chrome.tabs.query({active:true});
+          const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+            const host=globalThis.irisPage?.guide?.host;
+            if (!host) return "";
+            const root=chrome.dom.openOrClosedShadowRoot(host);
+            const body=root.querySelector("article");
+            return [root.querySelector("section").innerText,body.scrollHeight<=body.clientHeight];
+          }});
+          return frame.result;
+        }""")
+    wait(lambda: guide() and guide()[1], "compact help index")
+    phrase("panes", "OK")
+    wait(lambda: "project details" in guide()[0], "eligible panes")
+    phrase("back", "OK")
+    wait(lambda: "Say a topic" in guide()[0], "help index")
+    phrase("controls", "OK")
+    wait(lambda: "project details" in guide()[0], "controls")
+    if "forbidden" in guide()[0] or "history" in guide()[0]:
+        raise SystemExit("Unavailable control advertised")
+    phrase("close help", "OK")
+    wait(lambda: not guide(), "close guide")
+    if not page.evaluate("document.activeElement.matches('textarea') && !document.activeElement.value"):
+        raise SystemExit("Help disturbed the editor")
+    phrase("toggle project details", "OK")
+    wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
+    phrase("Iris which controls can you click on this page", "OK")
+    page.get_by_role("status").filter(has_text="view history").wait_for(timeout=2500)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    phrase("Iris dictate here", "OK")
+    wait(lambda: worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "saved editor")
+    page.evaluate("""() => {
+      document.querySelector('textarea').outerHTML='<textarea aria-label="New title"></textarea><aside><textarea></textarea></aside>';
+      document.querySelector('[aria-pressed]').focus();
+    }""")
+    phrase("this is a fictional draft", "2s")
+    phrase("wait", "OK")
+    wait(lambda: page.locator("textarea").first.input_value(), "replacement editor")
+    phrase("cancel", "OK")
+    wait(lambda: not page.locator("textarea").first.input_value(), "cancel replacement draft")
+    page.locator("aside textarea").focus()
+    phrase("explicit side draft", "2s")
+    phrase("cancel")
+    page.evaluate("""() => {
+        document.querySelector("aside").replaceWith(document.createElement("textarea"));
+        document.querySelector("[aria-pressed]").focus();
+    }""")
+    phrase("ambiguous fictional draft", "?")
+    if any(page.locator("textarea").evaluate_all("boxes=>boxes.map(el=>el.value)")):
+        raise SystemExit("Ambiguous editor received dictation")
+    page.locator("textarea").last.evaluate("el=>el.remove()")
+    page.locator("textarea").focus()
+    page.locator("textarea").evaluate("el=>el.ariaLabel='notes'")
+    phrase("Iris clear dictation target", "OK")
+    wait(lambda: not worker.evaluate("chrome.storage.local.get('editor:http://127.0.0.1:3773')"), "clear preference")
+    page.evaluate("""() => {
+        window.keys=[];
+        window.onkeydown=e=>{e.preventDefault();if(e.isTrusted)keys.push(e.code)};
+    }""")
+    for words in ["Control C","Shift X","Control X","Control V","Control Z","Alt X",
+                  "Control plus Shift P","Shift Tab","Tab","press Tab","Enter"]:
+        phrase(words)
+    phrase("Control Alt Delete","?")
+    phrase("Control W")
+    phrase("cancel")
+    if page.evaluate("keys") != ["KeyC","KeyX","KeyX","KeyV","KeyZ","KeyX","KeyP","Tab","Tab","Tab","Enter"]:
+        raise SystemExit("Missing, duplicate or unsafe key")
+    page.evaluate("window.onkeydown=null")
+    phrase("Iris show links")
+    phrase("cancel")
+    phrase("hit tab", "OK")
+    wait(lambda: page.evaluate("document.activeElement.matches('[aria-pressed]')"), "trusted Tab")
     say("set focus to notes", "OK")
     wait(lambda: page.evaluate("document.activeElement.tagName === 'TEXTAREA'"), "named field focus")
-    say("this is a fictional draft", "OK")
+    say(" ".join(["this is a fictional draft about a quiet afternoon in the library"]*4), "2s")
     wait(lambda: page.locator("textarea").input_value(), "notes dictation")
     say("cancel", "OK")
     wait(lambda: not page.locator("textarea").input_value(), "remove only dictated text")
@@ -229,6 +345,11 @@ def run(ctx, audio, haiku):
     ):
         raise SystemExit("Background dictation should only draft")
     page.locator("form").evaluate("el=>el.remove()")
+    page.evaluate("""() => {
+      document.body.insertAdjacentHTML("beforeend","<main><textarea></textarea></main>");
+      document.querySelector("textarea").focus();
+    }""")
+    phrase("Iris dictate here")
 
     print("2. Local tab navigation")
     say("next tab", "OK")
@@ -261,7 +382,7 @@ def run(ctx, audio, haiku):
     if not any(e.get("command") == "next tab" for e in events) or not any(
         e["route"] == "dictation"
         and "think" in e["heard"]
-        and e["response"] == "Clicked Send"
+        and e["response"] == "Pressed Enter" and e.get("schedule") == "Enter scheduled"
         for e in events
     ):
         raise SystemExit(
@@ -269,6 +390,7 @@ def run(ctx, audio, haiku):
         )
 
     print("3. Visible controls and context")
+    page.locator("main").evaluate("el=>el.remove()")
     say("open the second thread", "OK")
     wait(lambda: page.title() == "2", "only the second thread to open")
     if haiku:
@@ -324,9 +446,28 @@ def run(ctx, audio, haiku):
         document.querySelector("main").insertAdjacentHTML("beforeend", "<textarea>Notes</textarea>");
     }""")
     say("this is a fictional draft", "OK")
-    notes = page.locator("textarea").input_value()
-    if not notes.startswith("Notes "):
+    if not page.locator("textarea").input_value().startswith("Notes "):
         raise SystemExit("Expected dictation appended to library notes")
+    if worker.evaluate("captureEditor()").get("preferred"):
+        raise SystemExit("Saved editor preference crossed origins")
+    phrase("Iris dictate here")
+    page.evaluate("""() => {
+        document.querySelector("textarea").outerHTML='<textarea>Notes again</textarea>';
+        document.querySelector("button").focus();
+    }""")
+    phrase("more fictional notes")
+    if not page.locator("textarea").input_value().startswith("Notes again more"):
+        raise SystemExit("Catalog preference failed")
+    phrase("Iris show links")
+    phrase("click delta foxtrot")
+    wait(lambda: page.title()=="A","first eligible duplicate hint")
+    phrase("help")
+    phrase("controls")
+    if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
+        raise SystemExit("Missing context or unsafe catalog action")
+    phrase("close help")
+    phrase("Iris clear dictation target")
+    notes = page.locator("textarea").input_value()
 
     # Change the page between the same two injections used by the recognizer.
     for change in [

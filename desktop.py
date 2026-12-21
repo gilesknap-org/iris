@@ -94,7 +94,7 @@ class Dictation:
             if self.draft:
                 self.finish(command)
             return
-        if event.get("addressed") or event.get("check") or "awake" in event:
+        if event.get("command") == "help" or event.get("addressed") or event.get("check") or "awake" in event:
             self.clear()
             return
         node, text, pos = start

@@ -35,8 +35,8 @@ def load():
     config.silero_vad.threshold = 0.35
     config.silero_vad.min_speech_duration = 0.15
     config.silero_vad.min_silence_duration = 0.65
-    config.silero_vad.max_speech_duration = 10
-    return recognizer, so.VoiceActivityDetector(config, buffer_size_in_seconds=20)
+    config.silero_vad.max_speech_duration = 45
+    return recognizer, so.VoiceActivityDetector(config, buffer_size_in_seconds=60)
 
 
 # Keep unrelated speech local. Page vocabulary belongs to the current snapshot.
@@ -68,7 +68,7 @@ def route(words, awake, transcript):
     command = re.sub(r"^please ", "", command)
     command = re.sub(r"^opened ", "open ", command)
     command = re.sub(r"^switched to ", "switch to ", command)
-    if command in ("mic check", "microphone check", "help"):
+    if command in ("mic check", "microphone check"):
         emit(check=True, transcript=transcript)
     elif words.startswith("dictate "):
         emit(
@@ -77,16 +77,20 @@ def route(words, awake, transcript):
         )
     elif words in ("wait", "cancel", "send it", "cancel send"):
         emit(draft=words, transcript=transcript)
-    elif COMMAND.fullmatch(command):
-        emit(command=command, transcript=transcript, addressed=bool(wake))
+    elif (
+        command == "help"
+        or (wake and command in ("dictate here", "clear dictation target"))
+        or COMMAND.fullmatch(command)
+    ):
+        emit(command=command, transcript=transcript, addressed=bool(wake), phrase=command)
     else:
-        emit(unmatched=True, transcript=transcript, addressed=bool(wake))
+        emit(unmatched=True, transcript=transcript, addressed=bool(wake), phrase=command)
     return True
 
 
 def listen(recognizer, vad, blocks):
     # Keep 250 ms before the detector's start so quiet initial syllables survive.
-    recent = deque(maxlen=350)
+    recent = deque(maxlen=1500)
     end = 0
     talking = False
     awake = True

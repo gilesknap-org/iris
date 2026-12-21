@@ -132,7 +132,7 @@ def native():
         reply = [
             "clarify",
             "",
-            "Haiku unavailable. Try a control’s exact name.",
+            "Haiku unavailable. Invalid response format. Try a control’s exact name.",
         ]
     payload = json.dumps(reply).encode()
     sys.stdout.buffer.write(struct.pack("=I", len(payload)) + payload)

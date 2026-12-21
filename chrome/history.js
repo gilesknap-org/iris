@@ -43,6 +43,7 @@ function logEntry(transcript, command, stage = "speech") {
         /pass[ -]?word|passphrase|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|seed phrase|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|\w+:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,}/i;
       if (
         entry.editor === "blocked" ||
+        (entry.stage === "insert" && outcome !== "completed") ||
         [entry.heard, entry.command, entry.proposal, entry.response].some(
           (v) => typeof v === "string" && sensitive.test(v),
         )
