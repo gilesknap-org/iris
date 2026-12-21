@@ -415,7 +415,7 @@ function toggle() {
       }
       if (/^(press|hit) enter$/.test(phrase)) draft = "now";
       if (draft) {
-        if (draft === "wait" || draft === "cancel send")
+        if (["wait", "hold on", "cancel send"].includes(draft))
           return feedback("OK", "Draft kept", { active }, log, "cancelled");
         if (draft === "cancel all") {
           const saved = retained;
@@ -687,13 +687,13 @@ function toggle() {
             pending = target;
             status(
               "2s",
-              "Sending in two seconds. Press Escape or say Wait to cancel.",
+              "Sending in two seconds. To keep the draft, say Hold on, Cancel send or Wait, or press Escape.",
             );
             setTimeout(() => {
               if (active() && pending === target)
                 status(
                   "1s",
-                  "Sending in one second. Press Escape or say Wait to cancel.",
+                  "Sending in one second. To keep the draft, say Hold on, Cancel send or Wait, or press Escape.",
                 );
             }, 1000);
             await new Promise((resolve) => setTimeout(resolve, 2000));
