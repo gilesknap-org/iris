@@ -251,7 +251,7 @@ function pageCommand(command, id, reply, dialogue) {
       el.closest("a")?.href,
       el.getAttribute("aria-controls"),
     ]);
-    items.push({ el, row, rect, group, region, identity });
+    items.push({ el, row, rect, group, region, identity, title });
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
   const chosen = items
@@ -521,12 +521,6 @@ function pageCommand(command, id, reply, dialogue) {
   // Only the worker can initiate a dialogue or deliver a selection. A model
   // response may narrow the candidates, but can never activate one here.
   if (dialogue) {
-    const describe = (key) => {
-      const row = rows[key];
-      return [row.group?.replace(/^\d+\s*/, ""), row.label]
-        .filter(Boolean)
-        .join(" · ");
-    };
     const eligible = keys.filter((key) => {
       const row = rows[key];
       const el = entries[Number(key) - 1].el;
@@ -540,11 +534,35 @@ function pageCommand(command, id, reply, dialogue) {
         (!link || link.origin === location.origin)
       );
     });
+    // Keep the original control and spoken description even if rows move.
+    const choice = (key) => {
+      const { el, row, title } = entries[key - 1];
+      return {
+        key,
+        el,
+        title,
+        href: el.closest("a")?.href,
+        controls: el.getAttribute("aria-controls"),
+        text: [row.group?.replace(/^\d+\s*/, ""), row.label]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    };
+    const currentKey = (option) =>
+      eligible.find((key) => {
+        const item = entries[key - 1];
+        return (
+          item.el === option.el &&
+          item.title === option.title &&
+          item.el.closest("a")?.href === option.href &&
+          item.el.getAttribute("aria-controls") === option.controls
+        );
+      });
     const present = (options, heading) => {
       if (!options.length)
         return notice("No matching visible destinations.", true);
       const shown = options.slice(0, 10);
-      const menu = { ...snapshot, keys: shown, expires: Date.now() + 20000 };
+      const menu = { id, options: shown, expires: Date.now() + 20000 };
       state.dialogue = menu;
       setTimeout(() => {
         if (state.dialogue === menu) {
@@ -559,7 +577,7 @@ function pageCommand(command, id, reply, dialogue) {
           heading +
             " Visible destinations" +
             (options.length > 10 ? " (first 10)" : ""),
-          ...shown.map((k, i) => i + 1 + ". " + describe(k)),
+          ...shown.map((option, i) => i + 1 + ". " + option.text),
           "Say a number, a label or Cancel within 20 seconds.",
         ].join("\n"),
       };
@@ -567,46 +585,44 @@ function pageCommand(command, id, reply, dialogue) {
     if ("answer" in dialogue) {
       const menu = state.dialogue;
       delete state.dialogue;
-      if (
-        !displayed ||
-        menu?.id !== id ||
-        Date.now() >= menu.expires ||
-        !same(menu) ||
-        menu.keys.some(
-          (k) =>
-            !eligible.includes(k) ||
-            entries[k - 1].identity !== menu.entries[k - 1].identity ||
-            entries[k - 1].group !== menu.entries[k - 1].group ||
-            entries[k - 1].region !== menu.entries[k - 1].region,
-        )
-      )
+      if (!displayed || menu?.id !== id || Date.now() >= menu.expires)
         return notice(
           "Choices expired or page changed. Ask for a new list.",
           true,
         );
+      const { options } = menu;
       const words = norm(dialogue.answer);
       const number = words.replace(/^(?:number |option )/, "");
       const names = "one two three four five six seven eight nine ten".split(
         " ",
       );
+      const ordinals =
+        "first second third fourth fifth sixth seventh eighth ninth tenth".split(
+          " ",
+        );
       const index = /^\d+$/.test(number)
         ? Number(number) - 1
-        : names.indexOf(number);
+        : Math.max(
+            names.indexOf(number),
+            ordinals.indexOf(number.replace(/^the /, "").replace(/ one$/, "")),
+          );
       const topic = words.replace(
         /^(?:the )?one (?:about|with|called|for) /,
         "",
       );
       const matches =
         index >= 0 || /^\d+$/.test(number)
-          ? menu.keys.slice(index, index + 1)
-          : menu.keys.filter(
-              (k) =>
+          ? options.slice(index, index + 1)
+          : options.filter(
+              (option) =>
                 topic &&
-                (" " + norm(describe(k)) + " ").includes(" " + topic + " "),
+                (" " + norm(option.text) + " ").includes(" " + topic + " "),
             );
       if (matches.length !== 1)
-        return present(menu.keys, matches.length ? "Which one?" : "No match.");
-      selectedKey = matches[0];
+        return present(options, matches.length ? "Which one?" : "No match.");
+      selectedKey = currentKey(matches[0]);
+      if (!selectedKey)
+        return notice("Destination unavailable. Ask for a new list.", true);
       target = norm(rows[selectedKey].label);
       command = "click " + target;
     } else {
@@ -614,17 +630,30 @@ function pageCommand(command, id, reply, dialogue) {
       if (reply) {
         const prior = state.snapshot;
         delete state.snapshot;
-        if (prior?.id !== id || !same(prior)) return;
+        if (prior?.id !== id) return;
+        if (
+          reply[0] === "clarify" &&
+          reply[2].startsWith("Haiku unavailable")
+        ) {
+          const reason = reply[2].replace(
+            "Check CLAUDE_API_KEY in ~/.env.",
+            "Check Haiku configuration in ~/.env.",
+          );
+          return notice(
+            sensitive.test(reason) ? "Haiku unavailable." : reason,
+            true,
+          );
+        }
         if (reply[0] !== "choices")
           return notice(
             "Couldn’t identify matching visible destinations.",
             true,
           );
         const proposed = reply[1].split(",").map((k) => k.trim());
-        return present(
-          eligible.filter((k) => proposed.includes(k)),
-          "Choose one.",
+        const options = prior.options.filter(
+          (option) => proposed.includes(option.key) && currentKey(option),
         );
+        return present(options, "Choose one.");
       }
       const scope = norm(dialogue.scope);
       const local = eligible.filter(
@@ -634,12 +663,13 @@ function pageCommand(command, id, reply, dialogue) {
           norm(rows[k].label) === scope ||
           rows[k].role + "s" === scope,
       );
-      if (local.length) return present(local, "Choose one.");
+      if (local.length) return present(local.map(choice), "Choose one.");
+      snapshot.options = eligible.map(choice);
       // Fall through to the bounded contextual lookup, never exact activation.
     }
   }
   const navigate =
-    !/^show (?:me )?(?:a |the )?list of /.test(command) &&
+    (!reply || !/^show (?:me )?(?:a |the )?list of /.test(command)) &&
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
       command,
     );
@@ -921,6 +951,14 @@ function showNotice(text, brief, dialogueId) {
   state.notice = box;
   if (dialogueId && state.dialogue?.id === dialogueId) {
     state.dialogue.box = box;
+    close.onclick = () => {
+      box.remove();
+      if (state.dialogue?.box !== box) return;
+      delete state.dialogue;
+      chrome.runtime
+        .sendMessage({ dismissedDialogue: dialogueId })
+        .catch(() => {});
+    };
     return true;
   }
   const timeout = brief

@@ -34,6 +34,37 @@ function clearDialogue() {
     })
     .catch(() => {});
 }
+function offerDialogue(menu) {
+  dialogue = menu;
+  setTimeout(
+    () => {
+      if (dialogue === menu) clearDialogue();
+    },
+    Math.max(0, menu.expires - Date.now()),
+  );
+}
+chrome.runtime.onMessage.addListener(({ dismissedDialogue }, sender) => {
+  if (
+    dialogue &&
+    dismissedDialogue === dialogue.id &&
+    sender.documentId === dialogue.target.documentIds[0]
+  )
+    clearDialogue();
+});
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  if (dialogue?.windowId === windowId && dialogue.target.tabId !== tabId)
+    clearDialogue();
+});
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (
+    dialogue?.target.tabId === tabId &&
+    (change.url || change.status === "loading")
+  )
+    clearDialogue();
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (dialogue?.target.tabId === tabId) clearDialogue();
+});
 let pending;
 chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
   if (
@@ -164,7 +195,7 @@ function toggle() {
       const active = () => listener === port && current === revision;
       if (speaking) {
         // Reserve the entire utterance even if the menu times out mid-speech.
-        if (dialogue && Date.now() >= dialogue.expires) dialogue = null;
+        if (dialogue && Date.now() >= dialogue.expires) clearDialogue();
         choosing = dialogue;
         if (choosing) {
           editor = null;
@@ -239,6 +270,8 @@ function toggle() {
         );
         try {
           if (log) log.entry.stage = "destination choice";
+          if (menu !== dialogue)
+            return feedback("?", "Choices closed", context, log, "cancelled");
           if (cancel) {
             clearDialogue();
             return feedback(
@@ -256,10 +289,13 @@ function toggle() {
           });
           if (!active()) return log?.finish("superseded", "New speech");
           const result = frame?.result;
-          if (!result || result.error) throw Error();
+          if (!result) throw Error();
           dialogue = null;
+          if (result.error)
+            return feedback("?", result.error, context, log, "cancelled");
           if (result.dialogue) {
-            dialogue = context.dialogue = { ...menu, expires: result.dialogue };
+            context.dialogue = { ...menu, expires: result.dialogue };
+            offerDialogue(context.dialogue);
             context.answer = true;
           }
           return feedback(
@@ -544,7 +580,7 @@ function toggle() {
           result = await navigate(command, port, active, log?.entry, context);
         }
         if (!result) return superseded();
-        if (active() && context.dialogue) dialogue = context.dialogue;
+        if (active() && context.dialogue) offerDialogue(context.dialogue);
         const outcome = result.startsWith("Draft kept")
           ? "cancelled"
           : "completed";
@@ -604,6 +640,7 @@ async function navigate(
         id,
         command,
         target: context.target,
+        windowId: win.id,
         expires: result.dialogue,
       };
     context.answer = result.answer;
