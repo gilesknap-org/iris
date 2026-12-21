@@ -170,6 +170,63 @@ def run(ctx, audio, haiku, keys):
 
         wait(matches, f"badge {value!r}")
 
+    def check_spoken_prefixes(editor):
+        for words, expected in [
+            ("Slash.", "/"),
+            ("Dollar", "$"),
+            ("Dollar skill.", "$"),
+            ("Slash skill", "/"),
+            ("Slash plan", "/plan"),
+            ("Dollar skill PR super cycle.", "$pr-super-cycle"),
+            ("Dollar PR super cycle", "$pr-super-cycle"),
+            ("Slash skill PR super cycle", "/pr-super-cycle"),
+            ("Slash BTW. What time is it?", "/btw What time is it?"),
+            ("Slash plan revise this draft.", "/plan revise this draft."),
+            ("Dollar skill tide table, list ports.", "$tide-table list ports."),
+            ("Dollar tide table please list ports.", "$tide-table please list ports."),
+            ("Dollar PR super cycle review this.", "$pr-super-cycle review this."),
+        ]:
+            editor.fill("")
+            editor.press("End")
+            phrase(words)
+            if editor.evaluate("el => el.value ?? el.textContent") != expected:
+                raise SystemExit(f"Incorrect prefix for {words}")
+            if "Prefix inserted" not in worker.evaluate("chrome.action.getTitle({})"):
+                raise SystemExit(f"Expected an unsent draft for {words}")
+            if (editor.evaluate("el => el.isContentEditable")
+                    and page.locator("#skills").inner_text() != expected.split()[0]):
+                raise SystemExit("Skill menu did not receive the name")
+            phrase("cancel")
+        for words, expected in [
+            ("Slash BTW.", "/btw"),
+            ("Dollar skill PR super cycle.", "$pr-super-cycle"),
+        ]:
+            editor.fill("")
+            editor.press("End")
+            phrase(words)
+            phrase("What changed?", "2s")
+            if editor.evaluate("el => el.value ?? el.textContent") != expected + " What changed?":
+                raise SystemExit("Instruction joined to the command name")
+            phrase("cancel")
+            if editor.evaluate("el => el.value ?? el.textContent"):
+                raise SystemExit("Cancel left part of a command")
+        for words in ["Dictate Slash BTW.", "Dictate Dollar skill tide table.",
+                      "Use slash here and dollar there.", "Dollar bills.", "Dollar fifty.",
+                      "Dollar 25.", "Dollar forty five.", "I paid $4.", "At tide table."]:
+            editor.fill("")
+            editor.press("End")
+            phrase(words, "2s")
+            if editor.evaluate("el => el.value ?? el.textContent") != words.removeprefix("Dictate "):
+                raise SystemExit(f"Changed literal text for {words}")
+            phrase("cancel")
+        editor.fill("Earlier")
+        editor.press("Home")
+        phrase("Slash plan.", "2s")
+        if editor.evaluate("el => el.value ?? el.textContent") != "Slash plan.Earlier":
+            raise SystemExit("Expanded prefix in an existing draft")
+        phrase("cancel")
+        editor.fill("")
+
     def check_covered_editor(editor):
         editor.focus()
         editor.evaluate("""el => {
@@ -594,6 +651,18 @@ def run(ctx, audio, haiku, keys):
     rich = page.locator("[contenteditable=true]")
     rich.fill("")
     overlap(rich)
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML("beforeend", '<output id="skills"></output>');
+        document.querySelector("[contenteditable]").oninput = e => {
+            const name = e.target.textContent.split(" ")[0];
+            document.querySelector("#skills").textContent = ["/","$"].includes(name[0]) ? name : "";
+        };
+    }""")
+    check_spoken_prefixes(rich)
+    page.evaluate("""() => {
+        document.querySelector("[contenteditable]").oninput = null;
+        document.querySelector("#skills").remove();
+    }""")
     check_covered_editor(rich)
     rich.focus()
     page.evaluate("""() => {
@@ -1601,6 +1670,7 @@ def run(ctx, audio, haiku, keys):
     phrase("Iris clear dictation target")
     check_fallback(page.locator("button").first)
     overlap(page.locator("textarea"))
+    check_spoken_prefixes(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
     notes_box = page.locator("textarea")
     notes_box.evaluate("""el => {
@@ -1742,7 +1812,7 @@ def run(ctx, audio, haiku, keys):
         page.evaluate(change)
         inserted = worker.evaluate("""async ({id,target,preferred}) => {
             const [frame] = await chrome.scripting.executeScript({
-                target, func:editorAction, args:[id,"stale",true,null,preferred]
+                target, func:editorAction, args:[id,{transcript:"stale"},true,null,preferred]
             });
             return frame.result;
         }""", target)

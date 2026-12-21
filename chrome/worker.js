@@ -615,7 +615,7 @@ function toggle() {
             func: editorAction,
             args: [
               target.id,
-              transcript,
+              { transcript, spoken: phrase ? spokenPrefix(transcript) : null },
               autoSend,
               null,
               target.preferred,
@@ -631,7 +631,11 @@ function toggle() {
             replacement: "Selection replaced",
             moved: "Focus or destination changed during insertion",
             unverified: "Could not verify inserted text",
-            draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
+            draft: insert.result.prefixDraft
+              ? "Prefix inserted. Continue dictating or say Send it"
+              : autoSend
+                ? "Existing text preserved"
+                : "Auto Enter disabled",
           }[statusCode];
           if (log) log.entry.schedule = schedule || "Insertion failed";
           if (!schedule)
@@ -735,6 +739,45 @@ function toggle() {
   );
 }
 chrome.action.onClicked.addListener(toggle);
+
+// Only offer a rewrite. The captured editor decides whether it is still empty.
+function spokenPrefix(transcript) {
+  const match = transcript.trim().match(/^(slash|dollar)(?:\s+(.+)|[.,!?:;])?$/i);
+  if (!match) return null;
+  const dollar = match[1].toLowerCase() === "dollar";
+  const symbol = dollar ? "$" : "/";
+  let tail = match[2] || "";
+  const skill = tail.match(/^skill(?:\s+|[.,!?:;]?$)/i);
+  if (skill) tail = tail.slice(skill[0].length);
+  if (!tail) return symbol;
+
+  // “Dollar skill” explicitly disambiguates names that sound like money.
+  if (dollar && !skill) {
+    const amount =
+      /^(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/i;
+    const currency = /^(?:and|bills?|coins?|amounts?|signs?|prices?|rates?|values?|cents?)\b/i;
+    if (amount.test(tail) || currency.test(tail)) return null;
+  }
+
+  // Take one command word, or up to three skill words. Punctuation,
+  // a question or “please” can start the instruction earlier.
+  const name = [];
+  while (name.length < (skill || dollar ? 3 : 1)) {
+    if (
+      name.length &&
+      /^(?:please|what|why|when|where|who|how|can|could|would|is|do)\b/i.test(tail)
+    )
+      break;
+    const word = tail.match(/^([a-z][\w-]*)([.,!?:;]?)(?:\s+|$)/i);
+    if (!word) break;
+    name.push(word[1].toLowerCase());
+    tail = tail.slice(word[0].length);
+    if (word[2]) break;
+  }
+  if (!name.length) return null;
+  // Keep the original instruction, including its final punctuation.
+  return symbol + name.join("-") + (tail ? " " + tail : "");
+}
 
 const newTabRequest =
   /^(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: |$)/;

@@ -505,12 +505,14 @@ function editorAction(
     range.setStart(el, 0);
     before = range.toString();
   }
-  const prefix =
-    before && !/\s$/.test(before) && !/^[.,!?;:]/.test(text) ? " " : "";
   const initial =
     !field && !el.textContent && !el.querySelector(":not(br,p,div,span)")
       ? ""
       : read();
+  const prefixDraft = !initial && !!text.spoken;
+  text = prefixDraft ? text.spoken : text.transcript;
+  const prefix =
+    before && !/\s$/.test(before) && !/^[.,!?;:]/.test(text) ? " " : "";
   const previous = globalThis.irisDraft;
   const continuing =
     previous?.el === el &&
@@ -545,7 +547,7 @@ function editorAction(
   if (background && !reuse) return "background";
   // A fresh, verified insertion in the focused editor starts its own timer.
   // Existing text in an indirectly selected editor still requires explicit send.
-  const armed = autoSend && (!indirect || wholeDraft);
+  const armed = autoSend && !prefixDraft && (!indirect || wholeDraft);
   // Rich editors can replace text nodes while preserving the same caret.
   const atEnd = (offset = end) => {
     if (field) return el.selectionStart === offset && el.selectionEnd === offset;
@@ -712,6 +714,7 @@ function editorAction(
   setTimeout(() => draft.cancel("draft expired"), 120000);
   return {
     status: armed ? "pending" : "draft",
+    prefixDraft,
     continuing,
     // Recheck uniqueness after page input handlers have run.
     preference:
