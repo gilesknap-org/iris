@@ -869,18 +869,19 @@ function generalQuestion(command, phrase) {
   if (
     /\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$/.test(request) ||
     /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
-    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|is visible$|are visible$)\b/.test(command) ||
-    /\b(which|what(?! is | are )|this|the|my|current|these|those|any|how many) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
+    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|what am i looking at|what can i click|what's visible|is visible$|are visible$)\b/.test(command) ||
+    /\b(^(?:is|are) there|which|what(?! is | are )|this|the|my|current|these|those|any|how many|^describe|^summari[sz]e) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
   )
     return false;
 
   if (/^find (me )?(a |an )?(synonym|antonym|rhyme|word|translation) (for|of|that) /.test(request))
     return true;
-  if (/^(describe|summari[sz]e) (a|an) /.test(request)) return true;
+  if (/^(describe|summari[sz]e) /.test(request))
+    return !/^(describe|summari[sz]e) (the|my|visible|open|current|all|unread) /.test(request);
 
   // Preserve the existing page grammar, including polite action requests.
   if (request !== command)
-    return !/^(open|show|list|switch|click|select|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|describe|summari[sz]e|give me (a |the )?list) /.test(request);
+    return !/^(open|show|list|switch|click|select|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|give me (a |the )?list) /.test(request);
   return /^(which|what|what's|where|where's|who|how|is|are|do|does|tell) /.test(command);
 }
 
