@@ -359,7 +359,7 @@ function editorAction(
     if (!read().trim() && tracked?.el && tracked.el !== el)
       return "focus changed";
     if (tracked?.el === el) {
-      const reason = tracked.check();
+      const reason = tracked.check(true);
       if (reason) return reason;
     }
     if (globalThis.irisCaret.initial !== read()) return "content changed";
@@ -547,12 +547,12 @@ function editorAction(
   // Existing text in an indirectly selected editor still requires explicit send.
   const armed = autoSend && (!indirect || wholeDraft);
   // Rich editors can replace text nodes while preserving the same caret.
-  const atEnd = () => {
-    if (field) return el.selectionStart === end && el.selectionEnd === end;
+  const atEnd = (offset = end) => {
+    if (field) return el.selectionStart === offset && el.selectionEnd === offset;
     if (!inside() || !selection.isCollapsed) return false;
     const range = selection.getRangeAt(0).cloneRange();
     range.setStart(el, 0);
-    return range.toString().length === end;
+    return range.toString().length === offset;
   };
   const abort = new AbortController();
   // Highlight the actual destination without changing page styles or focus.
@@ -568,7 +568,7 @@ function editorAction(
     end,
     wholeDraft,
     highlight,
-    check() {
+    check(explicit = false) {
       if (!el.isConnected || location.href !== draft.url)
         return "destination changed";
       if (
@@ -577,8 +577,9 @@ function editorAction(
         document.activeElement !== el
       )
         return "focus changed";
-      if (read() !== draft.text) return "content changed";
-      if (!atEnd()) return "caret changed";
+      const completion = explicit ? draft.completion : undefined;
+      if (read() !== (completion ?? draft.text)) return "content changed";
+      if (!atEnd(completion?.length)) return "caret changed";
     },
     cancel(reason) {
       highlight?.cancel();
@@ -642,7 +643,23 @@ function editorAction(
     },
   };
   globalThis.irisDraft = draft;
+  // Some editors accept Tab by setting the value without firing input.
+  // Snapshot the result after the page handler, only for a fresh Send it.
+  let acceptingTab;
+  window.addEventListener("keydown", (event) => {
+    if (event !== acceptingTab || !event.defaultPrevented) return;
+    const value = read();
+    if (value !== draft.text && document.activeElement === el && atEnd(value.length))
+      draft.completion = value;
+  }, { signal: abort.signal });
+  const form = () => field ? el.form : el.closest("form");
   const navigationKey = (event) => {
+    // Keep listening through keyboard activation until the form submits.
+    if (
+      ["Enter", " "].includes(event.key) &&
+      ["submit", "image"].includes(event.target.type) &&
+      event.target.form && event.target.form === form()
+    ) return true;
     if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) return true;
     if (event.ctrlKey || event.altKey || event.metaKey) return false;
     return [
@@ -652,12 +669,11 @@ function editorAction(
   };
   const invalidate = (event) => {
     // A page can handle submit itself and leave the draft text unchanged.
-    if (
-      event.type === "submit" &&
-      event.target !== (field ? el.form : el.closest("form"))
-    )
-      return;
+    if (event.type === "submit" && event.target !== form()) return;
     if (event.type === "selectionchange" && atEnd()) return;
+    if (event.type === "keydown" && event.key === "Tab" && event.isTrusted &&
+        !event.shiftKey && navigationKey(event) && !draft.check(true))
+      acceptingTab = event;
     // Focus transitions can move the selection too. Never re-arm the timer.
     // Only a fresh command can use the snapshot after checking it again.
     highlight?.cancel();

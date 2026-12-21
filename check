@@ -544,7 +544,7 @@ def run(ctx, audio, haiku, keys):
         document.body.insertAdjacentHTML("beforeend",'<form><div contenteditable="true" style="min-height:2em"></div></form>');
         const form=document.querySelector("form");
         window.sent=[];
-        form.onkeydown=e=>{if(e.key==="Enter" && e.isTrusted){e.preventDefault();window.sent.push(performance.now()-window.typed)}};
+        form.onkeydown=e=>{if(e.target.isContentEditable && e.key==="Enter" && e.isTrusted){e.preventDefault();window.sent.push(performance.now()-window.typed)}};
         form.oninput=()=>window.typed=performance.now();
         document.body.insertAdjacentHTML("beforeend",'<textarea aria-label="notes"></textarea>');
         form.firstChild.focus();
@@ -796,10 +796,19 @@ def run(ctx, audio, haiku, keys):
         };
         el.addEventListener("keydown", window.suggest);
     }""")
-    for _ in range(2):
+    for dictated in [True, False]:
+        if dictated:
+            phrase("fictional beginning", "2s")
         phrase("hit tab")
         if notes.input_value() != "Continue":
             raise SystemExit("Expected scripted suggestion")
+        if dictated:
+            notes.evaluate("el => el.value = 'Modified'")
+            phrase("send it", "?")
+            notes.evaluate("el => el.value = 'Continue'")
+            page.keyboard.press("ArrowLeft")
+            phrase("send it", "?")
+            page.keyboard.press("End")
         phrase("send it")
         if notes.input_value():
             raise SystemExit("Could not resubmit the same new suggestion")
@@ -904,17 +913,22 @@ def run(ctx, audio, haiku, keys):
         window.submissions = 0;
         form.onsubmit = event => { event.preventDefault(); window.submissions++; };
     }""")
-    rich.fill("")
-    phrase("post this draft", "2s")
-    page.locator("form button").click()
-    badge("OK")
-    rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
-    phrase("send it", "?")
-    if "Form submission attempted" not in worker.evaluate("chrome.action.getTitle({})"):
-        raise SystemExit("Missing manual submission warning")
-    if (page.evaluate("submissions") != 1 or rich.inner_text() != "post this draft"
-            or page.evaluate("sent") != delays):
-        raise SystemExit("Repeated or changed a manually submitted draft")
+    for count, activation in enumerate(["click", "Enter", "Space"], 1):
+        rich.fill("")
+        phrase("post this draft", "2s")
+        if activation == "click":
+            page.locator("form button").click()
+        else:
+            page.keyboard.press("Tab")
+            page.keyboard.press(activation)
+        badge("OK")
+        rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
+        phrase("send it", "?")
+        if "Form submission attempted" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit(f"Missing manual submission warning after {activation}")
+        if (page.evaluate("submissions") != count or rich.inner_text() != "post this draft"
+                or page.evaluate("sent") != delays):
+            raise SystemExit(f"Repeated or changed a draft submitted by {activation}")
     page.locator("form button").evaluate("el => el.remove()")
     page.locator("textarea").focus()
     page.set_viewport_size({"width": 460, "height": 340})
