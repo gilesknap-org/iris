@@ -2482,6 +2482,24 @@ def run(ctx, audio, haiku, keys):
             raise SystemExit("Missing command " + example)
     phrase("close help")
 
+    # A heading in a finished article cannot describe a later sibling link.
+    page.set_content("""
+      <textarea>Existing draft</textarea>
+      <main><article><h2>Release notes</h2></article>
+      <div><a href="#plan" onclick="event.preventDefault();document.title='Opened'">Plan and budget</a></div>
+      <button>Show filters</button></main>
+    """)
+    page.locator("textarea").focus()
+    phrase("Iris show controls")
+    response = page.get_by_role("status")
+    response.filter(has_text="plan and budget").wait_for(timeout=2000)
+    if "Release notes" in response.inner_text() or "Iris click" not in response.inner_text():
+        raise SystemExit("Misleading controls heading or missing wake word")
+    phrase("back")
+    phrase("Iris click plan and budget")
+    if page.title() != "Opened" or not page.evaluate("document.activeElement.value === 'Existing draft'"):
+        raise SystemExit("Following the controls instruction disturbed the focused draft")
+
     # A three-column timetable and a wrapping gallery of labelled articles.
     for timetable in (True, False):
         tags = ["nav", "main", "aside"] if timetable else ["article"] * 9
@@ -2503,7 +2521,8 @@ def run(ctx, audio, haiku, keys):
             phrase("help")
             page.mouse.click(*guide("Controls"))
             content, _, fits, _ = guide()
-            if not fits or names[0] not in content or names[-1] not in content or content.count("Click") != 1:
+            if (not fits or names[0] not in content or names[-1] not in content
+                    or content.count("Iris click") != 1 or "first to fifth" not in content):
                 raise SystemExit("Missing grouped controls or horizontal overflow")
             if width == 1280 and not all(area in content for area in ("Left", "Centre", "Right")):
                 raise SystemExit("Missing screen areas")

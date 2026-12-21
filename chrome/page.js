@@ -655,7 +655,8 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       if (!context) {
         const heading = titles.findLast((h) =>
           (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-          h.closest(areas) === landmark);
+          h.closest(areas) === landmark &&
+          (h.closest(groups) || root).contains(el));
         if (heading) context = safe(text.get(heading), 80);
       }
       const title = [side, caption, context && norm(context) !== norm(caption) && context]
@@ -680,7 +681,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       content.textContent = "No eligible " + topic + " in this view.";
       return content;
     }
-    element("div", content, "Say “" + exit + "”, then “Click” + a label. For duplicates, answer by position.");
+    element("div", content, "Say “" + exit + "”, then “Iris click” + a label. For duplicates, answer first to fifth.");
     const columns = element("div", content);
     columns.style.cssText = "columns:3 310px;column-gap:16px;margin-top:14px";
     for (const { title, lines } of sections) {
@@ -726,7 +727,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         ["Toggle side panel", "Reverse its state"],
         ["Turn on / off dark mode", "Set a preference"],
         ["Open second project", "By region order"],
-      ]],
+      ], "Prefix page requests with “Iris” while editing."],
       ["Dictation & sending", ["Dictation"], [
         ["Speak in a field", "Auto Enter after 2s if enabled"],
         ["Dictate open Files", "Insert literal words"],
@@ -797,7 +798,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         ]],
         ["Visible destinations", [
           ["Iris open Library", "Use a visible label. Try Show, View, Select, Go to or Switch to."],
-          ["Click View details", "If asked, say “the second one”."],
+          ["Iris click View details", "If asked, say “the second one”."],
           ["Switch project to Atlas", "Match the name before a comma."],
           ["Open second project", "Use first through fifth in a uniform Projects region."],
         ]],
@@ -909,8 +910,8 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       .detail p{display:grid;gap:3px;padding:10px 0}
       .detail p span{text-align:left}
       @media(max-height:800px) and (min-width:1150px){
-        section{font-size:14px;line-height:1.25}p{padding:2px 0}aside{padding:9px 12px}
-        nav{padding:8px 16px}article{padding:8px 12px}footer{margin-top:6px}h2{margin-bottom:4px}main{gap:9px}
+        section{font-size:14px;line-height:1.25}p{padding:2px 0}aside{padding:7px 12px}
+        nav{padding:8px 16px}article{padding:8px 12px}footer,small{margin-top:5px}h2{margin-bottom:4px}main{gap:9px}
       }
       @media(max-width:540px){
         header{width:100%;font-size:16px}nav{justify-content:flex-start}
