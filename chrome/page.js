@@ -276,7 +276,6 @@ function pageCommand(command, id, reply, dialogue, revealed) {
       true,
     );
   // Recompute eligibility for an ordinal using the original request.
-  // The choice still has to pass the full snapshot check below.
   const followup = ordinal && selectedChoice?.opening;
   if (followup) target = selectedChoice.target;
   // Hint setup and execution must use the same generic eligibility.
@@ -597,6 +596,30 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     if (chosen.length < 100 && item.row.navigable === undefined)
       chosen.push(item);
   const entries = items.filter((x) => chosen.includes(x));
+  // Keep visible row text local. A repeated button can stay in place while
+  // the item beside it changes, even when there is no heading.
+  const context = new Map();
+  for (const { group, row } of entries)
+    if (group && row.navigable !== undefined) context.set(group, []);
+  for (const { group, row, title } of items)
+    if (row.navigable === undefined) context.get(group)?.push(title);
+  for (const [group, words] of context) context.set(group, JSON.stringify(words));
+  // Undefined means a unique label. Null means indistinguishable duplicates.
+  function choiceContext(item) {
+    const peers = entries.filter(
+      (peer) => peer !== item && peer.row.navigable && peer.row.label === item.row.label,
+    );
+    if (!peers.length) return;
+    const description = context.get(item.group);
+    if (!description || peers.some((peer) => context.get(peer.group) === description))
+      return null;
+    return description;
+  }
+  function sameChoice(description, item) {
+    return description === undefined ||
+      (description !== null && description === context.get(item.group) &&
+        choiceContext(item) !== null);
+  }
   const rows = {};
   const groupsSeen = new Map();
   for (const [i, { row, group, rect }] of entries.entries()) {
@@ -610,7 +633,8 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   const signature = JSON.stringify([
     location.href,
     rows,
-    entries.map(({ el }) => [el.closest("a")?.href, label(el)]),
+    entries.map(({ el, identity }) => [identity, label(el)]),
+    [...context.values()],
   ]);
   const snapshot = {
     id,
@@ -621,12 +645,116 @@ function pageCommand(command, id, reply, dialogue, revealed) {
     nodes: entries.map((e) => e.el),
     focus: document.activeElement,
   };
-  const same = (old) =>
+  const sameContext = (old) =>
     old &&
-    old.signature === signature &&
+    old.url === location.href &&
     old.root === root &&
-    old.focus === snapshot.focus &&
+    old.focus === snapshot.focus;
+  const same = (old) =>
+    sameContext(old) &&
+    old.signature === signature &&
     snapshot.nodes.every((el, i) => old.nodes[i] === el);
+
+  // Screen coordinates and generated group numbers aren't part of identity.
+  function liveKey(old, key, byNumber) {
+    if (!sameContext(old)) return;
+    const original = old.entries[key - 1];
+    if (!original?.row.navigable) return;
+    const { el, region, group, identity, row } = original;
+    const index = entries.findIndex(
+      (item) =>
+        item.el === el &&
+        item.region === region &&
+        item.group === group &&
+        item.identity === identity,
+    );
+    if (index < 0) return;
+    const current = String(index + 1);
+    // Preserve the original regional check for contextual navigation and
+    // disclosures when only an outside feed has changed.
+    const unchangedRegion = () => {
+      if (!region) return false;
+      const siblings = (list) => list.filter((item) => item.region === region);
+      const before = siblings(old.entries);
+      const after = siblings(entries);
+      return before.length === after.length && before.every(
+        (item, i) =>
+          item.el === after[i].el && item.identity === after[i].identity,
+      );
+    };
+    // Remove request wording, never arbitrary words from a destination.
+    const disclosure = row.expanded !== undefined;
+    const request = disclosure && command.startsWith("click on ")
+      ? target.replace(/^on (?:the )?/, "")
+      : target.replace(/^(?:jump to|take me to) (?:the )?/, "");
+    const subject = request
+      .replace(/^(?:me )?(?:the|my) /, "")
+      .replace(/ please$/, "")
+      .replace(/ (?:in (?:the )?sidebar|now)$/, "");
+    const noun =
+      /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
+    const words = subject.split(" ");
+    // Include every named region of this kind in either snapshot, even
+    // if a second collection has just appeared.
+    const collection = (kind) => {
+      const matches = (item) =>
+        norm(item.row.region || "").endsWith(" " + kind + "s");
+      return old.entries.some(matches) || entries.some(matches) ? matches : null;
+    };
+    const suffix = words.at(-1);
+    let inCollection = words.length > 1 && collection(suffix);
+    if (noun.test(suffix) || suffix === row.role || inCollection)
+      words.pop();
+    else if (noun.test(words[0])) {
+      inCollection = collection(words.shift());
+      if (/^(called|named|about)$/.test(words[0])) words.shift();
+    }
+    const phrase = words.join(" ");
+    if (!byNumber && inCollection && !inCollection(original)) return;
+
+    // A plain collapsed disclosure can be opened by its full name. Its
+    // expanded state is part of the identity checked above.
+    const openDisclosure = opening || /^(click|jump to|take me to) /.test(command);
+    if (
+      original.visibility ||
+      original.preference ||
+      (disclosure &&
+        (byNumber || !openDisclosure || row.on !== false || isPanel(controlled(el)))) ||
+      el.matches("summary,[aria-pressed],[aria-checked],[role=switch]") ||
+      /^toggle( |$)/.test(norm(row.label)) ||
+      panel.test(panelName(row.label))
+    ) return !byNumber && unchangedRegion() ? current : undefined;
+    if (byNumber) {
+      if (sameChoice(old.descriptions[key], entries[index])) return current;
+      return;
+    }
+
+    const matching = (list) => {
+      const controls = list.filter(
+        (item) => item.row.navigable && (!inCollection || inCollection(item)),
+      );
+      const name = (item) => norm(item.row.label.split(",")[0]);
+      const candidates = [...new Set([request, subject, phrase])].filter(Boolean);
+      for (const words of candidates) {
+        const exact = controls.filter((item) => name(item) === words);
+        if (exact.length) return exact;
+      }
+      if (disclosure) return [];
+      for (const words of candidates) {
+        const partial = controls.filter((item) =>
+          (" " + name(item) + " ").includes(" " + words + " "),
+        );
+        if (partial.length) return partial;
+      }
+      return [];
+    };
+    const matches = [matching(old.entries), matching(entries)];
+    if (matches.every((list) => !list.length))
+      return unchangedRegion() ? current : undefined;
+    if (matches.every((list) => list.length === 1 && list[0].el === el))
+      return current;
+  }
+
   const keys = Object.keys(rows).filter((k) => rows[k].navigable);
   // The guide and direct questions share the same bounded, local action list.
   const isPane = (row) =>
@@ -919,6 +1047,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
         key,
         el,
         title,
+        description: choiceContext(entries[key - 1]),
         href: el.closest("a")?.href,
         controls: el.getAttribute("aria-controls"),
         text: [row.group?.replace(/^\d+\s*/, ""), row.label]
@@ -926,21 +1055,22 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           .join(" · "),
       };
     };
-    const currentKey = (option) =>
+    const currentKey = (option, original) =>
       eligible.find((key) => {
         const item = entries[key - 1];
         return (
           item.el === option.el &&
           item.title === option.title &&
+          (same(original) || sameChoice(option.description, item)) &&
           item.el.closest("a")?.href === option.href &&
           item.el.getAttribute("aria-controls") === option.controls
         );
       });
-    const present = (options, heading) => {
+    const present = (options, heading, original = snapshot) => {
       if (!options.length)
         return notice("No matching visible destinations.", true);
       const shown = options.slice(0, 10);
-      state.dialogue = { id, options: shown };
+      state.dialogue = { id, options: shown, original };
       return {
         dialogue: Date.now() + 20000,
         answer: true,
@@ -961,7 +1091,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           "Choices expired or page changed. Ask for a new list.",
           true,
         );
-      const { options } = menu;
+      const { options, original } = menu;
       const words = norm(dialogue.answer).replace(/^switch to /, "");
       const number = words.replace(/^(?:number |option )/, "");
       const names = "one two three four five six seven eight nine ten".split(
@@ -990,9 +1120,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
                 (" " + norm(option.text) + " ").includes(" " + topic + " "),
             );
       if (matches.length !== 1)
-        return present(options, matches.length ? "Which one?" : "No match.");
+        return present(options, matches.length ? "Which one?" : "No match.", original);
       if (matches[0].detail) return notice(matches[0].detail);
-      selectedKey = currentKey(matches[0]);
+      selectedKey = currentKey(matches[0], original);
       if (!selectedKey)
         return notice("Destination unavailable. Ask for a new list.", true);
       target = norm(rows[selectedKey].label);
@@ -1037,9 +1167,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           );
         const proposed = reply[1].split(",").map((k) => k.trim());
         const options = prior.options.filter(
-          (option) => proposed.includes(option.key) && currentKey(option),
+          (option) => proposed.includes(option.key) && currentKey(option, prior),
         );
-        return present(options, "Choose one.");
+        return present(options, "Choose one.", prior);
       }
       const scope = norm(dialogue.scope);
       const local = eligible.filter(
@@ -1183,6 +1313,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   function rememberChoice(keys) {
     state.choice = {
       ...snapshot,
+      descriptions: Object.fromEntries(
+        keys.map((key) => [key, choiceContext(entries[key - 1])]),
+      ),
       keys,
       opening,
       target,
@@ -1193,9 +1326,11 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   if (!reply) {
     delete state.choice;
     if (ordinal) {
-      if (!same(selectedChoice) || Date.now() > selectedChoice.expires)
+      if (!selectedChoice || Date.now() > selectedChoice.expires)
         return notice("Please name the control again.", true);
-      const key = selectedChoice.keys[position(ordinal[1])];
+      let key = selectedChoice.keys[position(ordinal[1])];
+      if (!same(selectedChoice)) key = liveKey(selectedChoice, key, true);
+      if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
       if (
         followup &&
@@ -1349,47 +1484,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
   const [verb, originalKey, note] = reply;
   let key = originalKey;
   if (!same(prior)) {
-    // A live feed can change IDs and positions while a navigation region
-    // stays intact. Validate that region and remap by the original DOM node.
-    if (
-      verb !== "open" ||
-      prior.url !== location.href ||
-      prior.root !== root ||
-      prior.focus !== snapshot.focus
-    )
-      return;
-    const target = prior.entries[Number(key) - 1];
-    if (!target?.row.navigable) return;
-    const region = target.region;
-    if (!region || !region.isConnected) return;
-    const name = norm(target.row.label.split(",")[0]);
-    const named =
-      name.length >= 4 &&
-      (" " + norm(command) + " ").includes(" " + name + " ") &&
-      [prior.entries, entries].every(
-        (list) =>
-          list.filter(
-            (item) =>
-              item.row.navigable && norm(item.row.label.split(",")[0]) === name,
-          ).length === 1,
-      );
-    const siblings = (list) =>
-      list.filter(
-        (item) => item.region === region && (!named || item.el === target.el),
-      );
-    const before = siblings(prior.entries);
-    const after = siblings(entries);
-    if (
-      before.length !== after.length ||
-      before.some(
-        (item, i) =>
-          item.el !== after[i].el || item.identity !== after[i].identity,
-      )
-    )
-      return;
-    const index = entries.findIndex((item) => item.el === target.el);
-    if (index < 0) return;
-    key = String(index + 1);
+    if (verb !== "open") return;
+    key = liveKey(prior, key, false);
+    if (!key) return notice("Page changed. Please name the control again.", true);
   }
   function missingDestination() {
     // A missing pane type or side can explain a near match. Offer the

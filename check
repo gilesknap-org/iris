@@ -1568,6 +1568,41 @@ def run(ctx, audio, haiku, keys):
             "Haiku to select only the thread needing input",
         )
     page.goto("https://catalog.test/")
+    # Repeated labels without group headings still work on an unchanged page.
+    page.set_content("""
+      <nav><a href="#home" onclick="event.preventDefault();document.title+='X'">Settings</a></nav>
+      <nav><a href="#work" onclick="event.preventDefault();document.title+='W'">Settings</a></nav>
+    """)
+    phrase("Iris list links")
+    phrase("two")
+    assert page.title() == "W"
+    page.set_content("""
+      <div><p>Harbour Lights</p><button onclick="document.title+='A'">View details</button></div>
+      <div><p>Hidden Garden</p><button onclick="document.title+='B'">View details</button></div>
+    """)
+    phrase("Iris list buttons")
+    phrase("two")
+    assert page.title() == "B"
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        chrome.runtime.sendNativeMessage = async (host, request) => {
+            chrome.runtime.sendNativeMessage = send;
+            const ids = Object.keys(request.rows).filter(k => request.rows[k].navigable);
+            return ["choices", ids.join(","), ""];
+        };
+    }""")
+    phrase("Iris show me a list of books I can open")
+    phrase("two")
+    assert page.title() == "BB"
+    phrase("Iris list buttons")
+    page.evaluate("""() => {
+        const [a, b] = document.querySelectorAll("div p");
+        [a.textContent, b.textContent] = [b.textContent, a.textContent];
+    }""")
+    phrase("the one about details", "?")
+    phrase("two", "?")
+    assert page.title() == "BB"
+    page.reload()
     # Even a model proposing direct activation must not click on a list request.
     worker.evaluate("""() => {
         const send = chrome.runtime.sendNativeMessage;
@@ -1708,6 +1743,8 @@ def run(ctx, audio, haiku, keys):
     phrase("click view details", "?")
     phrase("fifth")
     page.get_by_role("status").filter(has_text="Say first, second or Back").wait_for(timeout=2000)
+    # The spoken number refers to the order at clarification time.
+    page.evaluate("document.querySelector('main').prepend(document.querySelectorAll('article')[1])")
     phrase("the second one")
     wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")
@@ -2559,6 +2596,144 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Unexpected history navigation or keypress")
     history.close()
     page.bring_to_front()
+
+    # Change live controls between the model's snapshot and its proposal.
+    def live_request(layout, command, mutation, expected, proposal=1):
+        page.set_content("<textarea>Draft</textarea>" + layout)
+        page.locator("textarea").focus()
+        rows = panel_request(command)["rows"]
+        key = [k for k, row in rows.items() if row.get("navigable")][proposal]
+        page.evaluate(mutation)
+        result = worker.evaluate("""async ([command, key]) => {
+          const [tab] = await chrome.tabs.query({active:true});
+          return (await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand,
+            args:[command,"fixture",["open",key,""]]
+          }))[0].result;
+        }""", [command, key])
+        assert page.title() == expected and (expected or result.get("error")), mutation
+        assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    threads = """
+      <nav aria-label="Threads">
+        <button id="other" onclick="document.title+='X'">Planning, Working</button>
+        <button id="dest" onclick="document.title+='T'">Build orchestration, Ready</button>
+      </nav>
+    """
+    switch = "switch to orchestration thread"
+    update = "other.textContent='Planning, Waiting';"
+    live_request(threads, switch, update + "other.parentNode.append(other)", "T")
+    live_request(threads, switch, update, "", proposal=0)
+    for change in [
+        "dest.remove()", "dest.replaceWith(dest.cloneNode(true))",
+        "dest.disabled=true", "dest.textContent='Delete orchestration'",
+        "other.textContent='Release orchestration, Waiting'",
+        "dest.setAttribute('aria-controls','different')",
+    ]:
+        live_request(threads, switch, update + change, "")
+    for region in ["Sidebar", "Threads list"]:
+        live_request(threads.replace("Threads", region), switch, update, "T")
+    # A named collection distinguishes a destination from a matching
+    # breadcrumb or news link, but not from another member of that collection.
+    outside_feed = '<main><p id="feed">Quiet</p></main>'
+    rival = """<a href="#notes" onclick="event.preventDefault();document.title+='X'">Orchestration notes</a>"""
+    outside = threads + outside_feed.replace("</main>", rival + "</main>")
+    news = "feed.textContent='News'"
+    live_request(outside, switch, news, "T")
+    live_request(outside, switch, update, "T")
+    live_request(outside, switch, update, "", proposal=2)
+    live_request(outside, "switch to orchestration", news, "")
+    live_request(threads + outside_feed, switch, f"feed.insertAdjacentHTML('afterend', {json.dumps(rival)})", "T")
+    breadcrumb = outside.replace("Orchestration notes", "Build orchestration, Ready")
+    live_request(breadcrumb, switch, news, "T")
+    live_request(breadcrumb, switch, news, "", proposal=2)
+    live_request(outside.replace("<main>", '<main aria-label="Threads">'), switch, update, "")
+    books = """
+      <nav aria-label="Books"><button id="other">Returns</button>
+        <button onclick="document.title+='H'">Harbour Lights</button></nav>
+      <aside aria-label="News"><a href="#news" onclick="event.preventDefault();document.title+='X'">
+        Harbour news</a></aside>
+    """
+    live_request(books, "open the harbour book", update, "H")
+    live_request(books, "open the harbour book", update, "", proposal=2)
+
+    related = threads.replace("</nav>", """
+        <button onclick="document.title+='B'">Build, Ready</button>
+        <button onclick="document.title+='X'">Archive Build orchestration</button>
+        </nav>""")
+    for request in [
+        "jump to the build orchestration thread", "take me to build orchestration",
+        "switch to thread build orchestration", "open the thread called build orchestration",
+        "show me the build orchestration thread", "go to my build orchestration thread",
+        "open the build orchestration thread in the sidebar",
+        "switch to the thread about build orchestration", "open build orchestration thread now",
+        "switch to my build orchestration thread", switch,
+    ]:
+        live_request(related, request, update, "T")
+        live_request(related, request, update, "", proposal=2)
+    live_request(related, "open build", update, "B", proposal=2)
+    live_request(related, "open build", update, "")
+    live_request(related, "open build production", update, "", proposal=2)
+    live_request(threads, switch, "dest.textContent='Build orchestration, Waiting'", "")
+
+    folders = """
+      <p id="feed">Quiet</p>
+      <nav aria-label="Sidebar"><button id="other">Notes, Ready</button>
+        <button id="dest" aria-expanded="false" onclick="document.title+='F'">Source files</button>
+      </nav>
+    """
+    live_request(folders, "open the source files folder", "feed.textContent='News'", "F")
+    notes = "other.textContent='Notes, Waiting';"
+    for request in [
+        "open the source files folder", "click the source files folder",
+        "click on source files folder", "jump to source files folder",
+        "take me to source files",
+    ]:
+        live_request(folders, request, notes, "F")
+    live_request(folders, "toggle source files folder", notes, "")
+    live_request(folders, "open the source files folder", notes + "dest.ariaExpanded='true'", "")
+    live_request(folders, "open the source folder", notes, "")
+    pane = folders.replace('id="dest"', 'id="dest" aria-controls="files"') + '<aside hidden id="files"></aside>'
+    live_request(pane, "open the source files folder", notes, "")
+    sidebar = folders.replace('aria-expanded="false"', '')
+    for noun in ["project", "chat", "conversation", "file", "section", "document", "channel"]:
+        live_request(sidebar, f"open the source files {noun}", notes, "F")
+    live_request(sidebar, "switch to source files thread please", notes, "F")
+    live_request(sidebar, "open source files production please", notes, "")
+
+    # An uncaptured text-only row should not expire an unrelated hint.
+    page.set_content(
+        """<nav><button onclick="document.title+='H'">Index</button></nav>"""
+        + '<ul style="display:flex;flex-wrap:wrap;list-style:none">'
+        + '<li style="width:45px">Item</li>' * 110 + '</ul>'
+    )
+    phrase("Iris show links")
+    page.locator("li").last.evaluate("el => el.textContent='Next'")
+    phrase("click delta foxtrot")
+    assert page.title() == "H"
+
+    # Keep the buttons in place while the library recycles the rows.
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <article><p>Harbour Lights</p><button onclick="document.title+='X'">View details</button></article>
+      <article><p>Hidden Garden</p><button onclick="document.title+='X'">View details</button></article>
+    """)
+    page.locator("textarea").focus()
+    phrase("click view details", "?")
+    page.evaluate("""() => {
+        const [a, b] = document.querySelectorAll("article p");
+        [a.textContent, b.textContent] = [b.textContent, a.textContent];
+    }""")
+    phrase("the second one", "?")
+    assert not page.title() and page.evaluate("document.activeElement.value === 'Draft'")
+
+    routes = """
+      <ul><li id="other"><a href="#bus">Bus map</a></li>
+      <li><a href="#rail" id="dest" onclick="event.preventDefault();document.title+='R'">
+        Regional rail map</a></li></ul>
+    """
+    live_request(routes, "open rail map", "other.remove()", "R")
+    live_request(routes, "open rail map", "other.remove();dest.href='#bus'", "")
 
     # Shared visible content is not evidence that every view is active.
     page.set_content("""
