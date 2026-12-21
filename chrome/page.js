@@ -1692,7 +1692,39 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     keys.push(key);
     return key;
   }
-  const fileLabel = (name) => /\S\.[a-z0-9]*[a-z][a-z0-9]*$/i.test(name);
+  // Compare the complete final path segment, ignoring only trailing change
+  // counts. Never match a filename just because a title ends in that word.
+  function fileParts(title) {
+    return title.replace(/(?: [+-]\d+)+$/, "").split(/[\\/]/).at(-1)
+      .toLowerCase().match(/^(.+)\.([a-z0-9]*[a-z][a-z0-9]*)$/);
+  }
+  function namedFile() {
+    const request = target.match(/^(.+)(?: dot |\.)([a-z0-9]+|[a-z](?: [a-z])+)$/);
+    if (!request) return;
+    const controls = items.filter(({ row }) => row.navigable !== undefined);
+    if (target.includes(" dot ") && controls.some(({ title }) => norm(title) === target))
+      return; // A literal label such as “polka dot dress”.
+    // Join spoken words and internal separators, preserving punctuation
+    // such as the first dot in “atlas.min.js” and leading underscores.
+    const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
+    const wanted = stem(request[1].replaceAll(" dot ", "."));
+    const extension = request[2].replaceAll(" ", "");
+    const files = controls.filter(({ title }) => fileParts(title));
+    const exact = files.filter(({ title }) => {
+      const [, name, suffix] = fileParts(title);
+      return suffix === extension && stem(name) === wanted;
+    });
+    if (exact.length === 1) {
+      const item = exact[0];
+      if (!item.row.navigable) return unavailable(item.reason);
+      if (revealed && !contains(pane.container, item.el)) return changed();
+      return activate(localKey(item));
+    }
+    const names = (exact.length ? exact : files).filter(({ row }) => row.navigable)
+      .slice(0, 4).map(({ row }) => row.label);
+    return question("Please name one visible file." + (names.length ? " " + names.join(", ") : ""),
+      exact.length > 1 ? "ambiguous" : "destination-hidden");
+  }
   function activate(key) {
     if (danger.test(command)) return unavailable("action");
     if (!keys.includes(key) || (!navigate && !ordinal))
@@ -1800,23 +1832,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       return activate(key);
     }
     if (navigate && !dialogue) {
-      // A literal label such as “polka dot dress” takes priority. Count all
-      // filename matches before choosing, including separator collisions.
-      if (/ dot [a-z0-9]+$/.test(target) &&
-          !items.some(({ row }) => row.navigable !== undefined && norm(row.label) === target)) {
-        const filename = norm(target.replaceAll(" dot ", "."));
-        const files = items.filter(({ row }) => row.navigable !== undefined &&
-          fileLabel(row.label));
-        const exact = files.filter(({ title }) => norm(title) === filename);
-        if (exact.length === 1) {
-          if (!exact[0].row.navigable) return unavailable(exact[0].reason);
-          return activate(localKey(exact[0]));
-        }
-        const names = files.filter(({ row }) => row.navigable).slice(0, 4)
-          .map(({ row }) => row.label);
-        return question("Please name one visible file." + (names.length ? " " + names.join(", ") : ""),
-          exact.length > 1 ? "ambiguous" : "destination-hidden");
-      }
+      const file = namedFile();
+      if (file) return file;
       const matches = Object.keys(rows).filter((k) => {
         const row = rows[k];
         const el = entries[k - 1].el;
@@ -1966,7 +1983,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const [x, y] = originalKey;
     const el = closest(atPoint(x, y), controls);
     const item = items.find((candidate) => candidate.el === el);
-    if (!item?.row.navigable || entries.includes(item)) return missingDestination();
+    if (!item?.row.navigable) return missingDestination();
     if (items.some((other) => other !== item && other.row.navigable &&
         norm(other.title) === norm(item.title) && other.region === item.region &&
         other.group === item.group)) return question("Multiple controls match. Name one.");
@@ -2030,14 +2047,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
         true,
       );
-    if (fileLabel(rows[key].label)) {
-      const requested = target.match(/^(.+) (?:file|document)$/)?.[1];
-      const matches = items.filter(({ row, title }) => row.navigable !== undefined &&
-        fileLabel(title) && (norm(title) === target ||
-          norm(title.slice(0, title.lastIndexOf("."))) === requested));
-      if (matches.length !== 1 || matches[0] !== entries[key - 1])
-        return question("Please say the exact filename, including its extension.");
-    }
+    // Recognition can also omit “dot”. Only treat the final word as an
+    // extension when it matches the proposed file's suffix. Descriptions,
+    // positions and project names remain ordinary contextual navigation.
+    const parts = fileParts(entries[key - 1].title);
+    if (parts && target.endsWith(" " + parts[2]) &&
+        norm(parts[0]) !== target)
+      return question("Please say the exact filename, including its extension.");
     const duplicates = keys.filter(
       (k) =>
         rows[k].label === rows[key].label &&

@@ -3562,6 +3562,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
         '<div role="treeitem" aria-label="atlas.md" onclick="document.title+=1">atlas.md</div>' +
         '<div role="treeitem" aria-label="atlas.txt" onclick="document.title+=2">atlas.txt</div>'</script>
     """)
+    page.locator('[aria-label="atlas.txt"]').evaluate('el => el.ariaLabel="atlas.min.js"')
+    phrase("Iris choose atlas.min.js")
+    assert page.title() == "2"
+    page.locator('[aria-label="atlas.min.js"]').evaluate('el => el.ariaLabel="atlas.txt"')
+    page.evaluate("document.title = ''")
+    phrase("Iris choose atlas.md")
+    assert page.title() == "1"
+    page.evaluate("document.title = ''")
     phrase("Iris choose atlas dot md")
     phrase("Iris select atlas dot txt")
     phrase("Iris show links")

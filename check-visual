@@ -68,6 +68,12 @@ def run(ctx):
                     if (r+g+b > 15) throw Error("Unmasked private pixels");
                 }
             }
+            if (globalThis.changeStatus) {
+                const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+                await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                    document.querySelector("[aria-label='Build job']").textContent = "Build 13s";
+                }});
+            }
             if (globalThis.tick) {
                 const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
                 await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
@@ -104,7 +110,7 @@ def run(ctx):
         elapsed = (time.monotonic() - start) * 1000
         if not expected:
             assert result[0].startswith((
-                "Please name one visible file", "Please say the exact filename",
+                "Page changed.", "Please name one visible file", "Please say the exact filename",
                 "I can’t locate", "Multiple controls match", "That target isn't",
                 "That control is disabled", "The pane or focus changed", "Missing",
             )), (command, result)
@@ -133,6 +139,28 @@ def run(ctx):
     page.evaluate("""document.body.insertAdjacentHTML("beforeend",
         '<div role="treeitem" onclick="document.title=2">my-file.md</div>')""")
     case("choose my file dot md", None, "", False, 0)
+    page.set_content("""<nav>
+        <button onclick="document.title='B'">Fix bug in page.js</button>
+        <button onclick="document.title='N'">Node.js</button></nav>
+        <div role="treeitem" onclick="document.title='A'">atlas.md +12 -3</div>
+        <div role="treeitem" onclick="document.title='M'">docs/map.md</div>
+        <div role="treeitem" onclick="document.title='R'">README.md</div>
+        <div role="treeitem" onclick="document.title='X'">_draft.md</div>""")
+    case("open the thread about the page bug", "Fix bug in page.js", "B", False)
+    case("open the node project", "Node.js", "N", False)
+    case("open the first thing in the sidebar", "Fix bug in page.js", "B", False)
+    case("select the second file", "docs/map.md", "M", False)
+    case("select atlas dot md", None, "A", False, 0)
+    case("select map dot md", None, "M", False, 0)
+    case("choose map.md", None, "M", False, 0)
+    case("select read me dot md", None, "R", False, 0)
+    case("select readme dot m d", None, "R", False, 0)
+    for request in ["page dot js", "draft.md", "maps dot md", "maps.md", "map dot txt", "atlas dot m d x"]:
+        case("click " + request, None, "", False, 0)
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+        '<div role="treeitem" onclick="document.title=2">notes/map.md +4 -1</div>')""")
+    case("choose map dot md", None, "", False, 0)
+    case("select map.md", None, "", False, 0)
     page.set_content("""<nav><button onclick="document.title='X'">Atlas</button></nav>
         <x-modal><button onclick="document.title='D'">Atlas</button></x-modal>
         <script>document.querySelector("x-modal").attachShadow({mode:"open"}).innerHTML =
@@ -214,6 +242,18 @@ def run(ctx):
         <button disabled>East</button><button onclick="document.title='X'">Delete all</button></nav>""")
     for name in ["Shelf", "East", "Delete all"]:
         case("click the highlighted destination", name)
+    # A listed control reached by a pixel must pass the same safety and
+    # identity checks as an omitted target.
+    page.set_content("""<nav><button aria-label="Build job" onclick="document.title='J'"
+        style="position:absolute;left:1150px;top:580px;width:100px;height:40px">Build 12s</button></nav>""")
+    case("click the job at bottom right", [960, 480], "J")
+    worker.evaluate("globalThis.changeStatus = true")
+    case("click the running job", "Build job")
+    page.locator("button").evaluate("el => el.textContent='Build 12s'")
+    case("click the job at bottom right", [960, 480])
+    worker.evaluate("globalThis.changeStatus = false")
+    page.locator("button").evaluate("el => el.disabled=true")
+    case("click the job at bottom right", [960, 480])
     # 80 earlier controls exhaust the model budget. CSS (1200,600) maps to
     # (960,480) in the 1280x720 image of a 1600x900 viewport at DPR 1.5.
     page.set_content("<nav>" + "".join(f"<button>Bay {i}</button>" for i in range(80)) +

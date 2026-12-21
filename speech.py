@@ -75,6 +75,14 @@ def route(words, awake, transcript):
     command = re.sub(r"^please ", "", command)
     command = re.sub(r"^opened ", "open ", command)
     command = re.sub(r"^switched to ", "switch to ", command)
+    # Keep an explicit extension when recognition prints “atlas.md” instead
+    # of “atlas dot md”. Ordinary dictation still uses the original transcript.
+    if re.match(r"^(choose|select|open|click) ", command):
+        literal = re.search(r"(\w+(?:\.\w+)*\.[a-z][a-z0-9]*)[.!?]?$", transcript.lower())
+        if literal:
+            normalized = literal[1].replace(".", " ")
+            if command.endswith(" " + normalized):
+                command = command.removesuffix(normalized) + literal[1]
     if endpoint := SCROLL_ENDPOINT.fullmatch(command):
         direction = endpoint[1] or endpoint[2]
         command = "scroll to top" if direction in ("top", "start", "beginning", "up") else "scroll to bottom"
