@@ -223,6 +223,29 @@ def run(ctx, audio, haiku, keys):
         phrase("back again")
         if primary.input_value() != "first message second message back again":
             raise SystemExit("Cancelled or failed insertion changed the default")
+        # An indistinguishable pair cannot replace the primary by signature.
+        # Cancel must restore it, but kept dictation must retire it.
+        side.fill("")
+        phrase("temporary text", "2s")
+        side.evaluate("el => el.after(document.createElement('textarea'))")
+        pair = side
+        side = pair.first
+        phrase("more text", "2s")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Continued dictation kept an ambiguous fallback")
+        phrase("cancel")
+        button.focus()
+        phrase("restored")
+        if not primary.input_value().endswith(" restored"):
+            raise SystemExit("Cancel in ambiguous editor lost the prior default")
+        side.focus()
+        phrase("keep this", "2s")
+        phrase("wait")
+        button.focus()
+        phrase("dictate nowhere", "?")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Ambiguous dictation left an older destination active")
+        pair.last.evaluate("el => el.remove()")
         side.fill("")
         phrase("side message", "2s")
         phrase("wait")
@@ -236,8 +259,42 @@ def run(ctx, audio, haiku, keys):
         phrase("more here")
         if side.input_value() != "side message more here":
             raise SystemExit("Successful dictation did not switch the fallback safely")
+        # A different layout on this origin must still accept local commands.
+        hidden = page.add_style_tag(content="textarea,[contenteditable]{display:none!important}")
+        button.focus()
+        if worker.evaluate("captureEditor()")["mode"] != "control":
+            raise SystemExit("Learned miss suppressed control routing")
+        page.evaluate("document.activeElement.blur()")
+        if worker.evaluate("captureEditor()")["mode"] != "none":
+            raise SystemExit("Learned miss suppressed empty page routing")
+        phrase("which controls are visible")
+        phrase("what do you think about this idea", "?")
+        if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Ambiguous speech did not stay local")
+        hidden.evaluate("el => el.remove()")
+        side.evaluate("el => el.hidden=true")
+        page.evaluate("document.activeElement.blur()")
+        phrase("dictate nowhere", "?")
+        side.evaluate("el => el.hidden=false")
+        if not primary.input_value().endswith(" restored"):
+            raise SystemExit("Missing fallback redirected speech")
+        page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+            '<div role="dialog"><textarea></textarea></div>')""")
+        page.locator("[role=dialog] textarea").focus()
+        phrase("dialog draft", "2s")
+        phrase("wait")
+        page.locator("[role=dialog]").evaluate("el => el.remove()")
+        button.focus()
+        phrase("dictate nowhere", "?")
+        if worker.evaluate("captureEditor()").get("preferred"):
+            raise SystemExit("Dialog dictation left a fallback behind it")
         primary.focus()
         phrase("Iris dictate here")
+        primary.evaluate("el => el.hidden=true")
+        button.focus()
+        if worker.evaluate("captureEditor()")["mode"] != "missing":
+            raise SystemExit("Missing pin did not block fallback")
+        primary.evaluate("el => el.hidden=false")
         side.focus()
         phrase("one more", "2s")
         phrase("wait")

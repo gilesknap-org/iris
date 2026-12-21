@@ -318,7 +318,10 @@ function toggle() {
           ["editable", "preferred", "missing", "sole", "blocked"].includes(
             target.mode,
           ));
-      const context = { active };
+      const context = {
+        active,
+        localOnly: target.learnedMiss && !addressed && !isBrowserCommand(command),
+      };
       try {
         let result;
         const chord = phrase && parseKey(phrase);
@@ -451,17 +454,16 @@ function toggle() {
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
           if (["draft", "pending"].includes(statusCode)) {
-            // Cancel erases the entire uninterrupted draft. Keep its original
-            // fallback even across several consecutive utterances.
-            if (
-              insert.result.continuing &&
-              retained?.learned &&
-              learnedEditors.get(target.learningKey) === retained.learned
-            ) {
-              target.learned = retained.learned;
-              target.previous = retained.previous;
-            } else if (!target.pinned && insert.result.preference) {
-              target.previous = learnedEditors.get(target.learningKey);
+            if (!target.pinned && target.mode === "editable") {
+              // Recheck the shape each time, but Cancel rolls back the whole
+              // uninterrupted draft, even if its editor has become ambiguous.
+              const current = learnedEditors.get(target.learningKey);
+              target.previous =
+                insert.result.continuing && current && current === retained?.learned
+                  ? retained.previous
+                  : current;
+              // Dialog and ambiguous insertions retire the old destination.
+              // A null shape matches nothing.
               target.learned = { shape: insert.result.preference };
               learnedEditors.set(target.learningKey, target.learned);
             }
@@ -602,6 +604,8 @@ async function navigate(
   if (first.result.error) throw Error(first.result.error);
   context.answer = first.result.answer;
   if (!first.result.rows) return first.result.text;
+  if (context.localOnly)
+    throw Error("Focus the intended editor or say Iris before a page request");
   if (trace) {
     trace.route = "Haiku";
     trace.stage = "model";

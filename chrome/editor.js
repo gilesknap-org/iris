@@ -7,6 +7,7 @@ function editorAction(
   preferred,
   origin,
   retainedId,
+  learned,
 ) {
   if (origin && location.origin !== origin) return "unfocused";
   const clearAll = text?.clearAll === true;
@@ -136,7 +137,7 @@ function editorAction(
   );
   const modal = visibleDialog();
   const reuse =
-    preferred &&
+    (preferred || learned) &&
     !active.matches("input,textarea,select,iframe,[role=textbox]") &&
     !active.isContentEditable;
   const indirect = background || reuse;
@@ -175,8 +176,16 @@ function editorAction(
     el = matches[0];
   } else if (reuse) {
     const matches = matchesDefault();
-    if (modal || matches.length !== 1 || !selection.isCollapsed)
-      return "missing";
+    if (modal || !selection.isCollapsed) return "missing";
+    if (learned && !matches.length) {
+      // Keep local page commands available on other layouts. Never infer
+      // an unrelated sole field when a known destination is unavailable.
+      if (!background) return "control";
+      const count = candidates().length;
+      if (!count) return "none";
+      if (count > 1) return "multiple";
+    }
+    if (matches.length !== 1) return "missing";
     el = matches[0];
   } else if (background) {
     if (!selection.isCollapsed) return "selection";
@@ -652,11 +661,12 @@ async function inspectEditor(tab) {
   const site = "editor:" + origin;
   const pinned = (await chrome.storage.local.get(site))[site];
   const learningKey = tab.incognito ? "private:" + site : site;
+  const learned = !pinned && learnedEditors.has(learningKey);
   const preferred = pinned || learnedEditors.get(learningKey)?.shape || null;
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: editorAction,
-    args: [id, null, false, null, preferred, origin],
+    args: [id, null, false, null, preferred, origin, null, learned],
   });
   if (!frame?.result) return { mode: "unsupported" };
   return {
@@ -664,6 +674,7 @@ async function inspectEditor(tab) {
     site,
     learningKey,
     pinned: !!pinned,
+    learnedMiss: learned && ["none", "control", "multiple"].includes(frame.result),
     preferred,
     mode: frame.result.mode ?? frame.result,
     reason: frame.result.reason,
