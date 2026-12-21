@@ -20,11 +20,15 @@ let pending;
 function draftFeedback(reason, action) {
   if (action === "erase" && ["focus changed", "caret changed"].includes(reason))
     return "Draft kept. Focus or caret moved. Review and remove text manually";
+  if (reason === "form submission attempted")
+    return "Form submission attempted. Check the app before sending again";
+  if (reason === "pointer activity" || reason === "navigation key")
+    return "Countdown stopped. Check whether the app already sent the text. If unsent, return to the end of the unchanged dictation";
   if (reason === "focus changed" || reason === "caret changed")
     return (
       "Draft kept. The " +
       reason +
-      ". Return to the end of the same dictation and say “Send it”"
+      ". Check the app first. If unsent, return to the end of the unchanged dictation and say “Send it”"
     );
   if (action === "countdown") return "Draft kept. Countdown stopped. " + reason;
   if (

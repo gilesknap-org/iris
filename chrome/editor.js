@@ -258,6 +258,7 @@ function editorAction(
   const read = () => (field ? el.value : el.innerText);
   const interruption = (event) => {
     if (!event) return "expired capture";
+    if (event.type === "submit") return "form submission attempted";
     if (event.type === "keydown") return "keyboard activity";
     if (event.type === "pointerdown") return "pointer activity";
     if (event.type === "selectionchange") return "caret changed";
@@ -477,7 +478,7 @@ function editorAction(
         return reason;
       }
       if (action === "now" && !globalThis.irisKeys?.valid(token))
-        return "focus changed";
+        return "Could not verify the editor throughout the command. Check the result before retrying";
       const problem = fieldProblem();
       if (problem) return problem;
       if (action === "erase") {
@@ -543,15 +544,21 @@ function editorAction(
     ].includes(event.key);
   };
   const invalidate = (event) => {
+    // A page can handle submit itself and leave the draft text unchanged.
+    if (
+      event.type === "submit" &&
+      event.target !== (field ? el.form : el.closest("form"))
+    )
+      return;
     if (event.type === "selectionchange" && atEnd()) return;
     // Focus transitions can move the selection too. Never re-arm the timer.
     // Only a fresh command can use the snapshot after checking it again.
     const notify = armed && !draft.paused;
-    const reason = interruption(event);
-    if (
-      ["focus changed", "caret changed", "pointer activity"].includes(reason) ||
-      (event.type === "keydown" && navigationKey(event))
-    )
+    const reason =
+      event.type === "keydown" && navigationKey(event)
+        ? "navigation key"
+        : interruption(event);
+    if (["focus changed", "caret changed", "pointer activity", "navigation key"].includes(reason))
       draft.pause(reason);
     else draft.cancel(reason);
     if (notify)
@@ -563,6 +570,7 @@ function editorAction(
     "beforeinput",
     "input",
     "selectionchange",
+    "submit",
     "visibilitychange",
     "pagehide",
     "popstate",

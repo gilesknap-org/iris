@@ -531,8 +531,11 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Changed draft was sent")
     rich.fill("")
     phrase("recover this draft", "2s")
-    page.locator("textarea").focus()
+    page.locator("textarea").click()
     badge("OK")
+    title = worker.evaluate("chrome.action.getTitle({})")
+    if "already sent" not in title or "unchanged dictation" not in title:
+        raise SystemExit("Missing click recovery guidance")
     phrase("send it", "?")
     title = worker.evaluate("chrome.action.getTitle({})")
     if "focus changed" not in title or "Draft kept" not in title or "blur" in title:
@@ -540,6 +543,8 @@ def run(ctx, audio, haiku, keys):
     begin_speech()
     rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
     phrase("finish:send it", "?")
+    if "throughout the command" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing command verification diagnosis")
     page.wait_for_timeout(2100)
     if rich.inner_text() != "recover this draft" or page.evaluate("sent") != delays:
         raise SystemExit("Refocus changed or sent the draft")
@@ -548,6 +553,24 @@ def run(ctx, audio, haiku, keys):
     if len(page.evaluate("sent")) != len(delays) + 1:
         raise SystemExit("Expected one explicit Enter on the recovered draft")
     delays = page.evaluate("sent")
+    rich.evaluate("""el => {
+        const form = el.closest("form");
+        form.insertAdjacentHTML("beforeend", '<button type="submit">Post</button>');
+        window.submissions = 0;
+        form.onsubmit = event => { event.preventDefault(); window.submissions++; };
+    }""")
+    rich.fill("")
+    phrase("post this draft", "2s")
+    page.locator("form button").click()
+    badge("OK")
+    rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
+    phrase("send it", "?")
+    if "Form submission attempted" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing manual submission warning")
+    if (page.evaluate("submissions") != 1 or rich.inner_text() != "post this draft"
+            or page.evaluate("sent") != delays):
+        raise SystemExit("Repeated or changed a manually submitted draft")
+    page.locator("form button").evaluate("el => el.remove()")
     page.locator("textarea").focus()
     page.set_viewport_size({"width": 460, "height": 340})
     page.evaluate("""() => {
@@ -920,6 +943,8 @@ def run(ctx, audio, haiku, keys):
     phrase("keyboard return", "2s")
     page.keyboard.press("Tab")
     badge("OK")
+    if "already sent" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing Tab recovery guidance")
     if not page.locator("#next").evaluate("el => el === document.activeElement"):
         raise SystemExit("Tab did not leave the editor")
     page.keyboard.press("Shift+Tab")
