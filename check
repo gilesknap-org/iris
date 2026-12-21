@@ -556,6 +556,10 @@ def run(ctx, audio, haiku, keys):
     page.get_by_role("status").filter(has_text=warning).wait_for(timeout=2000)
     options.get_by_text(warning, exact=True).wait_for(timeout=2000)
     event = options.evaluate("async () => (await chrome.storage.local.get('events')).events[0]")
+    manifest = worker.evaluate("chrome.runtime.getManifest()")
+    build = manifest.get("version_name") or manifest["version"]
+    if options.locator("#build").inner_text() != build or event.get("build") != build:
+        raise SystemExit("Options or diagnostic entry missing the loaded Iris build")
     if (composer.inner_text() or event.get("response") != warning
             or event.get("heard") != "[sensitive text withheld]"
             or "canary" in str(event) or "private reply" in str(event)):

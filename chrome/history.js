@@ -28,7 +28,9 @@ function logEntry(transcript, command, stage = "speech") {
   if (!recording || transcript == null) return;
   const session = recording;
   const started = Date.now();
+  const manifest = chrome.runtime.getManifest();
   const entry = {
+    build: manifest.version_name || manifest.version,
     time: new Date(started).toISOString(),
     heard: transcript || "(no words recognized)",
     command,
