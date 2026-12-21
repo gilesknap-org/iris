@@ -73,7 +73,7 @@ def route(words, awake, transcript):
     elif words.startswith("dictate "):
         emit(
             unmatched=True,
-            transcript=re.sub(r"^dictate[,:]?\s+", "", transcript, flags=re.I),
+            transcript=re.sub(r"^dictate[,:]?\s+", "", transcript, flags=re.IGNORECASE),
         )
     elif words in ("wait", "cancel", "send it", "cancel send"):
         emit(draft=words, transcript=transcript)
@@ -82,9 +82,13 @@ def route(words, awake, transcript):
         or (wake and command in ("dictate here", "clear dictation target"))
         or COMMAND.fullmatch(command)
     ):
-        emit(command=command, transcript=transcript, addressed=bool(wake), phrase=command)
+        emit(
+            command=command, transcript=transcript, addressed=bool(wake), phrase=command
+        )
     else:
-        emit(unmatched=True, transcript=transcript, addressed=bool(wake), phrase=command)
+        emit(
+            unmatched=True, transcript=transcript, addressed=bool(wake), phrase=command
+        )
     return True
 
 
@@ -130,6 +134,13 @@ def listen(recognizer, vad, blocks):
 
 
 def microphone(proc):
+    try:
+        from virtual_keyboard import Keyboard
+
+        keyboard = Keyboard()
+    except (ImportError, OSError):
+        # Keep dictation available without evdev or permission to open uinput.
+        keyboard = None
     ready = False
     while True:
         readable, _, _ = select.select([sys.stdin, proc.stdout], [], [], 10)
@@ -140,8 +151,16 @@ def microphone(proc):
             (size,) = struct.unpack("=I", header)
             if size > 128:
                 return
-            if json.loads(sys.stdin.buffer.read(size)) == {"wake": True}:
+            request = json.loads(sys.stdin.buffer.read(size))
+            if request == {"wake": True}:
                 yield None
+            elif "key" in request:
+                try:
+                    status = keyboard.press(request) if keyboard else "unavailable"
+                except OSError:
+                    # A failed write may already have delivered keyDown.
+                    status = "unknown"
+                emit(keyResult={"id": request["id"], "status": status})
             continue
         if not readable:
             raise RuntimeError("No microphone audio")

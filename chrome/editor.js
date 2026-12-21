@@ -1,5 +1,13 @@
 // Bind speech to the caret at speech onset. Draft contents stay in the document.
-function editorAction(id, text, autoSend, focusName, preferred, origin) {
+function editorAction(
+  id,
+  text,
+  autoSend,
+  focusName,
+  preferred,
+  origin,
+  retainedId,
+) {
   if (origin && location.origin !== origin) return "unfocused";
   if (text != null) {
     const capture = globalThis.irisCaret;
@@ -55,14 +63,24 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
       right = Math.min(innerWidth, r.right);
     const top = Math.max(0, r.top),
       bottom = Math.min(innerHeight, r.bottom);
-    return (
-      right - left >= 8 &&
-      bottom - top >= 8 &&
+    if (right - left < 8 || bottom - top < 8) return false;
+    const exposed = (x, y) =>
       node.contains(
         document
-          .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+          .elementsFromPoint(x, y)
           .find((hit) => !globalThis.irisPage?.notice?.contains(hit)),
-      )
+      );
+    const x = (left + right) / 2,
+      y = (top + bottom) / 2;
+    if (exposed(x, y)) return true;
+    // A floating control can cover the midpoint of an otherwise usable editor.
+    // Keep the stricter midpoint test when inferring a target without focus.
+    return (
+      node === document.activeElement &&
+      (exposed((left + x) / 2, y) ||
+        exposed((right + x) / 2, y) ||
+        exposed(x, (top + y) / 2) ||
+        exposed(x, (bottom + y) / 2))
     );
   };
   const candidates = () =>
@@ -152,18 +170,27 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
   }
   const field = el.matches("textarea,input");
   if (!field && !el.isContentEditable) return "control";
-  const safe = () =>
-    !(
-      (modal && !modal.contains(el)) ||
-      (field
+  const fieldProblem = () => {
+    if (modal && !modal.contains(el))
+      return "A visible dialog is outside the editor. Close it and retry";
+    if (
+      field
         ? !el.matches(
             "textarea,input[type=text],input[type=search],input:not([type])",
           )
-        : !el.isContentEditable) ||
+        : !el.isContentEditable
+    )
+      return "Field type is protected or unsupported";
+    if (
       el.matches(":disabled,[readonly]") ||
-      el.closest(
-        "[role=terminal],.xterm,[aria-hidden=true],[inert],[aria-disabled=true],[aria-readonly=true]",
-      ) ||
+      el.closest("[aria-disabled=true],[aria-readonly=true]")
+    )
+      return "Editor is disabled or read-only";
+    if (el.closest("[aria-hidden=true],[inert]"))
+      return "Editor is hidden or inactive";
+    if (el.closest("[role=terminal],.xterm"))
+      return "Terminal input is protected";
+    if (
       /passw|passphrase|secret|token|pin\b|credit.card|one.time|cc-|otp|api.key|terminal|verification.code|security.code|cvv|cvc/i.test(
         [
           el.name,
@@ -177,10 +204,15 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
             .split(/\s+/)
             .map((id) => document.getElementById(id)?.innerText),
         ].join(" "),
-      ) ||
-      !visible(el)
-    );
-  if (!safe()) return "blocked";
+      )
+    )
+      return "Field marked as protected by its label or attributes";
+    if (!visible(el)) return "Editor is covered or outside the visible page";
+  };
+  const blocked = (reason) =>
+    text == null && !focusName ? { mode: "blocked", reason } : reason;
+  const problem = fieldProblem();
+  if (problem) return blocked(problem);
   if (focusName) {
     el.focus({ preventScroll: true });
     return document.activeElement === el ? true : "Could not focus that field";
@@ -189,11 +221,12 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
     selection.rangeCount &&
     el.contains(selection.anchorNode) &&
     el.contains(selection.focusNode);
-  if (!indirect && !field && !inside()) return "blocked";
+  if (!indirect && !field && !inside())
+    return blocked("Caret outside the editor. Place it in the text and retry");
   if (indirect && field && el.selectionStart !== el.selectionEnd)
     return "selection";
   const read = () => (field ? el.value : el.innerText);
-  const caret = [
+  const currentCaret = () => [
     ...(field
       ? [el.selectionStart, el.selectionEnd, el.selectionDirection]
       : []),
@@ -202,8 +235,8 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
     selection.focusNode,
     selection.focusOffset,
   ];
+  const caret = currentCaret();
   if (text == null && !focusName) {
-    if (!globalThis.irisDraft?.continuing) globalThis.irisPending?.cancel();
     globalThis.irisCaret?.abort?.abort();
     const abort = new AbortController();
     globalThis.irisCaret = {
@@ -222,6 +255,12 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
       abort,
     };
     const clear = (event) => {
+      // Chrome may deliver a queued selectionchange after capture.
+      if (
+        event?.type === "selectionchange" &&
+        currentCaret().every((value, i) => value === caret[i])
+      )
+        return;
       abort.abort();
       if (globalThis.irisCaret?.id === id)
         globalThis.irisCaret = {
@@ -270,7 +309,7 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
       location.href !== old.url ||
       boxes.length !== 1 ||
       boxes[0] !== el ||
-      !safe() ||
+      fieldProblem() ||
       read() !== old.initial
     )
       return "focus or destination changed";
@@ -300,14 +339,15 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
     previous?.el === el &&
     previous.url === location.href &&
     previous.text === initial &&
-    previous.continuing &&
+    previous.id === retainedId &&
+    !previous.check() &&
     previous.end === before.length;
   const owned = continuing ? previous.owned : !initial;
   const begin = continuing ? previous.begin : before.length;
   const collapsed = field
     ? el.selectionStart === el.selectionEnd
     : selection.isCollapsed;
-  globalThis.irisPending?.cancel();
+  previous?.cancel?.("draft replaced");
   const addition = prefix + text;
   if (!document.execCommand("insertText", false, addition))
     return "insertion rejected";
@@ -317,112 +357,142 @@ function editorAction(id, text, autoSend, focusName, preferred, origin) {
     location.href !== old.url ||
     document.activeElement !== el ||
     read() !==
-      initial.slice(0, before.length) +
-        addition +
-        initial.slice(before.length) ||
-    (!field && !owned)
+      initial.slice(0, before.length) + addition + initial.slice(before.length)
   )
     return "unverified";
+  if (!field && !owned) return "unowned";
   if (background && !reuse) return "background";
   const armed = autoSend && owned;
-  const unchangedCaret = field
-    ? () => el.selectionStart === end && el.selectionEnd === end
-    : (
-        (node, offset) => () =>
-          selection.isCollapsed &&
-          selection.anchorNode === node &&
-          selection.anchorOffset === offset
-      )(selection.anchorNode, selection.anchorOffset);
+  // Rich editors can replace text nodes while preserving the same caret.
+  const atEnd = () => {
+    if (field) return el.selectionStart === end && el.selectionEnd === end;
+    if (!inside() || !selection.isCollapsed) return false;
+    const range = selection.getRangeAt(0).cloneRange();
+    range.setStart(el, 0);
+    return range.toString().length === end;
+  };
+  const abort = new AbortController();
+  const started = performance.now();
   const draft = {
+    id,
     el,
     url: location.href,
     text: read(),
     begin,
     end,
     owned,
-    continuing: !armed,
+    check() {
+      if (!el.isConnected || location.href !== draft.url)
+        return "destination changed";
+      if (
+        document.hidden ||
+        !document.hasFocus() ||
+        document.activeElement !== el
+      )
+        return "focus changed";
+      if (read() !== draft.text) return "content changed";
+      if (!atEnd()) return "caret changed";
+    },
+    cancel(reason) {
+      abort.abort();
+      if (globalThis.irisDraft === draft) globalThis.irisDraft = { id, reason };
+    },
+    finish(action) {
+      const reason = draft.check();
+      if (reason) {
+        draft.cancel(reason);
+        return reason;
+      }
+      const problem = fieldProblem();
+      if (problem) return problem;
+      if (action === "erase") {
+        draft.cancel("draft removed");
+        if (field) el.setSelectionRange(begin, end);
+        else selection.selectAllChildren(el);
+        return document.execCommand("delete") || "deletion rejected";
+      }
+      if (!owned) return "existing text";
+      const elapsed = performance.now() - started;
+      if (action === "send" && (elapsed < 2000 || elapsed > 3000))
+        return "outside countdown window";
+      for (const popup of document.querySelectorAll(
+        "dialog[open],[aria-modal=true],[role=listbox]",
+      )) {
+        if (
+          popup.checkVisibility({
+            visibilityProperty: true,
+            opacityProperty: true,
+          }) &&
+          popup.getClientRects().length
+        )
+          return popup.matches("[role=listbox]")
+            ? "visible listbox"
+            : "visible dialog";
+      }
+      return true;
+    },
   };
   globalThis.irisDraft = draft;
-  const abort = new AbortController();
-  const started = performance.now();
-  const cancel = (event) => {
-    abort.abort();
-    if (event)
-      chrome.runtime.sendMessage({ cancelledDraft: id }).catch(() => {});
-    if (globalThis.irisPending?.id === id) delete globalThis.irisPending;
-    if (globalThis.irisDraft === draft) delete globalThis.irisDraft;
+  const invalidate = (event) => {
+    const reason =
+      event.type === "selectionchange"
+        ? "caret changed"
+        : /input/.test(event.type)
+          ? "content changed"
+          : event.type;
+    if (event.type === "selectionchange" && atEnd()) return;
+    draft.cancel(reason);
+    chrome.runtime.sendMessage({ cancelledDraft: id, reason }).catch(() => {});
   };
   for (const event of [
     "keydown",
     "pointerdown",
     "beforeinput",
     "input",
+    "selectionchange",
     "visibilitychange",
+    "pagehide",
+    "popstate",
+    "hashchange",
   ])
-    document.addEventListener(event, cancel, {
+    window.addEventListener(event, invalidate, {
       capture: true,
       signal: abort.signal,
     });
-  window.addEventListener("blur", cancel, { signal: abort.signal });
-  el.addEventListener("blur", cancel, { signal: abort.signal });
-  globalThis.irisPending = {
-    id,
-    cancel,
-    finish(action) {
-      const elapsed = performance.now() - started;
-      const valid =
-        el.isConnected &&
-        safe() &&
-        document.hasFocus() &&
-        !document.hidden &&
-        location.href === draft.url &&
-        document.activeElement === el &&
-        unchangedCaret() &&
-        read() === draft.text;
-      if (valid && action === "pause") {
-        draft.continuing = true;
-        return true;
-      }
-      cancel();
-      if (!valid) return false;
-      if (action === "erase") {
-        if (field) el.setSelectionRange(begin, end);
-        else selection.selectAllChildren(el);
-        return document.execCommand("delete");
-      }
-      return (
-        owned &&
-        (action === "now" ||
-          (action === "send" && elapsed >= 2000 && elapsed <= 3000)) &&
-        !document.querySelector(
-          "dialog[open],[aria-modal=true],[role=listbox]:not([hidden])",
-        )
-      );
-    },
-  };
-  setTimeout(cancel, 120000);
+  window.addEventListener("blur", invalidate, { signal: abort.signal });
+  el.addEventListener("blur", invalidate, { signal: abort.signal });
+  setTimeout(() => draft.cancel("draft expired"), 120000);
   return armed ? "pending" : "draft";
 }
 
-async function finishDraft(target, action, active = () => true) {
-  const verify = async () => {
+const unknownDelivery = "Enter delivery unknown. Check before sending again";
+
+async function finishDraft(target, action, active) {
+  let result;
+  try {
     const [frame] = await chrome.scripting.executeScript({
       target: target.target,
       func: (id, action) => {
-        const pending = globalThis.irisPending;
-        return pending?.id === id && pending.finish(action);
+        const draft = globalThis.irisDraft;
+        if (draft?.id !== id) return "draft tracking lost";
+        return draft.reason || draft.finish(action);
       },
       args: [target.id, action],
     });
-    return frame?.result === true && active();
-  };
-  try {
-    if (action === "send" || action === "now")
-      return await pressKey(target, "enter", verify);
-    return await verify();
+    result = frame?.result;
   } catch {
-    return false;
+    return "document verification failed";
   }
+  if (result !== true) return result || "document verification failed";
+  if (action === "erase") return;
+  if (!active() || target.used) return "send interrupted";
+  // Reserve before handing Enter to the host. A lost reply isn't safe to retry.
+  target.used = true;
+  const status = await sendKey("Enter");
+  if (status === "pressed") return;
+  if (status === "unknown") return unknownDelivery;
+  target.used = false;
+  return keyFailure(status);
 }
 
 async function captureEditor() {
@@ -445,7 +515,8 @@ async function captureEditor() {
     id,
     site,
     preferred,
-    mode: frame.result,
+    mode: frame.result.mode ?? frame.result,
+    reason: frame.result.reason,
     target: { tabId: tab.id, documentIds: [frame.documentId] },
   };
 }

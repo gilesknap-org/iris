@@ -39,7 +39,7 @@ CATALOG = """
 def hosts(profile, haiku):
     folder = profile / "NativeMessagingHosts"
     folder.mkdir(parents=True)
-    # Substitute only the audio source. The real recognizer and Chrome port stay connected.
+    # Substitute the microphone and virtual device. Never send desktop keys.
     source = profile / "audio"
     source.mkdir()
     (source / "listen.py").write_text("""
@@ -47,6 +47,29 @@ import sys
 from types import SimpleNamespace
 sys.path.insert(0, sys.argv[1])
 import speech
+import evdev
+from pathlib import Path
+keys = Path(sys.argv[2]).with_name("keys")
+class FixtureDevice:
+    def __init__(self, *args, **kwargs):
+        self.held = []
+        self.chord = []
+    def write(self, event, code, down):
+        if down:
+            self.held.append(code)
+            self.chord.append(evdev.ecodes.KEY[code][4:])
+        else:
+            assert self.held.pop() == code
+            if not self.held:
+                with keys.open("a") as stream:
+                    print("+".join(self.chord), file=stream)
+                self.chord.clear()
+                if keys.with_name("fail").exists():
+                    keys.with_name("fail").unlink()
+                    raise OSError("uncertain delivery")
+    def syn(self):
+        pass
+evdev.UInput = FixtureDevice
 def blocks(pipe):
     for block in speech.microphone(SimpleNamespace(stdout=pipe)):
         if block and block.startswith(b"IRIS-FIXTURE "):
@@ -82,7 +105,7 @@ with open(sys.argv[2], "rb", buffering=0) as pipe:
     return os.open(source / "pcm", os.O_RDWR | os.O_NONBLOCK)
 
 
-def run(ctx, audio, haiku):
+def run(ctx, audio, haiku, keys):
     worker = (
         ctx.service_workers[0]
         if ctx.service_workers
@@ -110,6 +133,18 @@ def run(ctx, audio, haiku):
                 )
             page.wait_for_timeout(10)
 
+    delivered = 0
+
+    def relay_keys():
+        nonlocal delivered
+        if not keys.exists():
+            return
+        names = {"LEFTCTRL":"Control", "LEFTALT":"Alt", "LEFTSHIFT":"Shift",
+                 "ENTER":"Enter", "TAB":"Tab"}
+        for chord in keys.read_text().splitlines()[delivered:]:
+            page.keyboard.press("+".join(names.get(k, k.lower()) for k in chord.split("+")))
+            delivered += 1
+
     def badge(value):
         silence = time.monotonic() + 4
 
@@ -120,11 +155,35 @@ def run(ctx, audio, haiku):
                 feed(bytes(1024))
                 silence = time.monotonic() + 4
             actual = worker.evaluate("chrome.action.getBadgeText({})")
+            relay_keys()
             if actual == "!":
                 raise SystemExit(worker.evaluate("chrome.action.getTitle({})"))
             return actual == value
 
         wait(matches, f"badge {value!r}")
+
+    def check_covered_editor(editor):
+        editor.focus()
+        editor.evaluate("""el => {
+            const cover = document.createElement("div");
+            cover.id = "fixture-cover";
+            Object.assign(cover.style, {position:"fixed", inset:"0", zIndex:1000});
+            document.body.append(cover);
+        }""")
+        phrase("covered draft", "?")
+        if "covered" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Missing covered editor diagnosis")
+        editor.evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            const cover = document.getElementById("fixture-cover");
+            Object.assign(cover.style, {left:box.left + box.width/2 - 5 + "px",
+                top:box.top + box.height/2 - 5 + "px", width:"10px", height:"10px"});
+        }""")
+        phrase("partially visible draft", "2s")
+        phrase("cancel")
+        page.locator("#fixture-cover").evaluate("el => el.remove()")
+        if editor.evaluate("el => Boolean(el.value || el.innerText.trim())"):
+            raise SystemExit("Could not clear partial-cover draft")
 
     def active_tab():
         return worker.evaluate(
@@ -245,6 +304,108 @@ def run(ctx, audio, haiku):
     page.wait_for_timeout(2100)
     if page.evaluate("window.sent") != delays:
         raise SystemExit("Enter followed focus")
+    rich = page.locator("[contenteditable]")
+    rich.fill("")
+    check_covered_editor(rich)
+    rich.focus()
+    page.evaluate("""() => {
+      const popup = document.createElement("div");
+      popup.role = "listbox";
+      popup.style.display = "none";
+      popup.textContent = "Suggestion";
+      document.body.append(popup);
+    }""")
+    phrase("fictional opening", "2s")
+    badge("OK")
+    if len(page.evaluate("sent")) != 3:
+        raise SystemExit("Hidden listbox blocked Enter")
+    rich.fill("")
+    phrase("fictional opening", "2s")
+    rich.evaluate("""el => {
+        el.replaceChildren(document.createTextNode(el.innerText));
+        getSelection().collapse(el.firstChild, el.firstChild.length);
+    }""")
+    badge("OK")
+    if len(page.evaluate("sent")) != 4:
+        raise SystemExit("Equivalent caret after render blocked Enter")
+    rich.fill("")
+    phrase("fictional opening", "2s")
+    phrase("wait")
+    page.wait_for_timeout(2100)
+    if len(page.evaluate("sent")) != 4:
+        raise SystemExit("Wait failed")
+    phrase("send it")
+    phrase("send it", "?")
+    if len(page.evaluate("sent")) != 5:
+        raise SystemExit("Held draft must send once")
+    popup = page.get_by_role("listbox", include_hidden=True)
+    for followup in ["send it", "additional words"]:
+        rich.fill("")
+        popup.evaluate("el => el.style.display='block'")
+        phrase("fictional opening", "2s")
+        badge("OK")
+        if "listbox" not in worker.evaluate("chrome.action.getTitle({})"):
+            raise SystemExit("Expected specific preflight refusal")
+        count = len(page.evaluate("sent"))
+        popup.evaluate("el => el.style.display='none'")
+        if followup == "send it":
+            phrase(followup)
+        else:
+            phrase(followup, "2s")
+            phrase("wait")
+            phrase("final words", "2s")
+            badge("OK")
+            if rich.inner_text() != "fictional opening additional words final words":
+                raise SystemExit("Lost continuation")
+        if len(page.evaluate("sent")) != count + 1:
+            raise SystemExit("Failed preflight recovery")
+    popup.evaluate("el => el.remove()")
+    rich.fill("")
+    count = len(page.evaluate("sent"))
+    if "debugger" in worker.evaluate("chrome.runtime.getManifest().permissions"):
+        raise SystemExit("Unexpected debugger permission")
+    phrase("test expired request", "2s")
+    worker.evaluate("""() => {
+        const post = listener.postMessage;
+        listener.postMessage = request => {
+            listener.postMessage = post;
+            post.call(listener, {...request, expires:0});
+        };
+    }""")
+    badge("OK")
+    if "expired" not in worker.evaluate("chrome.action.getTitle({})") or len(page.evaluate("sent")) != count:
+        raise SystemExit("Expired request should keep the draft")
+    phrase("continued dictation", "2s")
+    badge("OK")
+    phrase("send it", "?")
+    if len(page.evaluate("sent")) != count + 1 or rich.inner_text() != "test expired request continued dictation":
+        raise SystemExit("Expected one Enter on recovered draft")
+    rich.fill("")
+    count = len(page.evaluate("sent"))
+    phrase("test delivery", "2s")
+    phrase("wait")
+    keys.with_name("fail").touch()
+    phrase("send it", "?")
+    if "delivery unknown" not in worker.evaluate("chrome.action.getTitle({})"):
+        raise SystemExit("Missing dispatch diagnosis")
+    phrase("send it", "?")
+    delays = page.evaluate("sent")
+    if len(delays) != count + 1:
+        raise SystemExit("Uncertain delivery was repeated or never exercised")
+    for change in [
+        "el.innerText = 'manual change'",
+        "getSelection().collapse(el.firstChild, 0)",
+        "document.querySelector('textarea').focus(); el.focus()",
+        "history.pushState({}, '', '#other')",
+    ]:
+        rich.fill("")
+        phrase("held example", "2s")
+        phrase("wait")
+        rich.evaluate("el => {" + change + "}")
+        phrase("send it", "?")
+    if page.evaluate("sent") != delays:
+        raise SystemExit("Changed draft was sent")
+    page.locator("textarea").focus()
     page.set_viewport_size({"width": 460, "height": 340})
     page.evaluate("""() => {
       document.querySelector('[role=status]')?.remove();
@@ -317,8 +478,12 @@ def run(ctx, audio, haiku):
     phrase("Control Alt Delete","?")
     phrase("Control W")
     phrase("cancel")
-    if page.evaluate("keys") != ["KeyC","KeyX","KeyX","KeyV","KeyZ","KeyX","KeyP","Tab","Tab","Tab","Enter"]:
-        raise SystemExit("Missing, duplicate or unsafe key")
+    if page.evaluate("keys") != [
+        "ControlLeft", "KeyC", "ShiftLeft", "KeyX", "ControlLeft", "KeyX",
+        "ControlLeft", "KeyV", "ControlLeft", "KeyZ", "AltLeft", "KeyX",
+        "ControlLeft", "ShiftLeft", "KeyP", "ShiftLeft", "Tab", "Tab", "Tab", "Enter",
+    ]:
+        raise SystemExit(f"Missing, duplicate or unsafe key: {page.evaluate('keys')}")
     page.evaluate("window.onkeydown=null")
     phrase("Iris show links")
     phrase("cancel")
@@ -337,7 +502,7 @@ def run(ctx, audio, haiku):
     page.get_by_role("status").filter(has_text="Several text boxes").wait_for(timeout=2000)
     page.locator("textarea").evaluate("el=>el.remove()")
     page.locator("[contenteditable]").fill("")
-    page.evaluate("document.activeElement.blur()")
+    page.evaluate("document.activeElement.blur(); getSelection().removeAllRanges()")
     say("this is a fictional draft", "OK")
     if (
         not page.locator("[contenteditable]").inner_text()
@@ -366,6 +531,10 @@ def run(ctx, audio, haiku):
     events = options.evaluate(
         "async () => (await chrome.storage.local.get('events')).events"
     )
+    for reason in ["Key expired", "visible listbox", "delivery unknown",
+                   "Countdown stopped. speech detected", "destination changed"]:
+        if not any(reason in event["response"] for event in events):
+            raise SystemExit(f"Missing draft diagnostic for {reason}")
     failure = events[0]
     if (
         failure.get("command") != "previous tab"
@@ -467,7 +636,15 @@ def run(ctx, audio, haiku):
         raise SystemExit("Missing context or unsafe catalog action")
     phrase("close help")
     phrase("Iris clear dictation target")
+    page.locator("textarea").fill("")
+    check_covered_editor(page.locator("textarea"))
+    phrase("catalog notes", "2s")
+    phrase("wait")
+    phrase("another line", "2s")
+    badge("OK")
     notes = page.locator("textarea").input_value()
+    if notes != "catalog notes another line\n":
+        raise SystemExit("Expected a single Enter in the catalog textarea")
 
     # Change the page between the same two injections used by the recognizer.
     for change in [
@@ -521,7 +698,7 @@ if __name__ == "__main__":
                 ],
             )
             try:
-                run(ctx, audio, args.haiku)
+                run(ctx, audio, args.haiku, profile / "audio/keys")
             finally:
                 ctx.close()
         finally:

@@ -337,11 +337,11 @@ function pageCommand(command, id, reply) {
       Navigation:
         "Next tab · Previous tab · Scroll down · Scroll up\nOpen Library · Click View details · Toggle side panel\nSay Iris before a request to avoid dictation in a field.",
       Dictation:
-        "Set focus to Notes · Iris dictate here · Iris clear dictation target\nSpeak in an editor. Start with Dictate for literal text.\nWait or Escape pauses automatic Enter. Cancel removes unchanged dictation. Send it presses Enter now.",
+        "Set focus to Notes · Iris dictate here · Iris clear dictation target\nSpeak in an editor. Start with Dictate for literal text.\nWait or Escape pauses auto-send. Cancel removes unchanged dictation. Send it presses Enter now.",
       Hints:
         "Iris show links · Click Delta Foxtrot · Cancel\nIris labels eligible controls for 15 seconds. Vimium hints are unavailable here.",
       Keyboard:
-        "Tab · Hit Tab · Shift Tab · Control C · Control plus Shift P · Alt X · Press F2 · Arrow left · Page down · Space · Backspace\nEnter presses the key directly. Press Enter or Hit Enter requires an unchanged draft.",
+        "Tab · Hit Tab · Shift Tab · Control C · Control plus Shift P · Alt X · Press F2 · Arrow left · Page down · Space · Backspace\nShortcuts use the Linux keyboard. Enter presses the key directly. Press Enter or Hit Enter requires an unchanged draft.",
       Listening:
         "Microphone check · Iris stop · Hey Iris\nClick the toolbar icon while listening to release the microphone.",
     };

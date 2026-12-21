@@ -1,20 +1,20 @@
-// Keep dispatch scoped to one Chrome tab. Never type through the OS keyboard.
-const namedKeys = {
-  tab: 9,
-  enter: 13,
-  escape: 27,
-  backspace: 8,
-  space: 32,
-  delete: 46,
-  home: 36,
-  end: 35,
-  pageup: 33,
-  pagedown: 34,
-  arrowleft: 37,
-  arrowup: 38,
-  arrowright: 39,
-  arrowdown: 40,
-};
+// Canonical labels are validated again by the Linux native host.
+const namedKeys = new Set([
+  "tab",
+  "enter",
+  "escape",
+  "backspace",
+  "space",
+  "delete",
+  "home",
+  "end",
+  "pageup",
+  "pagedown",
+  "arrowleft",
+  "arrowup",
+  "arrowright",
+  "arrowdown",
+]);
 const sensitiveKeys = new Map([
   ["Ctrl+W", "Close tab"],
   ["Ctrl+Q", "Quit application"],
@@ -51,7 +51,7 @@ function parseKey(words) {
     base = "arrow" + direction[1];
   const single = /^[a-z0-9]$/.test(base),
     fn = /^f([1-9]|1[012])$/.exec(base);
-  if (!single && !fn && !Object.hasOwn(namedKeys, base)) return;
+  if (!single && !fn && !namedKeys.has(base)) return;
   if (
     !explicit &&
     !modifiers &&
@@ -65,14 +65,6 @@ function parseKey(words) {
       : base
           .replace(/^(arrow|page)(.)/, (_, a, b) => a + b.toUpperCase())
           .replace(/^./, (c) => c.toUpperCase());
-  const key =
-    base === "space"
-      ? " "
-      : single
-        ? modifiers & 8
-          ? base.toUpperCase()
-          : base
-        : code;
   const label = [
     modifiers & 1 ? "Alt" : "",
     modifiers & 2 ? "Ctrl" : "",
@@ -86,50 +78,46 @@ function parseKey(words) {
     blockedKeys.has(label) ||
     ((modifiers & 3) === 3 && (base === "delete" || fn));
   const action = sensitiveKeys.get(label);
-  const windowsVirtualKeyCode = single
-    ? base.toUpperCase().charCodeAt(0)
-    : fn
-      ? 111 + Number(fn[1])
-      : namedKeys[base];
-  return {
-    blocked,
-    action,
-    label,
-    event: { modifiers, code, key, windowsVirtualKeyCode },
-  };
+  return { blocked, action, label };
+}
+
+let pendingKey;
+function settleKey({ id, status }) {
+  if (pendingKey?.id !== id) return;
+  clearTimeout(pendingKey.timer);
+  pendingKey.resolve(status);
+  pendingKey = null;
+}
+
+function sendKey(key, confirmed = false) {
+  if (!listener || standby || pendingKey) return Promise.resolve("unavailable");
+  const id = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => settleKey({ id, status: "unknown" }), 1500);
+    pendingKey = { id, resolve, timer };
+    try {
+      listener.postMessage({ id, key, confirmed, expires: Date.now() + 250 });
+    } catch {
+      settleKey({ id, status: "unavailable" });
+    }
+  });
+}
+
+function keyFailure(status) {
+  if (status === "expired") return "Key expired before dispatch";
+  if (status === "unknown")
+    return "Key delivery unknown. Check before repeating";
+  return "Virtual keyboard unavailable. Check evdev and /dev/uinput access";
 }
 
 async function pressKey(target, words, verify, confirmed = false) {
   const chord = parseKey(words);
-  if (!chord || chord.blocked || (chord.action && !confirmed)) return false;
-  const debuggee = { tabId: target.target.tabId };
-  await chrome.debugger.attach(debuggee, "1.3");
-  try {
-    const event = chord.event;
-    const text =
-      event.modifiers & 3
-        ? ""
-        : event.key === "Enter"
-          ? "\r"
-          : event.key.length === 1
-            ? event.key
-            : "";
-    const dispatch = (params) =>
-      chrome.debugger.sendCommand(debuggee, "Input.dispatchKeyEvent", {
-        ...event,
-        ...params,
-      });
-    if (!(await verify())) return false;
-    // Modifiers belong only to this event, never held across calls.
-    try {
-      await dispatch({ type: text ? "keyDown" : "rawKeyDown", text });
-    } finally {
-      await dispatch({ type: "keyUp" });
-    }
-    return true;
-  } finally {
-    await chrome.debugger.detach(debuggee).catch(() => {});
-  }
+  if (!target.target || !chord || chord.blocked || (chord.action && !confirmed))
+    throw Error("Shortcut blocked");
+  if (!(await verify())) return false;
+  const status = await sendKey(chord.label, confirmed);
+  if (status !== "pressed") throw Error(keyFailure(status));
+  return true;
 }
 
 async function shortcut(target, words, active, confirmed = false) {

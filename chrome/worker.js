@@ -16,20 +16,19 @@ chrome.action.setIcon({ imageData: pen.getImageData(0, 0, 32, 32) });
 
 let listener;
 let pending;
-chrome.runtime.onMessage.addListener(({ cancelledDraft }, sender) => {
+chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
   if (
     pending &&
     pending.id === cancelledDraft &&
     sender.tab?.id === pending.target.tabId
   ) {
-    pending = null;
-    feedback("OK", "Draft kept");
+    interruptSend(reason);
+    feedback("OK", "Draft kept. " + reason);
   }
 });
-function interruptSend(action = "cancel", active) {
-  const draft = pending;
+function interruptSend(reason = "microphone stopped") {
+  if (pending) pending.stopped = reason;
   pending = null;
-  if (draft) return finishDraft(draft, action, active);
 }
 let standby = false;
 const help =
@@ -121,6 +120,7 @@ function toggle() {
     onset = 0;
   port.onMessage.addListener(
     async ({
+      keyResult,
       ready,
       awake,
       command,
@@ -133,6 +133,7 @@ function toggle() {
       addressed,
     }) => {
       if (listener !== port) return;
+      if (keyResult) return settleKey(keyResult);
       const current = ++revision;
       const active = () => listener === port && current === revision;
       if (speaking) {
@@ -142,11 +143,11 @@ function toggle() {
           !!pending ||
           (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
         lastInsertion = 0;
-        if (pending) retained = pending;
-        const pause = interruptSend("pause");
-        editor = Promise.resolve(pause)
-          .then(captureEditor)
-          .catch(() => ({ mode: "blocked" }));
+        interruptSend("speech detected");
+        editor = captureEditor().catch(() => ({
+          mode: "blocked",
+          reason: "Could not inspect the focused page. Check site access",
+        }));
         return status("MIC", "Hearing speech…", "#3846b5");
       }
       if (answering || confirmation) {
@@ -164,6 +165,7 @@ function toggle() {
       if (standby || ready || awake || check) {
         clearPrompt();
         interruptSend();
+        retained = null;
         const result = standby
           ? "Standby"
           : check
@@ -233,23 +235,23 @@ function toggle() {
         if (draft === "wait" || draft === "cancel send")
           return feedback("OK", "Draft kept", { active }, log, "cancelled");
         const saved = retained;
-        retained = null;
         const erase = draft === "cancel";
-        const done =
-          saved &&
-          saved.target.documentIds[0] === target.target?.documentIds[0] &&
-          (await finishDraft(saved, erase ? "erase" : "now", active));
-        return feedback(
-          done ? "OK" : "?",
-          done
-            ? erase
-              ? "Dictation removed"
-              : "Pressed Enter"
-            : "No unchanged draft available for that action",
-          { active },
-          log,
-          done ? "completed" : "not completed",
-        );
+        const reason =
+          !saved || saved.used
+            ? "No unchanged draft available for that action"
+            : saved.target.documentIds[0] !== target.target?.documentIds[0]
+              ? "Draft destination changed"
+              : await finishDraft(saved, erase ? "erase" : "now", active);
+        if (retained === saved && (!reason || saved?.used)) retained = null;
+        const message =
+          reason || (erase ? "Dictation removed" : "Pressed Enter");
+        const outcome = !reason
+          ? "completed"
+          : reason === unknownDelivery
+            ? "delivery unknown"
+            : "not completed";
+        if (!active()) return log?.finish(outcome, message);
+        return feedback(reason ? "?" : "OK", message, { active }, log, outcome);
       }
       const focus = command?.match(
         /^(?:set focus (?:to|on)|focus(?: on)?) (?:the )?(.+)$/,
@@ -306,11 +308,7 @@ function toggle() {
             args: [target.id, null, false, focus[1]],
           });
           if (frame?.result !== true)
-            throw Error(
-              frame?.result === "blocked"
-                ? "Field unavailable or protected"
-                : frame?.result || "Focus changed",
-            );
+            throw Error(frame?.result || "Focus changed");
           result = "Focused " + focus[1];
         } else if (dictate) {
           context.target = target.target;
@@ -324,7 +322,7 @@ function toggle() {
             throw Error(
               {
                 missing: "Focus the preferred editor. No unique safe match",
-                blocked: "Field unavailable or protected",
+                blocked: target.reason || "Could not verify the field",
                 multiple:
                   "Several text boxes are visible. Focus the one to dictate into",
                 none: "No visible text box. Focus a text box and repeat",
@@ -346,12 +344,21 @@ function toggle() {
           const [insert] = await chrome.scripting.executeScript({
             target: target.target,
             func: editorAction,
-            args: [target.id, transcript, autoSend, null, target.preferred],
+            args: [
+              target.id,
+              transcript,
+              autoSend,
+              null,
+              target.preferred,
+              null,
+              retained?.used ? null : (retained?.id ?? null),
+            ],
           });
           const schedule = {
             pending: "Enter scheduled",
             background: "Background editor",
-            unverified: "Draft could not be verified",
+            unverified: "Inserted text or selection changed",
+            unowned: "Existing text without a matching draft",
             draft: autoSend ? "Existing text preserved" : "Auto Enter disabled",
           }[insert?.result];
           if (log) log.entry.schedule = schedule || "Insertion failed";
@@ -359,13 +366,10 @@ function toggle() {
             throw Error(
               "Could not insert. " + (insert?.result || "insertion rejected"),
             );
-          if (insert.result === "draft") retained = target;
+          if (["draft", "pending"].includes(insert.result)) retained = target;
           if (insert?.result === "pending") {
             if (log) log.entry.stage = "send";
-            if (!active()) {
-              await finishDraft(target, "cancel");
-              return superseded();
-            }
+            if (!active()) return superseded();
             pending = target;
             status(
               "2s",
@@ -381,14 +385,23 @@ function toggle() {
             await new Promise((resolve) => setTimeout(resolve, 2000));
             const enabled =
               (await chrome.storage.local.get("autoSend")).autoSend !== false;
-            context.keepNotice = pending !== target;
-            const sent =
-              pending === target &&
-              (await interruptSend(
-                active() && enabled ? "send" : "cancel",
-                active,
-              ));
-            result = sent ? "Pressed Enter" : "Draft kept";
+            if (pending !== target)
+              return log?.finish(
+                "cancelled",
+                "Countdown stopped. " + target.stopped,
+              );
+            pending = null;
+            const reason = !enabled
+              ? "auto-send disabled"
+              : !active()
+                ? "send interrupted"
+                : await finishDraft(target, "send", active);
+            if (target.used && retained === target) retained = null;
+            if (reason === unknownDelivery) {
+              if (!active()) return log?.finish("delivery unknown", reason);
+              return feedback("?", reason, context, log, "delivery unknown");
+            }
+            result = reason ? "Draft kept. " + reason : "Pressed Enter";
           } else result = "Inserted dictation. " + schedule;
         } else {
           if (unmatched || !command)
@@ -400,7 +413,9 @@ function toggle() {
           result = await navigate(command, port, active, log?.entry, context);
         }
         if (!result) return superseded();
-        const outcome = result === "Draft kept" ? "cancelled" : "completed";
+        const outcome = result.startsWith("Draft kept")
+          ? "cancelled"
+          : "completed";
         if (active()) return feedback("OK", result, context, log, outcome);
         log?.finish(outcome, result);
       } catch (error) {
