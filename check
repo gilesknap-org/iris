@@ -549,10 +549,12 @@ def run(ctx, audio, haiku, keys):
           return frame.result;
         }""")
     wait(lambda: guide() and guide()[1], "compact help index")
-    phrase("panes", "OK")
-    wait(lambda: "project details" in guide()[0], "eligible panes")
-    phrase("back", "OK")
-    wait(lambda: "Say a topic" in guide()[0], "help index")
+    for words in ["pains", "Panels", "panes"]:
+        phrase(words, "OK")
+        wait(lambda: guide()[0].startswith("Iris · Panes") and "project details" in guide()[0],
+             f"eligible panes for {words}")
+        phrase("back", "OK")
+        wait(lambda: "Say a topic" in guide()[0], "help index")
     phrase("controls", "OK")
     wait(lambda: "project details" in guide()[0], "controls")
     if "forbidden" in guide()[0] or "history" in guide()[0]:
@@ -561,6 +563,11 @@ def run(ctx, audio, haiku, keys):
     wait(lambda: not guide(), "close guide")
     if not page.evaluate("document.activeElement.matches('textarea') && !document.activeElement.value"):
         raise SystemExit("Help disturbed the editor")
+    for words in ["pains", "Panels"]:
+        phrase(words, "2s")
+        if page.locator("textarea").input_value() != words:
+            raise SystemExit(f"Help alias changed dictation of {words}")
+        phrase("cancel")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
     phrase("Iris which controls can you click on this page", "OK")
@@ -836,6 +843,8 @@ def run(ctx, audio, haiku, keys):
     phrase("click delta foxtrot")
     wait(lambda: page.title()=="A","first eligible duplicate hint")
     phrase("help")
+    phrase("Panels")
+    wait(lambda: "No eligible panes in this view." in guide()[0], "library panes")
     phrase("controls")
     if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
         raise SystemExit("Missing context or unsafe catalog action")
