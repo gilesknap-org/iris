@@ -24,7 +24,10 @@ function editorAction(
   } else if (text != null) {
     const capture = globalThis.irisCaret;
     if (capture?.id !== id) return "superseded capture";
-    if (capture.reason) return capture.reason;
+    if (capture.reason)
+      return text?.sendNow && capture.reason === "focus changed"
+        ? "Could not verify focus throughout the command. Check the result before retrying"
+        : capture.reason;
     if (
       capture.active !== document.activeElement ||
       capture.url !== location.href
@@ -353,7 +356,9 @@ function editorAction(
     if (caret.some((value, i) => value !== globalThis.irisCaret.caret[i]))
       return "caret changed";
     const tracked = globalThis.irisDraft;
-    if (tracked?.el === el && tracked.recoveryOnly && tracked.text === read()) {
+    if (!read().trim() && tracked?.el && tracked.el !== el)
+      return "focus changed";
+    if (tracked?.el === el) {
       const reason = tracked.check();
       if (reason) return reason;
     }
@@ -585,7 +590,7 @@ function editorAction(
       if (reason === "focus changed" || reason === "caret changed")
         draft.recoveryOnly = true;
     },
-    finish(action) {
+    finish(action, token) {
       const reason = draft.check();
       if (reason) {
         if (reason === "focus changed" || reason === "caret changed")
@@ -593,6 +598,8 @@ function editorAction(
         else draft.cancel(reason);
         return reason;
       }
+      if (action === "now" && !globalThis.irisKeys?.valid(token))
+        return "Could not verify the editor throughout the command. Check the result before retrying";
       const problem = fieldProblem(el);
       if (problem) return problem;
       if (action === "erase") {
@@ -700,7 +707,7 @@ function editorAction(
 
 const unknownDelivery = "Enter delivery unknown. Check before sending again";
 
-async function finishDraft(target, action, active) {
+async function finishDraft(target, action, active, token) {
   const explicit = action === "explicit";
   if (explicit && target.mode !== "editable")
     return target.reason || "Focus a nonempty editor before saying Send it";
@@ -708,12 +715,12 @@ async function finishDraft(target, action, active) {
   try {
     const [frame] = await chrome.scripting.executeScript({
       target: target.target,
-      func: explicit ? editorAction : (id, action) => {
+      func: explicit ? editorAction : (id, action, token) => {
         const draft = globalThis.irisDraft;
         if (draft?.id !== id) return "draft tracking lost";
-        return draft.reason || draft.finish(action);
+        return draft.reason || draft.finish(action, token);
       },
-      args: [target.id, explicit ? { sendNow: true } : action],
+      args: explicit ? [target.id, { sendNow: true }] : [target.id, action, token ?? null],
     });
     result = frame?.result;
   } catch {

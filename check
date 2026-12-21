@@ -861,6 +861,19 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Enter sent to an unsafe or changed destination")
     notes.fill("")
     delays = page.evaluate("sent")
+    for change in [
+        "el.innerText = 'manual change'",
+        "getSelection().collapse(el.firstChild, 0)",
+        "document.querySelector('textarea').focus(); el.innerText='changed'; el.focus(); getSelection().collapse(el,1)",
+        "history.pushState({}, '', '#other')",
+    ]:
+        rich.fill("")
+        phrase("held example", "2s")
+        phrase("wait")
+        rich.evaluate("el => {" + change + "}")
+        phrase("send it", "?")
+    if page.evaluate("sent") != delays:
+        raise SystemExit("Changed draft was sent")
     rich.fill("")
     phrase("recover this draft", "2s")
     page.locator("textarea").click()
@@ -870,12 +883,12 @@ def run(ctx, audio, haiku, keys):
         raise SystemExit("Missing click recovery guidance")
     phrase("send it", "?")
     title = worker.evaluate("chrome.action.getTitle({})")
-    if "empty" not in title.lower():
+    if "focus changed" not in title or "Draft kept" not in title or "blur" in title:
         raise SystemExit("Missing focus recovery advice")
     begin_speech()
     rich.evaluate("el => { el.focus(); getSelection().collapse(el,1) }")
     phrase("finish:send it", "?")
-    if "focus" not in worker.evaluate("chrome.action.getTitle({})").lower():
+    if "throughout the command" not in worker.evaluate("chrome.action.getTitle({})"):
         raise SystemExit("Missing command verification diagnosis")
     page.wait_for_timeout(2100)
     if rich.inner_text() != "recover this draft" or page.evaluate("sent") != delays:
@@ -947,6 +960,7 @@ def run(ctx, audio, haiku, keys):
         phrase("cancel")
     phrase("Iris show me a list of panes", "OK")
     page.get_by_role("status").filter(has_text="project details").wait_for(timeout=2500)
+    phrase("back")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
     notes = page.locator("textarea")

@@ -462,7 +462,7 @@ function toggle() {
         } else if (saved.target.documentIds[0] !== target.target?.documentIds[0]) {
           reason = "Draft destination changed";
         } else {
-          reason = await finishDraft(saved, erase ? "erase" : "now", active);
+          reason = await finishDraft(saved, erase ? "erase" : "now", active, target.id);
         }
         if (
           !reason &&
