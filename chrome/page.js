@@ -685,17 +685,20 @@ function pageCommand(command, id, reply, dialogue, revealed) {
 
     // Remove request wording, never arbitrary words from a destination.
     const request = target.replace(/^(?:jump to|take me to) (?:the )?/, "");
-    const kind = request.split(" ").at(-1);
+    const subject = request
+      .replace(/^(?:me )?(?:the|my) /, "")
+      .replace(/ (?:in (?:the )?sidebar|now)$/, "");
+    const kind = subject.split(" ").at(-1);
     const phrase =
       kind === row.role || norm(row.region || "").endsWith(" " + kind + "s")
-        ? request.slice(0, -kind.length).trim()
-        : request
-            .replace(/^(?:thread|folder|tab|page|view|link|button|item) (?:called |named )?/, "")
+        ? subject.slice(0, -kind.length).trim()
+        : subject
+            .replace(/^(?:thread|folder|tab|page|view|link|button|item) (?:called |named |about )?/, "")
             .replace(/ (?:thread|folder|tab|page|view|link|button|item)$/, "");
     const matching = (list) => {
       const controls = list.filter(({ row }) => row.navigable);
       const name = (item) => norm(item.row.label.split(",")[0]);
-      const candidates = [...new Set([request, phrase])].filter(Boolean);
+      const candidates = [...new Set([request, subject, phrase])].filter(Boolean);
       for (const words of candidates) {
         const exact = controls.filter((item) => name(item) === words);
         if (exact.length) return exact;
@@ -1019,22 +1022,22 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           .join(" · "),
       };
     };
-    const currentKey = (option) =>
+    const currentKey = (option, original) =>
       eligible.find((key) => {
         const item = entries[key - 1];
         return (
           item.el === option.el &&
           item.title === option.title &&
-          sameChoice(option.description, item) &&
+          (same(original) || sameChoice(option.description, item)) &&
           item.el.closest("a")?.href === option.href &&
           item.el.getAttribute("aria-controls") === option.controls
         );
       });
-    const present = (options, heading) => {
+    const present = (options, heading, original = snapshot) => {
       if (!options.length)
         return notice("No matching visible destinations.", true);
       const shown = options.slice(0, 10);
-      state.dialogue = { id, options: shown };
+      state.dialogue = { id, options: shown, original };
       return {
         dialogue: Date.now() + 20000,
         answer: true,
@@ -1055,7 +1058,7 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           "Choices expired or page changed. Ask for a new list.",
           true,
         );
-      const { options } = menu;
+      const { options, original } = menu;
       const words = norm(dialogue.answer).replace(/^switch to /, "");
       const number = words.replace(/^(?:number |option )/, "");
       const names = "one two three four five six seven eight nine ten".split(
@@ -1084,9 +1087,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
                 (" " + norm(option.text) + " ").includes(" " + topic + " "),
             );
       if (matches.length !== 1)
-        return present(options, matches.length ? "Which one?" : "No match.");
+        return present(options, matches.length ? "Which one?" : "No match.", original);
       if (matches[0].detail) return notice(matches[0].detail);
-      selectedKey = currentKey(matches[0]);
+      selectedKey = currentKey(matches[0], original);
       if (!selectedKey)
         return notice("Destination unavailable. Ask for a new list.", true);
       target = norm(rows[selectedKey].label);
@@ -1131,9 +1134,9 @@ function pageCommand(command, id, reply, dialogue, revealed) {
           );
         const proposed = reply[1].split(",").map((k) => k.trim());
         const options = prior.options.filter(
-          (option) => proposed.includes(option.key) && currentKey(option),
+          (option) => proposed.includes(option.key) && currentKey(option, prior),
         );
-        return present(options, "Choose one.");
+        return present(options, "Choose one.", prior);
       }
       const scope = norm(dialogue.scope);
       const local = eligible.filter(

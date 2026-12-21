@@ -1452,6 +1452,41 @@ def run(ctx, audio, haiku, keys):
             "Haiku to select only the thread needing input",
         )
     page.goto("https://catalog.test/")
+    # Repeated labels without group headings still work on an unchanged page.
+    page.set_content("""
+      <nav><a href="#home" onclick="event.preventDefault();document.title+='X'">Settings</a></nav>
+      <nav><a href="#work" onclick="event.preventDefault();document.title+='W'">Settings</a></nav>
+    """)
+    phrase("Iris list links")
+    phrase("two")
+    assert page.title() == "W"
+    page.set_content("""
+      <div><p>Harbour Lights</p><button onclick="document.title+='A'">View details</button></div>
+      <div><p>Hidden Garden</p><button onclick="document.title+='B'">View details</button></div>
+    """)
+    phrase("Iris list buttons")
+    phrase("two")
+    assert page.title() == "B"
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        chrome.runtime.sendNativeMessage = async (host, request) => {
+            chrome.runtime.sendNativeMessage = send;
+            const ids = Object.keys(request.rows).filter(k => request.rows[k].navigable);
+            return ["choices", ids.join(","), ""];
+        };
+    }""")
+    phrase("Iris show me a list of books I can open")
+    phrase("two")
+    assert page.title() == "BB"
+    phrase("Iris list buttons")
+    page.evaluate("""() => {
+        const [a, b] = document.querySelectorAll("div p");
+        [a.textContent, b.textContent] = [b.textContent, a.textContent];
+    }""")
+    phrase("the one about details", "?")
+    phrase("two", "?")
+    assert page.title() == "BB"
+    page.reload()
     # Even a model proposing direct activation must not click on a list request.
     worker.evaluate("""() => {
         const send = chrome.runtime.sendNativeMessage;
@@ -2451,7 +2486,10 @@ def run(ctx, audio, haiku, keys):
     for request in [
         "jump to the build orchestration thread", "take me to build orchestration",
         "switch to thread build orchestration", "open the thread called build orchestration",
-        switch,
+        "show me the build orchestration thread", "go to my build orchestration thread",
+        "open the build orchestration thread in the sidebar",
+        "switch to the thread about build orchestration", "open build orchestration thread now",
+        "switch to my build orchestration thread", switch,
     ]:
         live_request(related, request, update, "T")
         live_request(related, request, update, "", proposal=2)
