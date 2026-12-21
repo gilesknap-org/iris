@@ -206,7 +206,9 @@ function toggle() {
         return log?.finish("cancelled", "Dialog closed");
       }
       if (target.mode === "hints" || target.mode === "response") {
-        const word = phrase || draft || "";
+        // Literal dictation and mic checks have no command phrase. Never
+        // interpret their transcript as a choice or dismissal.
+        const word = phrase || draft || (transcript ? "unsupported" : "");
         const hint =
           hintLetters(phrase) ||
           (["back", "cancel", "escape"].includes(word) ? "cancel" : "repeat");

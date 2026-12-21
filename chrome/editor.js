@@ -30,8 +30,16 @@ function editorAction(
     )
       return "focus or destination changed";
   }
+  if (document.hidden) return "unfocused";
+  // A visible dialog still owns speech when focus moves to browser chrome.
+  const page = globalThis.irisPage;
+  // A timeout or click can beat the asynchronous tab and editor lookup.
+  if (page?.closedAt >= speechStart) return "closed";
+  if (page?.guide?.host.isConnected) return "guide";
+  if (page?.hints) return "hints";
+  if (page?.response?.box.isConnected) return "response";
   const active = document.activeElement;
-  if (document.hidden || !document.hasFocus() || !active) return "unfocused";
+  if (!document.hasFocus() || !active) return "unfocused";
   if (text == null && !focusName) {
     globalThis.irisKeys?.abort();
     const keys = new AbortController();
@@ -60,12 +68,6 @@ function editorAction(
       });
     setTimeout(() => keys.abort(), 90000);
   }
-  const page = globalThis.irisPage;
-  // A timeout or click can beat the asynchronous tab and editor lookup.
-  if (page?.closedAt >= speechStart) return "closed";
-  if (page?.guide?.host.isConnected) return "guide";
-  if (page?.hints) return "hints";
-  if (page?.response?.box.isConnected) return "response";
   const selection = getSelection();
   const background = active === document.body && !active.isContentEditable;
   const visible = (node) => {

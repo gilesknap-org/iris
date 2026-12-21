@@ -578,7 +578,7 @@ def run(ctx, audio, haiku, keys):
     discovery = "Iris which controls can you click on this page"
     phrase(discovery)
     page.get_by_role("status").filter(has_text="view history").wait_for(timeout=2500)
-    for words in ["send it", "cancel all", "dictate hello", "Enter", "toggle project details", "open a new tab"]:
+    for words in ["dictate hello", "send it", "cancel all", "Enter", "toggle project details", "open a new tab"]:
         phrase(words)
         page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
     phrase("back")
