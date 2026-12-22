@@ -89,6 +89,15 @@ visible candidates still get one model call and one verified activation.
 `./check --navigation` exercises the empty layouts through the native host
 with simulated HTTP. `./check-visual` checks the refusal paths at that boundary.
 
+## Phase 1 active replies
+
+[interaction.py](interaction.py) classifies confirmation and teaching replies,
+choice and hint cancellation, and draft controls on the speech event. Only
+a complete “yes” counts as consent. Chrome checks that the same prompt
+still owns the reply and enforces its deadline. A host missing this field
+cannot resume a pending send or answer a confirmation. Restart the microphone
+to load the updated host.
+
 ## Phase 1 ordinary speech dispatch
 
 [`dispatch`](routing.py) now decides what follows active prompts and draft
@@ -115,7 +124,7 @@ the microphone host and local commands need no extra round trip.
   commands still win. Python also marks navigation that must stay local
   when Chrome reports a missing learned editor.
 
-Run `python3 -B -m unittest test_routing` for the decisions. In
+Run `python3 -B -m unittest test_routing test_interaction` for the decisions. In
 `./check --navigation`, `editor_dispatch` checks insertion, cancellation,
 unmatched feedback and unchanged model and activation counts beside both
 project rows and library cards. `./check --haiku --offline` exercises
@@ -135,8 +144,8 @@ Python planner directly because they enter at navigation.
 
 ### Remaining Phase 1 decisions in Chrome
 
-The worker still resolves active interactions, including filler and draft
-continuation, confirmations, teaching, choices, hints, responses and help.
+The worker still owns active prompts and handles filler, draft continuation,
+response choices, Help topics and the mechanics of each interaction.
 It identifies shortcut chords and hint letters, applies the live privacy
 guards and validates tab destinations. Within navigation it still handles
 route replay, local page and pane resolution, eligibility for
