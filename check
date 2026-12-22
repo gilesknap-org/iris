@@ -798,7 +798,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
             modelCalls++;
             if (globalThis.useHost) {
               globalThis.lastRequest = request;
-              return native(host, request);
+              const reply = await native(host, request);
+              globalThis.routeDecision = reply[0];
+              if (globalThis.holdModel)
+                await new Promise(resolve => { globalThis.releaseModel = resolve; });
+              return reply;
             }
             if (globalThis.holdModel)
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
@@ -871,9 +875,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
             calls = keys.with_name("offline.py.calls")
             worker.evaluate("""() => {
                 globalThis.useHost = true;
+                globalThis.capture = chrome.tabs.captureVisibleTab;
+                globalThis.contains = chrome.permissions.contains;
+                globalThis.captures = 0;
+                chrome.permissions.contains = async () => true;
+                chrome.tabs.captureVisibleTab = async () => { captures++; throw Error("Unexpected capture"); };
                 globalThis.titles = [];
                 const set = chrome.action.setTitle;
                 chrome.action.setTitle = args => { titles.push(args.title); return set(args); };
+                return chrome.storage.local.set({screenshots:true});
             }""")
             page.set_content('<meta name="application-name" content="Library"><main></main>')
             phrase("Iris click the available book", "?")
@@ -889,6 +899,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 {"rows": {}, "requests": ["open the available book"]},
             ], requests
             assert worker.evaluate("modelCalls === 6 && !titles.some(t=>t.includes('No visible'))")
+            assert worker.evaluate("captures === 0 && !lastRequest.image")
+            worker.evaluate("""() => {
+                chrome.tabs.captureVisibleTab = capture;
+                chrome.permissions.contains = contains;
+                return chrome.storage.local.remove("screenshots");
+            }""")
             assert not db.exists()
             phrase("cancel")
             phrase("click the available book", "?")
@@ -907,6 +923,37 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Show me how")
             phrase("cancel")
             assert not db.exists()
+
+            def resume(reason):
+                worker.evaluate("holdModel=false; releaseModel()")
+                badge("?")
+                title = worker.evaluate("chrome.action.getTitle({})")
+                assert reason in title, title
+                assert not worker.evaluate("learning") and not db.exists()
+
+            # Delay real Python decisions until the original page loses
+            # focus. Neither teaching nor local feedback may use stale state.
+            def pending_route(words, decision):
+                worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
+                feed((b"IRIS-FIXTURE " + words.encode()).ljust(1024, bytes(1)))
+                wait(lambda: worker.evaluate("!!releaseModel"), "pending routing decision")
+                assert worker.evaluate("routeDecision") == decision
+
+            page.set_content('<main tabindex="-1"></main>')
+            pending_route("open files", "teach")
+            ctx.pages[1].bring_to_front()
+            resume("Tab closed or switched")
+            page.bring_to_front()
+            pending_route("open files", "teach")
+            page.locator("main").focus()
+            resume("Focus changed")
+            pending_route("click files", "stop")
+            page.evaluate("history.pushState({}, '', '#changed')")
+            resume("Address changed")
+            pending_route("open files", "teach")
+            page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<div role="dialog">Options</div>')""")
+            resume("Active pane changed")
+            assert len(calls.read_text().splitlines()) == 2
             worker.evaluate("useHost=false")
             layout(app="Upgrade")
             registration = keys.parents[1] / "NativeMessagingHosts/org.gilesknap.iris.navigation.json"
@@ -920,13 +967,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
                 phrase(words, "AI")
                 wait(lambda: worker.evaluate("!!releaseModel"), "pending model response")
-
-            def resume(reason):
-                worker.evaluate("holdModel=false; releaseModel()")
-                badge("?")
-                title = worker.evaluate("chrome.action.getTitle({})")
-                assert reason in title, title
-                assert not worker.evaluate("learning") and not db.exists()
 
             pending_request()
             ctx.pages[1].bring_to_front()

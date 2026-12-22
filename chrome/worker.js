@@ -1152,7 +1152,7 @@ async function navigate(
       trace.visibleRows = visibleRows;
     }
   }
-  const image = first.result.navigation && includePage
+  const image = first.result.navigation && visibleRows > 0
     ? await navigationImage(tab, context.target, command, id, request, active).catch(() => undefined)
     : undefined;
   if (!active()) return;
@@ -1170,8 +1170,6 @@ async function navigate(
     return ["clarify", "", "Haiku unavailable. Check the Iris native host."];
   });
   if (!active()) return;
-  if (reply[0] === "teach") return invite();
-  if (reply[0] === "stop") throw Error(reply[2]);
   reply = mapPoint(reply, image);
   if (trace) {
     if (!reply[2]?.startsWith("Haiku unavailable"))
@@ -1196,6 +1194,8 @@ async function navigate(
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
   if (last.result.category === "page-interrupted") return response(last.result);
+  if (reply[0] === "teach") return invite();
+  if (reply[0] === "stop") throw Error(reply[2]);
   if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
     // Only show fixed recovery guidance, never arbitrary host/model text.
     if (context.navigationUnavailable) throw Error(navigationSetup);

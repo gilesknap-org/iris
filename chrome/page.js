@@ -14,6 +14,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return;
   const state = (globalThis.irisPage ||= {});
   const modelReply = reply && id !== "guide select";
+  const routingReply = reply?.[0] === "teach" || reply?.[0] === "stop";
   const prior = state.snapshot;
   if (modelReply && prior?.id !== id)
     return interrupted("Page request expired or was replaced. Repeat the request.");
@@ -90,6 +91,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   }
   const isScroll = (word) => /^scroll (up|down|to top|to bottom)$/.test(word);
   if (state.guide && command !== "guide refresh" && id !== "guide select") {
+    if (routingReply) return interrupted("Help opened. Repeat the request after closing it.");
     state.guide.render(command);
     return { text: "Help", keepNotice: true };
   }
@@ -142,7 +144,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return { text: command, keepNotice: true };
   }
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
-  if (id !== "route") previous?.remove();
+  if (id !== "route" && !routingReply) previous?.remove();
   const overlays = roots.flatMap((tree) => all(
     tree,
     "dialog[open],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[aria-modal=true],:popover-open",
@@ -185,6 +187,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (prior.root !== root)
       return interrupted("Active pane changed. Check the page and repeat the request.");
   }
+  // A local routing reply needs only the original page context checks.
+  // Do not rerun command resolution or disturb a pending pane or choice.
+  if (routingReply) return { outcome: "validated" };
   const pane = state.reveal;
   delete state.reveal;
   if (

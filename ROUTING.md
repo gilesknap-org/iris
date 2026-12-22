@@ -74,13 +74,17 @@ navigation miss goes to the model, teaching or local feedback. The browser
 reports a miss only after local resolution has exhausted its candidates.
 It retains the document snapshot even for an empty set of rows. A blocked
 control, an interruption, an uncertain pane change and a click are terminal
-for fallback. Successful local commands need no new host call.
+for fallback. Chrome stops these outcomes before the native routing call.
+Python checks the outcome and attempt flag defensively. Successful local
+commands need no new host call.
 
 An explicitly addressed miss with no rows now gets one model call before
 clarification or eligible teaching. Chrome supplies the filtered application
-name when available and retains its existing screenshot permission and
-privacy checks. An unaddressed empty miss gets a local Python decision
-without speech, application name or image. Both catalog phrasings with
+name when available. Empty misses are text-only even with screenshots
+enabled. Chrome rechecks the active tab, document, URL, focus and pane
+before acting on a delayed local teaching or stop decision. An unaddressed
+empty miss gets a local Python decision without speech, application name
+or image. Both catalog phrasings with
 visible candidates still get one model call and one verified activation.
 `./check --navigation` exercises the empty layouts through the native host
 with simulated HTTP. `./check-visual` checks the refusal paths at that boundary.
