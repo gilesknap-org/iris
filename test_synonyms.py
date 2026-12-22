@@ -58,6 +58,9 @@ class SynonymsTest(unittest.TestCase):
     def test_unsupported_commands_stay_local(self):
         for command in (
             "show links", "open links", "open visible item list", "open a new browser tab", "show next tab",
+            "open controls", "open buttons", "open panes", "open panels", "open the beginning",
+            "open this", "open it", "open that", "open second result", "open log out",
+            "open checkout", "open payment", "open publish", "open reset", "open deploy",
             "open dictation", "show all files", "open catalog then delete",
             "open catalog and send", "open not catalog", "switch to previous window",
             "open one two three four five", "open <destination>", "open mail!",
@@ -80,6 +83,16 @@ class SynonymsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertFalse(equivalent(command, phrase))
         self.interpret.assert_not_called()
+
+    def test_parser_and_reserved_phrases(self):
+        for command, phrase in (("open controls", "show controls"),
+                                ("open the beginning", "go to the beginning")):
+            self.assertFalse(equivalent(command, phrase))
+        self.interpret.return_value = haiku.parse_replies({
+            "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": '[["display <destination>", "show all", ""]]'}],
+        }, 1)
+        self.assertEqual(suggest("open catalog"), ["display catalog"])
 
     def test_model_failure_does_not_retry(self):
         self.interpret.side_effect = haiku.HaikuError("offline or malformed")

@@ -32,7 +32,9 @@ _RESERVED = frozenset("""
     delete remove clear close discard erase purchase buy pay
     not never dont without except and or then also before after plus
     all every any always everything next previous last first up down back forward
-    top bottom start end me
+    top bottom start end beginning me control controls button buttons pane panes panel panels
+    this that these those it second third fourth fifth sixth seventh eighth ninth tenth
+    publish reset payment checkout deploy logout signout out
 """.split())
 
 
@@ -53,7 +55,7 @@ def _templates(command):
     request = f"{verb} {_SLOT}"
     alternatives = tuple(
         f"{prefix} {_SLOT}" for prefix in
-        ("open", "show", "switch to", "go to", "take me to", "view")
+        ("open", "show", "switch to", "go to", "take me to", "view", "display")
         if prefix != verb
     )
     return request, alternatives, destination
@@ -76,7 +78,8 @@ def suggest(command: str) -> list[str]:
         return []
     request, alternatives, destination = templates
     try:
-        [ideas] = haiku.interpret(None, [request], prompt=_PROMPT, report=False)
+        prompt = _PROMPT + "\nChoose the most natural alternatives from " + ", ".join(alternatives)
+        [ideas] = haiku.interpret(None, [request], prompt=prompt, report=False)
     except haiku.HaikuError:
         return []
 
