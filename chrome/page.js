@@ -906,19 +906,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (state.snapshot === snapshot) delete state.snapshot;
     }, 20000);
   }
-  if (reply?.[0] === "ask" || resuming || (prior?.followup && modelReply)) {
+  if (resuming || (prior?.followup && modelReply)) {
     if (!unchanged(prior)) return interrupted("Page changed. Repeat the request.");
-    if (reply[0] === "ask") {
-      const note = reply[2];
-      if (sensitive.test(note) || danger.test(note) || danger.test(command))
-        return notice("Name a visible destination.", true);
-      state.dialogue = { id, original: snapshot };
-      return {
-        dialogue: Date.now() + 20000,
-        followup: true,
-        text: note + ' Say “Iris, I mean …” or Cancel within 20 seconds.',
-      };
-    }
     if (resuming) {
       if (!displayed || danger.test(reply[2]) || sensitive.test(reply[2]))
         return interrupted("Destination unavailable. Repeat the request.");
@@ -2391,6 +2380,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       ({ el, row }) =>
         row.expanded === false && viewStrips.has(el.parentNode) && chooser(el),
     );
+    if (reply?.[0] === "ask" && menus.length !== 1 && unchanged(prior)) {
+      const note = reply[2];
+      if (sensitive.test(note) || danger.test(note) || danger.test(command))
+        return notice("Name a visible destination.", true);
+      state.dialogue = { id, original: snapshot };
+      return {
+        dialogue: Date.now() + 20000,
+        followup: true,
+        text: note + ' Say “Iris, I mean …” or Cancel within 20 seconds.',
+      };
+    }
     return blocked(
       "destination-hidden",
       menus.length === 1
@@ -2400,6 +2400,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         : "I can’t locate that destination. Reveal it manually, then name a visible control.",
     );
   }
+  if (verb === "ask") return missingDestination();
   if (verb === "open" || verb === "point") {
     if (
       Object.hasOwn(rows, key) &&

@@ -114,6 +114,8 @@ class Fixture:
         if isinstance(command, dict):
             self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
                           else ["clarify", "", "Which other one?"])
+        elif command == "toggle sidebar":
+            self.reply = ["clarify", "", "Which sidebar?"]
         elif command in ("click the special item", "open the special item"):
             self.reply = ["clarify", "", "Which item?"]
         elif command == "open a working thread":
@@ -859,6 +861,26 @@ def run(ctx, audio, haiku, keys, navigation=None):
             worker.evaluate("globalThis.useHost=true")
             calls = keys.with_name("offline.py.calls")
 
+            page.goto("https://fiction.test/")
+            page.set_content("""
+                <button aria-pressed="false" onclick="document.title+='L'">Toggle left sidebar</button>
+                <button aria-pressed="false" onclick="document.title+='R'">Toggle right sidebar</button>
+            """)
+            phrase("Iris toggle sidebar", "?")
+            assert "toggle left sidebar" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("!dialogue && modelCalls === 1") and not page.title()
+
+            page.goto("https://catalog.test/")
+            worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
+            phrase("Iris click the special item", "AI")
+            wait(lambda: worker.evaluate("!!releaseModel"), "pending initial clarification")
+            page.evaluate("document.body.insertAdjacentHTML('beforeend','<p>Working</p>')")
+            worker.evaluate("holdModel=false; releaseModel()")
+            badge("?")
+            assert "locate that destination" in worker.evaluate("chrome.action.getTitle({})")
+            assert not worker.evaluate("dialogue")
+            worker.evaluate("recording = crypto.randomUUID()")
+
             def ask():
                 phrase("Iris click the special item", "?")
                 page.get_by_role("status").filter(has_text="Which item?").wait_for(timeout=3000)
@@ -876,6 +898,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("Iris I mean the second")
                 assert page.title() == expected
                 assert worker.evaluate("modelCalls") == before + 2
+                event = worker.evaluate("async () => { await writes; return (await chrome.storage.local.get('events')).events[0] }")
+                assert event["route"] == "Haiku" and event["proposal"] == "open", event
                 assert json.loads(calls.read_text().splitlines()[-1])["requests"] == [
                     {"request": "click the special item", "destination": "the second"}]
             for words, badge_text in [("cancel", "OK"), ("back", "OK"), ("yes", "?"),

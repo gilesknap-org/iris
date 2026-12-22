@@ -987,12 +987,21 @@ async function clarifyDestination(menu, destination, context, log) {
   }
   const { rows } = await inspect(["resume", "", destination]);
   if (!rows || dialogue !== menu) throw Error();
+  if (log) {
+    log.entry.route = "Haiku";
+    log.entry.stage = "model";
+    log.entry.visibleRows = Object.keys(rows).length;
+  }
   status("AI", "Checking the destination", "#5941a8");
   const reply = await chrome.runtime.sendNativeMessage(
     "org.gilesknap.iris.haiku", { command, destination, rows },
   );
   if (!context.active()) return log?.finish("superseded", "New speech");
   if (reply[0] !== "open" && reply[0] !== "clarify") throw Error();
+  if (log) {
+    log.entry.stage = "page response";
+    log.entry.proposal = reply[0];
+  }
   const result = await inspect(reply);
   context.answer = result.answer;
   if (result.prompt || result.answer) context.responseId = id;
