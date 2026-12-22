@@ -4,6 +4,12 @@ See [claw.md](claw.md) for development privacy preferences.
 
 Keep implementation and review focused on common use and observed failures. For low-risk actions, try the simplest approach, explain failures briefly and make retrying easy. Add safeguards when a mistake could cause harm, such as acting on the wrong target or losing data. Avoid extra checks for speculative edge cases.
 
+## Reviews
+
+- A review finding blocks only if Iris could act on the wrong target, lose or wrongly send text, leak private data, break a saved route or learned command, break a commonly used command, or miss something the issue asks for. If the page changed between looking and clicking, a wrong target blocks only when the click could send, delete or change something.
+- When Iris refuses a valid request, fix it by removing or loosening a check, not by adding an exception.
+- Changes to sending text, choosing what to click, or stored routes and vocabulary are risky and get two reviewers in round one.
+
 ## Reuse dedicated threads
 
 - Orchestration runs scoped issues in parallel in isolated worktrees via `pr-super-cycle`, follows the merge rules below and gives testing the SHA and version of the frozen, checked build.
