@@ -721,12 +721,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         )
       )
         reason = "action";
+      // A plain disclosure supplies its own navigation evidence. Other
+      // toolbar buttons need more than navigation ancestry or aria-controls.
+      const toolbarButton = wantsOpen && viewToolbar &&
+        row.expanded === undefined && el.matches("button,[role=button]");
       row.navigable =
         !!allowed &&
-        // Generic navigation ancestry or aria-controls alone cannot
-        // authorize a setting in a toolbar of views.
-        (!(toggle || (wantsOpen && viewToolbar && el.matches("button,[role=button]"))) ||
-          visibility || preference) &&
+        (!(toggle || toolbarButton) || visibility || preference) &&
         (!toggle ||
           !/\b(permission|access|security|privacy|admin|camera|microphone|location)\b/i.test(
             context,
@@ -2423,25 +2424,27 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // Haiku resolves wording. Reject explicit contradictions independently
   // of label overlap, including before offering a numbered choice.
   function conflicts(k) {
-    const { el, row } = entries[k - 1];
+    const { el, row, paneControl, visibility } = entries[k - 1];
     const name = norm(row.label);
     if (chooser(el)) return true;
-    // Expansion state doesn't make a title directional. Compare a bare
-    // direction, an explicit control such as “Toggle left rail”, or the
-    // same unit as the request (“previous month” versus “next month”).
+    // A side can occur anywhere in a pane name. Ordinary titles can
+    // also end in “panel” or start with a verb, even on expandable rows.
+    const paneWords = paneControl && panel.test(panelName(name)) &&
+      (visibility || row.expanded !== undefined || isPanel(controlled(el)))
+      ? name.split(" ") : [];
     const subject = name.replace(
       /^(go to|go|move|scroll|jump|toggle|show|open|hide|expand|collapse) (?:the )?/, "",
     );
     const [direction, ...unit] = subject.split(" ");
     const request = norm(command);
     const requested = request.split(" ").concat(prior.followup || []);
-    for (const pair of directions) {
-      if (!pair.includes(direction)) continue;
-      const opposite = pair[direction === pair[0] ? 1 : 0];
-      if (requested.includes(opposite) &&
-          (!unit.length || subject !== name || panel.test(panelName(name)) ||
-            request.endsWith(" " + opposite + " " + unit.join(" ")))) return true;
+    function contradicts(wanted, offered) {
+      if (!requested.includes(wanted)) return false;
+      if (paneWords.includes(offered)) return true;
+      return direction === offered &&
+        (!unit.length || request.endsWith(" " + wanted + " " + unit.join(" ")));
     }
+    if (directions.some(([a, b]) => contradicts(a, b) || contradicts(b, a))) return true;
     if (/^turn (on|off) /.test(command) && row.on === undefined) return true;
     return (/^turn off /.test(command) && /^(open|show|expand|turn on) /.test(name)) ||
       (/^turn on /.test(command) && closesPane(name)) ||

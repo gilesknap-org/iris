@@ -4130,6 +4130,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button onclick="document.title+='X'">Delete panel</button>
       <button aria-expanded="false" onclick="document.title+='X'">Show bottom panel</button>
       <button aria-expanded="false" onclick="document.title+='X'">Toggle left rail</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle main left panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle primary left sidebar</button>
+      <button onclick="document.title+='X'">Navigation left sidebar</button>
       <div role="toolbar" aria-label="Views">
         <button aria-pressed="false" onclick="document.title+='X'">Word wrap</button>
         <button aria-pressed="false" onclick="document.title+='X'">Switch to dark mode</button>
@@ -4155,6 +4158,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     ]:
         assert panel_request(request, ["open", label]).get("error"), (request, label)
         assert not page.title()
+    for label in ("Toggle main left panel", "Toggle primary left sidebar", "Navigation left sidebar"):
+        for proposal in (["open", label], ["clarify", label, "Toggle right panel"]):
+            result = panel_request("toggle right pain", proposal)
+            assert result.get("category") == "destination-hidden" and not page.title(), label
     page.locator('[role="toolbar"] button').evaluate_all(
         "buttons => buttons.forEach(button => button.removeAttribute('aria-pressed'))"
     )
@@ -4166,6 +4173,22 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     assert panel_request("toggle my workspace", choices).get("numbered")
     phrase("the second one")
     assert page.title() == "LR" and page.evaluate("document.activeElement.value") == "Draft"
+
+    # An explicit disclosure remains navigable inside a views toolbar.
+    page.set_content("""
+      <div role="toolbar" aria-label="Views">
+        <button aria-expanded="false" onclick="document.title+='E'">Explorer</button>
+        <button aria-expanded="false" onclick="document.title+='N'">Notifications</button>
+        <button aria-expanded="false" onclick="document.title+='S'">Security</button>
+      </div>
+    """)
+    for request in ("open the file tree", "take me to explorer"):
+        assert panel_request(request, ["open", "Explorer"]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", "Explorer", "Notifications"]).get("numbered")
+        phrase("the first one")
+    for label in ("notifications", "security"):
+        assert panel_request("open " + label).get("outcome") == "acted"
+    assert page.title() == "EEEENS"
 
     # A word in a thread title does not contradict its position in the list.
     page.set_content("""
@@ -4191,6 +4214,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
 
     for request, title, tag, attrs in [
         ("open the top thread", "Bottom toolbar overlap", "a", 'href="#thread"'),
+        ("open the top thread", "Move bottom toolbar up", "a", 'href="#move"'),
+        ("open the top thread", "Show bottom toolbar on mobile", "a", 'href="#mobile"'),
+        ("open the previous thread", "Show next steps after signup", "a", 'href="#signup"'),
         ("open the previous project", "Next.js migration", "a", 'href="#project"'),
         ("open the thread on the left", "Right to work", "a", 'href="#work"'),
         ("expand the top section", "Fix bottom toolbar overlap", "button", 'aria-expanded="false"'),
