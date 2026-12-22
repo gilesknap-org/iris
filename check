@@ -5473,6 +5473,21 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     assert panel_request("open and delete my workspace", ["open", "Getting started with Git Push"]).get("error")
     assert page.title() == "GG"
 
+    # The number picks one of the verified tabs. The original request
+    # still has to name the full title when it contains an action word.
+    page.set_content("""
+      <div role="tablist">
+        <button role="tab" onclick="document.title+='A'">Delete old branches</button>
+        <button role="tab" onclick="document.title+='B'">Delete old branches</button>
+      </div>
+    """)
+    phrase("open delete old branches", "?")
+    phrase("the second one")
+    assert page.title() == "B"
+    assert panel_request("open and delete my workspace", ["open", "Delete old branches"]).get("numbered")
+    phrase("the first one", "?")
+    assert page.title() == "B"
+
     # Neither a query nor a fragment demonstrates a different document.
     # Even a different path cannot override disclosure semantics.
     for attrs in ('href="?comments=0"', 'href="#comments"', 'href="/comments" role="button"',

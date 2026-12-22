@@ -731,7 +731,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         : "";
       // A tab's visible name describes its content. Require a tab strip
       // or tabpanel and keep independent warnings and links in the veto.
-      tabTitle = wantsOpen && role === "tab" && !link && documentTarget(el) &&
+      tabTitle = id !== "route" && wantsOpen && role === "tab" && !link && documentTarget(el) &&
         (destination || closest(el, "[role=tablist]")) &&
         !closest(parent(el), controls + ",[role=form]") &&
         title === text.get(el) && (!name || name === title);
