@@ -446,8 +446,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if worker.evaluate("captureEditor()")["mode"] != "none":
             raise SystemExit("Learned miss suppressed empty page routing")
         phrase("which controls are visible")
-        wait(lambda: worker.evaluate("captureEditor()")["mode"] == "response", "local controls list")
-        phrase("back")
+        wait(lambda: worker.evaluate("captureEditor()")["mode"] == "guide", "local controls list")
+        phrase("close help")
         phrase("what do you think about this idea", "?")
         if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
             raise SystemExit("Ambiguous speech did not stay local")
@@ -1765,7 +1765,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     if "forbidden" in guide()[0] or "history" in guide()[0]:
         raise SystemExit("Unavailable control advertised")
     phrase("send it")
-    wait(lambda: "Say a topic" in guide()[0] and "project details" in guide()[0], "Help guidance")
+    wait(lambda: "No exact match" in guide()[0] and "project details" in guide()[0], "Help guidance")
     phrase("back")
     phrase("back")
     wait(lambda: not guide(), "close guide")
@@ -1777,8 +1777,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             raise SystemExit(f"Help alias changed dictation of {words}")
         phrase("cancel")
     phrase("Iris show me a list of panes", "OK")
-    page.get_by_role("status").filter(has_text="project details").wait_for(timeout=2500)
-    phrase("back")
+    assert "project details" in guide()[0]
+    phrase("close help")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
     notes = page.locator("textarea")
@@ -1788,29 +1788,28 @@ def run(ctx, audio, haiku, keys, navigation=None):
     before_dialogs = delivered
     discovery = "Iris which controls can you click on this page"
     phrase("Iris show controls")
-    page.get_by_role("status").filter(has_text="view history").wait_for(timeout=2500)
+    assert "view history" in guide()[0]
     for words in ["dictate hello", "send it", "cancel all", "Enter", "toggle project details", "open a new tab"]:
         phrase(words)
-        page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
+        assert guide() and "view history" in guide()[0]
     phrase("back")
+    assert "Say a topic" in guide()[0]
+    page.mouse.click(*guide("Close help"))
     page.wait_for_timeout(2200)
     if notes.input_value() != draft or not page.get_by_text("View history").is_visible():
         raise SystemExit("Discovery speech changed or sent the draft or activated the page")
-    # Hover pauses response expiry. Keep the pointer outside the wider list.
-    page.mouse.move(0, 0)
     phrase("Iris which panes are visible")
     begin_speech()
     for _ in range(4):
         page.wait_for_timeout(3100)
         feed(bytes(1024))
-    if page.get_by_role("status").count():
-        raise SystemExit("Expected the panes list to expire during speech")
+    assert "project details" in guide()[0]
     phrase("finish:back")
-    if notes.input_value() != draft:
-        raise SystemExit("Expired discovery list leaked Back")
+    assert "Say a topic" in guide()[0] and notes.input_value() == draft
+    page.mouse.click(*guide("Close help"))
     phrase(discovery)
     begin_speech()
-    page.get_by_role("button", name="Dismiss Iris response").click()
+    page.mouse.click(*guide("Close help"))
     phrase("finish:send it")
     if notes.input_value() != draft:
         raise SystemExit("Dismissed list submitted draft")
@@ -1826,17 +1825,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
     }""")
     phrase("begin:", "MIC")
     wait(lambda: worker.evaluate("!!globalThis.resumeLookup"), "pending editor lookup")
-    page.get_by_role("button", name="Dismiss Iris response").click()
+    page.mouse.click(*guide("Close help"))
     worker.evaluate("resumeLookup()")
     phrase("finish:Enter")
     if notes.input_value() != draft:
         raise SystemExit("Early dismissal leaked Enter")
     # A detector can report speech only after the visible response closes.
     phrase(discovery)
-    dismissal = page.get_by_role("button", name="Dismiss Iris response")
-    dismissal.wait_for(timeout=2000)
     started = page.evaluate("Date.now()")
-    dismissal.click()
+    page.mouse.click(*guide("Close help"))
     phrase(f"onset:{started}:back")
     if notes.input_value() != draft:
         raise SystemExit("Delayed speech detection leaked Back")
@@ -3676,12 +3673,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
     """)
     page.locator("textarea").focus()
     phrase("Iris show controls")
-    response = page.get_by_role("status")
-    response.filter(has_text="plan and budget").wait_for(timeout=2000)
-    if "Release notes" in response.inner_text() or "Iris click" not in response.inner_text():
-        raise SystemExit("Misleading controls heading or missing wake word")
-    phrase("back")
+    assert "Release notes" not in guide()[0] and "plan and budget" in guide()[0]
     phrase("Iris click plan and budget")
+    assert not guide()
     if page.title() != "Opened" or not page.evaluate("document.activeElement.value === 'Existing draft'"):
         raise SystemExit("Following the controls instruction disturbed the focused draft")
 
@@ -3724,12 +3718,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.keyboard.press("Escape")
             wait(lambda: not guide(), "Escape closes Help")
             phrase("Iris show controls")
-            response = page.get_by_role("status")
-            response.filter(has_text=names[0]).wait_for(timeout=2000)
-            if not response.evaluate("el => el.scrollWidth <= el.clientWidth"):
-                raise SystemExit("Direct controls list overflowed")
+            assert guide()[2] and names[0] in guide()[0]
             phrase("back")
-            phrase("help")
+            assert "Say a topic" in guide()[0]
             page.mouse.click(*guide("Close help"))
             if guide() or not page.evaluate("document.activeElement.value === 'Existing draft'"):
                 raise SystemExit("Help disturbed the focused draft")
@@ -3743,8 +3734,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
             for i, (name, label) in enumerate([("North", "Map"), ("South", "Map"), ("East", "Files")])
         ))
         page.evaluate("window.hits = []; document.querySelector('textarea').focus()")
+        phrase("Iris show " + topic)
+        direct = guide()[0]
+        phrase("close help")
         phrase("help")
         phrase(topic)
+        assert guide()[0] == direct
         assert "1. map" in guide()[0] and "2. map" in guide()[0]
         phrase("open map")
         assert "Several matches" in guide()[0]
@@ -3771,6 +3766,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase(topic)
         page.mouse.click(*guide("1. map"))
         assert not guide() and page.evaluate("hits") == [1, 2, 0]
+        phrase("Iris show " + topic)
+        phrase("open file")
+        assert "Did you mean “files”? Say Click 3" in guide()[0]
+        assert page.evaluate("hits") == [1, 2, 0]
+        phrase("click files")
+        assert not guide() and page.evaluate("hits") == [1, 2, 0, 2]
+        phrase("Iris show " + topic)
+        page.mouse.click(*guide("2. map"))
+        assert not guide() and page.evaluate("hits") == [1, 2, 0, 2, 1]
         assert page.evaluate("document.activeElement.value === 'Existing draft' && !window.sent")
 
     page.set_content("""
