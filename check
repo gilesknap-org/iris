@@ -798,6 +798,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
+            if (request.command === "which shelf is available")
+              return ["clarify", "", "Which shelf?"];
+            if (request.command === "describe the right hand panel")
+              return ["answer", "", "The panel shows a calendar."];
             if (request.command === "open the available book")
               return ["open", ids[1], ""];
             if (request.command === "open a working thread")
@@ -816,11 +820,36 @@ def run(ctx, audio, haiku, keys, navigation=None):
           };
         }""")
         if navigation == "teach":
-            phrase("open a working thread", "?")
+            page.evaluate("""() => {
+                for (const control of document.querySelectorAll("nav [role=button]")) {
+                    const row = document.createElement("li");
+                    control.before(row);
+                    row.append(control, document.createElement("span"));
+                    row.lastChild.textContent = "12s";
+                }
+            }""")
+            worker.evaluate("globalThis.holdModel=true")
+            phrase("open a working thread", "AI")
+            wait(lambda: worker.evaluate("!!globalThis.releaseModel"), "pending clarification")
+            page.evaluate("""() => {
+                const [one, two, three] = document.querySelectorAll("nav [role=button]");
+                two.ariaLabel = "Project 2, Ready, Fiction";
+                one.parentNode.lastChild.textContent = "13s";
+                three.firstChild.textContent = "Project 3 13s";
+                one.parentNode.before(three.parentNode);
+            }""")
+            worker.evaluate("holdModel=false; releaseModel()")
+            badge("?")
             choices = page.get_by_role("status").inner_text()
             assert "1. Project 1, Working" in choices and "\n2. Project 3, Working" in choices
+            assert "Project 1, Working, Fiction · 13s" in choices, choices
             phrase("Iris respond with a short greeting")
             assert worker.evaluate("modelCalls === 1")
+            page.evaluate("""() => {
+                const [three, one, two] = document.querySelectorAll("nav [role=button]");
+                two.parentNode.after(three.parentNode);
+                two.ariaLabel = "Project 2, Needs you, Fiction";
+            }""")
             phrase("the first one")
             phrase("open the thread waiting for me")
             assert page.title() == "12"
@@ -835,9 +864,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert not worker.evaluate("learning") and not db.exists()
             missing.rename(registration)
 
-            def pending_request():
+            def pending_request(words="open files"):
                 worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
-                phrase("open files", "AI")
+                phrase(words, "AI")
                 wait(lambda: worker.evaluate("!!releaseModel"), "pending model response")
 
             def resume(reason):
@@ -854,9 +883,50 @@ def run(ctx, audio, haiku, keys, navigation=None):
             pending_request()
             page.locator("#toggle").focus()
             resume("Focus changed")
-            pending_request()
-            page.evaluate("document.body.appendChild(document.createElement('button')).textContent='Updates'")
-            resume("Page content changed")
+            pending_request("Iris which shelf is available")
+            page.evaluate("""() => {
+                const field = document.activeElement;
+                field.replaceWith(field.cloneNode(true));
+                history.pushState({}, "", "#shelves");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }""")
+            resume("Which shelf?")
+            phrase("back")
+            page.evaluate("document.querySelector('[popover]').remove()")
+            page.locator("#toggle").focus()
+            for failure in ("", "Try later."):
+                worker.evaluate("reason => globalThis.outage = reason", failure)
+                pending_request("Iris describe the right hand panel")
+                page.evaluate("document.body.insertAdjacentHTML('beforeend','<p>New message</p>')")
+                if failure:
+                    page.evaluate("""() => {
+                        document.querySelector("#toggle").replaceWith(document.querySelector("#toggle").cloneNode(true));
+                        history.pushState({}, "", "#updates");
+                    }""")
+                    resume("Haiku unavailable. Try later.")
+                    page.evaluate("history.replaceState({}, '', location.pathname)")
+                else:
+                    page.evaluate("""() => {
+                        const field = document.activeElement;
+                        field.replaceWith(field.cloneNode(true));
+                        history.pushState({}, "", "#calendar");
+                        const toast = document.createElement("div");
+                        toast.popover = "manual";
+                        toast.textContent = "Saved";
+                        document.body.append(toast);
+                        toast.showPopover();
+                    }""")
+                    worker.evaluate("holdModel=false; releaseModel()")
+                    badge("OK")
+                    assert "The panel shows a calendar." in page.get_by_role("status").inner_text()
+                    phrase("back")
+                    page.evaluate("document.querySelector('[popover]').remove()")
+                assert page.locator("textarea").input_value() == "Unsent draft"
+            worker.evaluate("globalThis.outage = ''")
             demonstrate(mouse=True)
             phrase("no")
             layout(app="Leaving")
@@ -2464,6 +2534,185 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("two")
     assert page.title() == "Y" and page.locator("textarea").input_value() == "Draft"
 
+    # Exercise the same mutations for model IDs, lists and clarifications.
+    named = '<button onclick="document.title+=1">Build orchestration</button>'
+    updates = [
+        (f'<nav><ul><li>{named}<span id="age">{before}</span></li></ul></nav>',
+         f"age.textContent='{after}'")
+        for before, after in [("2m", "3m"), ("59s", "1m"), ("1m 12s", "1m 13s"),
+                              ("2 minutes ago", "3 minutes ago"), ("Working", "Ready")]
+    ]
+    recent = f"<nav><section><h2>Recent</h2>{named}"
+    peer = '<button id="peer">Planning notes</button>'
+    updates.extend([
+        (recent.replace("Build orchestration", "Open Build orchestration") +
+         '<span id="statusText">Working</span></section></nav>', "statusText.textContent='Ready'"),
+        (recent + "</section></nav>",
+         f"document.querySelector('section').insertAdjacentHTML('beforeend', '{peer}')"),
+        (recent + peer + "</section></nav>", "peer.remove()"),
+    ])
+    cards = [
+        f'<{tag}><p id="book">Harbour</p><button onclick="document.title+=1">Open</button>'
+        f'<button onclick="document.title+=2">View details</button></{tag}>'
+        for tag in ("section", "fieldset")
+    ]
+    recycle = "book.textContent='Orchard'"
+    shelves = """<main>
+      <article><h2 id="book">Harbour</h2><button onclick="document.title+='H'">Open</button></article>
+      <article><h2 id="otherBook">Garden</h2><span id="age">40s</span>
+        <button onclick="document.title+='G'">Open</button></article>
+      <p id="feed">Quiet</p></main>"""
+
+    # A field redraw during lookup and changing counts must preserve choices.
+    for verb, request in [("choices", "Iris show me a list of books I can open"),
+                          ("clarify", "Iris open a book")]:
+        def offer_books(new_heading=None):
+            worker.evaluate("""([verb, heading]) => {
+                const send = chrome.runtime.sendNativeMessage;
+                chrome.runtime.sendNativeMessage = async (host, request) => {
+                    if (!host.endsWith(".haiku")) return send(host, request);
+                    chrome.runtime.sendNativeMessage = send;
+                    if (heading) {
+                        const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+                        await chrome.scripting.executeScript({target:{tabId:tab.id},func:name=>{
+                            const field = document.activeElement;
+                            if (field.matches("textarea")) field.replaceWith(field.cloneNode(true));
+                            (document.querySelector("#age") || document.querySelector("h2, li span")).textContent = name;
+                        }, args:[heading]});
+                    }
+                    const ids = Object.keys(request.rows).filter(k => request.rows[k].navigable);
+                    return [verb, ids.join(","), "Which book?"];
+                };
+            }""", [verb, new_heading])
+            phrase(request, "?" if verb == "clarify" else "OK")
+            return page.get_by_role("status").inner_text()
+
+        page.set_content("""<textarea>Draft</textarea>
+          <section><h2>Inbox 3</h2><nav>
+            <button onclick="document.title+='A'">Harbour</button>
+            <button onclick="document.title+='B'">Garden</button>
+          </nav></section>
+        """)
+        page.locator("textarea").focus()
+        assert "2. Inbox 4 · Garden" in offer_books("Inbox 4")
+        phrase("two")
+        assert page.title() == "B" and page.locator("textarea").input_value() == "Draft"
+
+        # A new indistinguishable destination makes the displayed name ambiguous.
+        assert "2. Inbox 4 · Garden" in offer_books()
+        page.locator("nav button").last.evaluate("el => el.after(el.cloneNode(true))")
+        assert page.locator("nav button", has_text="Garden").count() == 2
+        phrase("two", "?")
+        assert page.title() == "B"
+
+        page.set_content(f'<nav aria-label="Threads 3">{named}<button>Library</button></nav>')
+        assert "Build orchestration" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Threads 4')")
+        phrase("one")
+        assert page.title() == "1"
+
+        page.set_content("""<nav aria-label="Harbour project">
+          <button onclick="document.title+=1">Overview</button><button>Library</button></nav>""")
+        assert "Overview" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Orchard project')")
+        phrase("one", "?")
+        assert not page.title()
+
+        page.set_content("""<nav><article><h2><a id="book" href="#x">Harbour</a></h2>
+          <button onclick="document.title+=1">View details</button></article></nav>""")
+        assert "2. View details" in offer_books()
+        page.evaluate(recycle)
+        phrase("two", "?")
+        assert not page.title()
+
+        for layout, mutation in updates:
+            # The second option is outside the changing collection.
+            page.set_content(layout + "<nav><button>Library</button></nav>")
+            assert "Build orchestration" in offer_books()
+            page.evaluate(mutation)
+            phrase("one")
+            assert page.title() == "1", mutation
+
+        for layout in cards:
+            for number in ("one", "two"):
+                page.set_content(layout)
+                assert "1. Open" in offer_books()
+                page.evaluate(recycle)
+                phrase(number, "?")
+                assert not page.title()
+
+        for action in ("Open thread", "View project", "See details", "Learn more", "Continue",
+                       "View profile", "Read article"):
+            page.set_content(f"""<nav><ul>
+              <li><span id="book">Harbour</span><button onclick="document.title+=1">{action}</button></li>
+              <li><button>Library</button></li>
+            </ul></nav>""")
+            assert "1. " + action in offer_books()
+            page.evaluate(recycle)
+            phrase("one", "?")
+            assert not page.title(), action
+
+        page.set_content(shelves)
+        assert "2. Garden · Open" in offer_books("41s")
+        assert page.locator("#age").inner_text() == "41s"
+        page.evaluate("age.textContent='42s'")
+        phrase("two")
+        assert page.title() == "G"
+
+        # A trailing number can identify a different item even in a shared group.
+        page.set_content("""<section><h2>Chapter 1</h2>
+          <button onclick="document.title+='X'">Open</button>
+          <button onclick="document.title+='Y'">View notes</button>
+        </section>""")
+        assert "1. Chapter 1 · Open" in offer_books()
+        page.locator("h2").evaluate("el => el.textContent='Chapter 2'")
+        phrase("one", "?")
+        assert not page.title()
+
+        # A different heading on a recycled row changes the destination,
+        # even when each button label is unique and the DOM nodes survive.
+        for heading, replacement in [("Harbour", "Orchard"), ("Shelf 1", "Shelf 2")]:
+            page.set_content(f"""
+              <article><h2>{heading}</h2><button onclick="document.title+='X'">Open</button></article>
+              <article><h2>Garden</h2><button onclick="document.title+='Y'">View details</button></article>
+            """)
+            assert f"1. {heading} · Open" in offer_books()
+            page.locator("h2").first.evaluate("(el, name) => el.textContent=name", replacement)
+            phrase("one", "?")
+            assert not page.title()
+
+        # A new peer with a different heading leaves the offered item distinct.
+        page.set_content("""
+          <article><h2>Harbour</h2><button onclick="document.title+='H'">Open</button></article>
+          <article><h2>Garden</h2><button onclick="document.title+='X'">View details</button></article>
+        """)
+        assert "1. Harbour · Open" in offer_books()
+        page.evaluate("""document.body.insertAdjacentHTML("afterbegin",
+            '<article><h2>Orchard</h2><button>Open</button></article>')""")
+        phrase("one")
+        assert page.title() == "H"
+
+        # A unique action can still refer to a different item after recycling.
+        page.set_content("""<nav><ul>
+          <li><span>Harbour</span><button onclick="document.title+='X'">Open</button></li>
+          <li><span>Garden</span><button>View details</button></li>
+        </ul></nav>""")
+        assert "1. Open" in offer_books()
+        page.locator("li span").first.evaluate("el => el.textContent='Orchard'")
+        phrase("one", "?")
+        assert not page.title()
+        assert "1. View details" in offer_books("Harbour")
+        phrase("back")
+
+        page.set_content("""
+          <article><h2>Shelf 2</h2><button>Open</button></article>
+          <article><h2>Garden</h2><button>View details</button></article>
+        """)
+        # A row recycled before display must not be offered either.
+        choices = offer_books("Orchard")
+        assert "1. Garden · View details" in choices and "Orchard" not in choices
+        phrase("back")
+
     # Repeated labels without group headings still work on an unchanged page.
     page.set_content("""
       <nav><a href="#home" onclick="event.preventDefault();document.title+='X'">Settings</a></nav>
@@ -2673,6 +2922,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
         chrome.runtime.sendNativeMessage = async (host, request) => {
             chrome.runtime.sendNativeMessage = send;
             if (!request.choices) throw Error("Expected a list");
+            const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+            await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                history.pushState({}, "", "#saved");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }});
             return ["items", "", "First book|Harbour Lights\\nSecond book|Hidden Garden"];
         };
     }""")
@@ -2686,6 +2944,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert not page.get_by_role("status").count()
     assert not page.title()
 
+    page.evaluate("document.querySelector('[popover]').remove(); history.back()")
     new_tab("could you open a new browser tab please")
     # Inspect the actual browser-to-model boundary before enabling the optional call.
     snapshot = model_rows()
@@ -3639,7 +3898,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.bring_to_front()
 
     # Change live controls between the model's snapshot and its proposal.
-    def live_request(layout, command, mutation, expected, proposal=1):
+    def live_request(layout, command, mutation, expected, proposal=1, blur=False):
         page.set_content("<textarea>Draft</textarea>" + layout)
         page.locator("textarea").focus()
         rows = panel_request(command)["rows"]
@@ -3653,7 +3912,80 @@ def run(ctx, audio, haiku, keys, navigation=None):
           }))[0].result;
         }""", [command, key])
         assert page.title() == expected and (expected or result.get("error")), mutation
+        if blur:
+            assert "Focus changed" in result["error"] and page.locator("textarea").input_value() == "Draft"
+            return
         assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    row = """<nav><ul><li><span id="nameTag">Harbour</span><span id="age">12s</span>
+        <button onclick="document.title+=1">Open</button></li></ul></nav>"""
+    live_request(row, "click the open button", "nameTag.textContent='Orchard'", "", proposal=0)
+    live_request(row, "click the open button", "age.textContent='13s'", "1", proposal=0)
+    live_request(row, "click the open button", "document.activeElement.blur()", "", proposal=0, blur=True)
+
+    for layout, mutation in updates:
+        live_request(layout, "switch to orchestration thread", mutation, "1", proposal=0)
+    for layout in cards:
+        live_request(layout, "click the open button", recycle, "", proposal=0)
+        live_request(layout, "click the view details button", recycle, "", proposal=1)
+
+    # Require the same unique card heading in both scans.
+    tick = "age.textContent='41s'"
+    live_request(shelves, "open harbour", tick, "H", proposal=0)
+    live_request(shelves, "open harbour", "feed.textContent='News'", "H", proposal=0)
+    live_request(shelves, "open harbour", tick, "", proposal=1)
+    live_request(shelves, "open harbour", recycle, "", proposal=0)
+    live_request(shelves, "open harbour", "otherBook.textContent='Harbour'", "", proposal=0)
+    live_request(shelves.replace("Garden", "Harbour"), "open harbour",
+                 "otherBook.textContent='Garden'", "", proposal=0)
+    live_request(shelves, "open harbour", "book.nextElementSibling.disabled=true", "", proposal=0)
+
+    multi = '<header id="news">Quiet</header>' + shelves.replace(
+        "Open</button>", "Open</button><button>View details</button>", 1)
+    live_request(multi, "open harbour", "news.textContent='Updated'", "H", proposal=0)
+    live_request(multi, "open harbour", recycle, "", proposal=0)
+
+    # Empty list results have no destination to validate.
+    for verb, reason in [("choices", "No matching visible destinations."),
+                         ("clarify", "Couldn’t identify matching visible destinations.")]:
+        page.set_content('<nav><button>Harbour</button></nav>')
+        result = worker.evaluate("""async verb => {
+            const [tab] = await chrome.tabs.query({active:true});
+            const target = {tabId:tab.id};
+            const run = async reply => (await chrome.scripting.executeScript({
+                target, func:pageCommand,
+                args:["list books", "fixture", reply, {scope:"books"}]
+            }))[0].result;
+            await run(null);
+            await chrome.scripting.executeScript({target,func:()=>{
+                history.pushState({}, "", "#saved");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }});
+            return run([verb, "", ""]);
+        }""", verb)
+        assert result.get("error") == reason, result
+        page.evaluate("history.replaceState({}, '', location.pathname)")
+
+    # A delayed reply must neither act nor consume the newer request.
+    page.set_content('<nav><button onclick="document.title+=1">Open</button></nav>')
+    stale, current = worker.evaluate("""async () => {
+        const [tab] = await chrome.tabs.query({active:true});
+        const run = async (id, reply) => (await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand, args:["click the destination",id,reply]
+        }))[0].result;
+        const first = await run("old", null);
+        await run("current", null);
+        return [await run("old", ["open", Object.keys(first.rows)[0], ""]),
+                await run("current", ["answer", "", "Current reply"])];
+    }""")
+    assert stale["category"] == "page-interrupted" and not page.title()
+    assert current["text"] == "Current reply"
+    live_request('<nav><button id="dest" onclick="document.title+=1">Open</button></nav>',
+                 "click the destination", "dest.textContent='Delete'", "", proposal=0)
 
     threads = """
       <nav aria-label="Threads">
@@ -3674,6 +4006,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
         live_request(threads, switch, update + change, "")
     for region in ["Sidebar", "Threads list"]:
         live_request(threads.replace("Threads", region), switch, update, "T")
+    # A unique destination name stands on its own. "Thread" in the
+    # request must not bind it to a feed, a peer or the collection heading.
+    busy = ("<div><h2 id='heading'>Thread list 3</h2>" +
+            threads.replace("Planning, Working", "Fix thread bug, Working")
+                   .replace("</nav>", "<span id='timer'>12s</span></nav>") +
+            "<main><p id='feed'>This thread is quiet</p></main></div>")
+    for change in [
+        "feed.textContent='Latest message'", "feed.remove()",
+        "other.textContent='Fix thread bug, Ready'",
+        "heading.textContent='Thread list 4'", "timer.textContent='13s'",
+        "feed.parentNode.innerHTML='<p>Another conversation</p>'",
+    ]:
+        live_request(busy, switch, change, "T")
+
     # A named collection distinguishes a destination from a matching
     # breadcrumb or news link, but not from another member of that collection.
     outside_feed = '<main><p id="feed">Quiet</p></main>'
