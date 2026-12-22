@@ -154,6 +154,13 @@ without making the title directional. For ordinary titles Chrome compares
 standalone directions and matching units such as “next month” and
 “previous month”.
 
+A verb at the start of a document title can describe its subject. Iris
+recognizes ordinary same-origin links to a different path and tabs that
+stand alone or identify a tab panel. A query or fragment alone gives no
+such assurance. Links with disclosure state or ambiguous relationships
+keep the action checks, so a title like “Hide completed todos” can still
+require an explicit click on pages that use only query or hash routing.
+
 A one-way action such as “Show captions” can satisfy a request to turn
 captions on without reporting its current state. A toggle needs known
 state to turn something on or off. An explicit toggle request still

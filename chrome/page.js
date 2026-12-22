@@ -422,6 +422,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       (fragment === destination || (expanded && isPanel(fragment)))
     );
   };
+  // A title can describe an action without performing it. Query and
+  // fragment links can operate the current page, even without ARIA state.
+  function documentTarget(el) {
+    if (el.matches("[aria-expanded],[aria-pressed],[aria-checked],[aria-haspopup]"))
+      return false;
+    const tab = el.matches("[role=tab]");
+    if (el.hasAttribute("aria-controls"))
+      return tab && !!controlled(el)?.matches("[role=tabpanel]");
+    if (!el.matches("a[href]")) return tab;
+    return (tab || el.matches(":not([role]),[role=link]")) &&
+      el.origin === location.origin && el.pathname !== location.pathname;
+  }
   // Some view strips have no tablist. A pressed-state button and its
   // own visible “Close <name>” sibling identify a closable view in a pane.
   const namedPane = (el) =>
@@ -1052,7 +1064,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       (disclosure &&
         (byNumber || !openDisclosure || row.on !== false || isPanel(controlled(el)))) ||
       el.matches("summary,[aria-pressed],[aria-checked],[role=switch]") ||
-      /^toggle( |$)/.test(norm(row.label)) ||
+      (!documentTarget(el) && /^toggle( |$)/.test(norm(row.label))) ||
       panel.test(panelName(row.label))
     ) return !byNumber && unchangedRegion() ? current : undefined;
     if (byNumber) {
@@ -2088,11 +2100,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const row = rows[key];
     const destination = controlled(el);
     const { paneControl } = entries[key - 1];
-    // Matching strips action verbs. Recheck the action on the chosen
-    // control, including ordinary links and model or ordinal choices.
-    if (wantsOpen && closesPane(row.label))
+    // Recheck the action on the live control, including numbered choices.
+    const action = documentTarget(el) ? "" : norm(row.label);
+    if (wantsOpen && closesPane(action))
       return { text: "That pane is already open" };
-    const toggleLabel = /^toggle( |$)/.test(norm(row.label));
+    const toggleLabel = /^toggle( |$)/.test(action);
     if (
       wantsOpen &&
       (paneControl || toggleLabel) &&
@@ -2434,11 +2446,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const { el, row, paneControl, visibility } = entries[k - 1];
     const name = norm(row.label);
     if (chooser(el)) return true;
+    const action = documentTarget(el) ? "" : name;
     // A side can occur anywhere in a pane name. Ordinary titles can
     // also end in “panel” or start with a verb, even on expandable rows.
     const paneLabel = paneControl && panel.test(panelName(name)) &&
       (visibility || row.expanded !== undefined);
-    const toggleButton = el.matches("button,[role=button]") && /^toggle /.test(name);
+    const toggleButton = el.matches("button,[role=button]") && /^toggle /.test(action);
     // Tabs and accordions can identify their content without naming a pane.
     const destination = controlled(el);
     const controlsPane = !el.matches("[role=tab]") &&
@@ -2457,9 +2470,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         (!unit.length || ` ${request} `.includes(` ${wanted} ${unit.join(" ")} `));
     }
     if (directions.some(([a, b]) => contradicts(a, b) || contradicts(b, a))) return true;
-    return (/^turn off /.test(command) && /^(open|show|expand|turn on) /.test(name)) ||
-      (/^turn on /.test(command) && closesPane(name)) ||
-      ((wantsOpen || /^turn on /.test(command)) && /^turn off /.test(name));
+    return (/^turn off /.test(command) && /^(open|show|expand|turn on) /.test(action)) ||
+      (/^turn on /.test(command) && closesPane(action)) ||
+      ((wantsOpen || /^turn on /.test(command)) && /^turn off /.test(action));
   }
   if (verb === "ask") return missingDestination();
   if (verb === "open" || verb === "point") {

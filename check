@@ -4367,6 +4367,45 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase(choice)
     assert page.title() == "FFNN"
 
+    # Document titles can start with verbs that would reverse a disclosure.
+    for tag, attrs in [("a", 'href="/documents/42"'),
+                       ("button", 'role="tab"'),
+                       ("button", 'role="tab" aria-controls="article"')]:
+        for request, title in [
+            ("take me to the latest thread", "Hide completed todos"),
+            ("jump to the first document", "Collapse long messages"),
+            ("open the top thread", "Toggle sidebar with a key"),
+            ("open the top thread", "Turn off the lights"),
+        ]:
+            page.set_content(f"""
+              <nav>
+                <{tag} {attrs} onclick="event.preventDefault();document.title+='D'">{title}</{tag}>
+                <a style="display:block" href="/documents/43" onclick="document.title+='X'">Other</a>
+              </nav>
+              <div role="tabpanel" id="article" hidden>Article</div>
+            """)
+            assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+            assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+            phrase("the first one")
+            assert page.title() == "DD", (attrs, title)
+
+    # Neither a query nor a fragment demonstrates a different document.
+    # Even a different path cannot override disclosure semantics.
+    for attrs in ('href="?comments=0"', 'href="#comments"', 'href="/comments" role="button"',
+                  'href="/comments" aria-expanded="true"', 'href="/comments" aria-controls="comments"'):
+        page.set_content(f"""
+          <nav>
+            <a {attrs} onclick="event.preventDefault();document.title+='X'">Hide comments</a>
+            <a style="display:block" href="/other">Other</a>
+          </nav>
+          <aside id="comments">Comments</aside>
+        """)
+        request = "take me to the discussion"
+        assert "already open" in panel_request(request, ["open", "Hide comments"])["text"]
+        assert panel_request(request, ["clarify", "Hide comments", "Other"]).get("numbered")
+        phrase("the first one")
+        assert not page.title(), attrs
+
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
     page.set_content("""
