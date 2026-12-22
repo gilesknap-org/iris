@@ -1820,8 +1820,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (anchors.length !== 1) return false;
     const [anchor] = anchors;
     if (candidate.region !== anchor.region) return false;
-    // At browser zoom, touching rows can overlap by a fraction of a pixel.
-    const above = (a, b) => a.bottom <= b.top + 0.01;
+    // Shared borders and tight line spacing can overlap adjacent rows.
+    // Limit the overlap by the smaller control to keep row actions together.
+    const above = (a, b) => a.bottom <= b.top + 0.2 * Math.min(a.height, b.height);
     const [upper, lower] = spatial[1] === "below"
       ? [anchor.rect, candidate.rect] : [candidate.rect, anchor.rect];
     const inColumn = (rect) =>

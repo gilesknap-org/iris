@@ -227,6 +227,12 @@ def run(ctx):
     case("click the file above sample.py", "notes.txt", "N", False)
     case("click the file above sample.py", "Copy", "", False)
 
+    def check_adjacent_rows():
+        case("click the file below example.md", "notes.txt", "B", False)
+        case("click the file below example.md", "sample.py", "", False)
+        case("click the file above sample.py", "notes.txt", "B", False)
+        case("click the file above sample.py", "example.md", "", False)
+
     # Touching edges can overlap by a fraction of a CSS pixel at browser zoom.
     page.set_content("""<style>body { margin:1px } [role=treeitem] { height:22px }</style>
         <div role="treeitem" onclick="document.title='A'">example.md</div>
@@ -236,13 +242,19 @@ def run(ctx):
     try:
         worker.evaluate("chrome.tabs.setZoom(1.1)")
         page.wait_for_function("devicePixelRatio > 1.6")
-        case("click the file below example.md", "notes.txt", "B", False)
-        case("click the file below example.md", "sample.py", "", False)
-        case("click the file above sample.py", "notes.txt", "B", False)
-        case("click the file above sample.py", "example.md", "", False)
+        check_adjacent_rows()
     finally:
         worker.evaluate("zoom => chrome.tabs.setZoom(zoom)", zoom)
         page.wait_for_function("devicePixelRatio === 1.5")
+    page.add_style_tag(content="""
+        [role=treeitem] { height:24px; border:1px solid; margin-bottom:-1px }
+    """)
+    check_adjacent_rows()
+    page.set_content("""<nav style="line-height:1">
+        <a href="/example" onclick="document.title='A';return false">example.md</a><br>
+        <a href="/notes" onclick="document.title='B';return false">notes.txt</a><br>
+        <a href="/sample" onclick="document.title='C';return false">sample.py</a></nav>""")
+    check_adjacent_rows()
     page.set_content("""<nav aria-label="Projects">
         <p>Working 12s</p>
         <button onclick="document.title='N'">Next.js, 3 threads</button>
