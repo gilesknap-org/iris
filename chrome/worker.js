@@ -74,6 +74,12 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   if (dialogue?.target.tabId === tabId) clearDialogue();
 });
 let pending;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.autoSend?.newValue === false && pending) {
+    interruptSend("auto-send disabled");
+    status("OK", "Draft kept. Auto-send disabled");
+  }
+});
 
 function draftFeedback(reason, action) {
   if (action === "erase" && ["focus changed", "caret changed"].includes(reason))
@@ -213,8 +219,45 @@ function toggle() {
       "disconnected",
     );
   });
+  async function countdown(target, active, log) {
+    const context = { active, target: target.target };
+    if (log) log.entry.stage = "send";
+    status(
+      "2s",
+      "Sending in two seconds. To keep the draft, say Hold on, Cancel send or Wait, or press Escape.",
+    );
+    setTimeout(() => {
+      if (active() && pending === target)
+        status(
+          "1s",
+          "Sending in one second. To keep the draft, say Hold on, Cancel send or Wait, or press Escape.",
+        );
+    }, 1000);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const enabled =
+      (await chrome.storage.local.get("autoSend")).autoSend !== false;
+    if (!active() || pending !== target)
+      return log?.finish(
+        "cancelled",
+        "Countdown stopped. " + (target.stopped || "speech detected"),
+      );
+    pending = null;
+    const reason = !enabled
+      ? "auto-send disabled"
+      : await finishDraft(target, "send", active);
+    if (target.used && retained === target) retained = null;
+    if (reason === unknownDelivery) {
+      if (!active()) return log?.finish("delivery unknown", reason);
+      return feedback("?", reason, context, log, "delivery unknown");
+    }
+    const result = reason ? draftFeedback(reason, "countdown") : enterDispatched;
+    const outcome = reason ? "cancelled" : "completed";
+    if (active()) return feedback("OK", result, context, log, outcome);
+    log?.finish(outcome, result);
+  }
+
   let revision = 0;
-  let editor;
+  let editor, insertion;
   let retained;
   let interrupted = false;
   let answering;
@@ -241,6 +284,8 @@ function toggle() {
       const current = ++revision;
       const active = () => listener === port && current === revision;
       if (speaking) {
+        // A second onset without a result cannot complete the first utterance.
+        if (editor) interruptSend("missing recognition");
         replyStart = speechStart ?? Date.now();
         teaching =
           replyStart <= Math.max(learningClosed, promptEnded, readingUntil)
@@ -267,19 +312,44 @@ function toggle() {
           !!pending ||
           (performance.now() - lastInsertion < 2000 && lastInsertion > 0);
         lastInsertion = 0;
-        interruptSend("speech detected");
         editor = captureEditor(speechStart);
         return status("MIC", "Hearing speech…", "#3846b5");
       }
       // Explicit “dictate …” has no phrase and keeps its literal text.
-      if (
+      const filler =
         unmatched &&
         phrase &&
-        /^[\s\p{P}]*(?:mm|umm?|ah|hmm)[\s\p{P}]*$/iu.test(transcript)
-      ) {
-        // Keep the send interrupted and restore any paused choice deadline.
+        /^[\s\p{P}]*(?:mm|umm?|ah|hmm)[\s\p{P}]*$/iu.test(transcript);
+      const start = editor;
+      editor = null;
+      const paused = pending;
+      const resume = paused && start && (filler || (unmatched && transcript === ""));
+      if (!resume) interruptSend("speech detected");
+      // Recognition can finish before Chrome returns the insertion result.
+      // Wait for it to establish both eligibility and continuation ownership.
+      if (insertion) {
+        await insertion.catch(() => {});
+        if (!active()) return;
+      }
+      if (resume) {
+        const captured = await start;
+        if (!active()) return;
+        const log = logEntry(transcript);
+        const same = captured.mode === "editable" &&
+          captured.target.documentIds[0] === paused.target.documentIds[0];
+        const reason = same && pending === paused
+          ? await finishDraft(paused, "resume", active)
+          : "draft unavailable";
+        if (!active()) return log?.finish("superseded", "New speech");
+        if (!reason && pending === paused) return countdown(paused, active, log);
+        interruptSend(reason);
+        status("ON", "Listening");
+        return log?.finish("cancelled", "Draft kept. " + (reason || paused.stopped));
+      }
+      if (filler) {
+        // Restore any paused choice deadline.
         if (choosing && choosing === dialogue) offerDialogue(choosing);
-        teaching = choosing = answering = editor = null;
+        teaching = choosing = answering = null;
         return status("ON", "Listening");
       }
       if ((teaching || learning) && awake === undefined && !ready) {
@@ -302,7 +372,6 @@ function toggle() {
       }
       teaching = null;
       if (answering || confirmation) {
-        editor = null;
         const prompt = answering;
         answering = null;
         if (awake === undefined && !ready) {
@@ -323,8 +392,6 @@ function toggle() {
       }
       const menu = choosing || dialogue;
       choosing = null;
-      const start = editor;
-      editor = null;
       standby = awake === false;
       if (standby || ready || awake) {
         cancelLearning();
@@ -463,7 +530,9 @@ function toggle() {
         );
       if (interrupted && !transcript) {
         status("ON", "Listening");
-        return log?.finish("cancelled", "Empty follow-up. Draft kept");
+        return log?.finish("cancelled", transcript === ""
+          ? "Empty follow-up. Draft kept"
+          : "Missing recognition. Draft kept");
       }
       if (/^(press|hit) enter$/.test(phrase)) draft = "now";
       // Addressed controls arrive as phrases. Only accept holds this way.
@@ -712,7 +781,8 @@ function toggle() {
             await chrome.storage.local.get("autoSend");
           if (!active()) return superseded();
           lastInsertion = performance.now();
-          const [insert] = await chrome.scripting.executeScript({
+          if (autoSend) pending = target;
+          insertion = chrome.scripting.executeScript({
             target: target.target,
             func: editorAction,
             args: [
@@ -726,6 +796,14 @@ function toggle() {
               target.usingLearned,
             ],
           });
+          let insert;
+          try {
+            [insert] = await insertion;
+          } finally {
+            insertion = null;
+            if (pending === target && insert?.result?.status !== "pending")
+              interruptSend("insertion did not schedule Enter");
+          }
           const statusCode = insert?.result?.status ?? insert?.result;
           const schedule = {
             pending: "Enter scheduled",
@@ -773,40 +851,8 @@ function toggle() {
             retained = target;
           }
           if (statusCode === "pending") {
-            if (log) log.entry.stage = "send";
-            if (!active()) return superseded();
-            pending = target;
-            status(
-              "2s",
-              "Sending in two seconds. To keep the draft, say Hold on, Cancel send or Wait, or press Escape.",
-            );
-            setTimeout(() => {
-              if (active() && pending === target)
-                status(
-                  "1s",
-                  "Sending in one second. To keep the draft, say Hold on, Cancel send or Wait, or press Escape.",
-                );
-            }, 1000);
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-            const enabled =
-              (await chrome.storage.local.get("autoSend")).autoSend !== false;
-            if (pending !== target)
-              return log?.finish(
-                "cancelled",
-                "Countdown stopped. " + target.stopped,
-              );
-            pending = null;
-            const reason = !enabled
-              ? "auto-send disabled"
-              : !active()
-                ? "send interrupted"
-                : await finishDraft(target, "send", active);
-            if (target.used && retained === target) retained = null;
-            if (reason === unknownDelivery) {
-              if (!active()) return log?.finish("delivery unknown", reason);
-              return feedback("?", reason, context, log, "delivery unknown");
-            }
-            result = reason ? draftFeedback(reason, "countdown") : enterDispatched;
+            if (!active() || pending !== target) return superseded();
+            return countdown(target, active, log);
           } else result = "Inserted dictation. " + schedule;
         } else {
           if (unmatched || !command)

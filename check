@@ -585,6 +585,57 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("begin:", "MIC")
         wait(lambda: worker.evaluate("globalThis.captured"), "speech onset capture")
 
+    def resume_send(editor):
+        editor.fill("")
+        editor.press("End")
+        before = delivered
+        # Delay only the insertion reply, after the page has armed the draft.
+        worker.evaluate("""() => {
+            const execute = chrome.scripting.executeScript;
+            globalThis.releaseInsert = null;
+            chrome.scripting.executeScript = async opts => {
+                const result = await execute(opts);
+                if (opts.func === editorAction && opts.args[1]?.transcript) {
+                    chrome.scripting.executeScript = execute;
+                    await new Promise(resolve => globalThis.releaseInsert = resolve);
+                }
+                return result;
+            };
+        }""")
+        phrase("first part", "MIC")
+        wait(lambda: worker.evaluate("!!releaseInsert"), "inserted draft")
+        begin_speech()
+        worker.evaluate("""() => {
+            listener.onMessage.addListener(function release(message) {
+                if (message.transcript !== "") return;
+                listener.onMessage.removeListener(release);
+                releaseInsert();
+            });
+        }""")
+        phrase("finish:", "2s")
+        badge("1s")
+        begin_speech()
+        page.wait_for_timeout(2100)
+        relay_keys()
+        assert delivered == before
+        phrase("finish:Hmm.", "2s")
+        badge("1s")
+        start = time.monotonic()
+        phrase("", "2s")
+        badge("1s")
+        badge("OK")
+        assert time.monotonic() - start >= 2 and delivered == before + 1
+        phrase("um", "ON")
+        editor.fill("")
+        editor.press("End")
+        phrase("first part", "2s")
+        phrase("", "2s")
+        phrase("more words", "2s")
+        assert editor.evaluate("el => el.value ?? el.innerText") == "first part more words"
+        badge("OK")
+        assert delivered == before + 2
+        editor.fill("")
+
     def overlap(editor):
         # Let the last manual keystrokes land after the speech capture but
         # before transcription, including the boundary with a pending send.
@@ -1335,10 +1386,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
     rich.fill("")
     phrase("keep this draft", "2s")
     for sound in ["Um", "“UM!”", "Mm.", "UMM…", "ah!", "HMM", "Hmm.", "hmm", "“Hmm?”"]:
-        phrase(sound, "ON")
+        phrase(sound, "2s")
+    page.keyboard.press("Escape")
+    badge("OK")
+    phrase("um", "ON")
     page.wait_for_timeout(2100)
+    relay_keys()
     if rich.inner_text() != "keep this draft" or page.evaluate("sent") != delays:
-        raise SystemExit("Standalone mumble changed or sent the draft")
+        raise SystemExit("Escape failed to stop the restarted countdown")
     rich.fill("")
     for sound in ("um", "hmm"):
         phrase("dictate " + sound, "2s")
@@ -1352,6 +1407,35 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if rich.inner_text() != words:
             raise SystemExit(f"Lost literal dictation from {words!r}: {rich.inner_text()!r}")
         rich.fill("")
+    before = delivered
+    for stop in ("escape", "focus", "edit", "disable", "missing", "hold on", "wait", "cancel send"):
+        rich.fill("")
+        rich.press("End")
+        phrase("kept draft", "2s")
+        begin_speech()
+        if stop in ("hold on", "wait", "cancel send"):
+            phrase("finish:" + stop)
+        else:
+            if stop == "escape":
+                page.keyboard.press("Escape")
+            elif stop == "focus":
+                page.locator("textarea").focus()
+                rich.focus()
+            elif stop == "edit":
+                page.keyboard.type(" changed")
+            elif stop == "disable":
+                worker.evaluate("chrome.storage.local.set({autoSend:false})")
+                worker.evaluate("chrome.storage.local.set({autoSend:true})")
+            elif stop == "missing":
+                # Another onset without a completed result must retire the send.
+                begin_speech()
+            phrase("finish:", "?" if stop == "missing" else "ON")
+        phrase("um", "ON")
+        assert worker.evaluate("!pending")
+    page.wait_for_timeout(2100)
+    relay_keys()
+    assert delivered == before
+    resume_send(rich)
     overlap(rich)
     page.evaluate("""() => {
         document.body.insertAdjacentHTML("beforeend", '<output id="skills"></output>');
@@ -1366,6 +1450,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         document.querySelector("#skills").remove();
     }""")
     check_covered_editor(rich)
+    sent_before = len(page.evaluate("sent"))
     rich.focus()
     page.evaluate("""() => {
       const popup = document.createElement("div");
@@ -1376,7 +1461,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     }""")
     phrase("fictional opening", "2s")
     badge("OK")
-    if len(page.evaluate("sent")) != 3:
+    if len(page.evaluate("sent")) != sent_before + 1:
         raise SystemExit("Hidden listbox blocked Enter")
     rich.fill("")
     phrase("fictional opening", "2s")
@@ -1385,7 +1470,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         getSelection().collapse(el.firstChild, el.firstChild.length);
     }""")
     badge("OK")
-    if len(page.evaluate("sent")) != 4:
+    if len(page.evaluate("sent")) != sent_before + 2:
         raise SystemExit("Equivalent caret after render blocked Enter")
     for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on"):
         rich.fill("")
@@ -1393,11 +1478,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase(hold)
         assert "Draft kept" in worker.evaluate("chrome.action.getTitle({})"), hold
         page.wait_for_timeout(2100)
-        if rich.inner_text() != "fictional opening" or len(page.evaluate("sent")) != 4:
+        if rich.inner_text() != "fictional opening" or len(page.evaluate("sent")) != sent_before + 2:
             raise SystemExit(f"{hold} failed to keep the draft unsent")
     phrase("send it")
     phrase("send it", "?")
-    if len(page.evaluate("sent")) != 5:
+    if len(page.evaluate("sent")) != sent_before + 3:
         raise SystemExit("Held draft must send once")
     notes = page.locator("textarea")
     notes.fill("")
@@ -2521,6 +2606,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")
     check_fallback(page.locator("button").first)
+    resume_send(page.locator("textarea"))
     overlap(page.locator("textarea"))
     check_spoken_prefixes(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))

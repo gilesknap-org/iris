@@ -644,7 +644,7 @@ function editorAction(
   // Highlight the actual destination without changing page styles or focus.
   const outline = { outline: "3px solid #126451", outlineOffset: "-3px" };
   const highlight = armed ? el.animate([outline, outline], 2000) : null;
-  const started = performance.now();
+  let started = performance.now();
   const draft = {
     id,
     el,
@@ -721,8 +721,13 @@ function editorAction(
         draft.cancel("draft removed");
         return document.execCommand("delete") || "deletion rejected";
       }
-      if (action === "send" && (!armed || draft.paused))
+      if (["send", "resume"].includes(action) && (!armed || draft.paused))
         return draft.paused || "existing text";
+      if (action === "resume") {
+        started = performance.now();
+        highlight.play();
+        return true;
+      }
       const elapsed = performance.now() - started;
       if (action === "send" && (elapsed < 2000 || elapsed > 3000))
         return "outside countdown window";
@@ -831,7 +836,7 @@ async function finishDraft(target, action, active, token) {
     return "document verification failed";
   }
   if (result !== true) return result || "document verification failed";
-  if (action === "erase") return;
+  if (action === "erase" || action === "resume") return;
   const release = () =>
     chrome.scripting.executeScript({
       target: target.target,
