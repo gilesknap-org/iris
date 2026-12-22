@@ -136,6 +136,115 @@ class VocabularyTest(unittest.TestCase):
         with self.assertRaises(Conflict):
             changed.resolve("browse catalog", **dict(LIBRARY, application=""))
 
+    def test_shared_intent_with_different_local_commands(self):
+        with closing(sqlite3.connect(navigation.PACK)) as db, db:
+            db.execute("UPDATE routes SET command='show catalog' WHERE origin=?",
+                       (GARDEN["origin"],))
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        self.store.learn("display catalog", "show catalog", **GARDEN)
+        restarted = Vocabulary(self.path, BUILTINS)
+        self.assertEqual(restarted.resolve("display catalog", **GARDEN),
+                         Match("catalog", "show catalog", MENU))
+        self.assertEqual(restarted.resolve("display catalog", **LIBRARY),
+                         Match("catalog", "open catalog", DRAWER))
+        for scope in [dict(GARDEN, application=""), dict(LIBRARY, application="Nursery")]:
+            self.assertIsNone(restarted.resolve("display catalog", **scope))
+
+        navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=DRAWER))
+        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+            db.execute("UPDATE routes SET enabled=0 WHERE command='show catalog'")
+        self.assertIsNone(restarted.resolve("display catalog", **GARDEN))
+
+    def test_personal_repair_overrides_other_pack_wording(self):
+        with closing(sqlite3.connect(navigation.PACK)) as db, db:
+            navigation.write(db, GARDEN["origin"], GARDEN["application"],
+                             "show catalog", "catalog", MENU)
+        self.store.learn("display catalog", "open catalog", **GARDEN)
+        navigation.request(dict(GARDEN, command="open catalog", intent="catalog", save=DRAWER))
+        self.assertEqual(self.store.resolve("display catalog", **GARDEN).steps, DRAWER)
+        self.store.learn("view catalog", "open catalog", **GARDEN)
+        self.assertEqual(self.store.resolve("view catalog", **GARDEN).steps, DRAWER)
+
+    def test_original_wording_has_another_local_meaning(self):
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        navigation.request(dict(GARDEN, command="open catalog", intent="orders", save=DRAWER))
+        navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=MENU))
+        self.store.learn("display catalog", "show catalog", **GARDEN)
+        self.assertEqual(self.store.resolve("display catalog", **GARDEN),
+                         Match("catalog", "show catalog", MENU))
+
+    def test_disabled_route_and_retired_builtin(self):
+        self.store.learn("tab forward", "next tab", **LIBRARY)
+        navigation.request(dict(GARDEN, command="next tab", intent="catalog", save=DRAWER))
+        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+            db.execute("UPDATE routes SET enabled=0 WHERE command='next tab'")
+        self.assertEqual(self.store.resolve("tab forward", **GARDEN),
+                         Match("tab.next", "next tab"))
+        navigation.request(dict(LIBRARY, command="tab forward", intent="catalog", save=MENU))
+        with self.assertRaises(Conflict):
+            self.store.resolve("tab forward", **LIBRARY)
+        self.assertEqual(Vocabulary(self.path, {}).resolve("tab forward", **LIBRARY),
+                         Match("catalog", "tab forward", MENU))
+
+    def test_equivalent_steps_and_ambiguous_implementations(self):
+        navigation.request(dict(GARDEN, command="open catalog", intent="catalog", save=MENU))
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=MENU))
+        self.store.learn("display catalog", "show catalog", **GARDEN)
+        self.assertEqual(self.store.resolve("display catalog", **GARDEN).steps, MENU)
+        navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=DRAWER))
+        with self.assertRaises(Conflict):
+            self.store.resolve("display catalog", **GARDEN)
+        with self.assertRaises(Conflict):
+            self.store.learn("view catalog", "show catalog", **GARDEN)
+        self.assertIsNone(self.store.resolve("view catalog", **GARDEN))
+        self.assertEqual(self.store.resolve("show catalog", **GARDEN).steps, DRAWER)
+
+    def test_disabled_original_blocks_other_wording(self):
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+            db.execute("UPDATE routes SET enabled=0")
+        navigation.request(dict(LIBRARY, command="show catalog", intent="catalog", save=DRAWER))
+        self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
+        with self.assertRaises(Conflict):
+            self.store.learn("display catalog", "show catalog", **LIBRARY)
+
+    def test_builtin_wording_stays_within_kind(self):
+        self.store.learn("tab forward", "next tab", **LIBRARY)
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        changed = Vocabulary(self.path, {"advance tab": "tab.next", "list items": "catalog"})
+        changed.learn("tab forward", "advance tab", **GARDEN)
+        self.assertEqual(changed.resolve("tab forward", **GARDEN),
+                         Match("tab.next", "advance tab"))
+        other = dict(GARDEN, application="Shop")
+        self.assertIsNone(changed.resolve("display catalog", **other))
+        navigation.request(dict(other, command="advance", intent="tab.next", save=MENU))
+        self.assertIsNone(Vocabulary(self.path, {}).resolve("tab forward", **other))
+
+    def test_alias_schema_versions(self):
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (1,))
+            db.execute("PRAGMA user_version = 0")
+        reopened = Vocabulary(self.path, BUILTINS)
+        self.assertEqual(reopened.resolve("display catalog", **LIBRARY).steps, DRAWER)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (1,))
+            db.execute("PRAGMA user_version = 2")
+        with self.assertRaises(ValueError):
+            Vocabulary(self.path, BUILTINS)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
+
+    def test_unrecognized_unversioned_store_is_untouched(self):
+        other = self.path.with_name("other.db")
+        with closing(sqlite3.connect(other)) as db:
+            db.execute("CREATE TABLE aliases (phrase TEXT PRIMARY KEY)")
+        before = other.read_bytes()
+        with self.assertRaises(ValueError):
+            Vocabulary(other, BUILTINS)
+        self.assertEqual(other.read_bytes(), before)
+
     def test_no_in_place_migration(self):
         for path in (navigation.PERSONAL, navigation.PACK):
             with self.assertRaises(ValueError):

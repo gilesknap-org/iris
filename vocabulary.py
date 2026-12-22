@@ -2,10 +2,11 @@
 
 Supply the complete set of eligible, fixed built-in commands as command -> intent.
 An intent identifies a specific action including its arguments. The canonical
-command selects its implementation. Only register trusted equivalent wording.
+command records the original wording. Only register trusted equivalent wording.
 This store cannot judge semantic equivalence or grant execution permission.
 """
 
+import json
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
@@ -21,6 +22,10 @@ class Match:
     # None selects the built-in handler. Route steps are for this lookup only.
     steps: list | None = None
 
+    @property
+    def meaning(self):
+        return self.intent, self.steps is None
+
 
 class Conflict(ValueError):
     """A phrase has conflicting meanings. Stop and clarify."""
@@ -33,25 +38,26 @@ def _words(text):
     return words
 
 
-def _reserved_route(command, *, scope=None, equivalent_intent=None):
-    # New shared aliases must not collide with any existing route. During
-    # lookup only the current scope can block an alias, even if disabled.
-    query = "SELECT 1 FROM routes WHERE command=?"
-    params = [command]
-    if scope is not None:
-        query += " AND origin=? AND application=?"
-        params.extend(scope)
-    if equivalent_intent is not None:
-        query += " AND (intent<>? OR enabled=0)"
-        params.append(equivalent_intent)
+def _routes(where, params):
     for path in (navigation.PERSONAL, navigation.PACK):
         if path.exists():
             with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
                 if db.execute("PRAGMA user_version").fetchone()[0] != 1:
                     raise ValueError("Unsupported navigation database")
-                if db.execute(query, params).fetchone():
-                    return True
-    return False
+                for row in db.execute(
+                    "SELECT command, intent, steps, enabled FROM routes WHERE " + where, params
+                ):
+                    yield (*row, path == navigation.PERSONAL)
+
+
+def _local_routes(origin, application):
+    routes = {}
+    for command, intent, steps, enabled, personal in _routes(
+        "origin=? AND application=?", (origin, application)
+    ):
+        # A personal row shadows the pack even when disabled.
+        routes.setdefault(command, (intent, steps, personal) if enabled else None)
+    return routes
 
 
 class Vocabulary:
@@ -68,24 +74,35 @@ class Vocabulary:
         if not self.path.exists():
             self.path.touch(mode=0o600, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db:
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS aliases (
-                    phrase TEXT PRIMARY KEY, command TEXT NOT NULL,
-                    intent TEXT NOT NULL, builtin INTEGER NOT NULL
-                ) WITHOUT ROWID
-            """)
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1):
+                raise ValueError("Unsupported vocabulary database")
+            if not version and not db.execute("SELECT 1 FROM sqlite_master").fetchone():
+                db.execute("""
+                    CREATE TABLE aliases (
+                        phrase TEXT PRIMARY KEY, command TEXT NOT NULL,
+                        intent TEXT NOT NULL, builtin INTEGER NOT NULL
+                    ) WITHOUT ROWID
+                """)
+            # The original unversioned store has the same four columns.
+            columns = [row[1] for row in db.execute("PRAGMA table_info(aliases)")]
+            if columns != ["phrase", "command", "intent", "builtin"]:
+                raise ValueError("Invalid vocabulary database")
+            if not version:
+                db.execute("PRAGMA user_version = 1")
 
-    def _direct(self, command, origin, application):
-        route = navigation.request(dict(command=command, origin=origin,
-                                        application=application))
+    def _direct(self, command, routes):
+        route = routes.get(command)
         if command in self.builtins:
             if route:
                 raise Conflict("Both a built-in and a route match")
             return Match(self.builtins[command], command)
         if route:
-            if not isinstance(route["steps"], list):
+            intent, encoded, _ = route
+            steps = json.loads(encoded)
+            if not isinstance(steps, list):
                 raise ValueError("Invalid route steps")
-            return Match(route["intent"], command, route["steps"])
+            return Match(intent, command, steps)
         return None
 
     def learn(self, phrase, command, *, origin, application):
@@ -93,23 +110,27 @@ class Vocabulary:
         phrase, command = _words(phrase), _words(command)
         if phrase == command:
             raise Conflict("An alias cannot point to itself")
-        target = self._direct(command, origin, application)
+        routes = _local_routes(origin, application)
+        target = self._direct(command, routes)
         if target is None:
             raise ValueError("No direct implementation here")
+        meaning = target.meaning
         with closing(sqlite3.connect(self.path)) as db, db:
-            binding = (command, target.intent, target.steps is None)
-            if self._alias(db, phrase) == binding or phrase in self.builtins:
-                current = self.resolve(phrase, origin=origin, application=application)
-                if current and current.intent == target.intent and (
-                    (current.steps is None) == (target.steps is None)
-                ):
-                    return
+            existing = self._alias(db, phrase)
+            if existing and existing[1:] != meaning:
+                raise Conflict("Phrase already has another meaning")
+            binding = (command, *meaning)
+            current = self._resolve(phrase, existing or binding, routes)
+            if not current or current.meaning != meaning:
                 raise Conflict("Phrase unavailable or has another meaning")
-            if _reserved_route(phrase, equivalent_intent=target.intent if target.steps is not None else None):
-                raise Conflict("Phrase already names a route")
+            if existing or phrase in self.builtins:
+                return
+            for _, intent, _, enabled, _ in _routes("command=?", (phrase,)):
+                if not enabled or (intent, False) != meaning:
+                    raise Conflict("Phrase already names a route")
             db.execute("INSERT OR IGNORE INTO aliases VALUES (?, ?, ?, ?)",
                        (phrase, *binding))
-            if self._alias(db, phrase) != binding:
+            if self._alias(db, phrase)[1:] != meaning:
                 raise Conflict("Phrase already has another meaning")
 
     @staticmethod
@@ -123,17 +144,46 @@ class Vocabulary:
         phrase = _words(phrase)
         with closing(sqlite3.connect(self.path)) as db:
             alias = self._alias(db, phrase)
+        return self._resolve(phrase, alias, _local_routes(origin, application))
+
+    def _resolve(self, phrase, alias, routes):
+        direct = self._direct(phrase, routes)
         if alias is None:
-            return self._direct(phrase, origin, application)
+            return direct
         command, intent, builtin = alias
-        target = self._direct(command, origin, application)
-        if target and (target.intent != intent or (target.steps is None) != builtin):
+        target = self._direct(command, routes)
+        if (not target and command in routes) or (not direct and phrase in routes):
+            return None
+        if builtin:
+            if target and target.meaning != alias[1:]:
+                raise Conflict("Command meaning changed")
+            if not target:
+                for name, action in self.builtins.items():
+                    if action == intent:
+                        target = self._direct(name, routes)
+                        break
+            if direct and (target or direct.steps is None) and direct.meaning != alias[1:]:
+                raise Conflict("Learned phrase conflicts with a direct command")
+            return direct or target
+
+        if target and target.steps is None:
             raise Conflict("Command meaning changed")
-        if phrase in self.builtins or _reserved_route(phrase, scope=(origin, application)):
-            direct = self._direct(phrase, origin, application)
-            if direct is None or (target is None and phrase not in self.builtins):
-                return direct
-            if direct.intent == intent and (direct.steps is None) == builtin:
-                return direct
+        if direct and direct.meaning == alias[1:]:
+            return direct
+
+        # A repaired personal route supersedes other wording from the pack.
+        candidates = {name: route for name, route in routes.items()
+                      if route and route[0] == intent}
+        personal = [name for name, route in candidates.items() if route[2]]
+        names = personal or list(candidates)
+        if not names:
+            if target or (direct and direct.steps is None):
+                raise Conflict("Command meaning changed")
+            return direct
+        if direct:
             raise Conflict("Learned phrase conflicts with a direct command")
-        return target
+        selected = self._direct(command if command in names else names[0], routes)
+        for name in names:
+            if name != selected.command and self._direct(name, routes).steps != selected.steps:
+                raise Conflict("Multiple implementations for this intent")
+        return selected
