@@ -1,6 +1,11 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
-function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
+function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual) {
+  const interrupted = (error) => ({ error, category: "page-interrupted" });
+  if (reply && document.hidden)
+    return interrupted("Page hidden. Return to the tab and repeat the request.");
+  if (reply && !document.hasFocus())
+    return interrupted("Page lost focus. Refocus it and repeat the request.");
   if (
     !document.hasFocus() ||
     document.hidden ||
@@ -9,9 +14,23 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     return;
   const state = (globalThis.irisPage ||= {});
   const all = (root, selector) => Array.from(root.querySelectorAll(selector));
+  const parent = (el) => el.assignedSlot || el.parentElement || el.getRootNode().host;
+  // Follow the composed tree, including light DOM assigned to a shadow slot.
+  function contains(ancestor, node) {
+    for (; node; node = parent(node)) if (node === ancestor) return true;
+    return false;
+  }
+  function closest(el, selector) {
+    for (; el; el = parent(el)) if (el.matches(selector)) return el;
+    return null;
+  }
+  const roots = [document];
+  for (const tree of roots)
+    for (const el of all(tree, "*"))
+      if (el.shadowRoot) roots.push(el.shadowRoot);
   const rendered = (el) =>
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-    !el.closest("[inert],[hidden],[aria-hidden=true]");
+    !closest(el, "[inert],[hidden],[aria-hidden=true]");
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     return (
@@ -24,15 +43,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       rendered(el)
     );
   };
-  const hit = (el, r) =>
-    el.contains(
-      document
-        .elementsFromPoint(
-          (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
-          (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2,
-        )
-        .find((node) => node !== state.guide?.host),
-    );
+  function atPoint(x, y) {
+    const top = (tree) => tree.elementsFromPoint(x, y).find((el) => el !== state.guide?.host);
+    let node = top(document);
+    while (node?.shadowRoot) {
+      // A slotted text hit can retarget elementFromPoint to the host.
+      const child = top(node.shadowRoot);
+      if (!child || child.getRootNode() !== node.shadowRoot) break;
+      node = child;
+    }
+    return node;
+  }
+  const hit = (el, r) => contains(el, atPoint(
+    (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
+    (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2,
+  ));
   function scrollArea(el, word, fraction = 0.75, behavior = "auto") {
     if (word === "scroll to top" || word === "scroll to bottom") {
       el.scrollTo({
@@ -47,16 +72,32 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
   }
   const isScroll = (word) => /^scroll (up|down|to top|to bottom)$/.test(word);
-  if (state.guide && command !== "guide refresh") {
+  if (state.guide && command !== "guide refresh" && id !== "guide select") {
     state.guide.render(command);
     return { text: "Help", keepNotice: true };
   }
   const previous = state.notice;
   const position = (word) =>
     ["first", "second", "third", "fourth", "fifth"].indexOf(word);
-  let selectedChoice;
-  const ordinal = command.match(
-    /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/,
+  function choiceIndex(words) {
+    const number = words.replace(/^(?:number |option )/, "");
+    const names = "one two three four five six seven eight nine ten".split(
+      " ",
+    );
+    const ordinals =
+      "first second third fourth fifth sixth seventh eighth ninth tenth".split(
+        " ",
+      );
+    return /^\d+$/.test(number)
+      ? Number(number) - 1
+      : Math.max(
+          names.indexOf(number),
+          ordinals.indexOf(number.replace(/^the /, "").replace(/ one$/, "")),
+        );
+  }
+  let selectedChoice, choiceNumber;
+  let ordinal = /^(?:the )?(first|second|third|fourth|fifth)(?: one)?$/.test(
+    command,
   );
   if (id === "response") {
     const response = state.response;
@@ -66,9 +107,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       scrollArea(response.box, command);
       return { text: command, keepNotice: true };
     }
-    if (!ordinal || !response.choice?.keys[position(ordinal[1])])
+    // A spoken prefix is part of the reply, never a new navigation verb.
+    command = command.replace(/^switch to /, "");
+    choiceNumber = choiceIndex(command);
+    if (!response.choice?.keys[choiceNumber])
       return response.render(command);
     selectedChoice = response.choice;
+    ordinal = true;
     response.close();
   }
   if (
@@ -81,18 +126,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   }
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
   if (id !== "route") previous?.remove();
-  const overlays = all(
-    document,
+  const overlays = roots.flatMap((tree) => all(
+    tree,
     "dialog[open],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[aria-modal=true],:popover-open",
-  ).filter(
+  )).filter(
     (el) =>
       el !== state.learning?.host &&
       el !== state.guide?.host &&
       el !== state.hints?.host &&
       visible(el),
   );
+  let focus = document.activeElement;
+  while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
   const root =
-    overlays.findLast((el) => el.contains(document.activeElement)) ||
+    overlays.findLast((el) => contains(el, focus)) ||
     overlays.at(-1) ||
     document.body;
   const blocked = (category, error) => ({ category, error });
@@ -108,10 +155,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     (pane?.id !== id ||
       pane.root !== root ||
       pane.url !== location.href ||
-      pane.focus !== document.activeElement ||
-      !root.contains(pane.trigger) ||
+      pane.focus !== focus ||
+      !contains(root, pane.trigger) ||
       pane.trigger.getAttribute("aria-controls") !== pane.container.id ||
-      document.getElementById(pane.container.id) !== pane.container ||
+      pane.trigger.getRootNode().getElementById(pane.container.id) !== pane.container ||
       !visible(pane.container) ||
       !visible(pane.trigger) ||
       !pane.trigger.matches("[aria-expanded=true],[aria-pressed=true]"))
@@ -141,7 +188,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
 
   // Filter before clipping. Never inspect field values, code blocks or URLs for model context.
   const sensitive =
-    /(password|passphrase|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|seed phrase|cookie\s*[:=]|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|https?:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,})/i;
+    /(password|passphrase|pass[ -]?code|security.code|\b(cvv|otp)\b|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|seed phrase|cookie\s*[:=]|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|https?:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,})/i;
   const excluded =
     "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],pre,code,kbd,samp,script,style,[autocomplete],form:has(input[type=password])";
   const clean = (s) => s?.replace(/\s+/g, " ").trim() || "";
@@ -161,11 +208,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading]";
   const text = new Map();
   const visibleText = new WeakSet();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  function* textNodes() {
+    for (const scope of roots) {
+      const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode());) yield node;
+    }
+  }
   const tainted = new Set();
-  for (let node; (node = walker.nextNode());) {
-    const el = node.parentElement;
-    if (!node.data.trim() || el.closest(excluded) || !visible(el)) continue;
+  for (const node of textNodes()) {
+    if (!node.data.trim() || !contains(root, node)) continue;
+    const origin = parent(node);
+    // A slot has no layout box. Test its painted text against the enclosing
+    // control while retaining the slot's own visibility and exclusions.
+    const el = closest(origin, ":not(slot)");
+    if (!el || closest(origin, excluded) || !visible(el) ||
+        closest(origin, "[inert],[hidden],[aria-hidden=true]")) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const lines = [...range.getClientRects()];
@@ -183,9 +240,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       continue;
     visibleText.add(node);
     const owner =
-      el.closest(controls + "," + headings + ",[role=status],p,dt,dd") || el;
+      closest(el, controls + "," + headings + ",[role=status],p,dt,dd") || el;
     if (sensitive.test(node.data))
-      tainted.add(el.closest("p,li,tr,dl,label,div,section") || owner);
+      tainted.add(closest(el, "p,li,tr,dl,label,div,section") || owner);
     text.set(owner, clean((text.get(owner) || "") + " " + node.data));
   }
   // Never assemble a partial accessible name from the visible subset of
@@ -195,7 +252,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     if (!ids) return "";
     const parts = [];
     for (const id of ids.split(/\s+/)) {
-      const node = document.getElementById(id);
+      const node = el.getRootNode().getElementById(id);
       if (!node || privateNode(node)) return null;
       const descendants = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
       const words = [];
@@ -236,7 +293,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const unsafeReference = (el) => {
     const words = [];
     for (const id of clean(el.getAttribute("aria-labelledby")).split(/\s+/)) {
-      const node = document.getElementById(id);
+      const node = el.getRootNode().getElementById(id);
       if (!node) continue;
       if (
         danger.test(norm(node.textContent)) ||
@@ -258,7 +315,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       .replace(/\bpress (?:esc|escape) to cancel(?=[.!?]|$)/gi, "");
   };
   const privateNode = (el) => {
-    for (let p = el; p; p = p.parentElement) if (tainted.has(p)) return true;
+    for (let p = el; p; p = parent(p)) if (tainted.has(p)) return true;
     return false;
   };
   const closesPane = (value) => /^(hide|collapse)( |$)/.test(norm(value));
@@ -271,7 +328,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const panel = /^(?:(?:[a-z0-9]+) ){0,3}(?:panel|sidebar|drawer)$/;
   const theme = /^(?:dark|light) (?:mode|theme)$/;
   let target = command.replace(
-    /^(?:open|show|switch(?: \w+)? to|go to|click|view|select|toggle|expand|turn on|turn off) (?:the )?/,
+    /^(?:open|show|switch(?: \w+)? to|go to|click|view|choose|select|toggle|expand|turn on|turn off) (?:the )?/,
     "",
   );
   if (/^add /.test(command))
@@ -288,9 +345,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const opening =
     !hintScan &&
     (!!followup ||
-      /^(open|show|expand|switch to|view|select|go to) /.test(command));
+      /^(open|show|expand|switch to|view|choose|select|go to) /.test(command));
   const controlled = (el) =>
-    document.getElementById(el.getAttribute("aria-controls") || "");
+    el.getRootNode().getElementById(el.getAttribute("aria-controls") || "");
   const isPanel = (el) =>
     el?.matches(panelRoles) ||
     (el?.matches(namedSection) &&
@@ -327,14 +384,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const pairedView = (el, caption) =>
     el.matches("button,[role=button]") &&
     el.matches("[aria-pressed=true],[aria-pressed=false]") &&
-    !el.closest("a,form,[role=switch],[aria-checked]") &&
+    !closest(el, "a,form,[role=switch],[aria-checked]") &&
     !el.hasAttribute("aria-haspopup") &&
-    Array.from(el.parentElement.children).some(
+    Array.from(el.parentNode.children).some(
       (other) =>
         other !== el &&
         other.matches("button,[role=button]") &&
         visible(other) &&
-        !other.closest(excluded) &&
+        !closest(other, excluded) &&
         !privateNode(other) &&
         norm(label(other)) === "close " + norm(caption),
     );
@@ -343,9 +400,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
   const chooser = (el) =>
     el.matches("button,[role=button]") &&
     el.matches("[aria-haspopup=menu],[aria-haspopup=true]") &&
-    !el.closest("a,form,:disabled,[aria-disabled=true]") &&
+    !closest(el, "a,form,:disabled,[aria-disabled=true]") &&
     visible(el) &&
-    namedPane(el.closest(paneLandmarks)) &&
+    namedPane(closest(el, paneLandmarks)) &&
     /^(add|choose|select|open|show|switch to) (?:a |an |the )?(?:panel |pane )?(?:surface|tab|view)s?$/.test(
       norm(label(el) || (id === "route" && el.innerText) || ""),
     );
@@ -356,12 +413,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     : [];
   const viewMenu = menuTriggers.length === 1;
   const viewStrips = new Set();
+  const scope = dialogue?.scope || (dialogue && state.dialogue?.scope);
+  const collection = scope && norm(scope)
+    .replace(/ and let me choose a number(?: to select one of them)?$/, "")
+    .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
+  const members = new Set();
   const items = [];
-  const candidates = new Set([...all(root, controls), ...text.keys()]);
+  const candidates = new Set([
+    ...roots.flatMap((tree) => all(tree, controls)).filter((el) => contains(root, el)),
+    ...text.keys(),
+  ]);
   for (const el of candidates) {
-    if (el.closest(excluded) || privateNode(el) || !visible(el)) continue;
+    if (closest(el, excluded) || privateNode(el) || !visible(el)) continue;
     const control = el.matches(controls);
-    if (!control && el.closest(controls)) continue;
+    if (!control && closest(el, controls)) continue;
     const rect = el.getBoundingClientRect();
     if (control && !hit(el, rect)) continue;
     const name = control && referencedText(el, "aria-labelledby");
@@ -373,15 +438,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       !el.matches(
         "[aria-controls],[aria-expanded],[aria-pressed],[aria-selected],[aria-checked],[aria-haspopup]",
       ) &&
-      !el.closest("[role=tablist]") &&
+      !closest(el, "[role=tablist]") &&
       !!norm(text.get(el) || "") &&
       !panel.test(panelName(text.get(el))) &&
       !/^(toggle|hide|collapse|expand) /i.test(text.get(el));
     const title = control && !captionOnly ? label(el) : text.get(el);
     if (!title || sensitive.test(title) || sensitive.test(text.get(el) || ""))
       continue;
-    const region = el.closest(landmarks);
-    const group = el.closest(groups);
+    const region = closest(el, landmarks);
+    const group = closest(el, groups);
     const role = el.matches(headings)
       ? "heading"
       : el.matches("a")
@@ -418,8 +483,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       if (state === "true" || state === "false") row.on = state === "true";
       const effect = panelName(title);
       const destination = controlled(el);
-      const paneRegion = el.closest(paneLandmarks);
+      const paneRegion = closest(el, paneLandmarks);
       const paneLabel = label(paneRegion);
+      if (collection && (
+        norm(row.region || "").endsWith(" " + collection) ||
+        norm(safe(paneLabel)) === collection
+      )) members.add(el);
       const caption = text.get(el) || title;
       const view =
         caption.length <= 150 &&
@@ -428,7 +497,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         pairedView(el, caption);
       if (view) {
         row.label = caption;
-        viewStrips.add(el.parentElement.parentElement);
+        viewStrips.add(el.parentNode.parentNode);
       }
       const menuView =
         viewMenu &&
@@ -440,11 +509,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const groupedDestination =
         title.length <= 150 &&
         !toggle &&
-        !el.closest("a") &&
+        !closest(el, "a") &&
         el.matches("button:not([role]),[role=button]") &&
         group?.matches("[role=group]") &&
         namedPane(paneRegion) &&
-        paneRegion.contains(group) &&
+        contains(paneRegion, group) &&
         /^(open|show|view|switch to) (?:an? |the )?(?:surface|view|pane|panel|tab|page|section|tool|window|destination)s?$/i.test(
           label(group),
         ) &&
@@ -471,10 +540,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ((namedView && norm(row.label) === target) ||
           el.matches("[role=tab]") ||
           isPanel(destination) ||
-          !!el.closest("[role=tablist]") ||
-          (!!el.closest("[role=toolbar]") &&
+          !!closest(el, "[role=tablist]") ||
+          (!!closest(el, "[role=toolbar]") &&
             /\b(panels|panes|views)\b/i.test(
-              label(el.closest("[role=toolbar]")),
+              label(closest(el, "[role=toolbar]")),
             )));
       // A pane may append the active title after a colon. Check the
       // requested view's own label, its group and the pane name separately.
@@ -503,7 +572,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         theme.test(effect) &&
         effect === target &&
         /^(turn on|turn off|toggle|switch to) /.test(command);
-      const link = el.closest("a");
+      const link = closest(el, "a");
       paneControl = link
         ? disclosureLink(el, title, destination)
         : role !== "link";
@@ -519,7 +588,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           el.matches(
             "summary,[role=tab],[role=treeitem],[aria-expanded],[aria-controls],[aria-current]",
           ) ||
-          !!el.closest("nav,[role=navigation],[role=tablist]") ||
+          !!closest(el, "nav,[role=navigation],[role=tablist]") ||
           /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
       const checkDescription = link
         ? paneControl
@@ -528,21 +597,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           panel.test(effect) ||
           toggle ||
           el.matches("[role=tab],[aria-controls],[aria-expanded]") ||
-          !!el.closest("[role=tablist],[role=toolbar]");
+          !!closest(el, "[role=tablist],[role=toolbar]");
       // Description text can only veto an action. Reveal matching below
       // independently requires every referenced word to be visible.
       const description = checkDescription
         ? clean(el.getAttribute("aria-describedby"))
             .split(/\s+/)
             .map((id) =>
-              descriptionForSafety(document.getElementById(id)?.textContent),
+              descriptionForSafety(el.getRootNode().getElementById(id)?.textContent),
             )
             .join(" ")
         : "";
-      if (el.closest("[aria-disabled=true],:disabled")) reason = "disabled";
+      if (closest(el, "[aria-disabled=true],:disabled")) reason = "disabled";
       else if (name === null && !captionOnly) reason = "incomplete";
       else if (
-        el.closest("form") ||
+        closest(el, "form") ||
         el.form ||
         el.matches("button[type=submit]") ||
         (captionOnly && unsafeReference(el)) ||
@@ -574,9 +643,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       // disclosure may say "Add a view", but no other Add action qualifies.
       if (
         id === "route" && !sensitiveContext && !link && !el.form &&
-        !el.closest("form,[aria-disabled=true],:disabled,[aria-checked]") &&
+        !closest(el, "form,[aria-disabled=true],:disabled,[aria-checked]") &&
         !el.matches("[type=submit],[type=reset],[role=switch],[formaction],[form]") &&
-        !el.closest("[role=form],[role=switch],[role=checkbox],[role=radio]") &&
+        !closest(el, "[role=form],[role=switch],[role=checkbox],[role=radio]") &&
         name !== null && !unsafeReference(el) &&
         !danger.test(norm(description)) &&
         !sensitiveArea.test(
@@ -609,15 +678,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         else reason = toggle ? "toggle" : "unverified";
       }
     }
+    // A labelled control can display a ticking status. Local choices bind
+    // to its name and destination. Model proposals also bind to the caption.
     const identity = JSON.stringify([
       row,
       title,
-      el.closest("a")?.href,
+      closest(el, "a")?.href,
       el.getAttribute("aria-controls"),
     ]);
     items.push({
       el, row, rect, group, region, identity, title, reason, visibility, preference,
-      paneControl, kind,
+      paneControl, kind, caption: text.get(el),
     });
   }
   if (id === "route") {
@@ -635,9 +706,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }));
   }
   items.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
-  const chosen = items
-    .filter((x) => x.row.navigable !== undefined)
-    .slice(0, 80);
+  // Reserve space for the named collection before a busy neighbouring
+  // region fills the snapshot. Keep qualifiers for contextual matching.
+  const candidatesForList = items.filter((x) => x.row.navigable !== undefined);
+  // Preserve exact navigation for commands like “Show Watch list”.
+  const exactShow = dialogue?.scope && !reply &&
+    /^show (?!me |a |the list of )/.test(command) &&
+    candidatesForList.slice(0, 80).some(({ row }) => norm(row.label) === target);
+  if (members.size && candidatesForList.length > 80 && !exactShow)
+    candidatesForList.sort((a, b) => members.has(b.el) - members.has(a.el));
+  // Reconstruct entries below in visual order, including on spoken replies.
+  const chosen = candidatesForList.slice(0, 80);
   for (const item of items)
     if (chosen.length < 100 && item.row.navigable === undefined)
       chosen.push(item);
@@ -689,17 +768,63 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     url: location.href,
     entries,
     nodes: entries.map((e) => e.el),
-    focus: document.activeElement,
+    focus,
+    items,
+    viewport: [innerWidth, innerHeight, devicePixelRatio, scrollX, scrollY],
   };
   const sameContext = (old) =>
     old &&
     old.url === location.href &&
     old.root === root &&
     old.focus === snapshot.focus;
-  const same = (old) =>
+  const same = (old, localChoice = false) =>
     sameContext(old) &&
     old.signature === signature &&
-    snapshot.nodes.every((el, i) => old.nodes[i] === el);
+    snapshot.nodes.every((el, i) => old.nodes[i] === el &&
+      (localChoice || old.entries[i].caption === entries[i].caption));
+
+  function unchanged(old) {
+    return same(old) && old.items.length === items.length &&
+      old.viewport.every((n, i) => n === snapshot.viewport[i]) &&
+      items.every(({ el, identity, rect, caption }, i) => {
+        const before = old.items[i];
+        return el === before.el && identity === before.identity && caption === before.caption &&
+          ["x", "y", "width", "height"].every((k) => rect[k] === before.rect[k]);
+      });
+  }
+  if (visual === "inspect") {
+    const old = state.snapshot;
+    if (old?.id !== id || !unchanged(old) || visualViewport.scale !== 1) return;
+    const masks = [];
+    const mask = (el) => {
+      // Accessibility exclusions can still paint pixels, even when inert.
+      if (!el) return;
+      const { x, y, width, height } = el.getBoundingClientRect();
+      if (width && height && x < innerWidth && y < innerHeight && x + width > 0 && y + height > 0)
+        masks.push([x, y, width, height]);
+    };
+    // Only the active overlay is relevant when it obscures a larger page.
+    if (root !== document.body) {
+      const { left, top, right, bottom } = root.getBoundingClientRect();
+      masks.push([0, 0, left, innerHeight], [right, 0, innerWidth - right, innerHeight],
+        [0, 0, innerWidth, top], [0, bottom, innerWidth, innerHeight - bottom]);
+    }
+    for (const el of tainted) mask(el);
+    for (const tree of roots) {
+      for (const el of all(tree, excluded + ",iframe,object,embed,video")) mask(el);
+      const walker = document.createTreeWalker(tree, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode());) {
+        if (!node.data.trim()) continue;
+        const secret = sensitive.test(node.data);
+        if (!secret && !closest(parent(node), "[aria-hidden=true],[inert]")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        mask(range);
+        if (secret) mask(node.parentElement || tree.host);
+      }
+    }
+    return { width: innerWidth, height: innerHeight, masks };
+  }
 
   // Screen coordinates and generated group numbers aren't part of identity.
   function liveKey(old, key, byNumber) {
@@ -712,7 +837,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         item.el === el &&
         item.region === region &&
         item.group === group &&
-        item.identity === identity,
+        item.identity === identity && (byNumber || item.caption === original.caption),
     );
     if (index < 0) return;
     const current = String(index + 1);
@@ -725,7 +850,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const after = siblings(entries);
       return before.length === after.length && before.every(
         (item, i) =>
-          item.el === after[i].el && item.identity === after[i].identity,
+          item.el === after[i].el && item.identity === after[i].identity &&
+          item.caption === after[i].caption,
       );
     };
     // Remove request wording, never arbitrary words from a destination.
@@ -780,7 +906,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         (item) => item.row.navigable && (!inCollection || inCollection(item)),
       );
       const name = (item) => norm(item.row.label.split(",")[0]);
-      const candidates = [...new Set([request, subject, phrase])].filter(Boolean);
+      const candidates = [...new Set([request, subject, phrase].map(norm))].filter(Boolean);
       for (const words of candidates) {
         const exact = controls.filter((item) => name(item) === words);
         if (exact.length) return exact;
@@ -826,7 +952,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const name = norm(row.label);
       if (!name || danger.test(name)) continue;
       const { el, rect, group } = entries[k - 1];
-      const landmark = el.closest(areas);
+      const landmark = closest(el, areas);
       // Keep a card together when its buttons straddle a screen third.
       const area = [landmark, group]
         .map((node) => node?.getBoundingClientRect())
@@ -855,22 +981,36 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         row.current && "current",
         matches.length > 1 && (matches.indexOf(k) + 1) + " of " + matches.length,
       ].filter(Boolean).join(" · ");
-      regions.get(title).lines.push({ name, status });
+      regions.get(title).lines.push({ name, status, key: k });
     }
     const order = ["Left", "Centre", "Right"];
     return [...regions.values()].sort((a, b) => order.indexOf(a.side) - order.indexOf(b.side));
   };
-  // Build the same non-interactive reference for Help and timed answers.
-  const directory = (topic, sections, inGuide = false) => {
-    const exit = inGuide ? "Close help" : "Back";
+  // Keep DOM bindings inside this document. Coordinates and generated
+  // group numbers may change as other controls arrive or disappear.
+  function binding(key, title) {
+    const item = entries[key - 1];
+    const { el, identity, group, region } = item;
+    // Nearby text distinguishes repeated controls, but a changing status
+    // beside a unique control does not change its destination.
+    const description = choiceContext(item) === undefined ? undefined : context.get(group);
+    return { el, group, region, root, destination: controlled(el),
+      signature: JSON.stringify([location.href, identity, title, description]) };
+  }
+  function matchesBinding(a, b) {
+    return Object.keys(a).every((key) => a[key] === b[key]);
+  }
+  const directory = (topic, sections, choose) => {
     const content = element("div");
-    if (inGuide && topic === "controls")
+    if (choose && topic === "controls")
       element("div", content, "Outside Help, say “Iris show controls” for a timed list.");
     if (!sections.length) {
       element("div", content, "No eligible " + topic + " in this view.");
       return content;
     }
-    element("div", content, "Say “" + exit + "”, then “Iris click” + a label. For duplicates, answer first to fifth.");
+    element("div", content, choose
+      ? "Click an entry or say “Click five” or “Open Files”. Use the number for duplicate labels."
+      : "Say “Back”, then “Iris click” + a label. If asked, say the number shown.");
     const columns = element("div", content);
     columns.style.cssText = "columns:3 310px;column-gap:16px;margin-top:14px";
     for (const { title, lines } of sections) {
@@ -878,10 +1018,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       card.style.cssText = "break-inside:avoid;background:#322951;border-radius:10px;padding:12px 16px;margin-bottom:12px";
       const heading = element("div", card, title);
       heading.style.cssText = "color:#8cebdd;font-weight:650;margin-bottom:6px";
-      for (const { name, status } of lines) {
-        const line = element("div", card);
+      for (const item of lines) {
+        const { name, status } = item;
+        const line = element(choose ? "button" : "div", card);
         line.style.cssText = "display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #ffffff18;break-inside:avoid";
-        element("span", line, name);
+        if (choose) {
+          line.style.cssText += ";width:100%;text-align:left;padding:6px;margin-top:3px";
+          line.onmousedown = (event) => event.preventDefault();
+          line.onclick = () => choose(item);
+        }
+        element("span", line, choose ? item.number + ". " + name : name);
         if (status) element("span", line, status).style.cssText =
           "color:#d4c8ff;font-size:0.9em;text-align:right";
       }
@@ -900,7 +1046,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       [title, ...lines.map(({ name, status }) => [name, status].filter(Boolean).join(" · "))].join("\n"));
     return { text: summary.join("\n\n") || content.textContent, answer: true };
   };
-  if (command === "guide refresh") return list(id);
+  if (command === "guide refresh") {
+    const sections = list(id);
+    for (const section of sections)
+      for (const item of section.lines) item.binding = binding(item.key, section.title);
+    return sections;
+  }
   if (command === "help" && id !== "hint") {
     // Each row pairs a speakable example with its effect. The overview is
     // deliberately independent of the longer explanations on topic pages.
@@ -933,6 +1084,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       ["Focus & controls", ["Controls"], [
         ["Iris show controls", "List clickable labels"],
         ["Iris show panes", "List views and states"],
+        ["Iris close popup", "Dismiss one popup"],
         ["Click Settings", "Use a visible label"],
         ["Open Notifications", "Open a view"],
         ["Expand Details", "Reveal a section"],
@@ -963,7 +1115,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ["Iris list projects", "Choices by region"],
         ["In dialogs only", ""],
         ["Click Delta Foxtrot", "Choose hint DF"],
-        ["Second", "Duplicates, first to fifth"],
+        ["Second", "Choose match 2"],
         ["Two", "List items 1–10"],
         ["Travel", "Match words in a list"],
         ["Yes", "Confirm within 10 seconds"],
@@ -993,6 +1145,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Open Settings", "Iris view Settings"],
           ["Iris show panes", "Iris show panels"],
           ["Iris show controls", "Iris show buttons"],
+          ["Iris show links", "Also recognises “Iris showlinks”."],
         ]],
         ["Keys & listening", [
           ["Press F2", "Hit F2"],
@@ -1022,16 +1175,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ]],
         ["Visible destinations", [
           ["Open Notifications", "Use the label of a visible destination."],
-          ["Click Settings", "If asked, say “second”."],
+          ["Click Settings", "If asked, say the number shown."],
+          ["Iris choose atlas dot md", "Open atlas.md. Say “dot” before the extension."],
           ["Switch project to Atlas", "Match the name before a comma."],
           ["Open second project", "Use first through fifth in a uniform Projects region."],
         ]],
         ["Learning a route", [
           ["Open Notifications", "If invited, show the steps with the mouse or keyboard."],
           ["Done", "Finish demonstrating if Iris hasn’t detected the destination."],
-          ["Yes", "Save the previewed route. Say No to discard it."],
+          ["Yes", "Check the preview before saving. Say No to discard it."],
+        ]],
+        ["After an interruption", [
+          ["Open Notifications", "Check the page or toolbar message. Return to the intended view and repeat your original request once the page settles."],
         ]],
         ["Panes & settings", [
+          ["Iris close popup", "Dismiss the active popup. Repeat for another layer."],
           ["Expand Details", "Reveal a named view."],
           ["Toggle side panel", "Change a panel’s current state."],
           ["Turn on dark mode", "Enable a visible preference."],
@@ -1051,7 +1209,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Dollar tide table", "Insert $tide-table in an empty editor without sending."],
         ]],
         ["Pausing", [
-          ["Wait", "Say Wait, Hold on or Cancel send alone to keep the draft unsent."],
+          ["Wait", "Say Wait, Hold on or Cancel send to keep the draft. During the countdown, “Iris wait” works too."],
           ["Escape", "Press the key to interrupt the countdown."],
           ["See you tomorrow", "New dictation can restart the two-second timer, even after typing."],
         ]],
@@ -1099,13 +1257,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ]],
         ["Ask for choices", [
           ["Iris list buttons", "Ask for visible destinations by role or region."],
-          ["Iris list projects", "List destinations in a Projects region."],
+          ["Iris list projects", "Prioritize the Projects region and list up to ten visible choices in screen order."],
           ["Two", "Choose 1–10 within 20 seconds."],
           ["Travel", "Use consecutive words from a label or heading."],
           ["Stop", "Leave the list."],
         ]],
         ["Other replies", [
-          ["Second", "First through fifth for duplicate controls."],
+          ["Second", "For duplicate controls or files, say “second” or “number two” for the second match shown."],
           ["Scroll down", "Read more of a response."],
           ["Scroll up", "Return to earlier lines."],
           ["Close", "Dismiss a response."],
@@ -1120,7 +1278,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           ["Iris", "Wake. Click the toolbar icon while awake to release the microphone."],
         ]],
         ["Inside Help", [
-          ["Keyboard", "Say or click a topic. Examples stay inactive."],
+          ["Keyboard", "Say or click a topic. In Panes and Controls, click a live entry or say “Click” and its number."],
           ["Back", "Return to the overview. Back there closes Help."],
           ["Close help", "Leave the guide."],
         ]],
@@ -1207,6 +1365,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       parent.append(b);
     }
     let inTopic = false;
+    let select;
+    const numbers = new Map();
+    let nextNumber = 1;
+    function spokenNumber(n) {
+      const small = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+      const tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+      if (n < 20) return small[n];
+      if (n >= 100 && n < 1000)
+        return small[Math.floor(n / 100)] + " hundred" + (n % 100 ? " " + spokenNumber(n % 100) : "");
+      if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? " " + small[n % 10] : "");
+    }
     function render(word) {
       if (["close help", "escape", "cancel"].includes(word)) return close();
       if (isScroll(word)) return scrollArea(body, word, 0.8);
@@ -1216,9 +1385,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       );
       if (word === "back" && !inTopic) return close();
       if (!topic && word !== "back" && word !== "help") {
+        if (select) return select(norm(word));
         head.textContent = "Iris · Say a topic, Back or Close help";
         return;
       }
+      select = null;
       inTopic = !!topic;
       clearInterval(timer);
       head.textContent = "Iris · " + (topic || "Say a topic · Close help to try commands");
@@ -1232,21 +1403,53 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           note.style.marginBottom = "12px";
           element("h2", note, "When to say “Iris”");
           element("div", note, "Say the examples as shown. For long or sentence-like labels, start with “Iris” to distinguish a page command from dictation. Try “Iris click Plan and budget”.");
-          element("div", note, "Start general questions with Iris. Page questions, summaries, searches and unmatched navigation or lists may share page context with Haiku.");
-          element("div", note, "Say draft commands like Wait, Cancel and Send it on their own.");
+          element("div", note, "Start general questions with Iris. Page requests may share visible text with Haiku. If you enable screenshots in Diagnostics, assisted navigation and lists can also send the visible tab.");
+          element("div", note, "Say Wait, Cancel and Send it on their own. During auto-send, you can also say “Iris hold on” or “Iris cancel send”.");
         }
         cards(topics[topic].map(([title, lines]) => [title, [], lines]), true);
       } else {
         let previous;
+        let choices = [];
+        const choose = (item, verb = "click", byLabel = false) => {
+          if (!host.isConnected || !choices.includes(item)) return;
+          const result = pageCommand(verb + " " + item.name, "guide select",
+            { item, topic: word, byLabel, close });
+          if (host.isConnected)
+            head.textContent = result?.error || result?.text || "Target changed. Check the list and try its current number.";
+        };
+        select = (reply) => {
+          const label = reply.replace(/^(click|open) /, "");
+          const number = label.replace(/^number /, "");
+          // A retired number must never fall through to a numeric label.
+          const index = numbers.get(number);
+          const numbered = choices.find((item) => item.number === index);
+          const matches = choices.filter((item) => item.name === label || item.name === reply);
+          if (!numbered && (index || matches.length !== 1)) {
+            head.textContent = matches.length > 1 ? "Several matches. Say Click and the number."
+              : "Say a topic, Back or Close help, or check the list and say Click and the number.";
+            return;
+          }
+          choose(numbered || matches[0], reply.startsWith("open ") ? "open" : "click", !numbered);
+        };
         const refresh = () => {
           if (!host.isConnected) return close();
           const sections = pageCommand("guide refresh", word);
           if (!Array.isArray(sections)) return;
-          const signature = JSON.stringify(sections);
+          const current = sections.flatMap((section) => section.lines);
+          for (const item of current) {
+            const old = choices.find((x) => matchesBinding(x.binding, item.binding));
+            item.number = old?.number ?? nextNumber++;
+            if (!old) {
+              numbers.set(String(item.number), item.number);
+              numbers.set(spokenNumber(item.number), item.number);
+            }
+          }
+          const signature = JSON.stringify(sections, (key, value) => key === "binding" ? undefined : value);
           if (signature === previous) return;
           previous = signature;
+          choices = current;
           const scroll = body.scrollTop;
-          body.replaceChildren(directory(word, sections, true));
+          body.replaceChildren(directory(word, sections, choose));
           body.scrollTop = scroll;
         };
         refresh();
@@ -1381,24 +1584,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     target = norm(rows[key].label);
     command = "click " + norm(rows[key].label);
   }
-  // “Show Watch list” and “show List of issues” can name controls.
-  // Let normal navigation handle exact matches, including duplicates.
-  if (
-    dialogue?.scope &&
-    !reply &&
-    /^show (?!me |a |the list of )/.test(command) &&
-    Object.values(rows).some(
-      (row) => row.navigable !== undefined && norm(row.label) === target,
-    )
-  )
-    dialogue = null;
+  if (exactShow) dialogue = null;
   // Only the worker can initiate a dialogue or deliver a selection. A model
   // response may narrow the candidates, but can never activate one here.
   if (dialogue) {
     const eligible = keys.filter((key) => {
       const row = rows[key];
       const el = entries[Number(key) - 1].el;
-      const link = el.closest("a");
+      const link = closest(el, "a");
       return (
         !row.current &&
         !row.selected &&
@@ -1416,7 +1609,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         el,
         title,
         description: choiceContext(entries[key - 1]),
-        href: el.closest("a")?.href,
+        href: closest(el, "a")?.href,
         controls: el.getAttribute("aria-controls"),
         text: [row.group?.replace(/^\d+\s*/, ""), row.label]
           .filter(Boolean)
@@ -1429,8 +1622,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         return (
           item.el === option.el &&
           item.title === option.title &&
-          (same(original) || sameChoice(option.description, item)) &&
-          item.el.closest("a")?.href === option.href &&
+          (same(original, !reply) || sameChoice(option.description, item)) &&
+          closest(item.el, "a")?.href === option.href &&
           item.el.getAttribute("aria-controls") === option.controls
         );
       });
@@ -1438,7 +1631,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       if (!options.length)
         return notice("No matching visible destinations.", true);
       const shown = options.slice(0, 10);
-      state.dialogue = { id, options: shown, original };
+      state.dialogue = { id, options: shown, original, scope };
       return {
         dialogue: Date.now() + 20000,
         answer: true,
@@ -1461,26 +1654,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         );
       const { options, original } = menu;
       const words = norm(dialogue.answer).replace(/^switch to /, "");
-      const number = words.replace(/^(?:number |option )/, "");
-      const names = "one two three four five six seven eight nine ten".split(
-        " ",
-      );
-      const ordinals =
-        "first second third fourth fifth sixth seventh eighth ninth tenth".split(
-          " ",
-        );
-      const index = /^\d+$/.test(number)
-        ? Number(number) - 1
-        : Math.max(
-            names.indexOf(number),
-            ordinals.indexOf(number.replace(/^the /, "").replace(/ one$/, "")),
-          );
+      const index = choiceIndex(words);
       const topic = words.replace(
         /^(?:the )?one (?:about|with|called|for) /,
         "",
       );
       const matches =
-        index >= 0 || /^\d+$/.test(number)
+        index >= 0 || /^(?:number |option )?\d+$/.test(words)
           ? options.slice(index, index + 1)
           : options.filter(
               (option) =>
@@ -1500,7 +1680,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       if (reply) {
         const prior = state.snapshot;
         delete state.snapshot;
-        if (prior?.id !== id) return;
+        if (prior?.id !== id)
+          return interrupted("Page request expired or was replaced. Repeat the request.");
         if (
           reply[0] === "clarify" &&
           reply[2].startsWith("Haiku unavailable")
@@ -1543,7 +1724,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const local = eligible.filter(
         (k) =>
           /^(?:destinations|options|choices|controls)$/.test(scope) ||
-          norm(rows[k].region || "").endsWith(" " + scope) ||
+          (scope === collection && members.has(entries[k - 1].el)) ||
           norm(rows[k].label) === scope ||
           rows[k].role + "s" === scope,
       );
@@ -1553,7 +1734,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
   }
   const navigate =
-    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|select|expand|toggle|next|previous)\b/.test(
+    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
       command,
     );
   function panelMatch(label) {
@@ -1594,7 +1775,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     return (
       isPanel(destination) &&
       ((!name &&
-        !destination.contains(el) &&
+        !contains(destination, el) &&
         destination.matches("aside,[role=tabpanel],[role=complementary]")) ||
         panel.test(effect) ||
         /^toggle /i.test(row.label)) &&
@@ -1602,6 +1783,79 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         (other) => other !== el && controlled(other) === destination,
       )
     );
+  }
+  // Make a validated local item beyond the model limit available to the
+  // same activation checks as an ordinary numbered row.
+  function localKey(item) {
+    if (entries.includes(item)) return String(entries.indexOf(item) + 1);
+    const key = String(entries.push(item));
+    rows[key] = item.row;
+    keys.push(key);
+    return key;
+  }
+  // Strip change counts and status markers, not arbitrary trailing words.
+  function fileParts(title) {
+    return title.replace(/(?: [+-]\d+)+$/, "")
+      .replace(/, (?:modified|added|deleted|renamed|untracked)$/i, "")
+      .replace(/ [MADRU]$/, "").split(/[\\/]/).at(-1)
+      .toLowerCase().match(/^(.+)\.([a-z0-9]*[a-z][a-z0-9]*)$/);
+  }
+  // Match the same extensions as fileParts. Spoken menu descriptions
+  // and decimal versions still need ordinary page matching.
+  const dotted = !target.endsWith(" dot menu") &&
+    target.match(/^(.+)(?: dot |\.)([a-z0-9]*[a-z][a-z0-9]*|[a-z](?: [a-z])+)$/);
+  const descriptive = target.includes(" about ") || target.startsWith("link to ") ||
+    /^(?:thread|project|conversation|chat) (?:with|in|for) /.test(target);
+  function dottedPrefix({ title, row }) {
+    if (row.role === "treeitem" || fileParts(title)) return false;
+    const name = target.replaceAll(" dot ", ".");
+    const label = title.toLowerCase();
+    return label.startsWith(name + " ") || label.startsWith(name + ",");
+  }
+  function namedFile() {
+    if (!dotted) return;
+    const controls = items.filter(({ row }) => row.navigable !== undefined);
+    if (target.includes(" dot ") && controls.some(({ title }) => norm(title) === target))
+      return; // A literal label such as “polka dot dress”.
+    // Join spoken words and internal separators, preserving punctuation
+    // such as the first dot in “atlas.min.js” and leading underscores.
+    const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
+    // Include both readings so “file notes.md” cannot silently choose
+    // between file-notes.md and notes.md.
+    const literal = dotted[1].replaceAll(" dot ", ".");
+    const subject = command.startsWith("click on ")
+      ? literal.replace(/^on (?:the )?/, "") : literal;
+    const wanted = [literal, subject.replace(/^file (?:called |named )?/, "")].map(stem);
+    const extension = dotted[2].replaceAll(" ", "");
+    const files = controls.filter(({ title }) => fileParts(title));
+    const exact = files.filter(({ title }) => {
+      const [, name, suffix] = fileParts(title);
+      return suffix === extension && wanted.includes(stem(name));
+    });
+    if (exact.length === 1) {
+      const item = exact[0];
+      if (!item.row.navigable) return unavailable(item.reason);
+      if (revealed && !contains(pane.container, item.el)) return changed();
+      return activate(localKey(item));
+    }
+    if (exact.length > 1 && exact.every((item) => item.row.navigable &&
+        entries.includes(item) && (!revealed || contains(pane.container, item.el))))
+      return askChoice(exact.map(localKey), "ambiguous");
+    // A final full stop on a dotted abbreviation is lost in speech routing.
+    // Preserve internal punctuation so a similar filename cannot qualify.
+    if (!exact.length && controls.some(({ title }) =>
+        title.toLowerCase().replace(/\.$/, "") === target)) {
+      target = norm(target);
+      return;
+    }
+    // Dotted project names and descriptions can need contextual matching.
+    // Keep a plain filename miss local when only similar names are present.
+    if (!exact.length && (descriptive || controls.some(dottedPrefix)))
+      return;
+    const names = (exact.length ? exact : files).filter(({ row }) => row.navigable)
+      .slice(0, 4).map(({ row }) => row.label);
+    return question("Please name one visible file." + (names.length ? " " + names.join(", ") : ""),
+      exact.length > 1 ? "ambiguous" : "destination-hidden");
   }
   function activate(key) {
     if (danger.test(command)) return unavailable("action");
@@ -1612,15 +1866,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       );
     const el = entries[Number(key) - 1].el;
     if (!el.isConnected || !hit(el, el.getBoundingClientRect())) return;
-    const link = el.closest("a");
+    const link = closest(el, "a");
     if (
       link &&
       new URL(link.href).origin !== location.origin &&
-      norm(command.replace(/^(open|click|go to|view) /, "")) !==
-        norm(rows[key].label)
+      ((id === "guide select" && !reply.byLabel) ||
+        norm(command.replace(/^(open|click|go to|view) /, "")) !== norm(rows[key].label))
     )
       return notice(
-        "For an external link, say “open” followed by its exact label.",
+        id === "guide select" && !reply.byLabel
+          ? "External links need a unique label. Say Open and its label, or close Help and click the link on the page."
+          : "For an external link, say “open” followed by its exact label.",
         true,
       );
     const row = rows[key];
@@ -1639,7 +1895,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         ((row.selected || row.current) &&
           row.on !== false &&
           (!destination || rendered(destination))) ||
-        (el.matches("summary") && el.parentElement.open) ||
+        (el.matches("summary") && el.parentElement?.open) ||
         controlsOpenPane(el, row, destination))
     )
       return { text: row.label + " is already open" };
@@ -1673,12 +1929,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
           return { text: row.label + " is already " + (row.on ? "on" : "off") };
       }
     }
+    if (id === "guide select") reply.close();
     el.click();
     return {
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
-  function rememberChoice(keys) {
+  function askChoice(matches, category) {
+    const keys = matches.slice(0, 10);
     state.choice = {
       ...snapshot,
       descriptions: Object.fromEntries(
@@ -1687,17 +1945,58 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       keys,
       opening,
       target,
-      expires: Date.now() + 12000,
     };
+    // Compare the same visible group text used for revalidation. Shared
+    // metadata can come before the status that distinguishes two rows.
+    const choices = keys.map((key) => {
+      const { group, row, title } = entries[key - 1];
+      const heading = row.group?.replace(/^\d+\s*/, "");
+      const nearby = JSON.parse(context.get(group) || "[]")
+        .filter((word) => word !== heading && word !== title);
+      return { row, title, heading, nearby };
+    });
+    const lines = choices.map(({ row, title, heading, nearby }, i) => {
+      const distinct = nearby.filter((word) =>
+        choices.some((other) => other.title === title && !other.nearby.includes(word)),
+      );
+      const details = [
+        heading,
+        title,
+        row.current && "current",
+        row.selected && "selected",
+        row.expanded !== undefined
+          ? (row.expanded ? "expanded" : "collapsed")
+          : row.on !== undefined && (row.on ? "on" : "off"),
+        ...(distinct.length ? distinct : nearby.slice(0, 2)).map((word) => safe(word, 150)),
+        row.region,
+      ];
+      return (i + 1) + ". " + [...new Set(details.filter(Boolean))].join(" · ");
+    });
+    const message = [
+      matches.length > 10 ? "Which one? (first 10)" : "Which one?",
+      ...lines,
+      "Say a number or Back.",
+    ].join("\n");
+    return { ...question(message, category), numbered: true };
+  }
+  if (id === "guide select") {
+    const { item, topic, byLabel } = reply;
+    const matches = list(topic).flatMap(({ title, lines }) =>
+      lines.filter((line) => line.name === item.name)
+        .map(({ key }) => ({ key, binding: binding(key, title) })));
+    if (byLabel && matches.length !== 1) return;
+    const live = matches.find((line) => matchesBinding(item.binding, line.binding));
+    if (live) return activate(live.key);
+    return;
   }
   if (selectedKey) return activate(selectedKey);
   if (!reply) {
     delete state.choice;
     if (ordinal) {
-      if (!selectedChoice || Date.now() > selectedChoice.expires)
+      if (!selectedChoice)
         return notice("Please name the control again.", true);
-      let key = selectedChoice.keys[position(ordinal[1])];
-      if (!same(selectedChoice)) key = liveKey(selectedChoice, key, true);
+      let key = selectedChoice.keys[choiceNumber];
+      if (!same(selectedChoice, true)) key = liveKey(selectedChoice, key, true);
       if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
       if (
@@ -1710,12 +2009,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       return activate(key);
     }
     if (navigate && !dialogue) {
+      const file = namedFile();
+      if (file) return file;
       const matches = Object.keys(rows).filter((k) => {
         const row = rows[k];
         const el = entries[k - 1].el;
         if (
           row.navigable === undefined ||
-          (revealed && !pane.container.contains(el))
+          (revealed && !contains(pane.container, el))
         )
           return false;
         return (
@@ -1746,13 +2047,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         return unavailable(entries[matches[0] - 1].reason);
       }
       if (exact.length === 1) return activate(exact[0]);
-      if (exact.length > 1) {
-        rememberChoice(exact);
-        return question(
-          "Which one? Say “the first one” or “the second one” in screen order.",
-          "ambiguous",
-        );
-      }
+      if (exact.length > 1) return askChoice(exact, "ambiguous");
       if (revealed)
         return blocked(
           "pane-missing",
@@ -1769,9 +2064,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
             !closesPane(rows[k].label) &&
             panel.test(panelName(rows[k].label)) &&
             el.matches("button,[role=button]") &&
-            !el.closest("a,[aria-checked],[role=switch]") &&
+            !closest(el, "a,[aria-checked],[role=switch]") &&
             container &&
-            root.contains(container) &&
+            contains(root, container) &&
             !container.checkVisibility() &&
             [
               el.title,
@@ -1847,15 +2142,32 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       app && /^[a-z][a-z -]{0,30}$/i.test(app) && !sensitive.test(app)
         ? app
         : undefined;
-    return { rows, application, teachable };
+    return { rows, application, teachable, navigation: navigate || !!dialogue };
   }
   const prior = state.snapshot;
-  if (prior?.id !== id) return;
+  if (prior?.id !== id)
+    return interrupted("Page request expired or was replaced. Repeat the request.");
   delete state.snapshot;
   const [verb, originalKey, note] = reply;
   let key = originalKey;
-  if (!same(prior)) {
-    if (verb !== "open") return;
+  if (verb === "point") {
+    if (!visual || !Array.isArray(originalKey) || !unchanged(prior)) return changed();
+    const [x, y] = originalKey;
+    const el = closest(atPoint(x, y), controls);
+    const item = items.find((candidate) => candidate.el === el);
+    if (!item?.row.navigable) return missingDestination();
+    if (items.some((other) => other !== item && other.row.navigable &&
+        norm(other.title) === norm(item.title) && other.region === item.region &&
+        other.group === item.group)) return question("Multiple controls match. Name one.");
+    key = localKey(item);
+  } else if (!same(prior)) {
+    if (verb !== "open") {
+      if (prior.url !== snapshot.url)
+        return interrupted("Address changed. Check the page and repeat the request.");
+      if (prior.focus !== snapshot.focus)
+        return interrupted("Focus changed. Refocus the page and repeat the request.");
+      return interrupted("Page content changed. Repeat the request when the view settles.");
+    }
     key = liveKey(prior, key, false);
     if (!key) return notice("Page changed. Please name the control again.", true);
   }
@@ -1867,7 +2179,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
       const names = keys
         .filter((k) => {
           const { el, visibility } = entries[k - 1];
-          return visibility && !el.closest("a") && !closesPane(rows[k].label);
+          return visibility && !closest(el, "a") && !closesPane(rows[k].label);
         })
         .map((k) => panelName(rows[k].label))
         .filter(
@@ -1889,7 +2201,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
     const menus = entries.filter(
       ({ el, row }) =>
-        row.expanded === false && viewStrips.has(el.parentElement) && chooser(el),
+        row.expanded === false && viewStrips.has(el.parentNode) && chooser(el),
     );
     return blocked(
       "destination-hidden",
@@ -1900,7 +2212,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         : "I can’t locate that destination. Reveal it manually, then name a visible control.",
     );
   }
-  if (verb === "open") {
+  if (verb === "open" || verb === "point") {
     if (
       Object.hasOwn(rows, key) &&
       (chooser(entries[key - 1].el) ||
@@ -1913,6 +2225,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
         true,
       );
+    // Recognition can also omit “dot”. Only treat the final word as an
+    // extension when it matches the proposed file's suffix. Descriptions,
+    // positions and project names remain ordinary contextual navigation.
+    const title = entries[key - 1].title;
+    if (dotted && !descriptive && !dottedPrefix(entries[key - 1]))
+      return question("Please say the exact filename, including its extension.");
+    const parts = fileParts(title);
+    if (!descriptive && parts && target.endsWith(" " + parts[2]) &&
+        norm(parts[0]) !== target)
+      return question("Please say the exact filename, including its extension.");
     const duplicates = keys.filter(
       (k) =>
         rows[k].label === rows[key].label &&
@@ -1920,7 +2242,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
         rows[k].region === rows[key].region,
     );
     if (duplicates.length === 1) return activate(key);
-    if (navigate) rememberChoice(duplicates);
+    if (navigate) return askChoice(duplicates);
     return question("Multiple controls match. Please specify their position.");
   }
   if (verb === "clarify" && !note.startsWith("Haiku unavailable")) {
@@ -1942,7 +2264,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps) {
     }
     if (!note || sensitive.test(note))
       return notice("Please repeat the request.", true);
-    if (navigate && options.length > 1) rememberChoice(options);
+    if (navigate && options.length > 1) return askChoice(options);
     return question(note);
   }
   return notice(
@@ -2023,7 +2345,7 @@ function showNotice(text, brief, responseId, prompt) {
           return { text: "Response closed", keepNotice: true };
         }
         hint.textContent = choice
-          ? "Say first, second or Back."
+          ? "Say a number or Back."
           : prompt
             ? "Say Back, then repeat the full request."
             : "Say Scroll down, Scroll up or Back.";

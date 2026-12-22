@@ -139,7 +139,10 @@ async function feedback(
 ) {
   message = message
     .replace(/\b(?:https?|file|chrome-extension):\/\/\S+/gi, "[address]")
-    .replace(/[ \t]+(?=•\s|\d+[.)]\s)/g, context.dialogue ? " " : "\n");
+    .replace(
+      /[ \t]+(?=•\s|\d+[.)]\s)/g,
+      context.dialogue || context.numbered ? " " : "\n",
+    );
   const color =
     badge === "!" ? "#963021" : badge === "?" ? "#995900" : "#126451";
   status(badge, message + ". " + help, color);
@@ -272,7 +275,7 @@ function toggle() {
       if (
         unmatched &&
         phrase &&
-        /^[\s\p{P}]*(?:mm|umm|ah|hmm)[\s\p{P}]*$/iu.test(transcript)
+        /^[\s\p{P}]*(?:mm|umm?|ah|hmm)[\s\p{P}]*$/iu.test(transcript)
       ) {
         // Keep the send interrupted and restore any paused choice deadline.
         if (choosing && choosing === dialogue) offerDialogue(choosing);
@@ -463,9 +466,11 @@ function toggle() {
         return log?.finish("cancelled", "Empty follow-up. Draft kept");
       }
       if (/^(press|hit) enter$/.test(phrase)) draft = "now";
+      // Addressed controls arrive as phrases. Only accept holds this way.
+      const hold = draft || (interrupted && addressed && phrase);
+      if (["wait", "hold on", "cancel send"].includes(hold))
+        return feedback("OK", "Draft kept", { active }, log, "cancelled");
       if (draft) {
-        if (["wait", "hold on", "cancel send"].includes(draft))
-          return feedback("OK", "Draft kept", { active }, log, "cancelled");
         if (draft === "cancel all") {
           const saved = retained;
           if (target.mode !== "editable")
@@ -596,6 +601,17 @@ function toggle() {
             result = "Opened a new browser tab";
           }
           context.keepNotice = true;
+        } else if (addressed && /^close pop ?up$/.test(command)) {
+          if (!target.target) throw Error("Focus the popup first");
+          context.target = target.target;
+          const [frame] = await chrome.scripting.executeScript({
+            target: target.target,
+            func: (id) => globalThis.irisKeys?.dismiss(id),
+            args: [target.id],
+          });
+          if (!frame?.result?.text)
+            throw Error(frame?.result?.error || "Popup changed. Try again.");
+          result = frame.result.text;
         } else if (command === "help" || (addressed && command === "show links")) {
           result = await navigate(command, port, active, log?.entry, context);
         } else if (
@@ -867,21 +883,78 @@ function generalQuestion(command, phrase) {
   const request = command.replace(/^(can|could) you (please )?/, "");
   // Page references take priority over general descriptions and questions.
   if (
+    /^(describe|summari[sz]e) (page|screen|site|website)$/.test(request) ||
     /\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$/.test(request) ||
     /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
-    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|is visible$|are visible$)\b/.test(command) ||
-    /\b(which|what(?! is | are )|this|the|my|current|these|those|any|how many) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
+    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|what am i looking at|what can i click|what's visible|is visible$|are visible$)\b/.test(command) ||
+    /\b(^(?:is|are) there|which|what(?! is | are )|this|the|my|current|these|those|any|how many|^describe|^summari[sz]e) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
   )
     return false;
 
   if (/^find (me )?(a |an )?(synonym|antonym|rhyme|word|translation) (for|of|that) /.test(request))
     return true;
-  if (/^(describe|summari[sz]e) (a|an) /.test(request)) return true;
+  if (/^(describe|summari[sz]e) /.test(request))
+    return !/^(describe|summari[sz]e) (the|my|visible|open|current|all|unread) /.test(request);
 
   // Preserve the existing page grammar, including polite action requests.
   if (request !== command)
-    return !/^(open|show|list|switch|click|select|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|describe|summari[sz]e|give me (a |the )?list) /.test(request);
+    return !/^(open|show|list|switch|click|select|choose|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|give me (a |the )?list) /.test(request);
   return /^(which|what|what's|where|where's|who|how|is|are|do|does|tell) /.test(command);
+}
+
+// captureVisibleTab addresses a window. Discard even a brief switch away and
+// back, and bind both privacy scans to the document that supplied the rows.
+async function navigationImage(tab, target, command, id, request, active) {
+  const enabled = async () =>
+    (await chrome.storage.local.get("screenshots")).screenshots === true &&
+    await chrome.permissions.contains({ origins: ["<all_urls>"] });
+  if (!await enabled()) return;
+  let switched = false;
+  const activation = (info) => {
+    if (info.windowId === tab.windowId) switched = true;
+  };
+  chrome.tabs.onActivated.addListener(activation);
+  try {
+    async function inspect() {
+      const [frame] = await chrome.scripting.executeScript({
+        target, func: pageCommand, args: [command, id, null, request, false, null, "inspect"],
+      });
+      if (!frame?.result || switched || !active()) throw Error("Page changed");
+      return frame.result;
+    }
+    const before = await inspect();
+    const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    const after = await inspect();
+    if (JSON.stringify(before) !== JSON.stringify(after)) return;
+    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+    const scale = Math.min(1, 1280 / bitmap.width, 900 / bitmap.height);
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const sx = width / before.width, sy = height / before.height;
+    if (Math.abs(sx / sy - 1) > 0.01) return;
+    for (const [x, y, w, h] of before.masks)
+      ctx.fillRect(x * sx - 4, y * sy - 4, w * sx + 8, h * sy + 8);
+    const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+    if (jpeg.size > 1400000 || !await enabled() || switched || !active()) return;
+    const data = new Uint8Array(await jpeg.arrayBuffer()).toBase64();
+    return { data, width, height, sx, sy };
+  } finally {
+    chrome.tabs.onActivated.removeListener(activation);
+  }
+}
+
+function mapPoint(reply, image) {
+  if (reply[0] !== "point") return reply;
+  if (image && /^\d{1,4},\d{1,4}$/.test(reply[1])) {
+    const [x, y] = reply[1].split(",").map(Number);
+    if (x < image.width && y < image.height)
+      return ["point", [x / image.sx, y / image.sy], ""];
+  }
+  return ["clarify", "", "Please name a visible control."];
 }
 
 async function navigate(
@@ -927,6 +1000,7 @@ async function navigate(
   const request = scope ? { scope } : null;
   function response(result) {
     if (result.answer || result.prompt) context.responseId = id;
+    if (result.numbered) context.numbered = true;
     if (result.error) throw Error(result.error);
     if (result.dialogue)
       context.dialogue = {
@@ -973,13 +1047,16 @@ async function navigate(
   if (trace && first.result.category) trace.category = first.result.category;
   context.keepNotice = first.result.keepNotice;
   function invite() {
+    if (context.navigationUnavailable) throw Error(navigationSetup);
     if (declined.has(JSON.stringify(session.scope)))
       throw Error("I can’t locate that destination. Open it manually.");
     return runNavigation(session, context, active);
   }
-  const teachable = session && first.result.teachable;
+  const lookupAttempted = session || context.navigationUnavailable;
+  const teachable = lookupAttempted && first.result.teachable;
   if (!first.result.rows) {
-    if (teachable || (session && first.result.category === "pane-missing")) return invite();
+    if (teachable || (lookupAttempted && first.result.category === "pane-missing"))
+      return invite();
     return response(first.result);
   }
   if (stored) {
@@ -994,12 +1071,17 @@ async function navigate(
     trace.visibleRows = Object.keys(first.result.rows).length;
   }
   status("AI", "Asking Haiku about the visible page", "#5941a8");
-  const reply = await chrome.runtime.sendNativeMessage(
+  const image = first.result.navigation
+    ? await navigationImage(tab, context.target, command, id, request, active).catch(() => undefined)
+    : undefined;
+  if (!active()) return;
+  let reply = await chrome.runtime.sendNativeMessage(
     "org.gilesknap.iris.haiku",
     {
       command,
       choices: !!request,
       rows: first.result.rows,
+      ...(image && { image }),
       application: first.result.application,
     },
   ).catch((error) => {
@@ -1007,6 +1089,7 @@ async function navigate(
     return ["clarify", "", "Haiku unavailable. Check the Iris native host."];
   });
   if (!active()) return;
+  reply = mapPoint(reply, image);
   if (trace) {
     if (!reply[2]?.startsWith("Haiku unavailable"))
       trace.stage = "page response";
@@ -1015,16 +1098,24 @@ async function navigate(
         ? "open " + (first.result.rows[reply[1]]?.label || "unknown control")
         : reply[0];
   }
+  // A background tab can still report document focus in Chromium.
+  const currentTab = await chrome.tabs.get(tab.id).catch(() => null);
+  if (!active()) return;
+  if (!currentTab?.active)
+    throw Error("Tab closed or switched. Return to the intended page and repeat the request.");
   const [last] = await chrome.scripting.executeScript({
     target: { tabId: tab.id, documentIds: [first.documentId] },
     func: pageCommand,
-    args: [command, id, reply, request],
-  });
-  if (!last?.result) throw Error("Page changed. Please repeat the request");
+    args: [command, id, reply, request, false, null, !!image],
+  }).catch(() => []);
+  if (!last?.result)
+    throw Error("Original page unavailable. Check the tab and repeat the request.");
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
+  if (last.result.category === "page-interrupted") return response(last.result);
   if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
     // Only show fixed recovery guidance, never arbitrary host/model text.
+    if (context.navigationUnavailable) throw Error(navigationSetup);
     const reason = reply[2];
     session.route.outage = "Haiku unavailable. " + (
       reason.includes("CLAUDE_API_KEY") ? "Check CLAUDE_API_KEY in ~/.env." :
