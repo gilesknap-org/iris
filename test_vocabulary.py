@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+import haiku
 import navigation
 import vocabulary
 from vocabulary import Conflict, Match, Vocabulary
@@ -55,6 +56,44 @@ class VocabularyTest(unittest.TestCase):
         )
         self.assertEqual(struct.unpack("=I", reply[:4]), (len(reply) - 4,))
         return json.loads(reply[4:])
+
+    @patch("haiku.interpret", autospec=True)
+    def test_learn_saved_wording(self, model):
+        route = dict(LIBRARY, command="open reading room")
+        navigation.request(dict(route, learn=True))
+        navigation.request(dict(route, intent="reading room", save=DRAWER))
+        navigation.request(dict(GARDEN, command="show reading room", intent="stock", save=MENU))
+        model.assert_not_called()
+        model.return_value = [["show <destination>", "switch to <destination>", "view <destination>"]]
+        navigation.request(dict(route, learn=True))
+        model.assert_called_once()
+        self.assertEqual(model.call_args.args, (None, ["open <destination>"]))
+        self.assertEqual(set(model.call_args.kwargs), {"prompt", "report"})
+        prompt = model.call_args.kwargs["prompt"]
+        self.assertNotIn("reading room", prompt)
+        self.assertIn("switch to <destination>", prompt)
+        self.assertNotIn("view <destination>", prompt)
+        alias = dict(LIBRARY, command="switch to reading room")
+        self.assertEqual(navigation.request(alias),
+                         dict(intent="reading room", steps=DRAWER, command=route["command"]))
+        for phrase in ("show reading room", "view reading room"):
+            self.assertEqual(navigation.request(dict(LIBRARY, command=phrase)), {})
+        self.assertEqual(navigation.request(dict(GARDEN, command=alias["command"])), {})
+        navigation.request(dict(alias, learn=True))
+        model.assert_called_once()
+
+    @patch("haiku.interpret", autospec=True)
+    def test_wording_failure_preserves_exact_route(self, model):
+        route = dict(LIBRARY, command="open orchard")
+        navigation.request(dict(route, intent="orchard", save=MENU))
+        model.side_effect = [haiku.HaikuError("offline"),
+                             [["show orchard", "open elsewhere", "show <destination> then send"]]]
+        for attempt in (1, 2):
+            navigation.request(dict(route, learn=True))
+            self.assertEqual(navigation.request(route), dict(intent="orchard", steps=MENU))
+            self.assertEqual(model.call_count, attempt)
+            with closing(sqlite3.connect(self.path)) as db:
+                self.assertEqual(db.execute("SELECT * FROM aliases").fetchall(), [])
 
     def test_native_route_replay(self):
         home = self.path.parent

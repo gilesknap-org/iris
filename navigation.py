@@ -8,6 +8,8 @@ from contextlib import closing
 
 import vocabulary
 
+NAVIGATION_VERBS = ("open ", "show ", "switch to ")
+
 SCHEMA = """
 CREATE TABLE routes (
     origin TEXT NOT NULL, application TEXT NOT NULL, command TEXT NOT NULL,
@@ -45,6 +47,20 @@ def build():
     temp.replace(vocabulary.PACK)
 
 
+def learn_wording(origin, application, command):
+    import synonyms
+
+    phrases = synonyms.suggest(command, prefixes=NAVIGATION_VERBS)
+    if not phrases:
+        return
+    store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), {})
+    for phrase in phrases:
+        try:
+            store.learn(phrase, command, origin=origin, application=application)
+        except vocabulary.Conflict:
+            continue
+
+
 def request(msg):
     key = msg["origin"], msg["application"], msg["command"]
     if "save" in msg:
@@ -64,6 +80,10 @@ def request(msg):
     except vocabulary.Conflict:
         return {"conflict": True}
     if not match or match.steps is None:
+        return {}
+    if msg.get("learn"):
+        if match.command == msg["command"] and match.command.startswith(NAVIGATION_VERBS):
+            learn_wording(*key)
         return {}
     result = {"intent": match.intent, "steps": match.steps}
     if match.command != msg["command"]:
