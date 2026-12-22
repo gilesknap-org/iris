@@ -2608,8 +2608,19 @@ def run(ctx, audio, haiku, keys, navigation=None):
         page.set_content(f'<nav aria-label="Threads 3">{named}<button>Library</button></nav>')
         assert "Build orchestration" in offer_books()
         page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Threads 4')")
+        # A trailing number might be a count or a new destination. Retry.
+        phrase("one", "?")
+        assert not page.title()
+        assert "Build orchestration" in offer_books()
         phrase("one")
         assert page.title() == "1"
+
+        page.set_content("""<nav aria-label="Project 1">
+          <button onclick="document.title+=1">Overview</button><button>Library</button></nav>""")
+        assert "Overview" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Project 2')")
+        phrase("one", "?")
+        assert not page.title()
 
         page.set_content("""<nav aria-label="Harbour project">
           <button onclick="document.title+=1">Overview</button><button>Library</button></nav>""")
@@ -2838,6 +2849,27 @@ def run(ctx, audio, haiku, keys, navigation=None):
         assert worker.evaluate("lists[1]") == [request.removeprefix("Iris "), True, 88, []]
         assert "No matching visible destinations" in worker.evaluate("chrome.action.getTitle({})")
         assert page.title() == "South"
+    page.reload()
+    # A heading identifies a collection, but each row has several destinations.
+    page.set_content(
+        "<section><h2>Exhibits</h2><ul>" + "".join(
+            f'<li><a href="#e{i}">Exhibit {i}</a> <a href="#a{i}">Artist {i}</a> '
+            f'<a href="#s{i}">Style {i}</a></li>' for i in range(1, 5)
+        ) + "</ul></section>"
+    )
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        chrome.runtime.sendNativeMessage = async (host, {rows}) => {
+            chrome.runtime.sendNativeMessage = send;
+            const ids = Object.keys(rows).filter(k => rows[k].label.startsWith("Exhibit "));
+            return ["choices", ids.join(","), ""];
+        };
+    }""")
+    phrase("Iris list exhibits")
+    menu.wait_for(timeout=2000)
+    assert "\n".join(f"{i}. Exhibit {i}" for i in range(1, 5)) in menu.inner_text()
+    assert "5. " not in menu.inner_text()
+    phrase("back")
     page.reload()
     # Loose text is not a pane name. An unnamed section can inherit the
     # outer heading, but its named and independently headed siblings cannot.

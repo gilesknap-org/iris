@@ -761,11 +761,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const identity = JSON.stringify([row, ...destination]);
     if (group && row.navigable) groupSizes.set(group, (groupSizes.get(group) || 0) + 1);
     const choiceIdentity = control &&
-      JSON.stringify([{
-        ...row, group: undefined, focused: undefined,
-        // The same landmark may display a changing count beside a named destination.
-        region: rowAction(title) ? row.region : row.region?.replace(/ \d+$/, " #"),
-      }, ...destination]);
+      // A trailing number can identify a different landmark.
+      JSON.stringify([{ ...row, group: undefined, focused: undefined }, ...destination]);
     items.push({
       choiceIdentity, heading: row.group,
       el, row, rect, group, region, identity, title, reason, visibility, preference,
@@ -1823,7 +1820,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           norm(rows[k].label) === scope ||
           rows[k].role + "s" === scope,
       );
-      if (local.length) return present(local.map(choice), "Choose one.");
+      // A collection heading names the whole row, not a particular link
+      // within it. Keep those rows in budget for contextual selection.
+      const mixedRows = scope === collection && local.some((key) => {
+        const { el, group } = entries[key - 1];
+        return members.has(el) && groupSizes.get(group) > 1 &&
+          group.matches("li,tr,article,[role=listitem],[role=row],[role=article]");
+      });
+      if (local.length && !mixedRows) return present(local.map(choice), "Choose one.");
       snapshot.options = eligible.map(choice);
       // Fall through to the bounded contextual lookup, never exact activation.
     }
@@ -1912,6 +1916,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (anchors.length !== 1) return false;
     const [anchor] = anchors;
     if (candidate.region !== anchor.region) return false;
+    // A row operation can end in the same extension as its file.
+    if (/^(?:copy|move|rename|duplicate|cut|paste|open|preview|view)\s/i.test(candidate.title))
+      return false;
     // Shared borders and tight line spacing can overlap adjacent rows.
     // Limit the overlap by the smaller control to keep row actions together.
     const above = (a, b) => a.bottom <= b.top + 0.2 * Math.min(a.height, b.height);
@@ -2372,7 +2379,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (navigate) return askChoice(duplicates);
     return question("Multiple controls match. Please specify their position.");
   }
-  if (verb === "clarify" && !note.startsWith("Haiku unavailable")) {
+  if (verb === "clarify") {
     if (spatial) return missingDestination();
     // Keep the model's original screen order. Only current keys may reach
     // askChoice, which binds spoken numbers to the displayed controls.
