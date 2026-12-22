@@ -621,7 +621,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       // The container alone only supports an exact request.
       const toolbar = closest(el, "[role=toolbar]");
       const viewToolbar = toolbar && /\b(panels|panes|views)\b/i.test(label(toolbar));
-      const themeLabel = /\b(dark|light) (mode|theme)\b/.test(effect);
+      const themeLabel = role === "button" && /\b(dark|light) (mode|theme)\b/.test(effect);
       // Ordinary tabs and aria-controls buttons already qualify below.
       // Marking them as pane toggles would require an unchanged region
       // even when a separate clock ticks. Pressed settings need independent
@@ -728,7 +728,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         reason = "action";
       // A theme button can also have aria-controls. Keep the name
       // requirement for that setting without restricting other navigation.
-      const toolbarTheme = toolbar && themeLabel && el.matches("button,[role=button]");
+      const toolbarTheme = toolbar && themeLabel;
       row.navigable =
         !!allowed &&
         (!toggle || visibility || preference) &&
@@ -2115,28 +2115,29 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         "unknown-state",
         "I can’t tell whether this pane is open. Check it before saying toggle.",
       );
-    if (
+    // A number selects the control, while the original request determines
+    // whether to open it, reverse its state or leave it alone.
+    const request = selectedChoice?.command || command;
+    const stateful =
       el.matches("[aria-pressed],[role=switch],[aria-checked]") ||
-      (paneControl && panel.test(panelName(row.label)) && row.on !== undefined)
-    ) {
-      // A number selects the control, while the original request determines
-      // whether to open it, reverse its state or leave it alone.
-      const request = selectedChoice?.command || command;
-      if (
-        !isNavigation(request) ||
+      (paneControl && panel.test(panelName(row.label)) && row.on !== undefined);
+    if (
+      stateful &&
+      (!isNavigation(request) ||
         (!entries[key - 1].visibility && !panelMatch(row.label)) ||
-        (!wantsOpen && !/^(toggle|turn on|turn off|click) /.test(request))
-      )
-        return notice("Name the exact panel or preference to toggle.", true);
-      if (!/^(toggle|click) /.test(request)) {
-        if (row.on === undefined)
-          return notice(
-            "Current state unknown. Check the control first.",
-            true,
-          );
-        if (row.on === !request.startsWith("turn off "))
-          return { text: row.label + " is already " + (row.on ? "on" : "off") };
-      }
+        (!wantsOpen && !/^(toggle|turn on|turn off|click) /.test(request)))
+    )
+      return notice("Name the exact panel or preference to toggle.", true);
+    // “Show” can be a one-way action. Only a toggle needs a known state
+    // to satisfy a request for a specific state.
+    if (
+      (stateful && !/^(toggle|click) /.test(request)) ||
+      (toggleLabel && /^turn (on|off) /.test(request))
+    ) {
+      if (row.on === undefined)
+        return notice("Current state unknown. Check the control first.", true);
+      if (row.on === !request.startsWith("turn off "))
+        return { text: row.label + " is already " + (row.on ? "on" : "off") };
     }
     if (id === "guide select") reply.close();
     el.click();
@@ -2438,8 +2439,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const paneLabel = paneControl && panel.test(panelName(name)) &&
       (visibility || row.expanded !== undefined);
     const toggleButton = el.matches("button,[role=button]") && /^toggle /.test(name);
-    // A tab's relationship to its content says nothing about the title.
-    const controlsPane = !el.matches("[role=tab]") && isPanel(controlled(el));
+    // Tabs and accordions can identify their content without naming a pane.
+    const destination = controlled(el);
+    const controlsPane = !el.matches("[role=tab]") &&
+      (destination?.matches("aside,[role=complementary]") || namedPane(destination));
     const paneWords = controlsPane || paneLabel || toggleButton ? name.split(" ") : [];
     const subject = name.replace(
       /^(go to|go|move|scroll|jump|toggle|show|open|hide|expand|collapse) (?:the )?/, "",
@@ -2454,7 +2457,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         (!unit.length || ` ${request} `.includes(` ${wanted} ${unit.join(" ")} `));
     }
     if (directions.some(([a, b]) => contradicts(a, b) || contradicts(b, a))) return true;
-    if (/^turn (on|off) /.test(command) && row.on === undefined) return true;
     return (/^turn off /.test(command) && /^(open|show|expand|turn on) /.test(name)) ||
       (/^turn on /.test(command) && closesPane(name)) ||
       ((wantsOpen || /^turn on /.test(command)) && /^turn off /.test(name));

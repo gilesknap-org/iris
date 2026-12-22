@@ -4290,6 +4290,64 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase("the first one")
         assert page.title() == "AA", title
 
+    # Accordion headings describe content, even when their answers are regions.
+    for request, title in [
+        ("expand the top question", "What is the bottom line?"),
+        ("expand the section on the left", "Your right to a refund"),
+        ("expand the next section", "Previous employment"),
+    ]:
+        page.set_content(f"""
+          <button aria-expanded="false" aria-controls="answer" onclick="document.title+='A'">{title}</button>
+          <div role="region" aria-label="{title}" id="answer" hidden>Answer</div>
+          <button aria-expanded="false" onclick="document.title+='X'">Other</button>
+        """)
+        assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+        assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+        phrase("the first one")
+        assert page.title() == "AA", title
+
+    page.set_content("""
+      <button onclick="document.title+='T'">Show transcript</button>
+      <button onclick="document.title+='C'">Show captions</button>
+      <button onclick="document.title+='X'">Toggle subtitles</button>
+      <button aria-expanded="true" onclick="document.title+='X'">Toggle notes</button>
+    """)
+    for request, title, choice in [
+        ("turn on the transcript", "Show transcript", "the first one"),
+        ("turn on the subtitles", "Show captions", "the second one"),
+    ]:
+        assert panel_request(request, ["open", title]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", "Show transcript", "Show captions"]).get("numbered")
+        phrase(choice)
+    for action in ("turn on", "turn off"):
+        assert "unknown" in panel_request(action + " the text", ["open", "Toggle subtitles"])["error"]
+    assert "already on" in panel_request("turn on my annotations", ["open", "Toggle notes"])["text"]
+    assert panel_request("turn off the subtitles", ["open", "Show captions"]).get("error")
+    assert panel_request("turn on the text", ["clarify", "Show captions", "Toggle subtitles"]).get("numbered")
+    phrase("the second one", "?")
+    assert page.title() == "TTCC"
+
+    page.set_content("""
+      <button aria-pressed="false" onclick="this.ariaPressed=this.ariaPressed!=='true';document.title+='R'">
+        Toggle right sidebar</button>
+    """)
+    for state in ("on", "off"):
+        request = "turn " + state + " the right workspace"
+        assert panel_request(request, ["open", "Toggle right sidebar"]).get("outcome") == "acted"
+        assert "already " + state in panel_request(request, ["open", "Toggle right sidebar"])["text"]
+    assert page.title() == "RR"
+
+    page.set_content("""
+      <div role="toolbar" aria-label="Views"><div role="tablist">
+        <button role="tab" onclick="document.title+='D'">Dark mode spec</button>
+        <button role="tab" onclick="document.title+='X'">Plan</button>
+      </div></div>
+    """)
+    assert panel_request("open first tab", ["open", "Dark mode spec"]).get("outcome") == "acted"
+    assert panel_request("open first tab", ["clarify", "Dark mode spec", "Plan"]).get("numbered")
+    phrase("the first one")
+    assert page.title() == "DD"
+
     # A tab names its document even when it identifies a tabpanel.
     page.set_content("""
       <div role="tablist">

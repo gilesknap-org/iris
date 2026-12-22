@@ -147,18 +147,22 @@ A paired close button, a labelled group of views or an identified view
 menu can establish a destination for an opening request. This evidence
 does not authorize arbitrary switches or teaching a route. A direction
 in an ordinary title can describe its subject. Chrome compares directions
-across the name of a pane control or explicit toggle button, including
-when a control identifies its pane through `aria-controls`. A tab can
-identify its content this way without making its title directional.
-For ordinary titles Chrome compares
+across the name of a pane control or explicit toggle button. Controls
+that identify an aside or a named pane can supply that evidence. Tabs
+and accordion headings can identify their content through `aria-controls`
+without making the title directional. For ordinary titles Chrome compares
 standalone directions and matching units such as “next month” and
-“previous month”. An expandable item can still have an ordinary title.
-A toolbar name alone cannot distinguish a view selector from a setting.
-Controls in a toolbar follow the ordinary navigation rules. A toolbar
-theme button still needs an explicit name even when it controls another
-element. A pressed button that controls a region may change a setting.
-A semantic choice needs separate evidence such as a tab role, a paired
-close button or explicit disclosure state. Exact names still work.
+“previous month”.
+
+A one-way action such as “Show captions” can satisfy a request to turn
+captions on without reporting its current state. A toggle needs known
+state to turn something on or off. An explicit toggle request still
+reverses either state. In a toolbar, a theme setting needs an explicit
+name. A document tab can mention the theme in its title. A pressed button
+that controls a region may change a setting. A semantic choice needs
+separate evidence such as a tab role, a paired close button or explicit
+disclosure state. Exact names still work.
+
 Iris checks directions without interpreting negation. Mixed directions
 across turns or in a single reply such as “right, not left” can block
 both choices.
