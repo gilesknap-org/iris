@@ -2,6 +2,8 @@
 
 import re
 
+import synonyms
+
 LOCAL_REPLY = re.compile(
     r"wait|hold on|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|"
     r"(?:number |option )?(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)"
@@ -52,6 +54,9 @@ def dispatch(transcript, phrase="", command="", *, addressed=False, alias=""):
         if not addressed and not browser:
             plan.append({"action": "dictate", "modes": DICTATION_MODES})
         plan.append(navigation_plan(command, local_on_learned_miss=not addressed and not browser))
+    # Keep the ordinary decision as the fallback on a clean vocabulary miss.
+    if addressed and not alias and synonyms.candidate(phrase):
+        plan[-1]["lookupPhrase"] = True
     return plan
 
 

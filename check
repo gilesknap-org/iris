@@ -797,10 +797,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
         # No real model calls or audio output. Leave the navigation host intact.
         worker.evaluate("""() => {
           globalThis.modelCalls = 0;
+          globalThis.phraseLookups = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
+            if (request.lookupPhrase) phraseLookups++;
             if (!host.endsWith(".haiku")) return native(host, request);
             modelCalls++;
+            if (request.question) return ["answer", "", "Ordinary question"];
             if (globalThis.useHost) {
               globalThis.lastRequest = request;
               const reply = await native(host, request);
@@ -1299,13 +1302,49 @@ def run(ctx, audio, haiku, keys, navigation=None):
             subprocess.run(["/usr/bin/python3", "-B", "-c", """
 import navigation, vocabulary
 scope = dict(origin="https://weather.test", application="Observatory")
-store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), {})
+store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
+store.learn("display files", "open files", origin="http://127.0.0.1:3773", application="T3 Code")
+store.learn("display forecast", "open forecast", **scope)
+store.learn("scroll the page down", "scroll down", **scope)
+store.learn("tab forward", "next tab", **scope)
+store.learn("tab back", "previous tab", **scope)
 store.learn("show outlook", "open forecast", **scope)
 store.learn("show archive", "open forecast", **scope)
 navigation.request(dict(scope, application="Sky", command="show archive", intent="archive",
                         save=[["tab", "tab", "archive"]]))
 """], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
         else:
+            weather()
+            page.evaluate("document.body.appendChild(document.createElement('textarea')).focus()")
+            field = page.locator("textarea")
+            for words in ("display forecast", "dictate Iris display forecast", "Irish display forecast"):
+                phrase(words, "2s")
+                assert field.input_value() == words.removeprefix("dictate ")
+                phrase("cancel")
+                assert field.input_value() == "" and not page.title()
+            phrase("private draft", "2s")
+            assert worker.evaluate("phraseLookups === 0")
+            phrase("Iris display forecast")
+            assert page.title() == "DT" and field.input_value() == "private draft"
+            assert worker.evaluate("phraseLookups === 1 && !pending")
+            page.evaluate("document.body.style.height='400vh'")
+            phrase("Iris scroll the page down")
+            page.wait_for_function("scrollY > 0", timeout=3000)
+            other = ctx.pages[1]
+            other.goto("https://weather.test/other")
+            page.bring_to_front()
+            phrase("Iris tab forward")
+            assert other.evaluate("document.hasFocus()")
+            phrase("Iris tab back")
+            assert page.evaluate("document.hasFocus()")
+            layout(app="T3 Code")
+            phrase("Iris display files", "?")
+            assert "open files" in worker.evaluate("chrome.action.getTitle({})")
+            assert not page.title()
+            layout(app="T3 Code", label="Show tools drawer")
+            phrase("Iris display files")
+            assert page.title() == "PMF"
+            assert worker.evaluate("modelCalls === 0")
             weather()
             phrase("Iris show outlook")
             title = worker.evaluate("chrome.action.getTitle({})")
@@ -1508,6 +1547,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("open forecast")
             phrase("open forecast")
             assert page.title() == "DT" and page.locator("main").inner_text() == "Weather notes"
+            weather("Unrelated")
+            phrase("Iris display forecast")
+            assert not page.title() and worker.evaluate("modelCalls === 1")
+            assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
         worker.evaluate("toggle()")
         badge("")
         print("Navigation passed", navigation)

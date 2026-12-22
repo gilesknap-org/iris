@@ -149,8 +149,8 @@ class Vocabulary:
             "SELECT command, intent, builtin FROM aliases WHERE phrase=?", (phrase,)
         ).fetchone()
 
-    def resolve(self, phrase, *, origin, application):
-        """Return a current local implementation, or None if unavailable."""
+    def resolve(self, phrase, *, origin, application, validate_alias=None):
+        """Return a local implementation. With a validator, require a seeded alias."""
         phrase = _words(phrase)
         alias = None
         try:
@@ -164,7 +164,19 @@ class Vocabulary:
             # Native replay can still use exact routes without the optional store.
             if not self.read_only:
                 raise
-        return self._resolve(phrase, alias, _local_routes(origin, application))
+        routes = _local_routes(origin, application)
+        if validate_alias:
+            if not alias:
+                return None
+            command, intent, builtin = alias
+            target = self._direct(command, routes)
+            if not validate_alias(command, phrase) or (target and target.meaning != (intent, builtin)):
+                raise Conflict("Invalid alias binding")
+            # Other sites can implement the same destination under another
+            # verb. Fixed commands must still exist with their original kind.
+            if builtin and not target:
+                raise Conflict("Missing built-in")
+        return self._resolve(phrase, alias, routes)
 
     def _resolve(self, phrase, alias, routes):
         direct = self._direct(phrase, routes)

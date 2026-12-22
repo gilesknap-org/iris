@@ -154,3 +154,23 @@ replay, local results, model replies or outages.
 Only ordinary navigation misses use the earlier Python fallback decision.
 Chrome continues to own live observations, identity and focus checks,
 draft mechanics, execution, verification and feedback.
+
+### Phase 2 seeded wording
+
+After shortcuts, explicitly addressed speech can try an exact local alias
+before its ordinary page or question path. For example, “Iris display files”
+can replay “open files” and “Iris tab forward” can run “next tab”. Without
+the wake word the existing editor and command rules still apply. Direct
+built-ins and unrelated speech need no extra host request.
+
+[synonyms.py](synonyms.py) limits candidates to fixed tab and scroll wording
+and short destinations with the same arguments. The navigation host reads
+pre-seeded aliases from `~/.local/share/iris/vocabulary.db`, verifies the
+binding and checks the current implementation again. Built-ins use the
+Python navigation plan. Demonstrations require a matching origin and
+application and use Chrome’s document-bound replay checks. Conflicts stop
+locally. A miss keeps the original dispatch decision. This path neither
+generates wording nor writes aliases.
+
+Run `python3 -B -m unittest` and `./check --navigation` for direction,
+scope, conflict, restart and model-call checks on disposable data.

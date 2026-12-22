@@ -66,6 +66,14 @@ def _templates(command):
     return request, alternatives, destination
 
 
+def candidate(phrase: str) -> bool:
+    """Recognize possible extra wording without reading storage or calling Haiku."""
+    if any(phrase in options for options in _FIXED.values()):
+        return True
+    match = re.fullmatch(r"(?:go to|take me to|view|display) (.+)", phrase)
+    return bool(match and equivalent("open " + match[1], phrase))
+
+
 def equivalent(command: str, spoken: str) -> bool:
     """After verified success, check the normalized speech phrase, not the raw transcript."""
     templates = _templates(_words(command))

@@ -6,7 +6,14 @@ import struct
 import sys
 from contextlib import closing
 
+import routing
+import synonyms
 import vocabulary
+
+BUILTINS = {
+    "next tab": "tab.next", "previous tab": "tab.previous",
+    "scroll up": "scroll.up", "scroll down": "scroll.down",
+}
 
 SCHEMA = """
 CREATE TABLE routes (
@@ -56,14 +63,27 @@ def request(msg):
                 raise ValueError("Unsupported navigation database")
             write(db, *key, msg["intent"], msg["save"])
         return {"saved": True}
+    phrase = msg["command"]
+    extra = msg.get("lookupPhrase", False)
     store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"),
-                                  {}, read_only=True)
+                                  BUILTINS, read_only=True)
     try:
-        match = store.resolve(msg["command"], origin=msg["origin"],
-                              application=msg["application"])
+        match = store.resolve(phrase, origin=msg["origin"], application=msg["application"],
+                              validate_alias=synonyms.equivalent if extra else None)
     except vocabulary.Conflict:
         return {"conflict": True}
-    if not match or match.steps is None:
+    if not match:
+        return {}
+    if extra:
+        # A personal repair or another site can supply different wording.
+        if not synonyms.equivalent(match.command, phrase):
+            return {"conflict": True}
+        plan = routing.navigation_plan(match.command, local_on_learned_miss=False)
+        if match.steps is None:
+            return {"command": match.command, "builtin": plan}
+        if plan.get("lookupIntent") != match.intent:
+            return {"conflict": True}
+    if match.steps is None:
         return {}
     result = {"intent": match.intent, "steps": match.steps}
     if match.command != msg["command"]:

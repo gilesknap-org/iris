@@ -93,7 +93,7 @@ async function lookupNavigation(command, intent, context, id) {
   const target = { ...context.target, documentIds: [frame.documentId] };
   context.target = target;
   const route = await chrome.runtime
-    .sendNativeMessage(navigationHost, scope)
+    .sendNativeMessage(navigationHost, intent ? scope : { ...scope, lookupPhrase: true })
     .catch(() => null);
   if (route?.conflict)
     throw Error("Conflicting navigation commands. Try a different phrase.");

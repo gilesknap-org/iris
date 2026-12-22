@@ -621,7 +621,18 @@ function toggle() {
         if (!route) throw Error("Restart the microphone and repeat the request");
         context.localOnly = target.learnedMiss && route.localOnLearnedMiss;
         const { action, direction } = route;
-        if (action === "browser") {
+        let session;
+        if (route.lookupPhrase && target.target) {
+          context.target = target.target;
+          session = await lookupNavigation(phrase, null, context, crypto.randomUUID());
+          if (!active()) return superseded();
+        }
+        if (session?.route.steps) {
+          result = await runNavigation(session, context, active);
+        } else if (session?.route.builtin) {
+          const { command, builtin } = session.route;
+          result = await navigate(command, builtin, port, active, log?.entry, context);
+        } else if (action === "browser") {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
           if (destination === null)
@@ -967,6 +978,14 @@ async function navigate(
   const tabs = await chrome.tabs.query({ windowId: win.id });
   const tab = tabs.find((t) => t.active);
   if (!tab || !active()) throw Error("Window changed");
+  if (context.target) {
+    if (context.target.tabId !== tab.id) throw Error("Tab changed");
+    const [frame] = await chrome.scripting.executeScript({
+      target: context.target,
+      func: () => document.hasFocus(),
+    });
+    if (!active() || !frame?.result) throw Error("Focus changed");
+  }
   if (tabOffset) {
     const target = tabs.find((t) => t.index === tab.index + tabOffset);
     if (!target) throw Error("No adjacent tab");
@@ -974,7 +993,7 @@ async function navigate(
     return command;
   }
   if (!/^https?:/.test(tab.url || "")) throw Error("Focus a web page first");
-  context.target = { tabId: tab.id };
+  context.target ??= { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
   const request = scope ? { scope } : null;

@@ -12,6 +12,9 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+import haiku
+import routing
+import synonyms
 import navigation
 import vocabulary
 from vocabulary import Conflict, Match, Vocabulary
@@ -56,12 +59,56 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(struct.unpack("=I", reply[:4]), (len(reply) - 4,))
         return json.loads(reply[4:])
 
-    def test_native_route_replay(self):
+    def prepare_host(self):
         home = self.path.parent
-        for module in (navigation, vocabulary):
+        for module in (navigation, vocabulary, routing, synonyms, haiku):
             shutil.copy(module.__file__, home)
         shutil.copy(vocabulary.PACK, home / "knowledge.db")
         data = home / ".local/share/iris"
+        return data
+
+    def test_native_extra_phrases(self):
+        data = self.prepare_host()
+        store = Vocabulary(self.path, navigation.BUILTINS)
+        for phrase, command in [
+            ("tab forward", "next tab"), ("tab back", "previous tab"),
+            ("scroll the page up", "scroll up"), ("scroll down the page", "scroll down"),
+            ("display catalog", "open catalog"), ("display orders", "open catalog"),
+            ("go to the next tab", "previous tab"),
+        ]:
+            store.learn(phrase, command, **LIBRARY)
+        data.mkdir(parents=True)
+        aliases = data / "vocabulary.db"
+        shutil.copy(self.path, aliases)
+
+        def lookup(phrase, scope=LIBRARY):
+            return self.native(scope, phrase, lookupPhrase=True)
+
+        for phrase, command, offset in [
+            ("tab forward", "next tab", 1), ("tab back", "previous tab", -1),
+            ("scroll the page up", "scroll up", None), ("scroll down the page", "scroll down", None),
+        ]:
+            result = lookup(phrase, GARDEN)
+            self.assertEqual(result["command"], command)
+            self.assertEqual(result["builtin"].get("tabOffset"), offset)
+        self.assertEqual(lookup("display catalog"), dict(command="open catalog", intent="catalog", steps=MENU))
+        self.assertEqual(lookup("display catalog", dict(LIBRARY, application="Other")), {})
+        other = dict(GARDEN, application="Shop")
+        self.native(other, "show catalog", intent="catalog", save=DRAWER)
+        self.assertEqual(lookup("display catalog", other),
+                         dict(command="show catalog", intent="catalog", steps=DRAWER))
+        self.assertEqual(lookup("view catalog"), {})
+        for phrase in ("display orders", "go to the next tab"):
+            self.assertEqual(lookup(phrase), {"conflict": True})
+        with closing(sqlite3.connect(aliases)) as db, db:
+            db.execute("UPDATE aliases SET builtin=0 WHERE phrase='tab forward'")
+            db.execute("UPDATE aliases SET intent='scroll.up' WHERE phrase='scroll down the page'")
+        self.native(LIBRARY, "display catalog", intent="orders", save=DRAWER)
+        for phrase in ("tab forward", "scroll down the page", "display catalog"):
+            self.assertEqual(lookup(phrase), {"conflict": True})
+
+    def test_native_route_replay(self):
+        data = self.prepare_host()
         aliases = data / "vocabulary.db"
         self.assertEqual(self.native(LIBRARY, "open catalog"),
                          dict(intent="catalog", steps=MENU))
