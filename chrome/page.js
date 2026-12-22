@@ -731,7 +731,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const identity = JSON.stringify([row, ...destination]);
     if (group && row.navigable) groupSizes.set(group, (groupSizes.get(group) || 0) + 1);
     const choiceIdentity = control &&
-      JSON.stringify([{ ...row, group: undefined, focused: undefined }, ...destination]);
+      JSON.stringify([{
+        ...row, group: undefined, focused: undefined,
+        // The same landmark may display a changing count beside a named destination.
+        region: rowAction(title) ? row.region : undefined,
+      }, ...destination]);
     items.push({
       choiceIdentity, heading: row.group,
       el, row, rect, group, region, identity, title, reason, visibility, preference,

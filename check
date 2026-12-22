@@ -2446,6 +2446,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("two", "?")
         assert page.title() == "B"
 
+        page.set_content(f'<nav aria-label="Threads 3">{named}<button>Library</button></nav>')
+        assert "Build orchestration" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Threads 4')")
+        phrase("one")
+        assert page.title() == "1"
+
         for layout, mutation in updates:
             # The second option is outside the changing collection.
             page.set_content(layout + "<nav><button>Library</button></nav>")
