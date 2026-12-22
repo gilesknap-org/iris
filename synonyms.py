@@ -34,7 +34,12 @@ _RESERVED = frozenset("""
     all every any always everything next previous last first up down back forward
     top bottom start end beginning me control controls button buttons pane panes panel panels
     this that these those it second third fourth fifth sixth seventh eighth ninth tenth
-    publish reset payment checkout deploy logout signout out
+    current selected highlighted other another same here there more recent latest
+    one two three four five six seven eight nine ten
+    publish reset payment checkout deploy logout signout out signin login sign log
+    accept authorize destroy merge order apply upload download install execute run
+    archive unsubscribe revoke grant share reject enable disable block report invite
+    create new edit update commit push transfer deny disconnect uninstall add join subscribe
 """.split())
 
 
@@ -62,7 +67,7 @@ def _templates(command):
 
 
 def equivalent(command: str, spoken: str) -> bool:
-    """Check the original wording locally after verified success, excluding self."""
+    """After verified success, check the normalized speech phrase, not the raw transcript."""
     templates = _templates(_words(command))
     if not templates:
         return False

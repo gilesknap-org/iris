@@ -84,6 +84,20 @@ class SynonymsTest(unittest.TestCase):
                 self.assertFalse(equivalent(command, phrase))
         self.interpret.assert_not_called()
 
+    def test_actions_and_context_are_not_durable_destinations(self):
+        for destination in (
+            "accept invite", "merge request", "archive", "unsubscribe", "order",
+            "install", "run", "transfer", "new thread", "sign in", "login",
+            "current thread", "selected item", "highlighted option", "recent threads",
+            "latest message", "other thread", "here", "more", "item two",
+            "number one", "option three", "the same view",
+        ):
+            with self.subTest(destination=destination):
+                command = "open " + destination
+                self.assertFalse(equivalent(command, "show " + destination))
+                self.assertEqual(suggest(command), [])
+        self.interpret.assert_not_called()
+
     def test_parser_and_reserved_phrases(self):
         for command, phrase in (("open controls", "show controls"),
                                 ("open the beginning", "go to the beginning")):
