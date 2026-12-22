@@ -29,6 +29,9 @@ def dispatch(transcript, phrase="", command="", *, addressed=False, alias=""):
         # Chrome also recognizes shortcuts and hint pairs in its own grammar.
         phrase = alias
         addressed = True
+    # A late destination reply cannot become a standalone model question.
+    if addressed and phrase.startswith("i mean "):
+        return [{"action": "unmatched"}]
     if direction := HISTORY.fullmatch(phrase):
         return [{"action": "browser", "direction": direction[1]}]
     if NEW_TAB.match(phrase):

@@ -84,6 +84,15 @@ def host_failures():
     assert send(message(action), blocked) == ["open", "1", ""]
     clarification = ["clarify", "", "Which group?"]
     assert send(message(json.dumps([clarification])), dict(request, choices=True)) == clarification
+    addressed = dict(request, observation=dict(miss, teachable=False))
+    assert send(message(json.dumps([clarification])), addressed) == ["ask", "", "Which group?"]
+    for reply in (["clarify", "1,2", "Which group?"], ["clarify", "", "No match"],
+                  ["clarify", "", "Do you approve?"]):
+        assert send(message(json.dumps([reply])), addressed) == reply
+    followup = dict(request, destination="the first")
+    for verb in ("ask", "yes", "approve", "send", "teach", "point", "answer"):
+        reply = send(message(json.dumps([[verb, "1", ""]])), followup)
+        assert reply[0] == "clarify" and "Invalid model reply" in reply[2]
     for response, reason in [
         ("private", "Invalid API response"),
         ('{"content":{}}', "Invalid API response"),
