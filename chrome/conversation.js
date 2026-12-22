@@ -4,8 +4,9 @@
 function teachingConversation(session, { live, scan, ask, render, close, waiting }) {
   const { scope, route } = session;
   const steps = [...(route.prefix || [])];
-  const invitation =
-    "I don’t know how to do that yet. Can you click the button you meant, or describe what you’re trying to do?";
+  const invitation = route.explanation
+    ? route.explanation + " Can you click the button you meant, or describe what you wanted?"
+    : "I don’t know how to do that yet. Can you click the button you meant, or describe what you’re trying to do?";
   const turns = [{ iris: invitation }];
   const started = Date.now();
   let revision = 0, pending, interrupted = false, reviewAt, stopped = false;

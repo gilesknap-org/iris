@@ -43,10 +43,11 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     return;
   learningClosed = message.closed;
   learning = null;
-  if (message.decline) declined.add(JSON.stringify(session.scope));
+  if (message.decline && session.correction === undefined) declined.add(JSON.stringify(session.scope));
   if (message.reason)
     return feedback("?", interrupted(message.reason), { target: session.target });
-  if (!message.save) return status("OK", "Learning stopped. Nothing saved");
+  if (!message.save) return status("OK", session.correction
+    ? "Correction cancelled. The saved route is unchanged." : "Learning stopped. Nothing saved");
   saveNavigation(session, message.save, message.intent);
 });
 
@@ -56,6 +57,7 @@ async function saveNavigation(session, steps, intent) {
       ...session.scope,
       intent,
       save: steps,
+      correction: session.correction,
     });
     if (!result.saved) throw Error();
     status("OK", "Remembered " + session.scope.command);
@@ -89,13 +91,20 @@ async function lookupNavigation(command, intent, context, id) {
       if (document.hasFocus() && /^[a-z0-9 -]{0,32}$/i.test(app))
         return { origin: location.origin, application: app };
     },
+  }).catch(error => {
+    if (intent) throw error;
+    return [];
   });
   if (!frame?.result) return;
   const scope = { ...frame.result, command };
   const target = { ...context.target, documentIds: [frame.documentId] };
   context.target = target;
+  const correctable = !!context.correctable && !sensitive.test(scope.application) && !sensitive.test(command);
+  if (correctable && context.retainCorrection) context.originalScope = { ...scope };
+  const options = context.correctionOnly ? { correctionOnly: true }
+    : intent ? {} : { lookupPhrase: true, checkPhrase: correctable && context.checkPhrase };
   const route = await chrome.runtime
-    .sendNativeMessage(navigationHost, intent ? scope : { ...scope, lookupPhrase: true, checkPhrase: context.checkPhrase })
+    .sendNativeMessage(navigationHost, { ...scope, ...options, correctable })
     .catch(() => null);
   if (route?.conflict)
     throw Error("Conflicting navigation commands. Try a different phrase.");
@@ -108,15 +117,26 @@ async function lookupNavigation(command, intent, context, id) {
 async function runNavigation(session, context, active) {
   const { target, id, scope, route, intent } = session;
   await chrome.scripting.executeScript({ target, files: ["page.js", "conversation.js", "teaching-visual.js"] });
+  // A tab switch during alias removal can precede the learning listener.
+  if (session.correction !== undefined) {
+    const tab = await chrome.tabs.get(target.tabId).catch(() => null);
+    if (!tab?.active) return;
+  }
   if (!active()) return;
   if (!route.steps) learning = session;
   const [frame] = await chrome.scripting
     .executeScript({
       target,
       func: navigation,
-      args: [id, scope, { intent, ...route }],
+      args: [id, scope, { intent, ...route, replacement: session.correction }],
     })
     .catch(() => []);
+  const failed = frame?.result?.stale || frame?.result?.error;
+  if (failed && (route.correction || route.binding)) interpretation(context, route);
+  if (route.correction && failed) {
+    const reason = frame.result.error || "Corrected route changed. Check the view.";
+    throw Error(reason + (context.interpretation ? " Say “Iris, that was wrong” to teach it again." : ""));
+  }
   if (frame?.result?.stale && active()) {
     // Never retry the spoken alias as a visible target or save a repair under it.
     if (route.command)
@@ -137,6 +157,7 @@ async function runNavigation(session, context, active) {
   if (learning === session) cancelLearning();
   if (!frame?.result?.text)
     throw Error(frame?.result?.error || "Navigation interrupted");
+  interpretation(context, route);
   return frame.result.text;
 }
 
@@ -175,4 +196,54 @@ async function askTeaching(session, tab, { token, turn, capture, approved }) {
     teaching: turn,
     ...(image && { image }),
   });
+}
+
+// One turn in worker memory. Never retain a page snapshot, model reply,
+// transcript, route steps or editor data for correction.
+function interpretation(context, route) {
+  const scope = context.originalScope;
+  if (!scope) return;
+  const understood = route.correction ? "open " + route.intent : route.command;
+  if (!understood || sensitive.test(understood)) return;
+  context.interpretation = {
+    scope, understood, binding: route.binding, correction: route.correction,
+    target: context.target, selectedTab: context.selectedTab, pageAction: route.pageAction,
+  };
+}
+
+async function askCorrection(previous, captured, active) {
+  const context = { active, target: captured.target };
+  const switched = previous?.selectedTab && captured.sourceTabId === previous.selectedTab;
+  const sameDocument = captured.target?.documentIds[0] === previous?.target.documentIds[0];
+  const changedPage = !sameDocument && previous?.pageAction && captured.sourceTabId === previous.target.tabId;
+  if (!previous || Date.now() >= previous.expires ||
+      (!sameDocument && !switched && !changedPage))
+    return feedback("?", "I can’t identify a recent command to correct.", context);
+  const { scope, understood, binding, target } = previous;
+  // The destination may be an unrelated origin. Never repeat source wording there.
+  if (changedPage)
+    return feedback("?", "I tried to " + understood +
+      ". The view changed. I can’t learn a replacement for this turn.", context);
+  if (binding) {
+    const result = await chrome.runtime.sendNativeMessage(navigationHost, {
+      ...scope, removeBinding: binding,
+    }).catch(() => null);
+    if (!active()) return;
+    if (!result?.removed)
+      return feedback("?", "I couldn’t match the saved wording. Nothing changed.", context);
+  }
+  const explanation = "I understood “" + scope.command + "” as “" + understood + "”." +
+    (binding ? " I removed that wording." : "");
+  if (switched)
+    return feedback("?", "I switched tabs." + (binding ? " I removed that wording." : "") +
+      " The view changed. I can’t learn a replacement for this turn.", context);
+  const session = {
+    target, id: crypto.randomUUID(), scope, intent: scope.command,
+    correction: previous.correction ?? "", route: { explanation },
+  };
+  try {
+    await runNavigation(session, context, active);
+  } catch (error) {
+    if (active()) return feedback("?", error.message, context);
+  }
 }

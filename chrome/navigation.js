@@ -178,7 +178,7 @@ async function navigation(id, scope, route) {
           if (attempt === 15) {
             if (last < steps.length - 1) {
               state.failedNavigation = { key, index: last };
-              unverified.error += " Repeat the request to show me how.";
+              if (!route.correction) unverified.error += " Repeat the request to describe or click the intended control.";
             }
             return unverified;
           }
@@ -201,7 +201,7 @@ async function navigation(id, scope, route) {
     route.prefix = [opener.step];
   }
   let current, serial = 0;
-  const panel = teachingPanel({ scope, route }, {
+  const panel = teachingPanel({ scope, route, correction: route.replacement }, {
     live: valid,
     scan,
     async ask(turn, visual) {

@@ -25,6 +25,8 @@ def interaction(transcript, *, phrase=None, draft="", aliasPhrase="", addressed=
         controls["noise"] = True
 
     word = aliasPhrase or phrase or draft
+    if addressed and not aliasPhrase and word == "that was wrong":
+        controls["correct"] = True
     if addressed and not aliasPhrase and word.startswith("i mean "):
         answer = word.removeprefix("i mean ")
         if (len(answer) <= 80 and len(answer.split()) <= 10

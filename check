@@ -111,10 +111,36 @@ class Fixture:
             print(json.dumps(data), file=calls)
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
+        choices = {}
+        if isinstance(command, dict) and "commands" in command:
+            choices = command["commands"]
+            command = command["request"].removeprefix("Iris ")
+        selected = {
+            "display files": "open files", "take me to files": "open files",
+            "could you display files": "open files", "would you bring files into view": "open files",
+            "could you open files": "open files", "will you show files": "open files",
+            "go up a page": "scroll up", "jump down a page": "scroll down",
+            "could you scroll up page": "scroll up", "go forward one tab": "next tab",
+            "display forecast": "open forecast", "view forecast": "open forecast",
+            "bring the forecast into view": "open forecast",
+            "tab forward": "next tab", "tab back": "previous tab",
+            "scroll the page down": "scroll down", "scroll up page": "scroll up",
+            "scroll the page up": "scroll up",
+        }.get(command) if choices else None
         if isinstance(command, dict) and "steps" in command:
             steps = command["steps"]
             self.reply = (["review", "", ""] if steps and steps[-1][0] not in ("pane", "chooser")
                           else ["ask", "", "Which view next?"])
+        elif selected in choices.values():
+            key = next(key for key, name in choices.items() if name == selected)
+            self.reply = ["command", key, ""]
+        elif command == "display files" and ids:
+            key, = [k for k in ids if data["rows"][k]["label"] == "Files"]
+            self.reply = ["open", key, ""]
+        elif isinstance(command, str) and command.endswith("the currently snoozed thread"):
+            matches = [k for k in ids if "snoozed" in data["rows"][k]["label"].lower()]
+            self.reply = (["open", matches[0], ""] if len(matches) == 1
+                          else ["clarify", ",".join(matches), "Which thread?"])
         elif isinstance(command, dict):
             self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
                           else ["clarify", "", "Which other one?"])
@@ -169,34 +195,8 @@ haiku.native()
     # Exercise upgrade registration without changing the installed checkout.
     cache = profile / ".cache/iris"
     (cache / "speech/bin").mkdir(parents=True)
-    # Always intercept the navigation host's independent wording call, even
-    # when the page model is enabled or the developer has real credentials.
     python = cache / "speech/bin/python"
-    python.write_text("""#!/usr/bin/python3
-import runpy, sys
-from pathlib import Path
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
-import haiku
-
-def suggest(rows, requests, *, prompt, report):
-    with (Path.home() / "wording").open("a") as log:
-        print(*requests, file=log)
-    assert rows is None and not report
-    if prompt.startswith("Does the spoken"):
-        if requests == ["take me to <destination>"]:
-            return [["match", "open another destination", ""]]
-        command = {"view <destination>": "open <destination>", "tab forward": "next tab",
-                   "tab back": "previous tab", "scroll the page down": "scroll down",
-                   "scroll the page up": "scroll up"}.get(requests[0])
-        assert command and command in prompt
-        return [["match", command, ""]]
-    assert "display <destination>" in prompt
-    return [["show <destination>", "display <destination>", "open something else"]]
-
-haiku.interpret = suggest
-runpy.run_path(sys.argv[1], run_name="__main__")
-""")
-    python.chmod(0o700)
+    python.symlink_to("/usr/bin/python3")
     (cache / "models").mkdir()
     (cache / "models/tokens.txt").touch()
     subprocess.run([ROOT / "install"], env=dict(os.environ, HOME=str(profile)), check=True)
@@ -702,7 +702,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
 
     if navigation:
         db = keys.parents[1] / ".local/share/iris/navigation.db"
-        wording = keys.parents[1] / "wording"
         aliases = db.with_name("vocabulary.db")
         worker.evaluate("toggle()")
         feed(bytes(4096))
@@ -871,7 +870,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
           globalThis.wordingCalls = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
-            if (request.identify) {
+            if (request.commands && !globalThis.useHost) {
               globalThis.assistBadge = await chrome.action.getBadgeText({});
               if (globalThis.failIdentify) throw Error("Host disconnected");
               if (globalThis.moveFocus) {
@@ -884,7 +883,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 return reply;
               }
             }
-            if (request.lookupPhrase && !request.verified && !request.identify) {
+            if (request.lookupPhrase && !request.selected) {
               phraseLookups++;
               if (globalThis.holdPhrase) {
                 const result = await native(host, request);
@@ -892,9 +891,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 return result;
               }
             }
-            if (host.endsWith(".navigation") && request.learn) {
-              wordingCalls++;
-              throw Error("Unexpected automatic wording request");
+            if (request.learn) wordingCalls++;
+            if (host.endsWith(".haiku") && !globalThis.useHost && (
+                (request.commands && !request.rows) || /the currently snoozed thread$/.test(request.command) ||
+                ["take me to files", "view forecast", "take me to forecast", "display files",
+                 "could you open files", "go up a page", "jump down a page", "could you scroll up page",
+                 "go forward one tab"].includes(request.command))) {
+              modelCalls++;
+              return native(host, request);
             }
             if (!host.endsWith(".haiku")) return native(host, request);
             if (request.teaching) {
@@ -926,11 +930,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
+            if (/^(?:could you (?:open|toggle|turn off|turn on)|hide|collapse) the ((left )?sidebar|filters)$/.test(request.command)) {
+              globalThis.panelRequest = request.command;
+              return ["open", ids[0], ""];
+            }
             if (request.command === "which shelf is available")
               return ["clarify", "", "Which shelf?"];
             if (request.command === "describe the right hand panel")
               return ["answer", "", "The panel shows a calendar."];
-            if (request.command === "open the available book")
+            if (/^(open|click|go to) the available book$/.test(request.command))
               return ["open", ids[1], ""];
             if (request.command === "open a working thread")
               return ["clarify", ids[0]+","+ids[2], "Which project?"];
@@ -954,6 +962,304 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "No matching Iris command" in worker.evaluate("chrome.action.getTitle({})")
             assert before == (page.title(), worker.evaluate("modelCalls"))
             field.evaluate("el => el.remove()")
+
+        if navigation in ("correct", "corrected"):
+            unaddressed = ("click the available book", "go to the available book")
+
+            def catalog_for_correction():
+                page.goto("https://catalog.test/")
+                page.evaluate("""() => {
+                    document.body.insertAdjacentHTML("beforeend", `
+                      <textarea>Notes</textarea><div role="tablist">
+                      <button role="tab" aria-selected="false"
+                        onclick="this.ariaSelected=true">Loans</button></div>`);
+                }""")
+
+            weather()
+            page.evaluate("""() => {
+                tools.insertAdjacentHTML("beforeend", `<button role="tab" aria-selected="false"
+                  onclick="this.ariaSelected=true;document.title+='R'">Radar</button>`);
+                document.body.insertAdjacentHTML("beforeend", "<textarea>Unsent draft</textarea>");
+            }""")
+            field = page.locator("textarea")
+            field.focus()
+            if navigation == "corrected":
+                phrase("Iris display forecast")
+                assert page.title() == "DR" and field.input_value() == "Unsent draft"
+                assert worker.evaluate("modelCalls === 0 && wordingCalls === 0")
+                phrase("", "?")
+                phrase("Iris that was wrong", "?")
+                phrase("cancel")
+                assert "saved route is unchanged" in worker.evaluate("chrome.action.getTitle({})")
+                worker.evaluate("recording = crypto.randomUUID()")
+                phrase("Iris I mean radar", "?")
+                assert worker.evaluate("""async () => {
+                    recording = null;
+                    await writes;
+                    const {events = []} = await chrome.storage.local.get("events");
+                    return !events.some(event => event.heard?.toLowerCase().includes("i mean radar"));
+                }""")
+                assert field.input_value() == "Unsent draft" and page.title() == "DR"
+                # A failed intermediate step keeps the reviewed mapping available
+                # for explicit reteaching without retrying the ineffective click.
+                weather()
+                page.evaluate("""() => {
+                    document.querySelector("button").onclick = () => document.title += 'X';
+                }""")
+                phrase("Iris display forecast", "?")
+                assert "that was wrong" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("Iris that was wrong", "?")
+                popup("I understood")
+                phrase("the radar view")
+                popup("Which view next?")
+                phrase("cancel")
+                assert page.title() == "X", page.title()
+                for kind in ("checkbox", "password"):
+                    catalog_for_correction()
+                    page.evaluate("""kind => {
+                        const input = document.createElement("input");
+                        input.type = kind;
+                        document.body.append(input);
+                        input.focus();
+                    }""", kind)
+                    phrase("Iris open the available book")
+                    assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                    assert not page.title() and worker.evaluate("modelCalls === 0")
+                    phrase("Iris that was wrong", "?")
+                    assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+
+                catalog_for_correction()
+                tab = page.get_by_role("tab")
+                tab.evaluate("el => el.textContent = 'Archives'")
+                for answer in ("no", "yes"):
+                    tab.evaluate("el => el.ariaSelected = false")
+                    phrase("Iris open the available book", "?")
+                    assert "that was wrong" in worker.evaluate("chrome.action.getTitle({})")
+                    phrase("Iris that was wrong", "?")
+                    popup("I understood")
+                    assert tab.get_attribute("aria-selected") == "false"
+                    tab.click()
+                    popup("Replace “open the available book” on this site with “open archives”?")
+                    phrase(answer)
+                tab.evaluate("el => el.ariaSelected = false")
+                phrase("Iris open the available book")
+                assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                assert not page.title() and worker.evaluate("modelCalls === 0")
+                for words in unaddressed:
+                    catalog_for_correction()
+                    field.focus()
+                    phrase(words)
+                    assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                    assert not page.title() and worker.evaluate("modelCalls === 0")
+                    assert field.input_value() == "Notes"
+                print("Corrected local replay passed")
+                return
+
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("open forecast", "?")
+            page.locator("button").first.click()
+            page.get_by_text("Forecast", exact=True).click()
+            popup("Remember “")
+            phrase("yes")
+            assert not aliases.exists()
+            page.evaluate("""() => {
+                document.title = ""; tools.hidden = true;
+                document.querySelector("button").ariaExpanded = false;
+                tools.firstElementChild.ariaSelected = false;
+            }""")
+            field.focus()
+            field.fill("draft fragment")
+            draft = field.input_value()
+            phrase("Iris display forecast")
+            assert page.title() == "DT"
+            phrase("Iris that was wrong", "?")
+            assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == "DT"
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+                conn.execute("INSERT INTO aliases VALUES ('show forecast','open forecast','forecast',0)")
+            # The user restores the original starting view before demonstrating.
+            page.evaluate("""() => {
+                tools.hidden = true;
+                document.querySelector("button").ariaExpanded = false;
+            }""")
+            popup("I removed that wording")
+            worker.evaluate("globalThis.turnOutage = true")
+            phrase("the radar view")
+            popup("Say Retry or Cancel")
+            worker.evaluate("turnOutage = false")
+            phrase("retry")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.goal") == "display forecast"
+            assert page.title() == "DT"
+            page.get_by_text("Show tools drawer", exact=True).click()
+            page.get_by_text("Radar", exact=True).click()
+            popup("Replace “display forecast” on this site with “open radar”?")
+            phrase("yes")
+            assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
+            assert field.input_value() == draft and not keys.exists()
+            assert worker.evaluate("wordingCalls === 0")
+            with sqlite3.connect(db) as conn:
+                assert conn.execute("SELECT command FROM routes").fetchall() == [("open forecast",)]
+                assert "draft" not in str(conn.execute("SELECT * FROM corrections").fetchall())
+
+            # Neither an expired command nor stale alias evidence can remove
+            # a newer binding. The direct demonstration remains available.
+            phrase("Iris show forecast")
+            worker.evaluate("globalThis.realNow = Date.now; Date.now = () => realNow() + 31000")
+            phrase("Iris that was wrong", "?")
+            worker.evaluate("Date.now = realNow")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris show forecast")
+            with sqlite3.connect(aliases) as conn:
+                conn.execute("UPDATE aliases SET command='open radar' WHERE phrase='show forecast'")
+            phrase("Iris that was wrong", "?")
+            assert "Nothing changed" in worker.evaluate("chrome.action.getTitle({})")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases").fetchall() == [("open radar",)]
+            assert not worker.evaluate("dialogue || learning")
+
+            # A click with failed verification is still an interpretation.
+            # No automatic deletion, replay or change to the underlying route.
+            with sqlite3.connect(aliases) as conn:
+                conn.execute("UPDATE aliases SET command='open forecast' WHERE phrase='show forecast'")
+            weather()
+            page.evaluate("""() => {
+                document.querySelector("button").onclick = () => document.title += 'X';
+            }""")
+            phrase("Iris show forecast", "?")
+            assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases").fetchall() == [("open forecast",)]
+            phrase("Iris that was wrong", "?")
+            assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("cancel")
+            assert page.title() == "X"
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+            weather()
+            phrase("open forecast")
+            assert page.title() == "DT"
+
+            # Learn a tab paraphrase, then use it at the end of the tab strip.
+            other = ctx.pages[1]
+            other.goto("https://catalog.test/")
+            page.bring_to_front()
+            phrase("Iris tab forward")
+            other.locator("article button").first.focus()
+            phrase("Iris tab forward", "?")
+            assert "No adjacent tab" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris that was wrong", "?")
+            title = worker.evaluate("chrome.action.getTitle({})")
+            assert "next tab" in title, title
+            phrase("cancel")
+            assert other.evaluate("document.hasFocus()")
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+
+            # Optional correction misses use ordinary navigation's current
+            # document, even when the speech-onset capture is now obsolete.
+            page.bring_to_front()
+            page.goto("https://catalog.test/")
+            for change in ("reload", "switch"):
+                begin_speech()
+                if change == "reload":
+                    page.reload()
+                else:
+                    other.bring_to_front()
+                phrase("finish:Iris click view details", "?")
+                assert "Which one?" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("cancel")
+                assert not page.title() and not other.title()
+            page.bring_to_front()
+
+            # Reload during the optional lookup itself. A miss must not pin
+            # the old document or associate its scope with the new action.
+            page.locator("article button").first.focus()
+            worker.evaluate("""() => {
+                const native = chrome.runtime.sendNativeMessage;
+                chrome.runtime.sendNativeMessage = async (host, request) => {
+                    if (request.lookupPhrase) {
+                        const reply = await native(host, request);
+                        await new Promise(resolve => { globalThis.resumeLookup = resolve; });
+                        return reply;
+                    }
+                    if (request.command === "click the available book") {
+                        chrome.runtime.sendNativeMessage = native;
+                        return native(host, {...request, command: "open the available book"});
+                    }
+                    return native(host, request);
+                };
+            }""")
+            phrase("Iris click the available book", "MIC")
+            wait(lambda: worker.evaluate("!!globalThis.resumeLookup"), "optional lookup")
+            page.reload()
+            worker.evaluate("resumeLookup()")
+            badge("OK")
+            assert page.title() == "B"
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+
+            # A suggested control navigates this tab to a different document.
+            # Recovery must not echo the command or start teaching there.
+            for url in ("https://catalog.test/details", "https://museum.test/"):
+                catalog_for_correction()
+                page.evaluate("""url => {
+                    document.querySelectorAll("article button")[1].onclick = () => location.assign(url);
+                }""", url)
+                phrase("Iris open the available book")
+                page.wait_for_url(url)
+                phrase("Iris that was wrong", "?")
+                title = worker.evaluate("chrome.action.getTitle({})")
+                assert "can’t learn a replacement" in title and "available book" not in title, title
+                assert not worker.evaluate("dialogue || learning")
+                assert "available book" not in page.locator("body").inner_text().lower()
+
+            for reply in ("cancel", "no", "expire", "decline", "accept"):
+                catalog_for_correction()
+                field.focus()
+                phrase("Iris open the available book")
+                title = page.title()
+                assert title.endswith("B")
+                phrase("Iris that was wrong", "?")
+                assert "suggested control" in worker.evaluate("chrome.action.getTitle({})")
+                popup("I understood")
+                if reply == "expire":
+                    page.get_by_role("tab").click()
+                    popup("Replace “")
+                    for _ in range(3):
+                        page.wait_for_timeout(3500)
+                        feed(bytes(1024))
+                    page.locator('[role=region][aria-label="Teach Iris"]').wait_for(state="detached", timeout=15000)
+                elif reply in ("decline", "accept"):
+                    page.get_by_text("Loans", exact=True).click()
+                    popup("Replace “open the available book” on this site with “open loans”?")
+                    with sqlite3.connect(db) as conn:
+                        assert conn.execute("SELECT command FROM corrections").fetchall() == [("display forecast",)]
+                    phrase("yes" if reply == "accept" else "no")
+                else:
+                    phrase(reply)
+                assert page.title() == title and field.input_value() == "Notes"
+                assert worker.evaluate("!learning && !dialogue")
+            # Once dispatch selects navigation, a wake word is optional.
+            # Only the correction request needs the wake word.
+            for words in unaddressed:
+                catalog_for_correction()
+                field.focus()
+                before = worker.evaluate("modelCalls")
+                phrase(words)
+                assert page.title() == "B" and worker.evaluate("modelCalls") == before + 1
+                phrase("Iris that was wrong", "?")
+                assert "suggested control" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("the loans view")
+                popup("Which view next?")
+                page.get_by_text("Loans", exact=True).click()
+                popup(f"Replace “{words}” on this site with “open loans”?")
+                phrase("yes")
+                assert field.input_value() == "Notes" and worker.evaluate("modelCalls") == before + 1
+            print("Correction passed")
+            return
 
         if navigation == "clarify":
             worker.evaluate("globalThis.useHost=true")
@@ -1244,6 +1550,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris open the available book", "?")
             popup("I don’t know how to do that yet")
             requests = [json.loads(line) for line in calls.read_text().splitlines()]
+            for data in requests:
+                command, = data["requests"]
+                if isinstance(command, str):
+                    continue
+                assert set(command["commands"].values()) == {"next tab", "previous tab", "scroll up", "scroll down"}
+                data["requests"] = [command["request"]]
             assert requests == [
                 {"rows": {}, "application": "Library", "requests": ["click the available book"]},
                 {"rows": {}, "requests": ["open the available book"]},
@@ -1603,7 +1915,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("finish:yes")
             assert page.locator("textarea").input_value() == "Unsent draft" and not db.exists()
             assert worker.evaluate("wordingCalls === 0")
-            assert not wording.exists() and not aliases.exists()
+            assert not aliases.exists()
             worker.evaluate("chrome.tabs.setZoom(1)")
             page.set_viewport_size(original_size)
             layout(app="Save failure")
@@ -1613,7 +1925,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "Could not save" in worker.evaluate("chrome.action.getTitle({})")
             missing.rename(registration)
             assert worker.evaluate("wordingCalls === 0")
-            assert not db.exists() and not wording.exists() and not aliases.exists()
+            assert not db.exists() and not aliases.exists()
             layout()
             phrase("open files", "?")
             page.locator("#toggle").click()
@@ -1628,7 +1940,132 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("yes")
             wait(lambda: saved(1), "first confirmed route")
             assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
-            assert not aliases.exists() and not wording.exists()
+            assert not aliases.exists()
+            page.goto("about:blank")
+            for question in ("translate hello into French", "define photosynthesis"):
+                phrase("Iris off", "ZZ")
+                phrase("Hey Iris " + question)
+                assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris off", "ZZ")
+            phrase("Hey Iris view forecast", "?")
+            assert "Focus a web page first" in worker.evaluate("chrome.action.getTitle({})")
+            page.goto("https://fiction.test/")
+            phrase("Iris add notes panel to main pane", "?")
+            assert "add controls" in worker.evaluate("chrome.action.getTitle({})")
+            for request, label, expected in (
+                ("could you open the sidebar", "Toggle sidebar", "OK"),
+                ("could you open the left sidebar", "Toggle right sidebar", "?"),
+            ):
+                page.set_content(f"""<title></title><button aria-pressed="false"
+                    onclick="this.ariaPressed=true;document.title+='S'">{label}</button>""")
+                worker.evaluate("globalThis.panelRequest = null")
+                phrase("Iris " + request, expected)
+                assert worker.evaluate("panelRequest") == request
+                assert page.title() == ("S" if expected == "OK" else "") and not aliases.exists()
+            for attr in ("aria-pressed", "aria-expanded"):
+                for state in ("false", "true"):
+                    for verb, expected, clicks in (
+                        ("hide", "?", ""), ("collapse", "?", ""),
+                        ("could you turn off", "OK", "S" if state == "true" else ""),
+                        ("could you toggle", "OK", "S"),
+                    ):
+                        page.set_content(f"""<title></title><button {attr}="{state}"
+                            onclick="document.title+='S'">Toggle sidebar</button>""")
+                        request = verb + " the sidebar"
+                        worker.evaluate("globalThis.panelRequest = null")
+                        phrase("Iris " + request, expected)
+                        assert worker.evaluate("panelRequest") == request
+                        assert page.title() == clicks and not aliases.exists(), (attr, state, request)
+            # The label describes the next action, while aria-expanded gives
+            # the current state. A direct match must not consult the model.
+            for opened in (False, True):
+                for label, target in (
+                    ("Hide sidebar" if opened else "Show sidebar", "sidebar"),
+                    ("Collapse sidebar" if opened else "Expand sidebar", "sidebar"),
+                    ("Left side panel", "left side pane"),
+                    ("Hide filters" if opened else "Show filters", "filters"),
+                ):
+                    for prefix in ("", "could you "):
+                        if prefix and target == "left side pane":
+                            continue
+                        for verb, click in (("toggle", True), ("turn off", opened), ("turn on", not opened)):
+                            page.set_content(f"""<title></title><button aria-expanded="{str(opened).lower()}"
+                                onclick="document.title+='S'">{label}</button>""")
+                            request = prefix + verb + " the " + target
+                            calls = worker.evaluate("modelCalls")
+                            phrase("Iris " + request)
+                            assert page.title() == ("S" if click else ""), (label, request)
+                            assert worker.evaluate("modelCalls") == calls + bool(prefix), (label, request)
+                for prefix in ("", "could you "):
+                    page.set_content(f"""<details {'open' if opened else ''}>
+                        <summary>Filters</summary>Options</details>""")
+                    calls = worker.evaluate("modelCalls")
+                    phrase("Iris " + prefix + "toggle the filters")
+                    assert page.locator("details").evaluate("el => el.open") != opened
+                    assert worker.evaluate("modelCalls") == calls + bool(prefix)
+                assert not aliases.exists()
+            for control in ('<a href="#sidebar">Sidebar</a>', '<button>Open sidebar</button>'):
+                page.set_content('<title></title>' + control)
+                page.evaluate("""() => {
+                    document.querySelector("a,button").onclick = () => document.title+='X';
+                }""")
+                for verb in ("hide", "collapse", "could you turn off", "could you toggle"):
+                    phrase("Iris " + verb + " the sidebar", "?")
+                    assert not page.title()
+            page.set_content("""<title></title>
+              <button aria-expanded="false" onclick="document.title+='X'">Toggle sidebar</button>
+              <button aria-expanded="true" onclick="document.title+='Y'">Toggle sidebar</button>""")
+            phrase("Iris could you turn off the sidebar", "?")
+            phrase("first")
+            assert not page.title()
+            phrase("Iris could you turn off the sidebar", "?")
+            phrase("second")
+            assert page.title() == "Y" and not aliases.exists()
+            # A changing description is resolved afresh even after a successful action.
+            page.goto("https://fiction.test/")
+            count = worker.evaluate("modelCalls")
+            for verb in ("switch to", "bring up", "display", "would you switch to"):
+                for index in (0, 1):
+                    page.evaluate("""index => {
+                        document.title = "";
+                        document.querySelectorAll("nav [role=button]").forEach((el, i) => {
+                            el.ariaLabel = "Project " + (i + 1) + (i === index ? ", Snoozed" : ", Working");
+                        });
+                    }""", index)
+                    phrase("Iris " + verb + " the currently snoozed thread")
+                    count += 1
+                    assert page.title() == str(index + 1)
+                    assert worker.evaluate("modelCalls") == count
+                    assert not aliases.exists()
+            page.evaluate("""() => {
+                document.title = "";
+                document.querySelector("nav [role=button]").ariaLabel = "Project 1, Snoozed";
+            }""")
+            phrase("Iris bring up the currently snoozed thread", "?")
+            assert not page.title()
+            phrase("second")
+            count += 1
+            assert page.title() == "2" and not aliases.exists()
+            assert worker.evaluate("modelCalls") == count
+            page.set_content('<nav><a href="#files" onclick="document.title=1">Files</a></nav>')
+            phrase("Iris display files")
+            count += 1
+            assert page.title() == "1" and worker.evaluate("modelCalls") == count
+            layout()
+            phrase("Iris open files")
+            assert page.title() == "PMF" and worker.evaluate("modelCalls") == count
+            assert not aliases.exists()
+            for words in ("display files", "take me to files", "could you display files",
+                          "would you bring files into view", "could you open files", "will you show files"):
+                layout()
+                count = worker.evaluate("modelCalls")
+                phrase("Iris " + words)
+                assert page.title() == "PMF" and worker.evaluate("modelCalls") == count + 1
+                with sqlite3.connect(aliases) as conn:
+                    assert conn.execute("SELECT command FROM aliases WHERE phrase=?", (words,)).fetchone() == ("open files",)
+                layout()
+                phrase("Iris " + words)
+                assert page.title() == "PMF" and worker.evaluate("modelCalls") == count + 1
             weather()
             phrase("open forecast", "?")
             popup("I don’t know how to do that yet")
@@ -1637,24 +2074,19 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember “")
             answer_click("Yes")
             wait(lambda: saved(2), "second route")
-            assert not aliases.exists() and not wording.exists()
-            # Seed pre-existing vocabulary independently of demonstrations.
-            subprocess.run(["/usr/bin/python3", "-B", "-c", """
-import navigation, vocabulary
-store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
-for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
-                            ("https://weather.test", "Sky", "forecast")]:
-    for verb in ("show", "display"):
-        store.learn(verb+" "+target, "open "+target, origin=origin, application=app)
-"""], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
-            wording.touch()
+            for words in ("display forecast", "bring the forecast into view"):
+                weather()
+                count = worker.evaluate("modelCalls")
+                phrase("Iris " + words)
+                assert page.title() == "DT" and worker.evaluate("modelCalls") == count + 1
+                with sqlite3.connect(aliases) as conn:
+                    assert conn.execute("SELECT command FROM aliases WHERE phrase=?", (words,)).fetchone() == ("open forecast",)
             # A stale shipped route can be taught over while still installed.
             layout(app="T3 Code", label="Show tools drawer")
             demonstrate(mouse=True)
             phrase("yes")
             wait(lambda: saved(3), "personal override")
             assert worker.evaluate("wordingCalls === 0")
-            assert not wording.read_text()
 
             layout(app="Done")
             uncertain()
@@ -1755,7 +2187,6 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
                 ))
             # An optional host outage before assistance preserves ordinary dispatch.
             weather()
-            before = wording.read_text()
             missing = registration.rename(registration.with_suffix(".missing"))
             phrase("Iris tab forward")
             assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
@@ -1763,17 +2194,22 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
             weather()
             calls = worker.evaluate("modelCalls")
             page.evaluate("document.body.appendChild(document.createElement('iframe')).focus()")
-            phrase("Iris tab forward", "?")
-            assert "Focus changed" in worker.evaluate("chrome.action.getTitle({})")
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            worker.evaluate("globalThis.useHost = true; globalThis.lastRequest = null")
+            phrase("Iris multiply 3.5 by 2")
+            assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("back")
+            phrase("Iris view forecast", "?")
+            assert worker.evaluate("lastRequest.command === 'view forecast' && !lastRequest.commands")
+            assert not page.title() and worker.evaluate("modelCalls") == calls + 2
+            worker.evaluate("useHost = false")
+            calls += 2
             # Once assistance starts, a disconnect cannot retry as a question.
             weather()
             worker.evaluate("globalThis.failIdentify = true")
             phrase("Iris tab forward", "?")
             worker.evaluate("failIdentify = false")
             assert worker.evaluate("assistBadge") == "AI"
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
-            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("modelCalls") == calls
             # The demonstrated route is known, but none of these phrases has an alias.
             # Ordinary visible controls still win before wording identification.
             for words in ("Iris view forecast", "Iris go to forecast", "Iris take me to forecast"):
@@ -1800,7 +2236,7 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
             }""")
             phrase("Iris view forecast", "?")
             assert page.title() == "X"
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            assert worker.evaluate("modelCalls") == calls
             with sqlite3.connect(aliases) as conn:
                 assert not conn.execute(
                     "select * from aliases where phrase in ('view forecast', 'go to forecast', 'take me to forecast', 'view files')"
@@ -1808,11 +2244,8 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
             # A rejected identification is terminal.
             weather()
             calls = worker.evaluate("modelCalls")
-            before = wording.read_text()
             phrase("Iris take me to forecast", "?")
-            assert wording.read_text()[len(before):].splitlines() == ["take me to <destination>"]
-            assert worker.evaluate("modelCalls") == calls and not page.title()
-            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("modelCalls") == calls + 1 and not page.title()
             # A stale route and a scroll at the boundary cannot teach wording.
             weather()
             worker.evaluate("globalThis.moveFocus = true")
@@ -1822,12 +2255,11 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
             page.locator("footer").evaluate("el => el.remove()")
             phrase("Iris view forecast", "?")
             weather()
-            phrase("Iris scroll the page up", "?")
+            phrase("Iris scroll up page", "?")
             with sqlite3.connect(aliases) as conn:
                 assert not conn.execute(
-                    "select * from aliases where phrase in ('view forecast', 'scroll the page up', 'take me to forecast')"
+                    "select * from aliases where phrase in ('view forecast', 'scroll up page', 'take me to forecast')"
                 ).fetchall()
-            before = wording.read_text()
             calls = worker.evaluate("modelCalls")
             weather()
             worker.evaluate("recording = crypto.randomUUID()")
@@ -1841,18 +2273,53 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             assert page.evaluate("scrollY > 0")
-            phrase("Iris scroll the page up")
+            page.evaluate("""() => {
+                const field = document.createElement("textarea");
+                field.readOnly = true;
+                document.body.append(field);
+                field.focus({preventScroll:true});
+            }""")
+            assert worker.evaluate("captureEditor()")["mode"] == "blocked"
+            phrase("Iris scroll up page")
             assert page.evaluate("scrollY === 0")
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
             other = ctx.pages[1]
             other.goto("https://weather.test/other")
             page.bring_to_front()
+            page.locator("textarea").evaluate("el => { el.readOnly = false; el.setAttribute('role','terminal'); el.focus() }")
+            assert worker.evaluate("captureEditor()")["mode"] == "blocked"
             phrase("Iris tab forward")
             assert other.evaluate("document.hasFocus()")
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
             phrase("Iris tab back")
             assert page.evaluate("document.hasFocus()")
-            assert wording.read_text()[len(before):].splitlines() == [
-                "view <destination>", "scroll the page down", "scroll the page up", "tab forward", "tab back"]
-            assert worker.evaluate("modelCalls") == calls
+            assert worker.evaluate("modelCalls") == calls + 5
+            for _ in range(2):
+                page.evaluate("scrollTo(0, 0)")
+                phrase("Iris jump down a page")
+                page.wait_for_function("scrollY === Math.round(innerHeight * 0.75)", timeout=3000)
+                for words in ("go up a page", "could you scroll up page"):
+                    page.evaluate("scrollTo(0, 200)")
+                    phrase("Iris " + words)
+                    page.wait_for_function("scrollY === 0", timeout=3000)
+                phrase("Iris go forward one tab")
+                assert other.evaluate("document.hasFocus()")
+                phrase("Iris tab back")
+                assert page.evaluate("document.hasFocus()")
+                assert worker.evaluate("modelCalls") == calls + 9
+            with sqlite3.connect(aliases) as conn:
+                assert dict(conn.execute("SELECT phrase, command FROM aliases")) == {
+                    "display files": "open files", "take me to files": "open files",
+                    "could you display files": "open files", "would you bring files into view": "open files",
+                    "could you open files": "open files", "will you show files": "open files",
+                    "go up a page": "scroll up", "jump down a page": "scroll down",
+                    "could you scroll up page": "scroll up", "go forward one tab": "next tab",
+                    "display forecast": "open forecast", "bring the forecast into view": "open forecast",
+                    "view forecast": "open forecast", "scroll the page down": "scroll down",
+                    "scroll up page": "scroll up", "tab forward": "next tab", "tab back": "previous tab",
+                }
             # A spoken goal can name a different destination. Only save the
             # demonstrated mapping, without generating equivalent wording.
             weather("Coast")
@@ -1876,10 +2343,14 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
                 assert intent == "forecast" and json.loads(steps)[-1] == ["tab", "tab", "forecast"]
             assert worker.evaluate("wordingCalls") == wording_count
             for phrase_text in ("view weather", "go to weather", "view forecast"):
-                assert worker.evaluate("""command => chrome.runtime.sendNativeMessage(navigationHost, {
+                options = worker.evaluate("""command => chrome.runtime.sendNativeMessage(navigationHost, {
                     command, origin: "https://weather.test", application: "Coast",
                     lookupPhrase: true, checkPhrase: true,
-                })""", phrase_text) == {}
+                })""", phrase_text)
+                if phrase_text == "view forecast":
+                    assert options == {}  # Existing alias has no matching local implementation.
+                else:
+                    assert set(options["commands"]) == {"next tab", "previous tab", "scroll up", "scroll down"}
             for label in ("Delete account", "Forecast"):
                 weather("Refuse")
                 phrase("open weather", "?")
@@ -1897,13 +2368,14 @@ for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
 import navigation, vocabulary
 scope = dict(origin="https://weather.test", application="Observatory")
 store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
+store.learn("show files", "open files", origin="http://127.0.0.1:3773", application="mousedown")
+store.learn("show forecast", "open forecast", **scope)
 store.learn("show outlook", "open forecast", **scope)
 store.learn("show archive", "open forecast", **scope)
 navigation.request(dict(scope, application="Sky", command="show archive", intent="archive",
                         save=[["tab", "tab", "archive"]]))
 """], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
         else:
-            before = wording.read_text()
             weather("Coast")
             phrase("open weather")
             assert page.title() == "DT" and worker.evaluate("!learning && !modelCalls && !globalThis.lastTurn")
@@ -1924,24 +2396,24 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("Iris show forecast")
             assert page.title() == "DT" and worker.evaluate("modelCalls === 0")
             assert worker.evaluate("wordingCalls === 0")
-            assert wording.read_text() == before
             weather()
             page.evaluate("document.body.appendChild(document.createElement('textarea')).focus()")
             field = page.locator("textarea")
+            lookups = worker.evaluate("phraseLookups")
             for words in ("display forecast", "dictate Iris display forecast", "Irish display forecast"):
                 phrase(words, "2s")
                 assert field.input_value() == words.removeprefix("dictate ")
                 phrase("cancel")
                 assert field.input_value() == "" and not page.title()
             phrase("private draft", "2s")
-            assert worker.evaluate("phraseLookups === 0")
+            assert worker.evaluate("phraseLookups") == lookups
             phrase("Iris display forecast")
             assert page.title() == "DT" and field.input_value() == "private draft"
-            assert worker.evaluate("phraseLookups === 1 && !pending")
+            assert worker.evaluate("phraseLookups") == lookups + 1 and not worker.evaluate("pending")
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             page.wait_for_function("scrollY > 0", timeout=3000)
-            phrase("Iris scroll the page up")
+            phrase("Iris scroll up page")
             page.wait_for_function("scrollY === 0", timeout=3000)
             weather()
             phrase("Iris view forecast")
@@ -2191,13 +2663,25 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("open forecast")
             assert page.title() == "DT" and page.locator("main").inner_text() == "Weather notes"
             weather("Unrelated")
-            phrase("Iris display forecast")
-            assert not page.title() and worker.evaluate("modelCalls === 1")
-            assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            page.evaluate("""() => {
+                document.body.insertAdjacentHTML("beforeend", '<a href="#files">Files</a>');
+                document.querySelector("a").onclick = e => { e.preventDefault(); document.title += "F" };
+            }""")
+            for words in ("show files", "take me to files"):
+                phrase("Iris " + words)
+            assert page.title() == "FF" and worker.evaluate("modelCalls === 0")
+            phrase("Iris display files")
+            assert page.title() == "FFF" and worker.evaluate("modelCalls === 1")
+            page.locator("a").evaluate("el => el.remove()")
+            phrase("Iris show files", "?")
+            popup("I don’t know how to do that yet")
+            phrase("cancel")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases WHERE phrase IN ('show files', 'take me to files')").fetchall() == [("open files",)] * 2
         worker.evaluate("toggle()")
         badge("")
         if navigation == "restart":
-            assert worker.evaluate("wordingCalls === 0") and wording.read_text() == before
+            assert worker.evaluate("wordingCalls === 0")
         print("Navigation passed", navigation)
         return
 
@@ -3271,7 +3755,8 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     def clarification(request, ids, note):
         worker.evaluate("""reply => {
             const original = chrome.runtime.sendNativeMessage;
-            chrome.runtime.sendNativeMessage = async () => {
+            chrome.runtime.sendNativeMessage = async (host, request) => {
+                if (!host.endsWith(".haiku")) return original(host, request);
                 chrome.runtime.sendNativeMessage = original;
                 return reply;
             };
@@ -5606,17 +6091,26 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         assert page.evaluate("actions") == []
         assert page.locator("textarea").input_value() == "Private draft"
         assert page.evaluate("document.activeElement.tagName") == "TEXTAREA"
-    # Stub both routes to observe the decision before page capture or API use.
+    # Let the local context probe inspect the page. A verb alone matching a
+    # visible label must not send page data with an unrelated calculation.
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<a href="#math">Multiply</a><a href="#news">News</a>')""")
     worker.evaluate("""() => {
         const execute = chrome.scripting.executeScript;
         const send = chrome.runtime.sendNativeMessage;
         globalThis.calls = [];
         chrome.scripting.executeScript = opts => {
-            if (opts.func !== pageCommand || opts.args[1] === "response") return execute(opts);
+            if (opts.func !== pageCommand || opts.args[1] === "response" || opts.args[7] === "context")
+                return execute(opts);
             calls.push("page");
             return Promise.resolve([{result:{text:"Page request"}}]);
         };
         chrome.runtime.sendNativeMessage = async (host, data) => {
+            if (host.endsWith(".navigation")) {
+                if (["fetch the blue folder", "multiply 3 5 by 2", "convert 5 degrees",
+                     "differentiate threads and processes", "render good news in french"].includes(data.command))
+                    return {commands:["next tab"]};
+                return {};
+            }
             calls.push(data);
             return ["answer", "", "General reply"];
         };
@@ -5625,11 +6119,17 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
-    # An unknown addressed verb goes straight to general Q&A, even in an editor.
-    unknown = "Iris fetch the blue folder"
-    phrase(unknown)
-    assert worker.evaluate("calls.splice(0)") == [{"question": unknown}]
-    phrase("back")
+    for question in ("Iris add three and five", "Iris compare threads and processes",
+                     "Iris translate good news into French"):
+        phrase(question)
+        assert worker.evaluate("calls.splice(0)") == [{"question": question}]
+        phrase("back")
+    # An unknown addressed verb can resolve or answer without sharing the editor.
+    for unknown in ("Iris fetch the blue folder", "Iris multiply 3.5 by 2", "Iris convert -5 degrees",
+                    "Iris differentiate threads and processes", "Iris render good news in French"):
+        phrase(unknown)
+        assert worker.evaluate("calls.splice(0)") == [{"command": unknown, "commands": ["next tab"]}]
+        phrase("back")
     phrase("Iris closed popup", "?")
     for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:
@@ -5706,14 +6206,17 @@ if __name__ == "__main__":
     )
     parser.add_argument("--offline", action="store_true", help="simulate the Haiku HTTP response")
     parser.add_argument("--navigation", action="store_true")
+    parser.add_argument("--correction", action="store_true")
     parser.add_argument("--clarification", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         profile = Path(tmp) / "profile"
-        simulated = args.navigation or args.clarification
+        simulated = args.navigation or args.clarification or args.correction
         audio = hosts(profile, args.haiku or simulated, args.offline or simulated)
         try:
             phases = ["teach", "restart"] if args.navigation else [None]
+            if args.correction:
+                phases = ["correct", "corrected"]
             for phase in (["clarify"] if args.clarification else phases):
                 ctx = pw.chromium.launch_persistent_context(
                     profile,
