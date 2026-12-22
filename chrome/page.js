@@ -1808,26 +1808,38 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // such as the first dot in “atlas.min.js” and leading underscores.
   const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
   const spatial = dotted && dotted[1].match(
-    /^(?:on (?:the )?)?(?:(?:file|row|item) )?(above|below) (.+)$/,
+    /^(?:on (?:the )?)?(?:file|row|item) (above|below) (.+)$/,
   );
-  // Check the proposal against the live column, including disabled files.
   function adjacentFile(candidate) {
-    const files = items.filter(({ row, title }) =>
-      row.navigable !== undefined && fileParts(title));
-    const anchors = files.filter(({ title }) => {
-      const [, name, suffix] = fileParts(title);
-      return suffix === dotted[2].replaceAll(" ", "") &&
-        stem(name) === stem(spatial[2].replaceAll(" dot ", "."));
+    const anchors = items.filter(({ row, title }) => {
+      const parts = fileParts(title);
+      return row.navigable !== undefined && parts &&
+        parts[2] === dotted[2].replaceAll(" ", "") &&
+        stem(parts[1]) === stem(spatial[2].replaceAll(" dot ", "."));
     });
     if (anchors.length !== 1) return false;
     const [anchor] = anchors;
+    if (candidate.region !== anchor.region ||
+        (!fileParts(candidate.title) && candidate.row.role !== anchor.row.role))
+      return false;
+    // Use local geometry before label and hit filtering. A covered or private
+    // control still occupies its row, and filenames need not have a suffix.
     const below = spatial[1] === "below";
-    const neighbours = files.filter(({ region, rect }) =>
-      region === anchor.region && rect.left < anchor.rect.right &&
-      rect.right > anchor.rect.left &&
-      (below ? rect.top >= anchor.rect.bottom : rect.bottom <= anchor.rect.top));
-    if (!below) neighbours.reverse();
-    return neighbours[0] === candidate && neighbours[1]?.rect.top !== candidate.rect.top;
+    const inColumn = (rect) =>
+      rect.left < anchor.rect.right && rect.right > anchor.rect.left;
+    const targetRect = candidate.rect;
+    if (!inColumn(targetRect) || (below ? targetRect.top < anchor.rect.bottom
+                                       : targetRect.bottom > anchor.rect.top))
+      return false;
+    for (const el of candidates) {
+      if (el === candidate.el || !el.matches(controls) || !visible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (!inColumn(rect)) continue;
+      if (below ? rect.top >= anchor.rect.bottom && rect.top < targetRect.bottom
+                : rect.bottom <= anchor.rect.top && rect.bottom > targetRect.top)
+        return false;
+    }
+    return true;
   }
   const descriptive = target.includes(" about ") || target.startsWith("link to ") ||
     /^(?:thread|project|conversation|chat) (?:with|in|for) /.test(target);
