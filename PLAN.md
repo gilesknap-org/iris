@@ -122,6 +122,8 @@ Start with DOM or accessibility summaries. Earlier synthetic trials reached 34/3
 
 ## Prototype checks
 
+See the [RC7 routing map](ROUTING.md) for the decisions these checks cover and the first step in moving routing to Python.
+
 Run `./check` after changes to Iris Voice. Keep these three system checks small. They cover toolbar and voice modes, opening and switching tabs, and visible controls on a fictional sidebar and library catalog. The runner calls the toolbar handler, feeds synthetic speech to the local recognizer, and loads the extension in disposable Chromium. It substitutes a recording device for the virtual keyboard and relays its keys only to disposable Chromium. It leaves the real microphone, keyboard and browser session alone.
 
 Run `./check --navigation` to exercise both sample layouts, personal learning, refusal and replay after a Chromium restart. This uses synthetic speech, a disposable home for the real navigation host and locally fulfilled pages. It stubs Haiku and the speech output API to test contextual selection, ambiguity and audio fallback offline. It does not exercise a physical speaker or microphone.
