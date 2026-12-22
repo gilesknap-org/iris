@@ -3944,13 +3944,14 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     guidance = panel_request("click files")
     if "open files" not in guidance.get("error", "") or page.title() != "P":
         raise SystemExit("Expected open-by-name guidance without a click")
+    assert panel_request("jump to the documents", ["open", "Files"]).get("outcome") == "acted"
     for name in ("files", "linked items", "side chat"):
         phrase("open " + name)
     for name in ("news", "history", "sync", "orders", "billing", "notes"):
         phrase("open " + name, "?")
     if "rows" not in panel_request("open room"):
         raise SystemExit("Stripped a real part of a button label")
-    if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+    if page.title() != "PFFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Grouped pane navigation changed the wrong control or editor")
 
     # Existing views use paired close and pressed-state buttons. A popup
@@ -4025,7 +4026,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     }""")
     phrase("open delete notes", "?")
     phrase("open extras", "?")
-    phrase("open files")
+    assert panel_request("open my documents", ["open", "Files"]).get("outcome") == "acted"
     phrase("open files")
     if page.title() != "LSF":
         raise SystemExit("Failed to select the visible view in its related menu")
@@ -4045,7 +4046,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='X'">Toggle tools drawer</button>
     """)
     page.locator("main").focus()
-    phrase("open wind")
+    assert panel_request("open the breeze chart", ["open", "Wind"]).get("outcome") == "acted"
+    assert "already open" in panel_request("take me to the breeze chart", ["open", "Wind"])["text"]
+    for unsafe in ("Clouds", "Delete station"):
+        assert panel_request("open the sky chart", ["open", unsafe]).get("error")
     phrase("open wind")
     phrase("open clouds", "?")
     phrase("open delete station", "?")
@@ -4125,6 +4129,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='X'">Toggle payment panel</button>
       <button onclick="document.title+='X'">Delete panel</button>
       <button aria-expanded="false" onclick="document.title+='X'">Show bottom panel</button>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='X'">Dark mode</button>
+      </div>
     """)
     page.locator("textarea").focus()
     for request, label in [
@@ -4133,6 +4140,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         ("toggle my workspace", "Toggle top panel"),
         ("toggle my workspace", "Toggle payment panel"),
         ("open my workspace", "Delete panel"),
+        ("open my workspace", "Dark mode"),
         ("turn off my workspace", "Show bottom panel"),
         ("open and delete my workspace", "Toggle right panel"),
     ]:
@@ -4143,6 +4151,23 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     assert panel_request("toggle my workspace", choices).get("numbered")
     phrase("the second one")
     assert page.title() == "LR" and page.evaluate("document.activeElement.value") == "Draft"
+
+    # A word in a thread title does not contradict its position in the list.
+    page.set_content("""
+      <nav>
+        <a href="#one" onclick="event.preventDefault();document.title+='B'">Fix bottom toolbar overlap</a>
+        <a href="#two" onclick="event.preventDefault();document.title+='P'">Restore previous tab</a>
+        <a href="#prev" onclick="event.preventDefault();document.title+='X'">Previous page</a>
+      </nav>
+    """)
+    titles = ["Fix bottom toolbar overlap", "Restore previous tab"]
+    for position, title in zip(("top", "next"), titles):
+        request = "open the " + position + " thread"
+        assert panel_request(request, ["open", title]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", *titles]).get("numbered")
+        phrase("the first one" if position == "top" else "the second one")
+    assert panel_request("open the next page", ["open", "Previous page"]).get("error")
+    assert page.title() == "BBPP"
 
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
@@ -4178,10 +4203,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     snapshot = panel_request("open hidden canary")["rows"]
     if "canary" in str(snapshot).lower() or "Close" in str(snapshot):
         raise SystemExit("Hidden or offscreen link references reached the model")
+    # An opening request admits both view buttons. Hint mode below still
+    # offers only the ordinary anchors, in the original order.
     if [row["label"] for row in snapshot.values() if row.get("navigable")] != [
-        "Read more", "View details"
+        "Links", "Links", "Read more", "View details"
     ]:
-        raise SystemExit("Incorrect eligibility for links with partial labels")
+        raise SystemExit("Incorrect eligibility for views or links with partial labels")
     phrase("open read more")
     phrase("open view details")
     phrase("Iris show links")

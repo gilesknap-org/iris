@@ -389,6 +389,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     !hintScan &&
     (!!followup ||
       /^(open|show|expand|switch to|view|choose|select|go to) /.test(command));
+  // These contextual requests also ask to open, even without a local name.
+  const wantsOpen = opening || /^(jump to|take me to) /.test(selectedChoice?.command || command);
   const controlled = (el) =>
     el.getRootNode().getElementById(el.getAttribute("aria-controls") || "");
   const isPanel = (el) =>
@@ -588,8 +590,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         title.length <= 150 &&
         el.matches("[role=menuitem]") &&
         !el.matches("[aria-haspopup],[aria-checked],[aria-pressed]");
-      // New panel evidence authorizes only a named request, never a
-      // contextual model choice or an unrelated toggle command.
+      // Use the pane and group to distinguish view buttons from ordinary actions.
       const groupedDestination =
         title.length <= 150 &&
         !toggle &&
@@ -616,12 +617,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           row.label = title.slice(0, -2);
       }
       const namedView = groupedDestination || view || menuView;
+      // A demonstrated route still requires its name. A theme preference
+      // does not become a semantic destination inside a views toolbar.
+      const semanticView = id !== "route" && !(toggle && theme.test(effect));
       const panelButton =
-        opening &&
-        panelMatch(namedView ? row.label : title) &&
+        wantsOpen &&
+        (semanticView || panelMatch(namedView ? row.label : title)) &&
         (menuView || el.matches("button,[role=button],[role=tab]")) &&
         !el.matches("[aria-checked],[role=switch]") &&
-        ((namedView && norm(row.label) === target) ||
+        ((namedView && (semanticView || norm(row.label) === target)) ||
           el.matches("[role=tab]") ||
           isPanel(destination) ||
           !!closest(el, "[role=tablist]") ||
@@ -1876,8 +1880,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     }
   }
   const navigate = isNavigation(command);
-  // These contextual requests also ask to open, even without a local name.
-  const wantsOpen = opening || /^(jump to|take me to) /.test(selectedChoice?.command || command);
   function panelMatch(label) {
     const name = panelName(label);
     return (
@@ -2419,8 +2421,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const { el, row } = entries[k - 1];
     const name = norm(row.label);
     if (chooser(el)) return true;
+    // A title such as “Fix bottom toolbar overlap” can be the top result.
+    // Only pane labels and directional controls describe a direction of travel.
+    const direction = name.replace(/^(go to|go|move|scroll|jump) /, "")
+      .replace(/ (page|tab|slide|item|result)$/, "");
+    const offered = panel.test(panelName(name)) ? name.split(" ") : [direction];
     const requested = norm(command).split(" ").concat(prior.followup || []);
-    const offered = name.split(" ");
     for (const [a, b] of directions) {
       if ((requested.includes(a) && offered.includes(b)) ||
           (requested.includes(b) && offered.includes(a))) return true;

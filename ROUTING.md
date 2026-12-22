@@ -143,6 +143,19 @@ keep the original action. Haiku must clarify a missing destination rather
 than guess what a closed pane contains. Chrome cannot distinguish every
 mistaken choice of an eligible pane from a paraphrase. A single activation
 does not teach an alias. Saved wording still requires separate validation.
+A paired close button, a labelled group of views or an identified view
+menu can establish a destination for an opening request. This evidence
+does not authorize arbitrary switches or teaching a route. A direction
+in an ordinary title can describe its subject. Chrome compares directions
+on pane labels and directional controls, including after clarification.
+Conflicting directions across turns can still block both choices.
+
+Some commands retain stricter matching. Changing a theme preference
+requires its name because it changes a setting. A plain filename identifies
+a specific resource, so a similar stem or different extension can select
+the wrong file. An external link requires its label because it leaves the
+current origin. Recording and replay keep the demonstrated names because
+a saved route can act repeatedly without asking the model again.
 Run `./check --clarification` for simulated native replies and local matches.
 
 An explicitly addressed miss with no rows now gets one model call before
