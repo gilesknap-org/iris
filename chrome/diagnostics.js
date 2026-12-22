@@ -7,10 +7,12 @@ async function render() {
   const settings = await chrome.storage.local.get([
     "autoSend",
     "chime",
+    "screenshots",
     "recording",
     "events",
   ]);
   $("autoSend").checked = settings.autoSend !== false;
+  $("screenshots").checked = settings.screenshots === true && await chrome.permissions.contains({ origins: ["<all_urls>"] });
   $("chime").checked = !!settings.chime;
   enabled = !!settings.recording;
   events = settings.events || [];
@@ -88,3 +90,13 @@ $("save").onclick = () => {
 };
 chrome.storage.onChanged.addListener(render);
 render();
+$("screenshots").onchange = async () => {
+  const access = { origins: ["<all_urls>"] };
+  const requested = $("screenshots").checked;
+  const granted = requested && await chrome.permissions.request(access).catch(() => false);
+  // Removing <all_urls> can also revoke required HTTP(S) access until restart.
+  // The capture path checks this setting before and after taking the image.
+  await chrome.storage.local.set({ screenshots: granted });
+  $("permission").textContent = requested && !granted ? "Permission denied. Screenshots remain off." : "";
+  await render();
+};
