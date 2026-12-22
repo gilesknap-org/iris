@@ -181,10 +181,18 @@ fixture generates “display files” and “display forecast” this way. It al
 
 On an addressed wording miss, Python checks whether the same wording
 could resolve to a direct implementation under the vocabulary conflict
-rules. With no eligible implementation the ordinary dispatch still applies.
-Otherwise Haiku compares the spoken template with one eligible command
-template. It receives no page, destination or raw transcript. Python accepts
-only an exact match reply. A decline or outage ends the attempt.
+rules. This first lookup stays local. An unavailable optional host or no
+eligible implementation leaves ordinary dispatch in place. A learned hit
+needs just this lookup.
+
+For a prospective match, Python returns a fingerprint. Chrome requires a
+speech-onset capture and checks its focus before showing the AI badge,
+logging the Haiku route and requesting identification. A failed focus
+check stops the request. Python rechecks the fingerprint before asking
+Haiku to compare the spoken template with one eligible command template.
+Haiku receives no page, destination or raw transcript. Python accepts only
+an exact match reply. Once assistance starts, a decline or outage ends
+the attempt without another model call.
 
 Chrome rechecks the speech-onset target after the reply. Demonstrations
 use the usual arrival check. For a proposed tab switch Chrome checks the

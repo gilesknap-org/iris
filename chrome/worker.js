@@ -624,17 +624,37 @@ function toggle() {
         let session;
         if (route.lookupPhrase && target.target) {
           context.target = target.target;
-          context.assist = context.addressed && !paused && !sensitive.test(transcript);
+          context.checkPhrase =
+            context.addressed && !!start && !fromStandby && !paused && !sensitive.test(transcript);
           session = await lookupNavigation(phrase, null, context, crypto.randomUUID());
           if (!active()) return superseded();
-          if (session?.route.proposal) {
-            const [frame] = await chrome.scripting.executeScript({
-              target: session.target,
-              func: (id) => globalThis.irisKeys?.valid(id),
-              args: [target.id],
-            });
+          if (session?.route.eligible) {
+            const checkFocus = async () => {
+              const [frame] = await chrome.scripting.executeScript({
+                target: session.target,
+                func: (id) => globalThis.irisKeys?.valid(id),
+                args: [target.id],
+              });
+              if (!frame?.result) throw Error("Focus changed. Repeat the request.");
+            };
+            await checkFocus();
             if (!active()) return superseded();
-            if (!frame?.result) throw Error("Focus changed. Repeat the request.");
+            if (log) {
+              log.entry.route = "Haiku";
+              log.entry.stage = "model";
+            }
+            status("AI", "Asking Haiku", "#5941a8");
+            const identify = session.route.eligible;
+            const proposal = await chrome.runtime.sendNativeMessage(navigationHost, {
+              ...session.scope, lookupPhrase: true, checkPhrase: true, identify,
+            }).catch(() => null);
+            if (!active()) return superseded();
+            if (proposal?.proposal !== identify)
+              throw Error("Couldn’t verify that wording. Try the original command.");
+            await checkFocus();
+            if (!active()) return superseded();
+            session.route = proposal;
+            session.scope.command = proposal.command;
           }
         }
         if (session?.route.steps) {
@@ -872,7 +892,7 @@ function toggle() {
         if (!result) return superseded();
         if (active() && session?.route.proposal) {
           await chrome.runtime.sendNativeMessage(navigationHost, {
-            ...session.scope, command: phrase, lookupPhrase: true, assist: true,
+            ...session.scope, command: phrase, lookupPhrase: true, checkPhrase: true,
             verified: session.route.proposal,
           }).catch(() => {});
         }

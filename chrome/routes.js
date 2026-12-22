@@ -98,10 +98,9 @@ async function lookupNavigation(command, intent, context, id) {
   const target = { ...context.target, documentIds: [frame.documentId] };
   context.target = target;
   const route = await chrome.runtime
-    .sendNativeMessage(navigationHost, intent ? scope : { ...scope, lookupPhrase: true, assist: context.assist })
+    .sendNativeMessage(navigationHost, intent ? scope : { ...scope, lookupPhrase: true, checkPhrase: context.checkPhrase })
     .catch(() => null);
-  if (!intent && !route) throw Error(navigationSetup);
-  if (route?.declined) throw Error("Couldn’t verify that wording. Try the original command.");
+  if (!intent && !route) return;
   if (route?.conflict)
     throw Error("Conflicting navigation commands. Try a different phrase.");
   // Share the failed-step guard across equivalent wording in this document.

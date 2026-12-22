@@ -830,8 +830,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
           globalThis.wordingCalls = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
-            if (request.lookupPhrase && !request.verified) {
-              phraseLookups++;
+            if (request.lookupPhrase && !request.verified && !request.identify) phraseLookups++;
+            if (request.identify) {
+              globalThis.assistBadge = await chrome.action.getBadgeText({});
+              if (globalThis.failIdentify) throw Error("Host disconnected");
               if (globalThis.moveFocus) {
                 globalThis.moveFocus = false;
                 const reply = await native(host, request);
@@ -1376,7 +1378,28 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert all(word not in records for word in (
                     "draft", "/demo", "weather notes", "arrowdown", "enter", "password"
                 ))
-            # A rejected identification is terminal, even on the ordinary question path.
+            # An optional host outage before assistance preserves ordinary dispatch.
+            weather()
+            before = wording.read_text()
+            missing = registration.rename(registration.with_suffix(".missing"))
+            phrase("Iris tab forward")
+            assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            missing.rename(registration)
+            weather()
+            calls = worker.evaluate("modelCalls")
+            page.evaluate("document.body.appendChild(document.createElement('iframe')).focus()")
+            phrase("Iris tab forward", "?")
+            assert "Focus changed" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            # Once assistance starts, a disconnect cannot retry as a question.
+            weather()
+            worker.evaluate("globalThis.failIdentify = true")
+            phrase("Iris tab forward", "?")
+            worker.evaluate("failIdentify = false")
+            assert worker.evaluate("assistBadge") == "AI"
+            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            # A rejected identification is terminal.
             weather()
             calls = worker.evaluate("modelCalls")
             before = wording.read_text()
@@ -1401,8 +1424,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             before = wording.read_text()
             calls = worker.evaluate("modelCalls")
             weather()
+            worker.evaluate("recording = crypto.randomUUID()")
             phrase("Iris view forecast")
             assert page.title() == "DT"
+            wait(lambda: worker.evaluate("""async () => {
+                const [entry] = (await chrome.storage.local.get("events")).events || [];
+                return entry?.heard === "Iris view forecast" && entry.route === "Haiku";
+            }"""), "assisted wording diagnostics")
+            worker.evaluate("recording = null")
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             assert page.evaluate("scrollY > 0")

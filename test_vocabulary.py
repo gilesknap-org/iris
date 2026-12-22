@@ -101,13 +101,17 @@ class VocabularyTest(unittest.TestCase):
 
     @patch("haiku.interpret", autospec=True)
     def test_assisted_wording_requires_verified_binding(self, model):
-        request = dict(LIBRARY, command="display catalog", lookupPhrase=True, assist=True)
+        request = dict(LIBRARY, command="display catalog", lookupPhrase=True, checkPhrase=True)
         for phrase in ("display meadow", "display catalog then send", "next tab"):
             self.assertEqual(navigation.request(dict(request, command=phrase)), {})
         self.assertEqual(navigation.request(dict(request, application="Other")), {})
         model.assert_not_called()
         model.return_value = [["match", "open <destination>", ""]]
-        reply = navigation.request(request)
+        binding = navigation.request(request)["eligible"]
+        self.assertEqual(navigation.request(dict(request, identify="stale")), {"declined": True})
+        model.assert_not_called()
+        reply = navigation.request(dict(request, identify=binding))
+        self.assertEqual(reply["proposal"], binding)
         self.assertEqual(reply["steps"], DRAWER)
         self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
         self.assertEqual(model.call_args.args, (None, ["display <destination>"]))
@@ -127,12 +131,14 @@ class VocabularyTest(unittest.TestCase):
 
     @patch("haiku.interpret", autospec=True)
     def test_assistance_stops_on_decline_or_conflict(self, model):
-        request = dict(LIBRARY, command="tab forward", lookupPhrase=True, assist=True)
+        request = dict(LIBRARY, command="tab forward", lookupPhrase=True, checkPhrase=True)
         model.side_effect = [
             [["decline", "", ""]], [["match", "previous tab", ""]],
             [["match", "next tab", "submit"]], [["click", "next tab", ""]],
             haiku.HaikuError("offline"),
         ]
+        request["identify"] = navigation.request(request)["eligible"]
+        model.assert_not_called()
         for count in range(1, 6):
             self.assertEqual(navigation.request(request), {"declined": True})
             self.assertEqual(model.call_count, count)

@@ -85,7 +85,7 @@ def request(msg):
     try:
         match = store.resolve(phrase, origin=msg["origin"], application=msg["application"],
                               validate_alias=synonyms.equivalent if extra else None)
-        if not match and extra and msg.get("assist") and synonyms.candidate(phrase):
+        if not match and extra and msg.get("checkPhrase") and synonyms.candidate(phrase):
             match = store.prospective(phrase, origin=key[0], application=key[1],
                                       equivalent=synonyms.equivalent)
             proposed = True
@@ -112,7 +112,9 @@ def request(msg):
                     vocabulary.Vocabulary(store.path, BUILTINS).learn(
                         phrase, match.command, origin=key[0], application=key[1])
                 return {}
-            if not synonyms.identify(match.command, phrase):
+            if "identify" not in msg:
+                return {"eligible": binding}
+            if msg["identify"] != binding or not synonyms.identify(match.command, phrase):
                 return {"declined": True}
             result["proposal"] = binding
         return result
