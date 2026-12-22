@@ -83,7 +83,10 @@ def blocks(pipe):
                 speech.emit(speaking=True, speechStart=int(started))
             elif awake and not phrase.startswith("finish:"):
                 speech.emit(speaking=True)
-            if phrase != "begin:":
+            if phrase.startswith("legacy:"):
+                words = phrase.removeprefix("legacy:")
+                speech.emit(transcript=words, phrase=words, unmatched=True)
+            elif phrase != "begin:":
                 phrase = phrase.removeprefix("finish:")
                 awake = speech.route(phrase, awake)
         else:
@@ -1730,6 +1733,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
     badge("OK")
     if len(page.evaluate("sent")) != sent_before + 2:
         raise SystemExit("Equivalent caret after render blocked Enter")
+    # A pre-interaction host must not restart the countdown on silence.
+    rich.fill("")
+    phrase("fictional opening", "2s")
+    phrase("legacy:", "?")
+    assert "Restart the microphone" in worker.evaluate("chrome.action.getTitle({})")
+    page.wait_for_timeout(2100)
+    assert rich.inner_text() == "fictional opening" and len(page.evaluate("sent")) == sent_before + 2
     for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on",
                  "Virus wait", "Irish hold on", "Hirus cancel send"):
         rich.fill("")
@@ -1859,6 +1869,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
         return worker.evaluate("Boolean(confirmation)")
 
     phrase("cancel all")
+    phrase("legacy:yes", "?")
+    assert "Restart the microphone" in worker.evaluate("chrome.action.getTitle({})")
+    assert confirming() and rich.inner_text().lower() == "typed before cancel all"
     for ignored in ["ordinary words", "send it", "yes please", "dictate yes", "Iris show links", "confirm"]:
         phrase(ignored)
         if not confirming() or rich.inner_text().lower() != "typed before cancel all":
