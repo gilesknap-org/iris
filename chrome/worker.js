@@ -26,6 +26,7 @@ let dialogue;
 function clearDialogue() {
   if (!dialogue) return;
   const { target, id } = dialogue;
+  clearTimeout(dialogue.timer);
   dialogue = null;
   chrome.scripting
     .executeScript({
@@ -299,12 +300,12 @@ function toggle() {
           editor = null;
           return status("MIC", "Listening for a learning reply");
         }
-        // The deadline is for starting a reply, not finishing recognition.
+        // Numbered choices pause during speech. Free-form replies have a hard deadline.
         if (dialogue && (speechStart ?? Date.now()) >= dialogue.expires)
           clearDialogue();
         choosing = dialogue;
         if (choosing) {
-          clearTimeout(choosing.timer);
+          if (!choosing.followup) clearTimeout(choosing.timer);
           editor = null;
           interruptSend("choosing a destination");
           return status("MIC", "Listening for a destination or Cancel");
@@ -352,7 +353,7 @@ function toggle() {
       }
       if (filler || (!interaction && awake === undefined && !ready)) {
         // Restore any paused choice deadline.
-        if (choosing && choosing === dialogue) offerDialogue(choosing);
+        if (choosing && choosing === dialogue && !choosing.followup) offerDialogue(choosing);
         teaching = choosing = answering = null;
         if (!interaction)
           return status("?", "Restart the microphone and repeat the request");
@@ -417,6 +418,14 @@ function toggle() {
               "cancelled",
             );
           }
+          if (menu.followup) {
+            const answer = interaction.destination;
+            if (!answer || sensitive.test(transcript) || sensitive.test(answer)) {
+              clearDialogue();
+              return feedback("?", "Clarification cancelled. Repeat the request.", context, log, "cancelled");
+            }
+            return await clarifyDestination(menu, answer, context, log);
+          }
           const [frame] = await chrome.scripting.executeScript({
             target: menu.target,
             func: pageCommand,
@@ -445,7 +454,9 @@ function toggle() {
           clearDialogue();
           return feedback(
             "?",
-            "Choices expired or page changed. Ask for a new list.",
+            menu.followup
+              ? "Clarification interrupted. Check the page before trying again."
+              : "Choices expired or page changed. Ask for a new list.",
             context,
             log,
             "cancelled",
@@ -848,7 +859,11 @@ function toggle() {
           );
         }
         if (!result) return superseded();
-        if (active() && context.dialogue) offerDialogue(context.dialogue);
+        if (active() && context.dialogue) {
+          offerDialogue(context.dialogue);
+          if (context.dialogue.followup)
+            return feedback("?", result, context, log, "clarification");
+        }
         const outcome = result.startsWith("Draft kept")
           ? "cancelled"
           : "completed";
@@ -953,6 +968,50 @@ function mapPoint(reply, image) {
   return ["clarify", "", "Please name a visible control."];
 }
 
+async function clarifyDestination(menu, destination, context, log) {
+  const { target, command, id } = menu;
+  async function inspect(reply) {
+    const tab = await chrome.tabs.get(target.tabId);
+    if (!tab.active || !context.active() || dialogue !== menu || Date.now() >= menu.expires)
+      throw Error();
+    // Consume before a possible click. Navigation can close the original document.
+    if (reply[0] !== "resume") {
+      clearTimeout(menu.timer);
+      dialogue = null;
+    }
+    const [frame] = await chrome.scripting.executeScript({
+      target, func: pageCommand, args: [command, id, reply],
+    });
+    if (!context.active() || !frame?.result) throw Error();
+    return frame.result;
+  }
+  const { rows } = await inspect(["resume", "", destination]);
+  if (!rows || dialogue !== menu) throw Error();
+  if (log) {
+    log.entry.route = "Haiku";
+    log.entry.stage = "model";
+    log.entry.visibleRows = Object.keys(rows).length;
+  }
+  status("AI", "Checking the destination", "#5941a8");
+  const reply = await chrome.runtime.sendNativeMessage(
+    "org.gilesknap.iris.haiku", { command, destination, rows },
+  );
+  if (!context.active()) return log?.finish("superseded", "New speech");
+  if (reply[0] !== "open" && reply[0] !== "clarify") throw Error();
+  if (log) {
+    if (!reply[2]?.startsWith("Haiku unavailable"))
+      log.entry.stage = "page response";
+    log.entry.proposal = reply[0];
+  }
+  const result = await inspect(reply);
+  if (log && result.category) log.entry.category = result.category;
+  if (result.numbered) context.numbered = true;
+  context.answer = result.answer;
+  if (result.prompt || result.answer) context.responseId = id;
+  if (result.error) return feedback("?", result.error, context, log, "not completed");
+  return feedback("OK", result.text, context, log);
+}
+
 async function navigate(
   command,
   { tabOffset, scope, lookupIntent },
@@ -979,7 +1038,7 @@ async function navigate(
   const id = crypto.randomUUID();
   const request = scope ? { scope } : null;
   function response(result) {
-    if (result.answer || result.prompt) context.responseId = id;
+    if (result.answer || result.prompt || result.followup) context.responseId = id;
     if (result.numbered) context.numbered = true;
     if (result.error) throw Error(result.error);
     if (result.dialogue)
@@ -989,6 +1048,7 @@ async function navigate(
         target: context.target,
         windowId: win.id,
         expires: result.dialogue,
+        followup: result.followup,
       };
     context.answer = result.answer;
     return result.text;

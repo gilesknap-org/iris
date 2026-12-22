@@ -15,7 +15,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const state = (globalThis.irisPage ||= {});
   const modelReply = reply && id !== "guide select";
   const routingReply = reply?.[0] === "teach" || reply?.[0] === "stop";
-  const prior = state.snapshot;
+  const resuming = reply?.[0] === "resume";
+  const prior = resuming ? state.dialogue?.original : state.snapshot;
   if (modelReply && prior?.id !== id)
     return interrupted("Page request expired or was replaced. Repeat the request.");
   const sensitive =
@@ -898,6 +899,23 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return el === before.el && identity === before.identity && caption === before.caption &&
           ["x", "y", "width", "height"].every((k) => rect[k] === before.rect[k]);
       });
+  }
+  function rememberSnapshot() {
+    state.snapshot = snapshot;
+    setTimeout(() => {
+      if (state.snapshot === snapshot) delete state.snapshot;
+    }, 20000);
+  }
+  if (resuming || (prior?.followup && modelReply)) {
+    if (!unchanged(prior)) return interrupted("Page changed. Repeat the request.");
+    if (resuming) {
+      if (!displayed || danger.test(reply[2]) || sensitive.test(reply[2]))
+        return interrupted("Destination unavailable. Repeat the request.");
+      delete state.dialogue;
+      snapshot.followup = true;
+      rememberSnapshot();
+      return { rows };
+    }
   }
   if (visual === "inspect") {
     const old = state.snapshot;
@@ -2298,10 +2316,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const miss = navigate && !dialogue && !revealed;
     if (!entries.length && (!miss || danger.test(command)))
       return { ...notice("No visible controls or readable text.", true), teachable };
-    state.snapshot = snapshot;
-    setTimeout(() => {
-      if (state.snapshot === snapshot) delete state.snapshot;
-    }, 20000);
+    rememberSnapshot();
     if (new TextEncoder().encode(JSON.stringify(rows)).length > 63000)
       return { ...notice("Too many controls. Narrow the view and try again.", true), teachable };
     const app = document
@@ -2365,6 +2380,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       ({ el, row }) =>
         row.expanded === false && viewStrips.has(el.parentNode) && chooser(el),
     );
+    if (reply?.[0] === "ask" && keys.length && menus.length !== 1 && unchanged(prior)) {
+      const note = reply[2];
+      if (sensitive.test(note) || danger.test(note) || danger.test(command))
+        return notice("Name a visible destination.", true);
+      state.dialogue = { id, original: snapshot };
+      return {
+        dialogue: Date.now() + 20000,
+        followup: true,
+        text: note + ' Say “Iris, I mean …” or Cancel within 20 seconds.',
+      };
+    }
     return blocked(
       "destination-hidden",
       menus.length === 1
@@ -2374,6 +2400,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         : "I can’t locate that destination. Reveal it manually, then name a visible control.",
     );
   }
+  if (verb === "ask") return missingDestination();
   if (verb === "open" || verb === "point") {
     if (
       Object.hasOwn(rows, key) &&

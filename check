@@ -111,7 +111,14 @@ class Fixture:
             print(json.dumps(data), file=calls)
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
-        if command == "open a working thread":
+        if isinstance(command, dict):
+            self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
+                          else ["clarify", "", "Which other one?"])
+        elif command == "toggle sidebar":
+            self.reply = ["clarify", "", "Which sidebar?"]
+        elif command in ("click the special item", "open the special item"):
+            self.reply = ["clarify", "", "Which item?"]
+        elif command == "open a working thread":
             self.reply = ["clarify", ids[0]+","+ids[2], "Which project?"]
         elif ids and command in ("open the available book", "open the thread waiting for me"):
             self.reply = ["open", ids[1], ""]
@@ -877,6 +884,97 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "No matching Iris command" in worker.evaluate("chrome.action.getTitle({})")
             assert before == (page.title(), worker.evaluate("modelCalls"))
             field.evaluate("el => el.remove()")
+
+        if navigation == "clarify":
+            worker.evaluate("globalThis.useHost=true")
+            calls = keys.with_name("offline.py.calls")
+
+            page.goto("https://fiction.test/")
+            page.set_content("""
+                <button aria-pressed="false" onclick="document.title+='L'">Toggle left sidebar</button>
+                <button aria-pressed="false" onclick="document.title+='R'">Toggle right sidebar</button>
+            """)
+            phrase("Iris toggle sidebar", "?")
+            assert "toggle left sidebar" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("!dialogue && modelCalls === 1") and not page.title()
+
+            page.goto("https://catalog.test/")
+            worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
+            phrase("Iris click the special item", "AI")
+            wait(lambda: worker.evaluate("!!releaseModel"), "pending initial clarification")
+            page.evaluate("document.body.insertAdjacentHTML('beforeend','<p>Working</p>')")
+            worker.evaluate("holdModel=false; releaseModel()")
+            badge("?")
+            assert "locate that destination" in worker.evaluate("chrome.action.getTitle({})")
+            assert not worker.evaluate("dialogue")
+            worker.evaluate("recording = crypto.randomUUID()")
+
+            def ask():
+                phrase("Iris click the special item", "?")
+                page.get_by_role("status").filter(has_text="Which item?").wait_for(timeout=3000)
+                assert worker.evaluate("dialogue?.followup")
+
+            for url, expected in [("https://fiction.test/", "2"), ("https://catalog.test/", "B")]:
+                page.goto(url)
+                page.evaluate("""() => {
+                  const field = document.body.appendChild(document.createElement("textarea"));
+                  field.value = "fictional draft";
+                  field.focus();
+                }""")
+                before = worker.evaluate("modelCalls")
+                ask()
+                phrase("Iris I mean the second")
+                assert page.title() == expected
+                assert worker.evaluate("modelCalls") == before + 2
+                event = worker.evaluate("async () => { await writes; return (await chrome.storage.local.get('events')).events[0] }")
+                assert event["route"] == "Haiku" and event["proposal"] == "open", event
+                assert json.loads(calls.read_text().splitlines()[-1])["requests"] == [
+                    {"request": "click the special item", "destination": "the second"}]
+            for words, badge_text in [("cancel", "OK"), ("back", "OK"), ("yes", "?"),
+                                      ("dictate private prose", "?"), ("unrelated notes", "?"),
+                                      ("Iris respond with a short greeting", "?"),
+                                      ("Iris I mean my password", "?")]:
+                ask()
+                count = worker.evaluate("modelCalls")
+                phrase(words, badge_text)
+                assert worker.evaluate("!dialogue && modelCalls") == count
+            ask()
+            page.locator("button").first.focus()
+            count = worker.evaluate("modelCalls")
+            phrase("Iris I mean the second", "?")
+            assert worker.evaluate("modelCalls") == count
+            ask()
+            phrase("Iris I mean another", "?")
+            assert worker.evaluate("!dialogue && modelCalls") == count + 2
+            ask()
+            worker.evaluate("clearTimeout(dialogue.timer); dialogue.expires=Date.now(); offerDialogue(dialogue)")
+            wait(lambda: worker.evaluate("!dialogue"), "expired clarification")
+            page.get_by_role("status").wait_for(state="detached", timeout=3000)
+            phrase("Iris I mean the second", "?")
+            assert worker.evaluate("!dialogue && modelCalls") == count + 3
+            ask()
+            worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
+            phrase("Iris I mean the second", "AI")
+            wait(lambda: worker.evaluate("!!releaseModel"), "pending destination")
+            page.locator("button").nth(1).evaluate("el => el.replaceWith(el.cloneNode(true))")
+            worker.evaluate("holdModel=false; releaseModel()")
+            badge("?")
+            assert worker.evaluate("!dialogue && modelCalls") == count + 5
+            assert page.title() == "B" and page.locator("textarea").input_value() == "fictional draft"
+            assert "fictional draft" not in calls.read_text() and not db.exists()
+            page.goto("https://museum.test/")
+            phrase("click the special item", "?")
+            assert worker.evaluate("!dialogue && !learning")
+            phrase("Iris open the special item", "?")
+            assert worker.evaluate("!dialogue && !!learning && modelCalls") == count + 7
+            phrase("cancel")
+            assert not db.exists()
+            page.set_content("<p>Nothing to open here</p>")
+            phrase("Iris click the special item", "?")
+            assert not worker.evaluate("dialogue")
+            assert "Reveal it manually" in worker.evaluate("chrome.action.getTitle({})")
+            print("Clarification passed")
+            return
 
         if navigation == "teach":
             page.evaluate("""() => {
@@ -5081,12 +5179,15 @@ if __name__ == "__main__":
     )
     parser.add_argument("--offline", action="store_true", help="simulate the Haiku HTTP response")
     parser.add_argument("--navigation", action="store_true")
+    parser.add_argument("--clarification", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         profile = Path(tmp) / "profile"
-        audio = hosts(profile, args.haiku or args.navigation, args.offline or args.navigation)
+        simulated = args.navigation or args.clarification
+        audio = hosts(profile, args.haiku or simulated, args.offline or simulated)
         try:
-            for phase in (["teach", "restart"] if args.navigation else [None]):
+            phases = ["teach", "restart"] if args.navigation else [None]
+            for phase in (["clarify"] if args.clarification else phases):
                 ctx = pw.chromium.launch_persistent_context(
                     profile,
                     channel="chromium",
