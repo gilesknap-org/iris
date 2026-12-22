@@ -100,6 +100,9 @@ def route(transcript, awake):
     if wake and wake[2] in ("off", "stop"):
         emit(awake=False, transcript=transcript if awake else None)
         return False
+    if words == "iris on":
+        emit(awake=True, transcript=transcript, interaction={"wakeAlias": True})
+        return True
     if wake and not wake[2]:
         emit(awake=True, transcript=transcript)
         return True

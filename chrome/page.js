@@ -1332,6 +1332,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         ["Keys & listening", [
           ["Press F2", "Hit F2"],
           ["Escape", "Esc"],
+          ["Iris", "Iris on"],
           ["Iris off", "Iris stop"],
         ]],
         ["Dialog replies", [
@@ -1463,7 +1464,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         ["Microphone", [
           ["Mic check", "Test recognition."],
           ["Iris off", "Enter standby."],
-          ["Iris", "Wake. Click the toolbar icon while awake to release the microphone."],
+          ["Iris", "Wake. You can also say “Iris on”. Click the toolbar icon while awake to release the microphone."],
         ]],
         ["Inside Help", [
           ["Keyboard", "Say or click a topic. In Panes and Controls, click a live entry or say “Click” and its number."],
