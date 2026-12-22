@@ -618,12 +618,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       }
       const namedView = groupedDestination || view || menuView;
       // A toolbar or tablist can contain settings alongside view selectors.
-      // A pressed button needs its own view evidence for a semantic choice.
+      // The container alone only supports an exact request.
+      const toolbar = closest(el, "[role=toolbar]");
+      const viewToolbar = toolbar && /\b(panels|panes|views)\b/i.test(label(toolbar));
       const semanticView =
         id !== "route" &&
-        (!toggle ||
-          ((view || role === "tab" || isPanel(destination)) &&
-            !/\b(dark|light) (mode|theme)\b/.test(effect)));
+        (namedView || role === "tab" || isPanel(destination)) &&
+        !/\b(dark|light) (mode|theme)\b/.test(effect);
       const panelButton =
         wantsOpen &&
         (semanticView || panelMatch(namedView ? row.label : title)) &&
@@ -633,10 +634,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           el.matches("[role=tab]") ||
           isPanel(destination) ||
           !!closest(el, "[role=tablist]") ||
-          (!!closest(el, "[role=toolbar]") &&
-            /\b(panels|panes|views)\b/i.test(
-              label(closest(el, "[role=toolbar]")),
-            )));
+          viewToolbar);
       // A pane may append the active title after a colon. Check the
       // requested view's own label, its group and the pane name separately.
       const context = [
@@ -725,7 +723,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         reason = "action";
       row.navigable =
         !!allowed &&
-        (!toggle || visibility || preference) &&
+        // Generic navigation ancestry or aria-controls alone cannot
+        // authorize a setting in a toolbar of views.
+        (!(toggle || (wantsOpen && viewToolbar && el.matches("button,[role=button]"))) ||
+          visibility || preference) &&
         (!toggle ||
           !/\b(permission|access|security|privacy|admin|camera|microphone|location)\b/i.test(
             context,
@@ -2422,22 +2423,24 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // Haiku resolves wording. Reject explicit contradictions independently
   // of label overlap, including before offering a numbered choice.
   function conflicts(k) {
-    const { el, row, paneControl, visibility } = entries[k - 1];
+    const { el, row } = entries[k - 1];
     const name = norm(row.label);
     if (chooser(el)) return true;
-    // “Previous month” and “Toggle left rail” lead with a direction.
-    // Only search inside a label for a disclosure, since ordinary titles
-    // like “Fix bottom panel” can also end in a pane noun.
-    const direction = name
-      .replace(/^(go to|go|move|scroll|jump|toggle|show|open|hide|expand|collapse) (?:the )?/, "")
-      .split(" ")[0];
-    const disclosure = paneControl && (row.expanded !== undefined ||
-      isPanel(controlled(el)) || (visibility && panel.test(panelName(name))));
-    const offered = disclosure ? name.split(" ") : [direction];
-    const requested = norm(command).split(" ").concat(prior.followup || []);
-    for (const [a, b] of directions) {
-      if ((requested.includes(a) && offered.includes(b)) ||
-          (requested.includes(b) && offered.includes(a))) return true;
+    // Expansion state doesn't make a title directional. Compare a bare
+    // direction, an explicit control such as “Toggle left rail”, or the
+    // same unit as the request (“previous month” versus “next month”).
+    const subject = name.replace(
+      /^(go to|go|move|scroll|jump|toggle|show|open|hide|expand|collapse) (?:the )?/, "",
+    );
+    const [direction, ...unit] = subject.split(" ");
+    const request = norm(command);
+    const requested = request.split(" ").concat(prior.followup || []);
+    for (const pair of directions) {
+      if (!pair.includes(direction)) continue;
+      const opposite = pair[direction === pair[0] ? 1 : 0];
+      if (requested.includes(opposite) &&
+          (!unit.length || subject !== name || panel.test(panelName(name)) ||
+            request.endsWith(" " + opposite + " " + unit.join(" ")))) return true;
     }
     if (/^turn (on|off) /.test(command) && row.on === undefined) return true;
     return (/^turn off /.test(command) && /^(open|show|expand|turn on) /.test(name)) ||

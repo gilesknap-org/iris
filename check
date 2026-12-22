@@ -4155,6 +4155,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     ]:
         assert panel_request(request, ["open", label]).get("error"), (request, label)
         assert not page.title()
+    page.locator('[role="toolbar"] button').evaluate_all(
+        "buttons => buttons.forEach(button => button.removeAttribute('aria-pressed'))"
+    )
+    for label in ("Word wrap", "Switch to dark mode", "Switch to light theme"):
+        assert panel_request("open my workspace", ["open", label]).get("error"), label
+        assert not page.title()
     assert panel_request("take me to my workspace", ["open", "Toggle left panel"]).get("outcome") == "acted"
     choices = ["clarify", "Toggle left panel", "Toggle right panel"]
     assert panel_request("toggle my workspace", choices).get("numbered")
@@ -4182,6 +4188,24 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     for unit in ("page", "month"):
         assert panel_request("open the next " + unit, ["open", "Previous " + unit]).get("error")
     assert page.title() == "BBPPBBPP"
+
+    for request, title, tag, attrs in [
+        ("open the top thread", "Bottom toolbar overlap", "a", 'href="#thread"'),
+        ("open the previous project", "Next.js migration", "a", 'href="#project"'),
+        ("open the thread on the left", "Right to work", "a", 'href="#work"'),
+        ("expand the top section", "Fix bottom toolbar overlap", "button", 'aria-expanded="false"'),
+        ("open the top item", "Restore bottom tab", "button", 'role="treeitem" aria-expanded="false"'),
+    ]:
+        page.set_content(f"""
+          <nav>
+            <{tag} {attrs} onclick="event.preventDefault();document.title+='A'">{title}</{tag}>
+            <button style="display:block" onclick="document.title+='X'">Other</button>
+          </nav>
+        """)
+        assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+        assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+        phrase("the first one")
+        assert page.title() == "AA", title
 
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.

@@ -147,10 +147,12 @@ A paired close button, a labelled group of views or an identified view
 menu can establish a destination for an opening request. This evidence
 does not authorize arbitrary switches or teaching a route. A direction
 in an ordinary title can describe its subject. Chrome compares directions
-on pane labels and directional controls, including after clarification.
-A pressed button in a toolbar needs its own view evidence, such as a
-paired close button, a tab role or a controlled pane. A toolbar name alone
-cannot distinguish a view selector from a setting. Iris checks directions
+for standalone directions, explicit pane or action labels and matching
+units such as “next month” and “previous month”. An expandable item
+can still have an ordinary title. For semantic navigation, both plain and
+pressed toolbar buttons need view evidence such as a labelled group,
+a paired close button, a tab role or a controlled pane. A toolbar name
+alone cannot distinguish a view selector from a setting. Iris checks directions
 without interpreting negation. Mixed directions across turns or in a
 single reply such as “right, not left” can block both choices.
 
