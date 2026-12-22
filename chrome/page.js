@@ -1823,10 +1823,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       );
       // A collection heading names the whole row, not a particular link
       // within it. Keep those rows in budget for contextual selection.
+      const seenRows = new Set();
       const mixedRows = scope === collection && local.some((key) => {
         const { el, group } = entries[key - 1];
-        return members.has(el) && groupSizes.get(group) > 1 &&
-          group.matches("li,tr,article,[role=listitem],[role=row],[role=article]");
+        if (!members.has(el) ||
+            !group?.matches("li,tr,article,[role=listitem],[role=row],[role=article]"))
+          return false;
+        if (seenRows.has(group)) return true;
+        seenRows.add(group);
+        return false;
       });
       if (local.length && !mixedRows) return present(local.map(choice), "Choose one.");
       snapshot.options = eligible.map(choice);
@@ -1928,6 +1933,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const inColumn = (rect) =>
       rect.left < anchor.rect.right && rect.right > anchor.rect.left;
     if (!inColumn(candidate.rect) || !above(upper, lower)) return false;
+    // A sibling named after the file can be an operation with an unfamiliar verb.
+    if (items.some((other) =>
+      other !== candidate && other.region === anchor.region &&
+      other.row.navigable !== undefined && fileParts(other.title) &&
+      candidate.title.toLowerCase().endsWith(" " + other.title.toLowerCase()) &&
+      !above(other.rect, candidate.rect) && !above(candidate.rect, other.rect)))
+      return false;
     // A same-row action is not a file. Accept an extensionless peer only
     // when it is the sole matching control on its row.
     if (!fileParts(candidate.title)) {

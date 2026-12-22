@@ -2850,6 +2850,28 @@ def run(ctx, audio, haiku, keys, navigation=None):
         assert "No matching visible destinations" in worker.evaluate("chrome.action.getTitle({})")
         assert page.title() == "South"
     page.reload()
+    # External links and disclosures leave only one eligible destination per row.
+    page.set_content("""
+        <nav aria-label="Trails"><ul>
+          <li><a href="#ridge">Ridge</a> <a href="https://outside.test/">Map</a></li>
+          <li><a href="#lake">Lake</a> <button aria-expanded="false">Details</button></li>
+        </ul></nav>
+    """)
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        globalThis.listCalls = 0;
+        globalThis.restoreList = () => { chrome.runtime.sendNativeMessage = send };
+        chrome.runtime.sendNativeMessage = async () => {
+            listCalls++;
+            return ["choices", "", ""];
+        };
+    }""")
+    phrase("Iris list trails")
+    assert worker.evaluate("restoreList(); listCalls") == 0
+    menu.wait_for(timeout=2000)
+    assert "1. Ridge\n2. Lake" in menu.inner_text()
+    phrase("back")
+    page.reload()
     # A heading identifies a collection, but each row has several destinations.
     page.set_content(
         "<section><h2>Exhibits</h2><ul>" + "".join(

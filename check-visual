@@ -310,9 +310,11 @@ def run(ctx):
         <div><button style="width:250px">example.md</button></div>
         <button onclick="document.title='N'">notes.txt</button>
         <button onclick="document.title='X'">Copy notes.txt</button>
+        <button onclick="document.title='X'">Compare notes.txt</button>
         <div><button style="width:250px">sample.py</button></div></nav>""")
     for direction in ("below example.md", "above sample.py"):
         case("click the file " + direction, "Copy notes.txt", "", False)
+        case("click the file " + direction, "Compare notes.txt", "", False)
         case("click the file " + direction, "notes.txt", "N", False)
 
     def check_adjacent_rows():
