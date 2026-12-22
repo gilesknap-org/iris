@@ -1819,25 +1819,31 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     });
     if (anchors.length !== 1) return false;
     const [anchor] = anchors;
-    if (candidate.region !== anchor.region ||
-        (!fileParts(candidate.title) && candidate.row.role !== anchor.row.role))
-      return false;
-    // Use local geometry before label and hit filtering. A covered or private
-    // control still occupies its row, and filenames need not have a suffix.
-    const below = spatial[1] === "below";
+    if (candidate.region !== anchor.region) return false;
+    // At browser zoom, touching rows can overlap by a fraction of a pixel.
+    const above = (a, b) => a.bottom <= b.top + 0.01;
+    const [upper, lower] = spatial[1] === "below"
+      ? [anchor.rect, candidate.rect] : [candidate.rect, anchor.rect];
     const inColumn = (rect) =>
       rect.left < anchor.rect.right && rect.right > anchor.rect.left;
-    const targetRect = candidate.rect;
-    if (!inColumn(targetRect) || (below ? targetRect.top < anchor.rect.bottom
-                                       : targetRect.bottom > anchor.rect.top))
-      return false;
+    if (!inColumn(candidate.rect) || !above(upper, lower)) return false;
+    // A same-row action is not a file. Accept an extensionless peer only
+    // when it is the sole matching control on its row.
+    if (!fileParts(candidate.title)) {
+      if (candidate.row.role !== anchor.row.role) return false;
+      const competing = items.some((other) =>
+        other !== candidate && other.region === anchor.region &&
+        other.row.navigable !== undefined && inColumn(other.rect) &&
+        !above(other.rect, candidate.rect) && !above(candidate.rect, other.rect) &&
+        (other.row.role === anchor.row.role || fileParts(other.title)));
+      if (competing) return false;
+    }
+    // Check local geometry before label and hit filtering. A covered or
+    // private control still occupies a row between the two files.
     for (const el of candidates) {
-      if (el === candidate.el || !el.matches(controls) || !visible(el)) continue;
+      if (!el.matches(controls) || !visible(el)) continue;
       const rect = el.getBoundingClientRect();
-      if (!inColumn(rect)) continue;
-      if (below ? rect.top >= anchor.rect.bottom && rect.top < targetRect.bottom
-                : rect.bottom <= anchor.rect.top && rect.bottom > targetRect.top)
-        return false;
+      if (inColumn(rect) && above(upper, rect) && above(rect, lower)) return false;
     }
     return true;
   }

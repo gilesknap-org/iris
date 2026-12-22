@@ -213,6 +213,36 @@ def run(ctx):
         el.insertAdjacentHTML("afterend", '<span style="position:absolute;inset:0;background:white"></span>');
     }""")
     case("click the file above notes.txt", "example.md", "", False)
+    page.set_content("""<nav>
+        <div><button style="width:220px" onclick="document.title='A'">example.md</button></div>
+        <div><button onclick="document.title='B'">notes.txt</button>
+             <button onclick="document.title='X'">More</button></div></nav>""")
+    case("click the file below example.md", "notes.txt", "B", False)
+    case("click the file below example.md", "More", "", False)
+
+    page.set_content("""<main>
+        <div><a href="/notes" onclick="document.title='N';return false">notes.txt</a>
+             <button onclick="document.title='X'">Copy</button></div>
+        <a style="display:block" href="/sample">sample.py</a></main>""")
+    case("click the file above sample.py", "notes.txt", "N", False)
+    case("click the file above sample.py", "Copy", "", False)
+
+    # Touching edges can overlap by a fraction of a CSS pixel at browser zoom.
+    page.set_content("""<style>body { margin:1px } [role=treeitem] { height:22px }</style>
+        <div role="treeitem" onclick="document.title='A'">example.md</div>
+        <div role="treeitem" onclick="document.title='B'">notes.txt</div>
+        <div role="treeitem" onclick="document.title='C'">sample.py</div>""")
+    zoom = worker.evaluate("chrome.tabs.getZoom()")
+    try:
+        worker.evaluate("chrome.tabs.setZoom(1.1)")
+        page.wait_for_function("devicePixelRatio > 1.6")
+        case("click the file below example.md", "notes.txt", "B", False)
+        case("click the file below example.md", "sample.py", "", False)
+        case("click the file above sample.py", "notes.txt", "B", False)
+        case("click the file above sample.py", "example.md", "", False)
+    finally:
+        worker.evaluate("zoom => chrome.tabs.setZoom(zoom)", zoom)
+        page.wait_for_function("devicePixelRatio === 1.5")
     page.set_content("""<nav aria-label="Projects">
         <p>Working 12s</p>
         <button onclick="document.title='N'">Next.js, 3 threads</button>
