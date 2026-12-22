@@ -644,6 +644,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
             """)
             page.locator("textarea").focus()
 
+        def linked_items_open():
+            layout("occupied")
+            page.evaluate("""() => {
+                strip.hidden = false;
+                strip.firstElementChild.ariaLabel = "Close Linked Items";
+                strip.lastElementChild.textContent = "Linked Items";
+                const show = files.onclick;
+                files.onclick = () => {
+                    strip.firstElementChild.ariaLabel = "Close Files";
+                    strip.lastElementChild.textContent = "Files";
+                    show.call(files);
+                };
+            }""")
+
         def weather(app="Sky"):
             page.goto("https://weather.test/demo")
             page.set_content(f"""
@@ -1013,6 +1027,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             phrase("yes")
             wait(lambda: saved(10), "focus-selected tab")
+            linked_items_open()
+            phrase("switch to files", "?")
+            popup("Show me how")
+            page.locator("#pick").click()
+            page.locator("#files").click()
+            popup("Remember how")
+            phrase("yes")
+            wait(lambda: saved(11), "switch from an open pane")
             layout(app="URL")
             phrase("open files", "?")
             page.evaluate("location.hash='other'")
@@ -1099,6 +1121,47 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             assert page.title() == "PMF" and not worker.evaluate("learning"), page.title()
             assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            # A destination can be disabled while its view is mounting.
+            # Exercise both a shipped route and a personal route after restart.
+            for command, expected in [("open linked items", "PMF"), ("switch to files", "MF")]:
+                if command == "open linked items":
+                    layout(app="")
+                    page.evaluate("""() => {
+                        files.textContent = strip.lastElementChild.textContent = "Linked Items";
+                        strip.firstElementChild.ariaLabel = "Close Linked Items";
+                    }""")
+                else:
+                    linked_items_open()
+                page.evaluate("""() => {
+                    files.addEventListener("click", () => {
+                        const view = strip.lastElementChild;
+                        view.disabled = true;
+                        setTimeout(() => view.disabled = false, 250);
+                    });
+                }""")
+                phrase(command)
+                assert page.title() == expected
+            weather()
+            page.evaluate("""() => {
+                const tab = tools.firstElementChild;
+                tab.addEventListener("click", () => {
+                    tab.disabled = true;
+                    setTimeout(() => tab.disabled = false, 250);
+                });
+            }""")
+            phrase("open forecast")
+            assert page.title() == "DT"
+            layout("occupied")
+            page.evaluate("""() => {
+                files.onclick = () => {
+                    showView();
+                    strip.lastElementChild.textContent = "Notes";
+                    strip.firstElementChild.ariaLabel = "Close Notes";
+                };
+            }""")
+            phrase("switch to files", "?")
+            assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == "MF"
             for state, expected in [("closed","PMF"), ("occupied","MF"), ("empty","F"),
                                     ("menu","F"), ("open","")]:
                 layout(state)
