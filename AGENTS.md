@@ -6,8 +6,8 @@ Keep implementation and review focused on common use and observed failures. For 
 
 ## Reviews
 
-- A review finding blocks only if Iris could act on the wrong target, lose or wrongly send text, leak private data, break a saved route or learned command, break a commonly used command, or miss something the issue asks for. If the page changed between looking and clicking, a wrong target blocks only when the click could send, delete or change something.
-- When Iris refuses a valid request, fix it by removing or loosening a check, not by adding an exception.
+- A review finding blocks only if Iris could act on the wrong target, lose or wrongly send text, leak private data, break a saved route or learned command, break a commonly used command, add application-specific logic, or miss something the issue asks for. If the page changed between looking and clicking, a wrong click blocks only if it is shown to send, delete or change data. Opening the wrong item or pane does not block.
+- When Iris refuses a valid request, fix it by removing or loosening a check, not by adding an exception. Do not allow anything that blocks above.
 - Changes to sending text, choosing what to click, or stored routes and vocabulary are risky and get two reviewers in round one.
 
 ## Reuse dedicated threads

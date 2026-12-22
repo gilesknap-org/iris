@@ -95,7 +95,7 @@ base branch and test suite. The letters below stand for full commit SHAs.
 
    If findings still block after round three, reassess before patching
    again. Prefer a simpler design or removing safeguards this branch added
-   (never its tests).
+   (never tests for behaviour that remains).
    Never drop anything the issue asks for without the owner’s approval. If
    you think scope should be cut, ask in the lead thread and carry on with
    the full scope without waiting for the answer.
