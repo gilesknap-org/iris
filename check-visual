@@ -81,6 +81,10 @@ def run(ctx):
                     document.querySelector("p").textContent = "Working 13s";
                 }});
             }
+            if (request.choices) {
+                const ids = Object.keys(rows).filter(k => ["North", "South"].includes(rows[k].label));
+                return ["choices", ids.join(","), ""];
+            }
             const key = Object.keys(rows).find(k => rows[k].label === proposal);
             if (Array.isArray(proposal)) {
                 if (Object.values(rows).some(r => r.label === "Orchid") || !image) throw Error("Expected omitted target");
@@ -109,7 +113,9 @@ def run(ctx):
             return [message, calls, visual];
         }""", [command, proposal])
         elapsed = (time.monotonic() - start) * 1000
-        if not expected:
+        if command.startswith("list "):
+            assert "1. North\n2. South" in result[0], result
+        elif not expected:
             assert result[0].startswith((
                 "Page changed.", "Which one?", "Please name one visible file", "Please say the exact filename",
                 "I can’t locate", "Multiple controls match", "That target isn't",
@@ -298,6 +304,11 @@ def run(ctx):
         <button disabled>East</button><button onclick="document.title='X'">Delete all</button></nav>""")
     for name in ["Shelf", "East", "Delete all"]:
         case("click the highlighted destination", name)
+    # Both privacy scans must retain the named collection beyond the row limit.
+    page.set_content('<nav style="width:45%">' + '<a href="#other">X</a> ' * 90 + '</nav>'
+        '<nav aria-label="Projects" style="position:absolute;left:60%;top:300px">'
+        '<a href="#north">North</a> <a href="#south">South</a></nav>')
+    case("list projects in the right hand pane", None)
     # A listed control reached by a pixel must pass the same safety and
     # identity checks as an omitted target.
     page.set_content("""<nav><button aria-label="Build job" onclick="document.title='J'"

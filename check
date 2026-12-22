@@ -3831,6 +3831,27 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert "click the link on the page" in guide()[0]
     phrase("close help")
 
+    # Help covers both tabs. Only its own overlay may be ignored.
+    page.set_content("""
+      <aside style="position:absolute;top:400px;left:400px"><button role="tab">Roads</button>
+        <x-tabs></x-tabs></aside>
+      <script>document.querySelector("x-tabs").attachShadow({mode:"open"}).innerHTML =
+        '<button role="tab" onclick="document.title=1">Rivers</button>'</script>
+    """)
+    for topic in ("panes", "controls"):
+        phrase("help")
+        phrase(topic)
+        assert "roads" in guide()[0] and "rivers" in guide()[0]
+        phrase("open rivers")
+        assert not guide() and page.title() == "1"
+        page.evaluate("document.title = ''")
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+        '<div style="position:absolute;inset:390px 0 0;background:white"></div>')""")
+    phrase("help")
+    phrase("controls")
+    assert "rivers" not in guide()[0]
+    phrase("close help")
+
     # A ticking caption must not renumber a labelled tab or expire a spoken choice.
     page.set_content("""
       <nav><button role="tab" aria-label="Build orchestration"

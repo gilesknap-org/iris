@@ -44,10 +44,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     );
   };
   function atPoint(x, y) {
-    let node = document.elementsFromPoint(x, y).find((el) => el !== state.guide?.host);
+    const top = (tree) => tree.elementsFromPoint(x, y).find((el) => el !== state.guide?.host);
+    let node = top(document);
     while (node?.shadowRoot) {
       // A slotted text hit can retarget elementFromPoint to the host.
-      const child = node.shadowRoot.elementsFromPoint(x, y)[0];
+      const child = top(node.shadowRoot);
       if (!child || child.getRootNode() !== node.shadowRoot) break;
       node = child;
     }

@@ -904,7 +904,7 @@ function generalQuestion(command, phrase) {
 
 // captureVisibleTab addresses a window. Discard even a brief switch away and
 // back, and bind both privacy scans to the document that supplied the rows.
-async function navigationImage(tab, target, command, id, active) {
+async function navigationImage(tab, target, command, id, request, active) {
   const enabled = async () =>
     (await chrome.storage.local.get("screenshots")).screenshots === true &&
     await chrome.permissions.contains({ origins: ["<all_urls>"] });
@@ -917,7 +917,7 @@ async function navigationImage(tab, target, command, id, active) {
   try {
     async function inspect() {
       const [frame] = await chrome.scripting.executeScript({
-        target, func: pageCommand, args: [command, id, null, null, false, null, "inspect"],
+        target, func: pageCommand, args: [command, id, null, request, false, null, "inspect"],
       });
       if (!frame?.result || switched || !active()) throw Error("Page changed");
       return frame.result;
@@ -1072,7 +1072,7 @@ async function navigate(
   }
   status("AI", "Asking Haiku about the visible page", "#5941a8");
   const image = first.result.navigation
-    ? await navigationImage(tab, context.target, command, id, active).catch(() => undefined)
+    ? await navigationImage(tab, context.target, command, id, request, active).catch(() => undefined)
     : undefined;
   if (!active()) return;
   let reply = await chrome.runtime.sendNativeMessage(
