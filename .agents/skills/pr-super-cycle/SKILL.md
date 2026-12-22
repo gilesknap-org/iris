@@ -83,8 +83,21 @@ base branch and test suite. The letters below stand for full commit SHAs.
    directly when required by T3. Start a second fresh Opus review of the
    whole B-to-C change. Even if A passed, run two independent reviews
    before the first push. Review every later change again, including
-   rebases and CI fixes. Stop after eight rounds if unresolved. Escalate
-   disputes with both views. Record deferred cases under “Not handled”.
+   rebases and CI fixes. Escalate disputes with both views. Record
+   deferred cases under “Not handled”.
+
+   If findings remain after eight rounds or at the end of each separately
+   authorized extension, stop review. Skip this prompt if review is clear.
+   The visible implementation lead must ask Giles in its own thread using
+   a structured interactive question (`functions.request_user_input_async`
+   when available). Give the round count, brief blockers, a recommendation
+   and explicit choices such as “Extend by two rounds” or “Pause”.
+   If the pending question cannot be surfaced, ask directly in that thread
+   and call `t3_thread_organize` with action `mark_unread` on it.
+   Notify orchestration with a direct link to the lead thread. Keep the
+   decision pending until Giles explicitly answers. Never time out, assume
+   a default, extend automatically or hand off as complete.
+
 5. Confirm checks passed on reviewed C and the branch still points there.
    Never publish a secret even in an intermediate commit. Clean the
    outgoing history and repeat review if needed. For publication, send the original
