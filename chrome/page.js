@@ -1114,7 +1114,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Iris list buttons", "Choices by type"],
         ["Iris list projects", "Choices by region"],
         ["In dialogs only", ""],
-        ["Click Delta Foxtrot", "Choose hint DF"],
+        ["Delta Foxtrot", "Choose DF. Click is optional."],
         ["Second", "Choose match 2"],
         ["Two", "List items 1–10"],
         ["Travel", "Match words in a list"],
@@ -1252,7 +1252,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       Hints: [
         ["Point by code", [
           ["Iris show links", "Show Iris codes on controls and fields for 15 seconds."],
-          ["Click Delta Foxtrot", "Choose DF. A field only receives focus."],
+          ["Delta Foxtrot", "Choose DF. Click is optional. Fields only receive focus."],
           ["Cancel", "Dismiss the hints."],
         ]],
         ["Ask for choices", [
@@ -1490,6 +1490,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   let selectedKey;
   // Vimium's private hint map is unavailable in this isolated world. Bind
   // spoken pairs to Iris's own eligible DOM nodes, never type hint letters.
+  const hintPrompt = "Say two phonetic letters (Click optional) or Cancel";
   if (command === "show links" && id !== "hint") {
     const alphabet = "dfjkslagh";
     // Leave existing codes stable even with 80 controls and multiple editors.
@@ -1509,7 +1510,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     caption.style.cssText =
       "position:fixed;bottom:8px;right:8px;padding:6px 12px;background:#241d40;color:white;font:15px system-ui;border-radius:6px";
     caption.textContent =
-      "Iris hints · Vimium unavailable · Say Click + two phonetic letters or Cancel";
+      "Iris hints · Vimium unavailable · " + hintPrompt;
     shadow.append(caption);
     targets.forEach((k, i) => {
       const code =
@@ -1555,14 +1556,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     state.hints = { host, close, map, snapshot, caption };
     setTimeout(close, 15000);
     return {
-      text: "Vimium hints unavailable. Iris hints active for 15 seconds. Say Click and two phonetic letters.",
+      text: "Vimium hints unavailable. Iris hints active for 15 seconds. " + hintPrompt,
       keepNotice: true,
     };
   }
   if (id === "hint") {
     const hints = state.hints;
-    if (hints && command === "repeat") {
-      hints.caption.textContent = "Say Click and two phonetic letters, or Back";
+    if (hints && command !== "cancel" && !hints.map.has(command)) {
+      hints.caption.textContent = "Try again. " + hintPrompt;
       return { text: hints.caption.textContent, keepNotice: true };
     }
     hints?.close();
@@ -2369,7 +2370,7 @@ function hintLetters(phrase) {
     "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu alfa juliett whisky".split(
       " ",
     );
-  const pair = phrase?.match(/^click (\w+) (\w+)$/);
+  const pair = phrase?.match(/^(?:click )?(\w+) (\w+)$/);
   return (
     pair &&
     pair.slice(1).every((w) => words.includes(w)) &&

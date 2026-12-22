@@ -1242,7 +1242,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         ("delta lima", "textarea:not([readonly])"),
     ]:
         phrase("Iris showlinks" if code == "delta sierra" else "Iris show links")
-        phrase("click " + code)
+        phrase(code if code == "delta sierra" else "click " + code)
         if not page.locator(selector).evaluate("el => el === document.activeElement"):
             raise SystemExit("Wrong editor hint target")
     assert worker.evaluate("restoreHints(); hintCalls") == 0
@@ -3002,9 +3002,23 @@ def run(ctx, audio, haiku, keys, navigation=None):
         raise SystemExit("Incorrect eligibility for links with partial labels")
     phrase("open read more")
     phrase("open view details")
-    for pair in ("delta foxtrot", "delta juliet"):
-        phrase("Iris show links")
-        phrase("click " + pair)
+    phrase("Iris show links")
+    phrase("zulu zulu")
+    assert worker.evaluate("captureEditor()")["mode"] == "hints"
+    phrase("Delta Foxtrot")
+    phrase("Iris show links")
+    phrase("Click Delta Juliet")
+    phrase("Iris show links")
+    phrase("cancel")
+    assert worker.evaluate("captureEditor()")["mode"] != "hints"
+    phrase("Iris show links")
+    begin_speech()
+    # Keep microphone silence streaming while the hints expire.
+    for _ in range(4):
+        page.wait_for_timeout(3900)
+        feed(bytes(1024))
+    phrase("finish:delta foxtrot", "?")
+    phrase("click delta foxtrot", "?")
     for name in ("account", "profile", "overview", "extras"):
         phrase("open " + name, "?")
     if page.title() != "RDRD" or not page.evaluate("document.activeElement.value === 'Draft'"):
@@ -3801,7 +3815,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.locator("#other:popover-open").count() == 1
     phrase("Iris close popup")
     assert page.evaluate("document.activeElement.value === 'Unsent'")
-    for words, literal in [("showlinks", "showlinks"), ("dictate Iris showlinks", "Iris showlinks")]:
+    for words, literal in [
+        ("delta foxtrot", "delta foxtrot"),
+        ("showlinks", "showlinks"),
+        ("dictate Iris showlinks", "Iris showlinks"),
+    ]:
         page.locator("textarea").fill("")
         phrase(words, "2s")
         assert page.locator("textarea").input_value() == literal
