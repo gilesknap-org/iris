@@ -69,7 +69,10 @@ class VocabularyTest(unittest.TestCase):
         model.assert_called_once()
         self.assertEqual(model.call_args.args, (None, ["open <destination>"]))
         self.assertEqual(set(model.call_args.kwargs), {"prompt", "report"})
-        self.assertNotIn("reading room", model.call_args.kwargs["prompt"])
+        prompt = model.call_args.kwargs["prompt"]
+        self.assertNotIn("reading room", prompt)
+        self.assertIn("switch to <destination>", prompt)
+        self.assertNotIn("view <destination>", prompt)
         alias = dict(LIBRARY, command="switch to reading room")
         self.assertEqual(navigation.request(alias),
                          dict(intent="reading room", steps=DRAWER, command=route["command"]))

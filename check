@@ -1150,6 +1150,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             phrase("yes")
             wait(lambda: saved(4), "unverified destination")
+            wait(lambda: worker.evaluate("wordingCalls === 3"), "wording before outage")
             worker.evaluate('outage="API rate limit reached. Try again shortly."')
             for count, event in enumerate(["mousedown", "pointerdown"], 5):
                 layout(app=event)
@@ -1158,6 +1159,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert page.title() == "PMF"
                 phrase("yes")
                 wait(lambda: saved(count), event)
+                wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "saved offline")
+                assert worker.evaluate("wordingCalls === 3")
             worker.evaluate('outage=""')
             layout("occupied", app="")
             rename_chooser()

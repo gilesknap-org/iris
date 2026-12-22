@@ -50,8 +50,7 @@ def build():
 def learn_wording(origin, application, command):
     import synonyms
 
-    phrases = [phrase for phrase in synonyms.suggest(command)
-               if phrase.startswith(NAVIGATION_VERBS)]
+    phrases = synonyms.suggest(command, prefixes=NAVIGATION_VERBS)
     if not phrases:
         return
     store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), {})
