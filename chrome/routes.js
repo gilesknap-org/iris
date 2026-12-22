@@ -57,6 +57,11 @@ async function saveNavigation(session, steps) {
     });
     if (!result.saved) throw Error();
     status("OK", "Remembered " + session.scope.command);
+    // A separate one-shot host keeps optional wording off the save path.
+    if (session.newCommand && !session.route.outage)
+      chrome.runtime
+        .sendNativeMessage(navigationHost, { ...session.scope, learn: true })
+        .catch(() => {});
   } catch {
     status("?", "Could not save navigation. Check the navigation host and local database");
   }
@@ -103,7 +108,7 @@ async function lookupNavigation(command, context, id) {
     throw Error("Conflicting navigation commands. Try a different phrase.");
   // Share the failed-step guard across equivalent wording in this document.
   if (route?.command) scope.command = route.command;
-  if (route) return { id, scope, target, intent, route };
+  if (route) return { id, scope, target, intent, route, newCommand: !route.steps };
   context.navigationUnavailable = true;
 }
 
