@@ -2883,26 +2883,27 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("back")
     page.reload()
     # A heading identifies a collection, but each row has several destinations.
-    page.set_content(
-        "<section><h2>Exhibits</h2><ul>" + "".join(
-            f'<li><a href="#e{i}">Exhibit {i}</a> <a href="#a{i}">Artist {i}</a> '
-            f'<a href="#s{i}">Style {i}</a></li>' for i in range(1, 5)
-        ) + "</ul></section>"
-    )
-    worker.evaluate("""() => {
-        const send = chrome.runtime.sendNativeMessage;
-        chrome.runtime.sendNativeMessage = async (host, {rows}) => {
-            chrome.runtime.sendNativeMessage = send;
-            const ids = Object.keys(rows).filter(k => rows[k].label.startsWith("Exhibit "));
-            return ["choices", ids.join(","), ""];
-        };
-    }""")
-    phrase("Iris list exhibits")
-    menu.wait_for(timeout=2000)
-    assert "\n".join(f"{i}. Exhibit {i}" for i in range(1, 5)) in menu.inner_text()
-    assert "5. " not in menu.inner_text()
-    phrase("back")
-    page.reload()
+    for start, end in (("<li>", "</li>"), ("<li><article><header>", "</header></article></li>")):
+        page.set_content(
+            "<section><h2>Exhibits</h2><ul>" + "".join(
+                f'{start}<a href="#e{i}">Exhibit {i}</a> <a href="#a{i}">Artist {i}</a> '
+                f'<a href="#s{i}">Style {i}</a>{end}' for i in range(1, 5)
+            ) + "</ul></section>"
+        )
+        worker.evaluate("""() => {
+            const send = chrome.runtime.sendNativeMessage;
+            chrome.runtime.sendNativeMessage = async (host, {rows}) => {
+                chrome.runtime.sendNativeMessage = send;
+                const ids = Object.keys(rows).filter(k => rows[k].label.startsWith("Exhibit "));
+                return ["choices", ids.join(","), ""];
+            };
+        }""")
+        phrase("Iris list exhibits")
+        menu.wait_for(timeout=2000)
+        assert "\n".join(f"{i}. Exhibit {i}" for i in range(1, 5)) in menu.inner_text()
+        assert "5. " not in menu.inner_text()
+        phrase("back")
+        page.reload()
     # Loose text is not a pane name. An unnamed section can inherit the
     # outer heading, but its named and independently headed siblings cannot.
     for count, wrapper in (("2 items", "div"), ("", "section")):

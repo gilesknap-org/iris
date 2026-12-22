@@ -469,12 +469,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       paneHeadings.set(area, matches ? title : "");
     }
   }
-  function collectionHeading(el) {
+  function headedCollection(el) {
     // Loose text such as an item count doesn't name a section. Stop at
     // its own heading (even an ambiguous one), explicit name or pane.
     for (let area = closest(el, collectionAreas); area;
          area = closest(parent(area), collectionAreas)) {
-      if (paneHeadings.has(area)) return paneHeadings.get(area);
+      if (paneHeadings.has(area)) return paneHeadings.get(area) ? area : null;
       if (area.matches(explicitName) || area.matches(panelRoles)) break;
     }
   }
@@ -488,7 +488,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       /^(details|more|more info|record|profile|article|order|post|book|message)$/.test(action[2]));
   }
   const groupSizes = new Map();
-  const members = new Set();
+  const members = new Map();
   const items = [];
   const candidates = new Set([
     ...roots.flatMap((tree) => all(tree, controls)).filter((el) => contains(root, el)),
@@ -556,12 +556,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const destination = controlled(el);
       const paneRegion = closest(el, paneLandmarks);
       const paneLabel = label(paneRegion);
-      const heading = paneHeadings.size && collectionHeading(el);
-      if (heading) row.region = (row.region || "region") + " " + heading;
-      if (collection && (
-        norm(row.region || "").endsWith(" " + collection) ||
-        norm(safe(paneLabel)) === collection
-      )) members.add(el);
+      const headed = paneHeadings.size && headedCollection(el);
+      if (headed) row.region = (row.region || "region") + " " + paneHeadings.get(headed);
+      if (collection) {
+        if (headed) members.set(el, headed);
+        else if (norm(row.region || "").endsWith(" " + collection)) members.set(el, region);
+        else if (norm(safe(paneLabel)) === collection) members.set(el, paneRegion);
+      }
       const caption = text.get(el) || title;
       const view =
         caption.length <= 150 &&
@@ -1325,7 +1326,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Pausing", [
           ["Wait", "Say Wait, Hold on or Cancel send to keep the draft. During the countdown, “Iris wait” works too."],
           ["Escape", "Press the key to interrupt the countdown."],
-          ["See you tomorrow", "An empty pause or filler restarts the timer only for an unchanged pending draft."],
+          ["Um", "A filler or empty transcript restarts the timer only for an unchanged pending draft."],
         ]],
         ["Correcting", [
           ["Cancel", "Remove unchanged recent dictation."],
@@ -1830,7 +1831,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             !group?.matches("li,tr,article,[role=listitem],[role=row],[role=article]"))
           return false;
         // A group enclosing the whole collection isn't one of its rows.
-        if (contains(group, closest(el, collectionAreas + "," + landmarks)))
+        if (contains(group, members.get(el)))
           return false;
         if (seenRows.has(group)) return true;
         seenRows.add(group);
