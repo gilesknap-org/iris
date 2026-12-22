@@ -6,8 +6,10 @@ import math
 import os
 import shutil
 import statistics
+import struct
 import tempfile
 import time
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -24,7 +26,7 @@ def host_request():
         connection = transport.return_value
         response = connection.getresponse.return_value
         response.status = 200
-        response.read.return_value = json.dumps({"content": [
+        response.read.return_value = json.dumps({"stop_reason": "end_turn", "content": [
             {"type": "text", "text": '[["point","960,480",""]]'}
         ]})
         image = dict(width=1280, height=720, sx=0.8, sy=0.8, data="A" * 70000)
@@ -37,6 +39,71 @@ def host_request():
         assert picture["source"]["data"] == image["data"]
         assert json.loads(text["text"])["rows"] == rows
         assert "The DOM list is partial." in body["system"]
+
+
+def host_failures():
+    rows = {"1": {"label": "park.md", "navigable": True}}
+    request = {"command": "click the second file from the bottom", "rows": rows}
+    action = '[["open","1",""]]'
+
+    def message(text, stop="end_turn"):
+        return json.dumps({"stop_reason": stop, "content": [{"type": "text", "text": text}]})
+
+    def send(response, payload=request, calls=1):
+        data = json.dumps(payload).encode()
+        with patch.object(haiku, "api_key", return_value="fixture"), patch.object(
+            haiku.http.client, "HTTPSConnection"
+        ) as transport, patch.object(haiku.sys, "stdin") as stdin, patch.object(
+            haiku.sys, "stdout"
+        ) as stdout:
+            connection = transport.return_value
+            api = connection.getresponse.return_value
+            api.status = 200
+            api.read.return_value = response
+            stdin.buffer = BytesIO(struct.pack("=I", len(data)) + data)
+            stdout.buffer = BytesIO()
+            haiku.native()
+            output = stdout.buffer.getvalue()
+            assert struct.unpack("=I", output[:4])[0] == len(output) - 4
+            assert connection.request.call_count == calls
+            return json.loads(output[4:])
+
+    assert send(message(action)) == ["open", "1", ""]
+    # The page supplies the refusal for a known but disabled control.
+    blocked = dict(request, rows={"1": {"label": "Delete all", "navigable": False}})
+    assert send(message(action), blocked) == ["open", "1", ""]
+    clarification = ["clarify", "", "Which group?"]
+    assert send(message(json.dumps([clarification])), dict(request, choices=True)) == clarification
+    for response, reason in [
+        ("private", "Invalid API response"),
+        ('{"content":{}}', "Invalid API response"),
+        (message('[["private","1",""]]'), "Invalid model reply format"),
+        (message('[["open","2",""]]'), "Invalid navigation target"),
+        (message('[["point","1,2",""]]'), "Invalid navigation target"),
+        (message("```json\n" + action + "\n``` private"), "Malformed model reply"),
+        (message('[["open",1,""]]'), "Invalid model reply format"),
+        (message('[["open","1",""],["open","1",""]]'), "Invalid model reply format"),
+        (message('[["open","1","private"]]'), "Invalid navigation reply"),
+    ]:
+        reply = send(response)
+        assert reply == ["clarify", "", f"Haiku unavailable. {reason}. Try again."]
+    failure = send(None, dict(request, image={"data": "private"}), calls=0)
+    assert failure == ["clarify", "", "Haiku unavailable. Check the Iris native host."]
+    return send(message(action, "max_tokens"))
+
+
+FILES = (
+    '<aside style="float:right;display:grid;grid-template-columns:repeat(5,1fr)">'
+    + "".join(f"<button>Project {i}</button>" for i in range(75))
+    + '</aside><nav aria-label="Files">'
+    + "".join(f'<div role="treeitem" onclick="document.title={i}">{name}.md</div>'
+              for i, name in enumerate(["atlas", "river", "summit", "park", "lake"]))
+    + "</nav>" + "".join(f"<p>Note {i}</p>" for i in range(13))
+)
+BOOKS = '<main><h1>Books</h1>' + "".join(
+    f'<p><a href="#" onclick="document.title={i}">{name}</a></p>'
+    for i, name in enumerate(["Moon", "Night", "Dawn", "Sun"])
+) + '</main>'
 
 
 def run(ctx):
@@ -85,6 +152,9 @@ def run(ctx):
                 const ids = Object.keys(rows).filter(k => ["North", "South"].includes(rows[k].label));
                 return ["choices", ids.join(","), ""];
             }
+            if (globalThis.rowCount && Object.keys(rows).length !== rowCount)
+                throw Error("Unexpected visible row count");
+            if (proposal?.reply) return proposal.reply;
             const key = Object.keys(rows).find(k => rows[k].label === proposal);
             if (Array.isArray(proposal)) {
                 if (Object.values(rows).some(r => r.label === "Orchid") || !image) throw Error("Expected omitted target");
@@ -115,6 +185,8 @@ def run(ctx):
         elapsed = (time.monotonic() - start) * 1000
         if command.startswith("list "):
             assert "1. North\n2. South" in result[0], result
+        elif isinstance(proposal, dict):
+            assert result[0] == "Haiku unavailable. Incomplete API response. Try again.", result
         elif not expected:
             assert result[0].startswith((
                 "Page changed.", "Which one?", "Please name one visible file", "Please say the exact filename",
@@ -335,6 +407,14 @@ def run(ctx):
     worker.evaluate("globalThis.tick = false")
     worker.evaluate("globalThis.recycle = true")
     case("click the flower at bottom right", [960, 480])
+    page.set_content(FILES)
+    worker.evaluate("globalThis.rowCount = 93")
+    command = "click the second file from the bottom"
+    case(command, {"reply": host_failures()})
+    case(command, "park.md", "3")
+    worker.evaluate("globalThis.rowCount = null")
+    page.set_content(BOOKS)
+    case("click the second book from the bottom", "Dawn", "2")
     page.set_content("""<nav><button aria-label="Compass" onclick="document.title='C'">◆</button></nav>""")
     options = ctx.new_page()
     options.goto(worker.evaluate('chrome.runtime.getURL("diagnostics.html")'))
