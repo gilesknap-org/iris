@@ -140,6 +140,34 @@ class VocabularyTest(unittest.TestCase):
                          dict(command="open catalog", intent="catalog", steps=DRAWER))
         model.assert_not_called()
 
+    def test_shared_wording_after_repair_to_different_destination(self):
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        alias = dict(command="display catalog", correctable=True)
+        original = navigation.request(dict(LIBRARY, **alias, lookupPhrase=True))
+        replacement = [["tab", "tab", "collection"]]
+        canonical = dict(LIBRARY, command="open catalog")
+        navigation.request(dict(canonical, intent="collection", save=replacement))
+        self.assertEqual(navigation.request(canonical), dict(intent="collection", steps=replacement))
+
+        for extra in (True, False):
+            request = dict(alias, lookupPhrase=extra, checkPhrase=True)
+            self.assertEqual(navigation.request(dict(LIBRARY, **request)), {})
+            away = navigation.request(dict(GARDEN, **request))
+            self.assertEqual(away, dict(original, steps=MENU))
+
+        navigation.request(dict(LIBRARY, command="show catalog", intent="catalog", save=MENU))
+        for extra in (True, False):
+            request = dict(LIBRARY, **alias, lookupPhrase=extra)
+            self.assertEqual(navigation.request(request),
+                             dict(original, command="show catalog", steps=MENU))
+
+        # An incompatible direct command at the alias itself remains a conflict.
+        navigation.request(dict(LIBRARY, command="display catalog", intent="collection", save=replacement))
+        for extra in (True, False):
+            self.assertEqual(navigation.request(dict(LIBRARY, **alias, lookupPhrase=extra)),
+                             {"conflict": True})
+        self.assertEqual(self.store._read_alias("display catalog"), ("open catalog", "catalog", 0))
+
     def prepare_host(self):
         home = self.path.parent
         for module in (navigation, vocabulary, routing, haiku):

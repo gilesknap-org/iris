@@ -182,18 +182,9 @@ class Vocabulary:
                 raise
             alias = None
         routes = _local_routes(origin, application)
-        if alias_only:
-            if not alias:
-                return None
-            command, intent, builtin = alias
-            target = self._direct(command, routes)
-            if target and target.meaning != (intent, builtin):
-                raise Conflict("Invalid alias binding")
-            # Other sites can implement the same destination under another
-            # verb. Fixed commands must still exist with their original kind.
-            if builtin and not target:
-                raise Conflict("Missing built-in")
-        match = self._resolve(phrase, alias, routes)
+        if alias_only and not alias:
+            return None
+        match = self._resolve(phrase, alias, routes, alias_only=alias_only)
         if alias and match and match.command != phrase:
             return replace(match, binding=fingerprint(phrase, alias))
         return match
@@ -229,13 +220,27 @@ class Vocabulary:
             self._check_route_conflicts(phrase, target.meaning)
             return self._resolve(phrase, (command, *target.meaning), routes)
 
-    def _resolve(self, phrase, alias, routes):
+    def _resolve(self, phrase, alias, routes, *, alias_only=False):
         direct = self._direct(phrase, routes)
         if alias is None:
             return direct
         command, intent, builtin = alias
         target = self._direct(command, routes)
-        if (not target and command in routes) or (not direct and phrase in routes):
+        disabled = not target and command in routes
+        # A personal repair can now lead to a differently named view. Keep
+        # that route exact-only. The alias still names its original intent.
+        if (target and not builtin and target.steps and routes[command][2]
+                and self.wording_route and self.wording_route(command, intent)
+                and target.intent != intent and isinstance(target.steps[-1], list)
+                and target.steps[-1][2:3] == [target.intent]):
+            if direct and direct.meaning != alias[1:]:
+                raise Conflict("Learned phrase conflicts with a direct command")
+            target = None
+        if alias_only and target and target.meaning != alias[1:]:
+            raise Conflict("Invalid alias binding")
+        if alias_only and builtin and not target:
+            raise Conflict("Missing built-in")
+        if disabled or (not direct and phrase in routes):
             return None
         if builtin:
             if target and target.meaning != alias[1:]:

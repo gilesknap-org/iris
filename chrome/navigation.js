@@ -306,6 +306,7 @@ async function navigation(id, scope, route) {
       // pressed key as a click before the user releases it.
       if (e.key === " " && keyboard?.el.matches("button")) {
         keyboard.space = true;
+        if (keyboard.step[0] === "menu") keyboard.menu = keyboard.el.closest('[role="menu"]');
         return;
       }
       panel.observe(keyboard);
@@ -334,8 +335,10 @@ async function navigation(id, scope, route) {
   listen("keyup", (e) => {
     // A menu can consume Space on keydown without producing a click.
     // Check synchronously before the next key can select a menu item.
-    if (e.isTrusted && e.key === " " && keyboard?.space &&
-        keyboard.step[0] === "chooser" && keyboard.el.matches("[aria-expanded=true]")) {
+    if (!e.isTrusted || e.key !== " " || !keyboard?.space) return;
+    const { el, step, menu } = keyboard;
+    if ((step[0] === "chooser" && el.matches("[aria-expanded=true]")) ||
+        (menu && !menu.checkVisibility({ visibilityProperty: true }))) {
       keyboard.space = false;
       panel.observe(keyboard);
     }

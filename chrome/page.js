@@ -377,7 +377,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     /^(?:(?:can|could|would|will) you )?(?:please )?/, "",
   );
   const stateRequest = /^(toggle|turn on|turn off) /.test(request);
-  let target = request.replace(
+  // A recorded label is already normalized. Its leading article may be
+  // part of the name, even though spoken requests allow an optional one.
+  let target = id === "route" && routeSteps ? routeSteps.at(-1)[2] : request.replace(
     /^(?:open|show|switch(?: \w+)? to|go to|click|view|choose|select|toggle|expand|turn on|turn off) (?:the )?/,
     "",
   );

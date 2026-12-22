@@ -296,7 +296,9 @@ A blocked target, choice prompt or attempted disclosure ends this search.
 
 A confirmed demonstration saves only the original command and observed
 route. A command mapped to a differently named destination is exact-only.
-It cannot supply or displace an implementation for shared wording.
+If “open files” is repaired to open Documents, “display files” keeps its
+original Files meaning. It can use another matching local Files route.
+Without one, ordinary navigation continues. Other sites keep their own routes.
 The restart fixture learns “display files”, “display forecast”, “view forecast”
 and both tab and scroll directions on first successful use.
 
