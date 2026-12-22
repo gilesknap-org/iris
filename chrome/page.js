@@ -13,6 +13,23 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   )
     return;
   const state = (globalThis.irisPage ||= {});
+  const modelReply = reply && id !== "guide select";
+  const prior = state.snapshot;
+  if (modelReply && prior?.id !== id)
+    return interrupted("Page request expired or was replaced. Repeat the request.");
+  const sensitive =
+    /(password|passphrase|pass[ -]?code|security.code|\b(cvv|otp)\b|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|seed phrase|cookie\s*[:=]|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|https?:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,})/i;
+  const notice = (text, error = false) =>
+    error ? { error: text } : { text, answer: true };
+  // A host failure describes the request, even if the view has since changed.
+  if (modelReply) delete state.snapshot;
+  if (modelReply && reply[0] === "clarify" && reply[2].startsWith("Haiku unavailable")) {
+    const reason = reply[2].replace(
+      "Check CLAUDE_API_KEY in ~/.env.",
+      "Check Haiku configuration in ~/.env.",
+    );
+    return notice(sensitive.test(reason) ? "Haiku unavailable." : reason, true);
+  }
   const all = (root, selector) => Array.from(root.querySelectorAll(selector));
   const parent = (el) => el.assignedSlot || el.parentElement || el.getRootNode().host;
   // Follow the composed tree, including light DOM assigned to a shadow slot.
@@ -148,6 +165,26 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       "pane-changed",
       "The pane or focus changed. Name the visible destination again.",
     );
+  const isNavigation = (words) =>
+    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
+      words,
+    );
+  const readOnly = dialogue
+    ? reply?.[0] === "items" || reply?.[0] === "clarify" ||
+      (reply?.[0] === "choices" && !reply[1].trim())
+    : !isNavigation(command) && reply?.[0] === "clarify";
+  if (modelReply && !readOnly && reply[0] !== "point") {
+    // The worker has pinned this reply to its original tab and document.
+    if (!dialogue && reply[0] === "answer")
+      return notice((!sensitive.test(reply[2]) && reply[2]) || "Please repeat the request.");
+    if (prior.url !== location.href)
+      return interrupted("Address changed. Check the page and repeat the request.");
+    const offering = dialogue || (reply[0] === "clarify" && reply[1]);
+    if (!offering && prior.focus !== focus)
+      return interrupted("Focus changed. Refocus the page and repeat the request.");
+    if (prior.root !== root)
+      return interrupted("Active pane changed. Check the page and repeat the request.");
+  }
   const pane = state.reveal;
   delete state.reveal;
   if (
@@ -164,8 +201,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       !pane.trigger.matches("[aria-expanded=true],[aria-pressed=true]"))
   )
     return changed();
-  const notice = (text, error = false) =>
-    error ? { error: text } : { text, answer: true };
   // A question owns speech even when it has no validated navigation targets.
   const question = (error, category) => ({ error, category, prompt: true });
   if (isScroll(command)) {
@@ -187,8 +222,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   }
 
   // Filter before clipping. Never inspect field values, code blocks or URLs for model context.
-  const sensitive =
-    /(password|passphrase|pass[ -]?code|security.code|\b(cvv|otp)\b|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|seed phrase|cookie\s*[:=]|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|https?:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,})/i;
   const excluded =
     "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],pre,code,kbd,samp,script,style,[autocomplete],form:has(input[type=password])";
   const clean = (s) => s?.replace(/\s+/g, " ").trim() || "";
@@ -414,10 +447,48 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const viewMenu = menuTriggers.length === 1;
   const viewStrips = new Set();
   const scope = dialogue?.scope || (dialogue && state.dialogue?.scope);
-  const collection = scope && norm(scope)
-    .replace(/ and let me choose a number(?: to select one of them)?$/, "")
+  const listScope = scope && norm(scope)
+    .replace(/ and let me choose a number(?: to select one of them)?$/, "");
+  const collection = listScope && listScope
     .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
-  const members = new Set();
+  // A pane may have only a visible heading, including across an open
+  // shadow boundary. Don't infer a pane name from a card or multiple titles.
+  const wrappers = "section,nav,[role=navigation]";
+  const collectionAreas = panelRoles + "," + wrappers;
+  const explicitName = "[aria-label],[aria-labelledby],[title]";
+  const paneHeadings = new Map();
+  if (collection) {
+    for (const [heading, title] of text) {
+      if (!heading.matches(headings) || closest(heading, controls)) continue;
+      const area = closest(heading, collectionAreas + "," + groups);
+      if (!area?.matches(collectionAreas) || area.matches(explicitName))
+        continue;
+      const matches = !paneHeadings.has(area) && !privateNode(heading) &&
+        title.length <= 60 && clean(heading.textContent) === title &&
+        norm(safe(title)) === collection;
+      paneHeadings.set(area, matches ? title : "");
+    }
+  }
+  function headedCollection(el) {
+    // Loose text such as an item count doesn't name a section. Stop at
+    // its own heading (even an ambiguous one), explicit name or pane.
+    for (let area = closest(el, collectionAreas); area;
+         area = closest(parent(area), collectionAreas)) {
+      if (paneHeadings.has(area)) return paneHeadings.get(area) ? area : null;
+      if (area.matches(explicitName) || area.matches(panelRoles)) break;
+    }
+  }
+  const noun =
+    /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
+  function rowAction(title) {
+    const name = norm(title);
+    if (/^(details|more info|learn more|continue)$/.test(name)) return true;
+    const action = name.match(/^(open|view|show|read|see|go to|toggle)(?: (.+))?$/);
+    return action && (!action[2] || noun.test(action[2]) ||
+      /^(details|more|more info|record|profile|article|order|post|book|message)$/.test(action[2]));
+  }
+  const groupSizes = new Map();
+  const members = new Map();
   const items = [];
   const candidates = new Set([
     ...roots.flatMap((tree) => all(tree, controls)).filter((el) => contains(root, el)),
@@ -485,10 +556,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const destination = controlled(el);
       const paneRegion = closest(el, paneLandmarks);
       const paneLabel = label(paneRegion);
-      if (collection && (
-        norm(row.region || "").endsWith(" " + collection) ||
-        norm(safe(paneLabel)) === collection
-      )) members.add(el);
+      const headed = paneHeadings.size && headedCollection(el);
+      if (headed) row.region = (row.region || "region") + " " + paneHeadings.get(headed);
+      if (collection) {
+        if (headed) members.set(el, headed);
+        else if (norm(row.region || "").endsWith(" " + collection)) members.set(el, region);
+        else if (norm(safe(paneLabel)) === collection) members.set(el, paneRegion);
+      }
       const caption = text.get(el) || title;
       const view =
         caption.length <= 150 &&
@@ -678,15 +752,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         else reason = toggle ? "toggle" : "unverified";
       }
     }
-    // A labelled control can display a ticking status. Local choices bind
-    // to its name and destination. Model proposals also bind to the caption.
-    const identity = JSON.stringify([
-      row,
+    // A labelled control can display a ticking status. Choices bind to
+    // its name and destination. Direct proposals also bind to the caption.
+    const destination = [
       title,
       closest(el, "a")?.href,
       el.getAttribute("aria-controls"),
-    ]);
+    ];
+    const identity = JSON.stringify([row, ...destination]);
+    if (group && row.navigable) groupSizes.set(group, (groupSizes.get(group) || 0) + 1);
+    const choiceIdentity = control &&
+      // A trailing number can identify a different landmark.
+      JSON.stringify([{ ...row, group: undefined, focused: undefined }, ...destination]);
     items.push({
+      choiceIdentity, heading: row.group,
       el, row, rect, group, region, identity, title, reason, visibility, preference,
       paneControl, kind, caption: text.get(el),
     });
@@ -721,29 +800,52 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (chosen.length < 100 && item.row.navigable === undefined)
       chosen.push(item);
   const entries = items.filter((x) => chosen.includes(x));
+  for (const item of entries) {
+    item.collection = groupSizes.get(item.group) > 1 && item.group.matches("section,fieldset,[role=group]");
+  }
   // Keep visible row text local. A repeated button can stay in place while
   // the item beside it changes, even when there is no heading.
   const context = new Map();
   for (const { group, row } of entries)
     if (group && row.navigable !== undefined) context.set(group, []);
-  for (const { group, row, title } of items)
-    if (row.navigable === undefined) context.get(group)?.push(title);
+  const rowControls = new Map();
+  for (const { group, row, title, el } of items) {
+    if (!context.has(group)) continue;
+    if (row.navigable === undefined) context.get(group).push(title);
+    else {
+      // A card title can itself be a link or button beside the action.
+      if (!rowControls.has(group)) rowControls.set(group, []);
+      rowControls.get(group).push([title, closest(el, "a")?.href]);
+    }
+  }
+  // An action like Open depends on its row even when several actions
+  // share a section. A named destination needn't track a separate status.
+  for (const item of entries) {
+    const words = context.get(item.group);
+    if (words && item.row.navigable && rowAction(item.title))
+      item.rowText = JSON.stringify([rowControls.get(item.group), words.filter((word) =>
+        word !== item.heading && !/^\d+(?:\.\d+)?\s*(?:ms|s|sec|mins?)$/i.test(word))]);
+  }
   for (const [group, words] of context) context.set(group, JSON.stringify(words));
+  // Repeated actions with headings already have a timer-free row binding.
+  const choiceText = (item) => item.heading && item.rowText !== undefined
+    ? JSON.stringify([item.heading, item.rowText])
+    : context.get(item.group);
   // Undefined means a unique label. Null means indistinguishable duplicates.
   function choiceContext(item) {
     const peers = entries.filter(
       (peer) => peer !== item && peer.row.navigable && peer.row.label === item.row.label,
     );
     if (!peers.length) return;
-    const description = context.get(item.group);
-    if (!description || peers.some((peer) => context.get(peer.group) === description))
+    const description = choiceText(item);
+    if (!description || peers.some((peer) => choiceText(peer) === description))
       return null;
     return description;
   }
   function sameChoice(description, item) {
-    return description === undefined ||
-      (description !== null && description === context.get(item.group) &&
-        choiceContext(item) !== null);
+    if (description === undefined) return choiceContext(item) !== null;
+    return description !== null && description === choiceText(item) &&
+      choiceContext(item) !== null;
   }
   const rows = {};
   const groupsSeen = new Map();
@@ -826,19 +928,29 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return { width: innerWidth, height: innerHeight, masks };
   }
 
+  function sameHeading(before, item) {
+    if (before.heading === item.heading) return true;
+    // A number may identify the item. Only tolerate a new count when
+    // showing the updated heading, never when acting on a displayed choice.
+    if (!modelReply) return false;
+    const count = /^(.+) \d+$/;
+    return before.collection && item.collection && count.test(before.heading) &&
+      before.heading.match(count)[1] === item.heading.match(count)?.[1];
+  }
+  function sameControl(before, item, localChoice = false) {
+    return before?.row.navigable && item?.row.navigable &&
+      before.el === item.el && before.region === item.region &&
+      before.group === item.group && before.rowText === item.rowText &&
+      (localChoice ? before.choiceIdentity === item.choiceIdentity && sameHeading(before, item) :
+        before.identity === item.identity && before.caption === item.caption);
+  }
   // Screen coordinates and generated group numbers aren't part of identity.
   function liveKey(old, key, byNumber) {
     if (!sameContext(old)) return;
     const original = old.entries[key - 1];
     if (!original?.row.navigable) return;
-    const { el, region, group, identity, row } = original;
-    const index = entries.findIndex(
-      (item) =>
-        item.el === el &&
-        item.region === region &&
-        item.group === group &&
-        item.identity === identity && (byNumber || item.caption === original.caption),
-    );
+    const { el, region, row } = original;
+    const index = entries.findIndex((item) => sameControl(original, item, byNumber));
     if (index < 0) return;
     const current = String(index + 1);
     // Preserve the original regional check for contextual navigation and
@@ -863,8 +975,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       .replace(/^(?:me )?(?:the|my) /, "")
       .replace(/ please$/, "")
       .replace(/ (?:in (?:the )?sidebar|now)$/, "");
-    const noun =
-      /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
     const words = subject.split(" ");
     // Include every named region of this kind in either snapshot, even
     // if a second collection has just appeared.
@@ -921,8 +1031,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       return [];
     };
     const matches = [matching(old.entries), matching(entries)];
-    if (matches.every((list) => !list.length))
+    if (matches.every((list) => !list.length)) {
+      // A card heading can name its only action. Require the same unique
+      // destination in both scans, including controls beyond the model cap.
+      if (opening && !disclosure && original.rowText !== undefined &&
+          original.heading && norm(original.heading) === target) {
+        const underHeading = (list) => list.filter((item) => item.row.navigable &&
+            (norm(item.heading || "") === target || norm(item.title) === target));
+        const scans = [underHeading(old.items), underHeading(items)];
+        if (scans.every((list) => list.length === 1 && list[0].el === el)) return current;
+        // Multiple actions on one card still qualify for RC6's region check.
+        if (scans.some((list) => list.some((item) => item.group !== original.group))) return;
+      }
       return unchangedRegion() ? current : undefined;
+    }
     if (matches.every((list) => list.length === 1 && list[0].el === el))
       return current;
   }
@@ -1002,15 +1124,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   }
   const directory = (topic, sections, choose) => {
     const content = element("div");
-    if (choose && topic === "controls")
-      element("div", content, "Outside Help, say “Iris show controls” for a timed list.");
+    element("div", content, "“Iris show " + topic + "” opens this Help topic directly. Say Back for the index or Close help to leave.");
     if (!sections.length) {
       element("div", content, "No eligible " + topic + " in this view.");
       return content;
     }
-    element("div", content, choose
-      ? "Click an entry or say “Click five” or “Open Files”. Use the number for duplicate labels."
-      : "Say “Back”, then “Iris click” + a label. If asked, say the number shown.");
+    element("div", content, "Click an entry or say “Click five” or “Open Files”. Use the full label or the number shown.");
     const columns = element("div", content);
     columns.style.cssText = "columns:3 310px;column-gap:16px;margin-top:14px";
     for (const { title, lines } of sections) {
@@ -1020,31 +1139,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       heading.style.cssText = "color:#8cebdd;font-weight:650;margin-bottom:6px";
       for (const item of lines) {
         const { name, status } = item;
-        const line = element(choose ? "button" : "div", card);
-        line.style.cssText = "display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #ffffff18;break-inside:avoid";
-        if (choose) {
-          line.style.cssText += ";width:100%;text-align:left;padding:6px;margin-top:3px";
-          line.onmousedown = (event) => event.preventDefault();
-          line.onclick = () => choose(item);
-        }
-        element("span", line, choose ? item.number + ". " + name : name);
+        const line = element("button", card);
+        line.style.cssText = "display:flex;justify-content:space-between;gap:10px;border-top:1px solid #ffffff18;break-inside:avoid;width:100%;text-align:left;padding:6px;margin-top:3px";
+        line.onmousedown = (event) => event.preventDefault();
+        line.onclick = () => choose(item);
+        element("span", line, item.number + ". " + name);
         if (status) element("span", line, status).style.cssText =
           "color:#d4c8ff;font-size:0.9em;text-align:right";
       }
     }
     return content;
-  };
-  const answerList = (topic) => {
-    const sections = list(topic);
-    const content = directory(topic, sections);
-    // Unlike Help, timed answers live outside the shadow root. Reset
-    // page layout rules before showNotice attaches this response.
-    for (const node of [content, ...all(content, "*")])
-      node.style.cssText = "all:revert;" + node.style.cssText;
-    state.directory = { id, content };
-    const summary = sections.map(({ title, lines }) =>
-      [title, ...lines.map(({ name, status }) => [name, status].filter(Boolean).join(" · "))].join("\n"));
-    return { text: summary.join("\n\n") || content.textContent, answer: true };
   };
   if (command === "guide refresh") {
     const sections = list(id);
@@ -1052,7 +1156,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       for (const item of section.lines) item.binding = binding(item.key, section.title);
     return sections;
   }
-  if (command === "help" && id !== "hint") {
+  let helpTopic;
+  if (/^(panes|panels)$/.test(dialogue?.scope))
+    helpTopic = "panes";
+  else if (
+    !dialogue &&
+    /^(which|what|list|show|tell me)\b/.test(command) &&
+    /\b(controls|buttons|links|panes|panels)\b/.test(command) &&
+    !/^(show links|show hints)$/.test(command)
+  )
+    helpTopic = /\b(panes|panels)\b/.test(command) ? "panes" : "controls";
+  if (id !== "hint" && (command === "help" || helpTopic)) {
     // Each row pairs a speakable example with its effect. The overview is
     // deliberately independent of the longer explanations on topic pages.
     const overview = [
@@ -1082,8 +1196,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Iris clear dictation target", "Forget defaults"],
       ], "Auto-send can press Enter after two seconds."],
       ["Focus & controls", ["Controls"], [
-        ["Iris show controls", "List clickable labels"],
-        ["Iris show panes", "List views and states"],
+        ["Iris show controls", "Open Help at Controls"],
+        ["Iris show panes", "Open Help at Panes"],
         ["Iris close popup", "Dismiss one popup"],
         ["Click Settings", "Use a visible label"],
         ["Open Notifications", "Open a view"],
@@ -1114,7 +1228,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Iris list buttons", "Choices by type"],
         ["Iris list projects", "Choices by region"],
         ["In dialogs only", ""],
-        ["Click Delta Foxtrot", "Choose hint DF"],
+        ["Delta Foxtrot", "Choose DF. Click is optional."],
         ["Second", "Choose match 2"],
         ["Two", "List items 1–10"],
         ["Travel", "Match words in a list"],
@@ -1177,6 +1291,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           ["Open Notifications", "Use the label of a visible destination."],
           ["Click Settings", "If asked, say the number shown."],
           ["Iris choose atlas dot md", "Open atlas.md. Say “dot” before the extension."],
+          ["Click the file below atlas.md", "Keep both files visible in the same column. You can also say above."],
           ["Switch project to Atlas", "Match the name before a comma."],
           ["Open second project", "Use first through fifth in a uniform Projects region."],
         ]],
@@ -1211,7 +1326,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Pausing", [
           ["Wait", "Say Wait, Hold on or Cancel send to keep the draft. During the countdown, “Iris wait” works too."],
           ["Escape", "Press the key to interrupt the countdown."],
-          ["See you tomorrow", "New dictation can restart the two-second timer, even after typing."],
+          ["Um", "A filler or empty transcript restarts the timer only for an unchanged pending draft."],
         ]],
         ["Correcting", [
           ["Cancel", "Remove unchanged recent dictation."],
@@ -1252,13 +1367,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       Hints: [
         ["Point by code", [
           ["Iris show links", "Show Iris codes on controls and fields for 15 seconds."],
-          ["Click Delta Foxtrot", "Choose DF. A field only receives focus."],
+          ["Delta Foxtrot", "While hints are visible, choose DF with or without Click. Fields only receive focus."],
           ["Cancel", "Dismiss the hints."],
         ]],
         ["Ask for choices", [
           ["Iris list buttons", "Ask for visible destinations by role or region."],
           ["Iris list projects", "Prioritize the Projects region and list up to ten visible choices in screen order."],
-          ["Two", "Choose 1–10 within 20 seconds."],
+          ["Two", "Choose 1–10 within 20 seconds. If the destination changes, ask for a fresh list."],
           ["Travel", "Use consecutive words from a label or heading."],
           ["Stop", "Leave the list."],
         ]],
@@ -1376,16 +1491,19 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return small[Math.floor(n / 100)] + " hundred" + (n % 100 ? " " + spokenNumber(n % 100) : "");
       if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? " " + small[n % 10] : "");
     }
-    function render(word) {
+    function render(phrase, alias) {
+      let word = alias || phrase;
       if (["close help", "escape", "cancel"].includes(word)) return close();
       if (isScroll(word)) return scrollArea(body, word, 0.8);
+      if (word === "show controls" || word === "show panes") word = word.slice(5);
       if (word === "pains" || word === "panels") word = "panes";
       const topic = Object.keys(topics).find(
         (name) => name.toLowerCase() === word,
       );
       if (word === "back" && !inTopic) return close();
       if (!topic && word !== "back" && word !== "help") {
-        if (select) return select(norm(word));
+        // Topic aliases must not turn prose into a page label.
+        if (select) return select(norm(phrase));
         head.textContent = "Iris · Say a topic, Back or Close help";
         return;
       }
@@ -1424,9 +1542,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           const index = numbers.get(number);
           const numbered = choices.find((item) => item.number === index);
           const matches = choices.filter((item) => item.name === label || item.name === reply);
-          if (!numbered && (index || matches.length !== 1)) {
-            head.textContent = matches.length > 1 ? "Several matches. Say Click and the number."
-              : "Say a topic, Back or Close help, or check the list and say Click and the number.";
+          if (index && !numbered) {
+            head.textContent = "That number is no longer listed. Check the current numbers.";
+            return;
+          }
+          if (!numbered && matches.length !== 1) {
+            // Suggest similar labels, but never turn a partial match into a click.
+            const near = choices.filter(({ name }) => label.length >= 3 &&
+              (name.includes(label) || (name.length >= 3 && label.includes(name))));
+            head.textContent = matches.length ? "Several matches. Say Click and the number."
+              : near.length === 1 ? "Did you mean “" + near[0].name + "”? Say Click " + near[0].name + "."
+              : near.length > 1 ? "Several similar labels. Say Click and the number."
+              : "No exact match. Say Click and the full label or number, Back or Close help.";
             return;
           }
           choose(numbered || matches[0], reply.startsWith("open ") ? "open" : "click", !numbered);
@@ -1473,23 +1600,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     document.body.append(host);
     host.showPopover();
     state.guide = { host, render, close };
-    render("help");
+    render(helpTopic || "help");
     return { text: "Help", keepNotice: true };
   }
-  // Panel toggles have a local state summary and are excluded from choices.
-  if (/^(panes|panels)$/.test(dialogue?.scope))
-    return answerList("panes");
-  if (
-    id !== "hint" &&
-    !dialogue &&
-    /^(which|what|list|show|tell me)\b/.test(command) &&
-    /\b(controls|buttons|links|panes|panels)\b/.test(command) &&
-    !/^(show links|show hints)$/.test(command)
-  )
-    return answerList(/\b(panes|panels)\b/.test(command) ? "panes" : "controls");
   let selectedKey;
   // Vimium's private hint map is unavailable in this isolated world. Bind
   // spoken pairs to Iris's own eligible DOM nodes, never type hint letters.
+  const hintPrompt = "Say two phonetic letters (Click optional) or Cancel";
   if (command === "show links" && id !== "hint") {
     const alphabet = "dfjkslagh";
     // Leave existing codes stable even with 80 controls and multiple editors.
@@ -1509,7 +1626,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     caption.style.cssText =
       "position:fixed;bottom:8px;right:8px;padding:6px 12px;background:#241d40;color:white;font:15px system-ui;border-radius:6px";
     caption.textContent =
-      "Iris hints · Vimium unavailable · Say Click + two phonetic letters or Cancel";
+      "Iris hints · Vimium unavailable · " + hintPrompt;
     shadow.append(caption);
     targets.forEach((k, i) => {
       const code =
@@ -1555,14 +1672,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     state.hints = { host, close, map, snapshot, caption };
     setTimeout(close, 15000);
     return {
-      text: "Vimium hints unavailable. Iris hints active for 15 seconds. Say Click and two phonetic letters.",
+      text: "Vimium hints unavailable. Iris hints active for 15 seconds. " + hintPrompt,
       keepNotice: true,
     };
   }
   if (id === "hint") {
     const hints = state.hints;
-    if (hints && command === "repeat") {
-      hints.caption.textContent = "Say Click and two phonetic letters, or Back";
+    if (hints && command !== "cancel" && !hints.map.has(command)) {
+      hints.caption.textContent = "Try again. " + hintPrompt;
       return { text: hints.caption.textContent, keepNotice: true };
     }
     hints?.close();
@@ -1603,29 +1720,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     });
     // Keep the original control and spoken description even if rows move.
     const choice = (key) => {
-      const { el, row, title } = entries[key - 1];
+      const { row } = entries[key - 1];
       return {
         key,
-        el,
-        title,
         description: choiceContext(entries[key - 1]),
-        href: closest(el, "a")?.href,
-        controls: el.getAttribute("aria-controls"),
         text: [row.group?.replace(/^\d+\s*/, ""), row.label]
           .filter(Boolean)
           .join(" · "),
       };
     };
     const currentKey = (option, original) =>
-      eligible.find((key) => {
+      original.url === location.href && original.root === root && eligible.find((key) => {
         const item = entries[key - 1];
-        return (
-          item.el === option.el &&
-          item.title === option.title &&
-          (same(original, !reply) || sameChoice(option.description, item)) &&
-          closest(item.el, "a")?.href === option.href &&
-          item.el.getAttribute("aria-controls") === option.controls
-        );
+        return sameControl(original.entries[option.key - 1], item, true) &&
+          (same(original, !reply) || sameChoice(option.description, item));
       });
     const present = (options, heading, original = snapshot) => {
       if (!options.length)
@@ -1654,7 +1762,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         );
       const { options, original } = menu;
       const words = norm(dialogue.answer).replace(/^switch to /, "");
-      const index = choiceIndex(words);
+      // Only strip a recognition alias for a numbered reply, never a label.
+      const index = choiceIndex(dialogue.aliasPhrase?.replace(/^switch to /, "") || words);
       const topic = words.replace(
         /^(?:the )?one (?:about|with|called|for) /,
         "",
@@ -1678,23 +1787,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     } else {
       delete state.choice;
       if (reply) {
-        const prior = state.snapshot;
-        delete state.snapshot;
-        if (prior?.id !== id)
-          return interrupted("Page request expired or was replaced. Repeat the request.");
-        if (
-          reply[0] === "clarify" &&
-          reply[2].startsWith("Haiku unavailable")
-        ) {
-          const reason = reply[2].replace(
-            "Check CLAUDE_API_KEY in ~/.env.",
-            "Check Haiku configuration in ~/.env.",
-          );
-          return notice(
-            sensitive.test(reason) ? "Haiku unavailable." : reason,
-            true,
-          );
-        }
         if (reply[0] === "items") {
           const items = reply[2]
             .split(/\r?\n/)
@@ -1715,12 +1807,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             true,
           );
         const proposed = reply[1].split(",").map((k) => k.trim());
-        const options = prior.options.filter(
-          (option) => proposed.includes(option.key) && currentKey(option, prior),
-        );
-        return present(options, "Choose one.", prior);
+        const options = prior.options
+          .filter((option) => proposed.includes(option.key))
+          .map((option) => currentKey(option, prior))
+          .filter(Boolean)
+          .map(choice);
+        return present(options, "Choose one.");
       }
-      const scope = norm(dialogue.scope);
+      const scope = listScope;
       const local = eligible.filter(
         (k) =>
           /^(?:destinations|options|choices|controls)$/.test(scope) ||
@@ -1728,15 +1822,27 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           norm(rows[k].label) === scope ||
           rows[k].role + "s" === scope,
       );
-      if (local.length) return present(local.map(choice), "Choose one.");
+      // A collection heading names the whole row, not a particular link
+      // within it. Keep those rows in budget for contextual selection.
+      const seenRows = new Set();
+      const mixedRows = scope === collection && local.some((key) => {
+        const { el, group } = entries[key - 1];
+        if (!members.has(el) ||
+            !group?.matches("li,tr,article,[role=listitem],[role=row],[role=article]"))
+          return false;
+        // A group enclosing the whole collection isn't one of its rows.
+        if (contains(group, members.get(el)))
+          return false;
+        if (seenRows.has(group)) return true;
+        seenRows.add(group);
+        return false;
+      });
+      if (local.length && !mixedRows) return present(local.map(choice), "Choose one.");
       snapshot.options = eligible.map(choice);
       // Fall through to the bounded contextual lookup, never exact activation.
     }
   }
-  const navigate =
-    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
-      command,
-    );
+  const navigate = isNavigation(command);
   function panelMatch(label) {
     const name = panelName(label);
     return (
@@ -1804,6 +1910,60 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // and decimal versions still need ordinary page matching.
   const dotted = !target.endsWith(" dot menu") &&
     target.match(/^(.+)(?: dot |\.)([a-z0-9]*[a-z][a-z0-9]*|[a-z](?: [a-z])+)$/);
+  // Join spoken words and internal separators, preserving punctuation
+  // such as the first dot in “atlas.min.js” and leading underscores.
+  const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
+  const spatial = dotted && dotted[1].match(
+    /^(?:on (?:the )?)?(?:file|row|item) (above|below) (.+)$/,
+  );
+  function adjacentFile(candidate) {
+    const anchors = items.filter(({ row, title }) => {
+      const parts = fileParts(title);
+      return row.navigable !== undefined && parts &&
+        parts[2] === dotted[2].replaceAll(" ", "") &&
+        stem(parts[1]) === stem(spatial[2].replaceAll(" dot ", "."));
+    });
+    if (anchors.length !== 1) return false;
+    const [anchor] = anchors;
+    if (candidate.region !== anchor.region) return false;
+    // A row operation can end in the same extension as its file.
+    if (/^(?:copy|move|rename|duplicate|cut|paste|open|preview|view)\s/i.test(candidate.title))
+      return false;
+    // Shared borders and tight line spacing can overlap adjacent rows.
+    // Limit the overlap by the smaller control to keep row actions together.
+    const above = (a, b) => a.bottom <= b.top + 0.2 * Math.min(a.height, b.height);
+    const [upper, lower] = spatial[1] === "below"
+      ? [anchor.rect, candidate.rect] : [candidate.rect, anchor.rect];
+    const inColumn = (rect) =>
+      rect.left < anchor.rect.right && rect.right > anchor.rect.left;
+    if (!inColumn(candidate.rect) || !above(upper, lower)) return false;
+    // A sibling named after the file can be an operation with an unfamiliar verb.
+    if (items.some((other) =>
+      other !== candidate && other.region === anchor.region &&
+      other.row.navigable !== undefined && fileParts(other.title) &&
+      candidate.title.toLowerCase().endsWith(" " + other.title.toLowerCase()) &&
+      !above(other.rect, candidate.rect) && !above(candidate.rect, other.rect)))
+      return false;
+    // A same-row action is not a file. Accept an extensionless peer only
+    // when it is the sole matching control on its row.
+    if (!fileParts(candidate.title)) {
+      if (candidate.row.role !== anchor.row.role) return false;
+      const competing = items.some((other) =>
+        other !== candidate && other.region === anchor.region &&
+        other.row.navigable !== undefined && inColumn(other.rect) &&
+        !above(other.rect, candidate.rect) && !above(candidate.rect, other.rect) &&
+        (other.row.role === anchor.row.role || fileParts(other.title)));
+      if (competing) return false;
+    }
+    // Check local geometry before label and hit filtering. A covered or
+    // private control still occupies a row between the two files.
+    for (const el of candidates) {
+      if (!el.matches(controls) || !visible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (inColumn(rect) && above(upper, rect) && above(rect, lower)) return false;
+    }
+    return true;
+  }
   const descriptive = target.includes(" about ") || target.startsWith("link to ") ||
     /^(?:thread|project|conversation|chat) (?:with|in|for) /.test(target);
   function dottedPrefix({ title, row }) {
@@ -1817,9 +1977,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const controls = items.filter(({ row }) => row.navigable !== undefined);
     if (target.includes(" dot ") && controls.some(({ title }) => norm(title) === target))
       return; // A literal label such as “polka dot dress”.
-    // Join spoken words and internal separators, preserving punctuation
-    // such as the first dot in “atlas.min.js” and leading underscores.
-    const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
     // Include both readings so “file notes.md” cannot silently choose
     // between file-notes.md and notes.md.
     const literal = dotted[1].replaceAll(" dot ", ".");
@@ -1996,7 +2153,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (!selectedChoice)
         return notice("Please name the control again.", true);
       let key = selectedChoice.keys[choiceNumber];
-      if (!same(selectedChoice, true)) key = liveKey(selectedChoice, key, true);
+      if (!same(selectedChoice, true) ||
+          !sameControl(selectedChoice.entries[key - 1], entries[key - 1], true))
+        key = liveKey(selectedChoice, key, true);
       if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
       if (
@@ -2008,7 +2167,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return missingDestination();
       return activate(key);
     }
-    if (navigate && !dialogue) {
+    // “File below example.md” must not select below-example.md locally.
+    if (navigate && !dialogue && !spatial) {
       const file = namedFile();
       if (file) return file;
       const matches = Object.keys(rows).filter((k) => {
@@ -2144,10 +2304,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         : undefined;
     return { rows, application, teachable, navigation: navigate || !!dialogue };
   }
-  const prior = state.snapshot;
-  if (prior?.id !== id)
-    return interrupted("Page request expired or was replaced. Repeat the request.");
-  delete state.snapshot;
   const [verb, originalKey, note] = reply;
   let key = originalKey;
   if (verb === "point") {
@@ -2160,14 +2316,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         norm(other.title) === norm(item.title) && other.region === item.region &&
         other.group === item.group)) return question("Multiple controls match. Name one.");
     key = localKey(item);
-  } else if (!same(prior)) {
-    if (verb !== "open") {
-      if (prior.url !== snapshot.url)
-        return interrupted("Address changed. Check the page and repeat the request.");
-      if (prior.focus !== snapshot.focus)
-        return interrupted("Focus changed. Refocus the page and repeat the request.");
-      return interrupted("Page content changed. Repeat the request when the view settles.");
-    }
+  } else if (verb === "open" && (!same(prior) ||
+      (prior.entries[key - 1]?.row.navigable && !sameControl(prior.entries[key - 1], entries[key - 1])))) {
     key = liveKey(prior, key, false);
     if (!key) return notice("Page changed. Please name the control again.", true);
   }
@@ -2225,6 +2375,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
         true,
       );
+    if (spatial) return adjacentFile(entries[key - 1]) ? activate(key) : missingDestination();
     // Recognition can also omit “dot”. Only treat the final word as an
     // extension when it matches the proposed file's suffix. Descriptions,
     // positions and project names remain ordinary contextual navigation.
@@ -2245,32 +2396,35 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (navigate) return askChoice(duplicates);
     return question("Multiple controls match. Please specify their position.");
   }
-  if (verb === "clarify" && !note.startsWith("Haiku unavailable")) {
-    const options = keys.filter((k) =>
-      key
-        .split(",")
-        .map((s) => s.trim())
-        .includes(k),
-    );
+  if (verb === "clarify") {
+    if (spatial) return missingDestination();
+    // Keep the model's original screen order. Only current keys may reach
+    // askChoice, which binds spoken numbers to the displayed controls.
+    const proposed = new Set(key.split(",").map((s) => s.trim()).filter(Boolean));
+    const originals = prior.entries.filter((item, i) =>
+      item.row.navigable && proposed.has(String(i + 1)));
+    const options = [];
+    for (const original of originals) {
+      const current = keys.find((k) => sameControl(original, entries[k - 1], true));
+      if (current) options.push(current);
+    }
+    if (navigate && originals.length >= 2 && !options.length)
+      return notice("Choices changed. Name a visible destination again.", true);
     if (
       navigate &&
-      (options.length < 2 ||
+      (originals.length < 2 ||
         options.some(
           (k) => panel.test(panelName(rows[k].label)) && !panelMatch(rows[k].label),
-        )) &&
-      !note.startsWith("Haiku unavailable")
+        ))
     ) {
       return missingDestination();
     }
     if (!note || sensitive.test(note))
       return notice("Please repeat the request.", true);
-    if (navigate && options.length > 1) return askChoice(options);
+    if (navigate && options.length) return askChoice(options);
     return question(note);
   }
-  return notice(
-    (!sensitive.test(note) && note) || "Please repeat the request.",
-    verb !== "answer",
-  );
+  return notice((!sensitive.test(note) && note) || "Please repeat the request.", true);
 }
 
 // Inject separately so browser and microphone feedback needs no page scan.
@@ -2293,12 +2447,7 @@ function showNotice(text, brief, responseId, prompt) {
   close.textContent = "×";
   close.style.cssText =
     "all:unset;float:right;position:sticky;top:0;padding:0 6px;margin-left:10px;background:#241d40;color:white;cursor:pointer;font:22px/1 system-ui";
-  if (responseId && state.directory?.id === responseId) {
-    box.style.width = "min(1240px, 94vw)";
-    box.style.whiteSpace = "normal";
-    box.append(close, state.directory.content);
-    delete state.directory;
-  } else box.append(close, "Iris · " + text);
+  box.append(close, "Iris · " + text);
   document.body.append(box);
   box.showPopover();
   state.notice = box;
@@ -2369,7 +2518,7 @@ function hintLetters(phrase) {
     "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu alfa juliett whisky".split(
       " ",
     );
-  const pair = phrase?.match(/^click (\w+) (\w+)$/);
+  const pair = phrase?.match(/^(?:click )?(\w+) (\w+)$/);
   return (
     pair &&
     pair.slice(1).every((w) => words.includes(w)) &&
