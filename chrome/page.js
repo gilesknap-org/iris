@@ -414,9 +414,26 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const viewMenu = menuTriggers.length === 1;
   const viewStrips = new Set();
   const scope = dialogue?.scope || (dialogue && state.dialogue?.scope);
-  const collection = scope && norm(scope)
-    .replace(/ and let me choose a number(?: to select one of them)?$/, "")
+  const listScope = scope && norm(scope)
+    .replace(/ and let me choose a number(?: to select one of them)?$/, "");
+  const collection = listScope && listScope
     .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
+  // A pane may have only a visible heading, including across an open
+  // shadow boundary. Don't infer a pane name from a card or multiple titles.
+  const collectionAreas = panelRoles + ",section";
+  const paneHeadings = new Map();
+  if (collection) {
+    for (const [heading, title] of text) {
+      if (!heading.matches(headings) || closest(heading, controls)) continue;
+      const area = closest(heading, collectionAreas + "," + groups);
+      if (!area?.matches(collectionAreas) || label(area) || area.hasAttribute("aria-labelledby"))
+        continue;
+      const matches = !paneHeadings.has(area) && !privateNode(heading) &&
+        title.length <= 60 && clean(heading.textContent) === title &&
+        norm(safe(title)) === collection;
+      paneHeadings.set(area, matches ? title : "");
+    }
+  }
   const members = new Set();
   const items = [];
   const candidates = new Set([
@@ -485,6 +502,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const destination = controlled(el);
       const paneRegion = closest(el, paneLandmarks);
       const paneLabel = label(paneRegion);
+      const heading = paneHeadings.size && paneHeadings.get(closest(el, collectionAreas));
+      if (heading) row.region = (row.region || "region") + " " + heading;
       if (collection && (
         norm(row.region || "").endsWith(" " + collection) ||
         norm(safe(paneLabel)) === collection
@@ -1720,7 +1739,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         );
         return present(options, "Choose one.", prior);
       }
-      const scope = norm(dialogue.scope);
+      const scope = listScope;
       const local = eligible.filter(
         (k) =>
           /^(?:destinations|options|choices|controls)$/.test(scope) ||

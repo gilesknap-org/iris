@@ -2375,6 +2375,62 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("number two")
         assert page.title() == "2"
     page.reload()
+    # A heading alone names this collection. Both links are beyond the
+    # control budget, even though the combined snapshot has just 89 rows.
+    clause = " and let me choose a number to select one of them"
+    for tag, name in (("aside", "Linked items"), ("section", "Exhibits")):
+        page.set_content(
+            '<nav style="width:50%">' + '<a href="#other">X</a> ' * 85 + '</nav>'
+            + '<div>Status</div>' * 8
+            + f'<{tag} style="position:absolute;top:350px;left:65%"></{tag}>'
+        )
+        page.locator(tag).evaluate("""(pane, name) => {
+            const root = pane.matches("aside") ? pane.attachShadow({mode:"open"}) : pane;
+            const links = '<a href="#north">North</a> <a href="#south">South</a>';
+            root.innerHTML = '<h2>' + name + '</h2>' +
+                (root === pane ? links : '<nav>' + links + '</nav>');
+            root.addEventListener("click", e => {
+                e.preventDefault();
+                document.title += e.target.textContent;
+            });
+        }""", name)
+        prefix = "Exhibits · " if tag == "section" else ""
+        expected_rows = f"1. {prefix}North\n2. {prefix}South"
+        request = "Iris list " + name.lower()
+        for words in (request, request + clause):
+            phrase(words)
+            menu.wait_for(timeout=2000)
+            assert expected_rows in menu.inner_text() and not page.title()
+            phrase("back")
+        worker.evaluate("""() => {
+            const send = chrome.runtime.sendNativeMessage;
+            globalThis.lists = [];
+            chrome.runtime.sendNativeMessage = async (host, {command, choices, rows}) => {
+                const ids = Object.keys(rows).filter(k => rows[k].navigable &&
+                    ["North", "South"].includes(rows[k].label));
+                lists.push([command, choices, Object.keys(rows).length,
+                    ids.map(k => [k, rows[k].label, rows[k].region])]);
+                if (lists.length === 2) chrome.runtime.sendNativeMessage = send;
+                return ["choices", ids.join(","), ""];
+            };
+        }""")
+        qualified = request + " in the right hand pane" + clause
+        phrase(qualified)
+        menu.wait_for(timeout=2000)
+        assert expected_rows in menu.inner_text() and not page.title()
+        region = ("nav " if tag == "aside" else "region ") + name
+        assert worker.evaluate("lists[0]") == [
+            qualified.removeprefix("Iris "), True, 89,
+            [["88", "North", region], ["89", "South", region]],
+        ]
+        phrase("number two")
+        assert page.title() == "South"
+        page.locator(tag).evaluate("pane => pane.hidden = true")
+        phrase(request, "?")
+        assert worker.evaluate("lists[1]") == [request.removeprefix("Iris "), True, 88, []]
+        assert "No matching visible destinations" in worker.evaluate("chrome.action.getTitle({})")
+        assert page.title() == "South"
+    page.reload()
     # Even a model proposing direct activation must not click on a list request.
     worker.evaluate("""() => {
         const send = chrome.runtime.sendNativeMessage;
