@@ -420,18 +420,29 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
   // A pane may have only a visible heading, including across an open
   // shadow boundary. Don't infer a pane name from a card or multiple titles.
-  const collectionAreas = panelRoles + ",section";
+  const wrappers = "section,nav,[role=navigation]";
+  const collectionAreas = panelRoles + "," + wrappers;
+  const explicitName = "[aria-label],[aria-labelledby],[title]";
   const paneHeadings = new Map();
   if (collection) {
     for (const [heading, title] of text) {
       if (!heading.matches(headings) || closest(heading, controls)) continue;
       const area = closest(heading, collectionAreas + "," + groups);
-      if (!area?.matches(collectionAreas) || label(area) || area.hasAttribute("aria-labelledby"))
+      if (!area?.matches(collectionAreas) || area.matches(explicitName))
         continue;
       const matches = !paneHeadings.has(area) && !privateNode(heading) &&
         title.length <= 60 && clean(heading.textContent) === title &&
         norm(safe(title)) === collection;
       paneHeadings.set(area, matches ? title : "");
+    }
+  }
+  function collectionHeading(el) {
+    // Loose text such as an item count doesn't name a section. Stop at
+    // its own heading (even an ambiguous one), explicit name or pane.
+    for (let area = closest(el, collectionAreas); area;
+         area = closest(parent(area), collectionAreas)) {
+      if (paneHeadings.has(area)) return paneHeadings.get(area);
+      if (area.matches(explicitName) || area.matches(panelRoles)) break;
     }
   }
   const members = new Set();
@@ -502,7 +513,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const destination = controlled(el);
       const paneRegion = closest(el, paneLandmarks);
       const paneLabel = label(paneRegion);
-      const heading = paneHeadings.size && paneHeadings.get(closest(el, collectionAreas));
+      const heading = paneHeadings.size && collectionHeading(el);
       if (heading) row.region = (row.region || "region") + " " + heading;
       if (collection && (
         norm(row.region || "").endsWith(" " + collection) ||
