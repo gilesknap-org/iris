@@ -2087,10 +2087,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     if (closesPane(request))
       return notice("To close a pane, say turn off followed by its exact name.", true);
     const toggleLabel = /^toggle( |$)/.test(norm(row.label));
+    // Stateful disclosures can change their label from Show to Hide.
+    // Match the normalized name below. Native summaries toggle without ARIA.
     if (
       stateRequest &&
       (!paneControl ||
-        (!toggleLabel && (norm(row.label) !== target || row.on === undefined)))
+        (row.on === undefined && !toggleLabel && !el.matches("details > summary")))
     )
       return notice("Name a matching toggle or change the control manually.", true);
     if (opening && closesPane(row.label))
@@ -2235,6 +2237,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         return (
           norm(row.label) === target ||
           (panel.test(panelName(row.label)) && panelMatch(row.label)) ||
+          (stateRequest && row.on !== undefined && panelMatch(row.label)) ||
           (opening &&
             panelMatch(row.label) &&
             (/^(open|show|expand|view|toggle|hide|collapse) /i.test(row.label) ||
