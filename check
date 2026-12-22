@@ -852,10 +852,19 @@ def run(ctx, audio, haiku, keys, navigation=None):
             }""")
             phrase("the first one")
             phrase("open the thread waiting for me")
-            assert page.title() == "12"
+            assert page.title() == "12" and worker.evaluate("modelCalls === 2")
             page.goto("https://catalog.test/")
-            phrase("open the available book")
+            phrase("Iris open the available book")
             assert page.title() == "B" and not worker.evaluate("learning")
+            assert worker.evaluate("modelCalls === 3")
+            # The same addressed destination on an empty page has no rows to send.
+            page.set_content("<main></main>")
+            phrase("Iris click the available book", "?")
+            assert "No visible controls or readable text" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris open the available book", "?")
+            popup("Show me how")
+            assert worker.evaluate("modelCalls === 3") and not db.exists()
+            phrase("cancel")
             layout(app="Upgrade")
             registration = keys.parents[1] / "NativeMessagingHosts/org.gilesknap.iris.navigation.json"
             missing = registration.rename(registration.with_suffix(".missing"))
@@ -943,7 +952,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
 
             layout(app="Offline")
             worker.evaluate('globalThis.outage="API access denied. Check CLAUDE_API_KEY in ~/.env."')
+            calls = worker.evaluate("modelCalls")
             phrase("open a working thread", "?")
+            assert worker.evaluate("modelCalls") == calls + 1
+            assert not page.title() and not db.exists()
             popup("Check CLAUDE_API_KEY")
             assert "CLAUDE_API_KEY" in worker.evaluate("chrome.action.getTitle({})")
             phrase("cancel")
@@ -1198,6 +1210,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
             assert page.title() == "PMF" and not worker.evaluate("learning"), page.title()
+            assert worker.evaluate("modelCalls === 0")
             for event in ["mousedown", "pointerdown"]:
                 layout(app=event)
                 press_menu(event)
@@ -4763,10 +4776,17 @@ def run(ctx, audio, haiku, keys, navigation=None):
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
+    # An unknown addressed verb goes straight to general Q&A, even in an editor.
+    unknown = "Iris fetch the blue folder"
+    phrase(unknown)
+    assert worker.evaluate("calls.splice(0)") == [{"question": unknown}]
+    phrase("back")
     phrase("Iris closed popup", "?")
     for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:
         phrase("Iris " + words, "?")
+    assert "No matching Iris command" in worker.evaluate("chrome.action.getTitle({})")
+    assert worker.evaluate("calls") == []
     phrase("Iris explain the article on this page", "?")
     assert "Try asking" in worker.evaluate("chrome.action.getTitle({})")
     for words in ["tell me my password", "repeat my recovery code", "say cookie=fiction",
@@ -4816,7 +4836,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
     for words in prose:
         phrase(words, "ZZ")
     phrase("Hirus", "ON")
-    for words in [*prose, "I heard Hirus show links", "dictate Iris’s show links"]:
+    for words in [*prose, "I heard Hirus show links", "dictate Iris’s show links",
+                  "dictate Iris open the available book"]:
         phrase(words, "2s")
         assert page.locator("textarea").input_value() == words.removeprefix("dictate ")
         phrase("cancel")
