@@ -26,10 +26,13 @@ async function navigation(id, scope, route) {
         !el.closest("[inert],[hidden],[aria-hidden=true]") &&
         el.getClientRects().length,
     );
-  const scan = () =>
-    valid()
-      ? pageCommand("open " + intent, "route", null, null, false, route.steps)
-      : null;
+  const scan = (verifyingDestination = false) => {
+    if (!valid()) return null;
+    const items = pageCommand("open " + intent, "route", null, null, false, route.steps);
+    // A redraw can temporarily disable the destination and veto a scan.
+    // Only the final, read-only wait can treat that as no evidence yet.
+    return verifyingDestination ? items ?? [] : items;
+  };
   const destination = ({ step: [kind, , name] }) =>
     !["pane", "chooser"].includes(kind) && name === intent;
   const arrived = (items) =>
@@ -168,7 +171,7 @@ async function navigation(id, scope, route) {
         };
         for (let attempt = 0; attempt < 16; attempt++) {
           await wait();
-          const after = scan();
+          const after = scan(last === steps.length - 1);
           if (!after || abort.signal.aborted) return unverified;
           if (arrived(after)) return success("Opened " + intent);
           if (after.some((candidate) => index(candidate) > last)) break;

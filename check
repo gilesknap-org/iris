@@ -44,7 +44,6 @@ def hosts(profile, haiku, offline=False):
     source = profile / "audio"
     source.mkdir()
     (source / "listen.py").write_text("""
-import re
 import sys
 from types import SimpleNamespace
 sys.path.insert(0, sys.argv[1])
@@ -73,18 +72,18 @@ class FixtureDevice:
         pass
 evdev.UInput = FixtureDevice
 def blocks(pipe):
+    awake = True
     for block in speech.microphone(SimpleNamespace(stdout=pipe)):
         if block and block.startswith(b"IRIS-FIXTURE "):
             phrase=block[13:].rstrip(bytes(1)).decode()
             if phrase.startswith("onset:"):
                 _, started, phrase = phrase.split(":", 2)
                 speech.emit(speaking=True, speechStart=int(started))
-            elif not phrase.startswith("finish:"):
+            elif awake and not phrase.startswith("finish:"):
                 speech.emit(speaking=True)
             if phrase != "begin:":
                 phrase = phrase.removeprefix("finish:")
-                words = " ".join(re.findall(r"[\\w']+", phrase.lower()))
-                speech.route(words, True, phrase)
+                awake = speech.route(phrase, awake)
         else:
             yield block
 with open(sys.argv[2], "rb", buffering=0) as pipe:
@@ -118,7 +117,7 @@ class Fixture:
         return self
 
     def read(self):
-        return json.dumps({"content":[{"type":"text","text":json.dumps([self.reply])}]})
+        return json.dumps({"stop_reason":"end_turn","content":[{"type":"text","text":json.dumps([self.reply])}]})
 
     def close(self):
         pass
@@ -206,7 +205,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if not keys.exists():
             return
         names = {"LEFTCTRL":"Control", "LEFTALT":"Alt", "LEFTSHIFT":"Shift",
-                 "ENTER":"Enter", "TAB":"Tab"}
+                 "ENTER":"Enter", "TAB":"Tab", "ESC":"Escape"}
         for chord in keys.read_text().splitlines()[delivered:]:
             page.keyboard.press("+".join(names.get(k, k.lower()) for k in chord.split("+")))
             delivered += 1
@@ -446,8 +445,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if worker.evaluate("captureEditor()")["mode"] != "none":
             raise SystemExit("Learned miss suppressed empty page routing")
         phrase("which controls are visible")
-        wait(lambda: worker.evaluate("captureEditor()")["mode"] == "response", "local controls list")
-        phrase("back")
+        wait(lambda: worker.evaluate("captureEditor()")["mode"] == "guide", "local controls list")
+        phrase("close help")
         phrase("what do you think about this idea", "?")
         if "Focus the intended editor" not in worker.evaluate("chrome.action.getTitle({})"):
             raise SystemExit("Ambiguous speech did not stay local")
@@ -585,6 +584,57 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("begin:", "MIC")
         wait(lambda: worker.evaluate("globalThis.captured"), "speech onset capture")
 
+    def resume_send(editor):
+        editor.fill("")
+        editor.press("End")
+        before = delivered
+        # Delay only the insertion reply, after the page has armed the draft.
+        worker.evaluate("""() => {
+            const execute = chrome.scripting.executeScript;
+            globalThis.releaseInsert = null;
+            chrome.scripting.executeScript = async opts => {
+                const result = await execute(opts);
+                if (opts.func === editorAction && opts.args[1]?.transcript) {
+                    chrome.scripting.executeScript = execute;
+                    await new Promise(resolve => globalThis.releaseInsert = resolve);
+                }
+                return result;
+            };
+        }""")
+        phrase("first part", "MIC")
+        wait(lambda: worker.evaluate("!!releaseInsert"), "inserted draft")
+        begin_speech()
+        worker.evaluate("""() => {
+            listener.onMessage.addListener(function release(message) {
+                if (message.transcript !== "") return;
+                listener.onMessage.removeListener(release);
+                releaseInsert();
+            });
+        }""")
+        phrase("finish:", "2s")
+        badge("1s")
+        begin_speech()
+        page.wait_for_timeout(2100)
+        relay_keys()
+        assert delivered == before
+        phrase("finish:Hmm.", "2s")
+        badge("1s")
+        start = time.monotonic()
+        phrase("", "2s")
+        badge("1s")
+        badge("OK")
+        assert time.monotonic() - start >= 2 and delivered == before + 1
+        phrase("um", "ON")
+        editor.fill("")
+        editor.press("End")
+        phrase("first part", "2s")
+        phrase("", "2s")
+        phrase("more words", "2s")
+        assert editor.evaluate("el => el.value ?? el.innerText") == "first part more words"
+        badge("OK")
+        assert delivered == before + 2
+        editor.fill("")
+
     def overlap(editor):
         # Let the last manual keystrokes land after the speech capture but
         # before transcription, including the boundary with a pending send.
@@ -643,6 +693,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
               </script>
             """)
             page.locator("textarea").focus()
+
+        def linked_items_open():
+            layout("occupied")
+            page.evaluate("""() => {
+                strip.hidden = false;
+                strip.firstElementChild.ariaLabel = "Close Linked Items";
+                strip.lastElementChild.textContent = "Linked Items";
+                const show = files.onclick;
+                files.onclick = () => {
+                    strip.firstElementChild.ariaLabel = "Close Files";
+                    strip.lastElementChild.textContent = "Files";
+                    show.call(files);
+                };
+            }""")
 
         def weather(app="Sky"):
             page.goto("https://weather.test/demo")
@@ -734,6 +798,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
+            if (request.command === "which shelf is available")
+              return ["clarify", "", "Which shelf?"];
+            if (request.command === "describe the right hand panel")
+              return ["answer", "", "The panel shows a calendar."];
             if (request.command === "open the available book")
               return ["open", ids[1], ""];
             if (request.command === "open a working thread")
@@ -752,11 +820,36 @@ def run(ctx, audio, haiku, keys, navigation=None):
           };
         }""")
         if navigation == "teach":
-            phrase("open a working thread", "?")
+            page.evaluate("""() => {
+                for (const control of document.querySelectorAll("nav [role=button]")) {
+                    const row = document.createElement("li");
+                    control.before(row);
+                    row.append(control, document.createElement("span"));
+                    row.lastChild.textContent = "12s";
+                }
+            }""")
+            worker.evaluate("globalThis.holdModel=true")
+            phrase("open a working thread", "AI")
+            wait(lambda: worker.evaluate("!!globalThis.releaseModel"), "pending clarification")
+            page.evaluate("""() => {
+                const [one, two, three] = document.querySelectorAll("nav [role=button]");
+                two.ariaLabel = "Project 2, Ready, Fiction";
+                one.parentNode.lastChild.textContent = "13s";
+                three.firstChild.textContent = "Project 3 13s";
+                one.parentNode.before(three.parentNode);
+            }""")
+            worker.evaluate("holdModel=false; releaseModel()")
+            badge("?")
             choices = page.get_by_role("status").inner_text()
             assert "1. Project 1, Working" in choices and "\n2. Project 3, Working" in choices
+            assert "Project 1, Working, Fiction · 13s" in choices, choices
             phrase("Iris respond with a short greeting")
             assert worker.evaluate("modelCalls === 1")
+            page.evaluate("""() => {
+                const [three, one, two] = document.querySelectorAll("nav [role=button]");
+                two.parentNode.after(three.parentNode);
+                two.ariaLabel = "Project 2, Needs you, Fiction";
+            }""")
             phrase("the first one")
             phrase("open the thread waiting for me")
             assert page.title() == "12"
@@ -771,9 +864,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert not worker.evaluate("learning") and not db.exists()
             missing.rename(registration)
 
-            def pending_request():
+            def pending_request(words="open files"):
                 worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
-                phrase("open files", "AI")
+                phrase(words, "AI")
                 wait(lambda: worker.evaluate("!!releaseModel"), "pending model response")
 
             def resume(reason):
@@ -790,9 +883,50 @@ def run(ctx, audio, haiku, keys, navigation=None):
             pending_request()
             page.locator("#toggle").focus()
             resume("Focus changed")
-            pending_request()
-            page.evaluate("document.body.appendChild(document.createElement('button')).textContent='Updates'")
-            resume("Page content changed")
+            pending_request("Iris which shelf is available")
+            page.evaluate("""() => {
+                const field = document.activeElement;
+                field.replaceWith(field.cloneNode(true));
+                history.pushState({}, "", "#shelves");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }""")
+            resume("Which shelf?")
+            phrase("back")
+            page.evaluate("document.querySelector('[popover]').remove()")
+            page.locator("#toggle").focus()
+            for failure in ("", "Try later."):
+                worker.evaluate("reason => globalThis.outage = reason", failure)
+                pending_request("Iris describe the right hand panel")
+                page.evaluate("document.body.insertAdjacentHTML('beforeend','<p>New message</p>')")
+                if failure:
+                    page.evaluate("""() => {
+                        document.querySelector("#toggle").replaceWith(document.querySelector("#toggle").cloneNode(true));
+                        history.pushState({}, "", "#updates");
+                    }""")
+                    resume("Haiku unavailable. Try later.")
+                    page.evaluate("history.replaceState({}, '', location.pathname)")
+                else:
+                    page.evaluate("""() => {
+                        const field = document.activeElement;
+                        field.replaceWith(field.cloneNode(true));
+                        history.pushState({}, "", "#calendar");
+                        const toast = document.createElement("div");
+                        toast.popover = "manual";
+                        toast.textContent = "Saved";
+                        document.body.append(toast);
+                        toast.showPopover();
+                    }""")
+                    worker.evaluate("holdModel=false; releaseModel()")
+                    badge("OK")
+                    assert "The panel shows a calendar." in page.get_by_role("status").inner_text()
+                    phrase("back")
+                    page.evaluate("document.querySelector('[popover]').remove()")
+                assert page.locator("textarea").input_value() == "Unsent draft"
+            worker.evaluate("globalThis.outage = ''")
             demonstrate(mouse=True)
             phrase("no")
             layout(app="Leaving")
@@ -1013,6 +1147,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             phrase("yes")
             wait(lambda: saved(10), "focus-selected tab")
+            linked_items_open()
+            phrase("switch to files", "?")
+            popup("Show me how")
+            page.locator("#pick").click()
+            page.locator("#files").click()
+            popup("Remember how")
+            phrase("yes")
+            wait(lambda: saved(11), "switch from an open pane")
             layout(app="URL")
             phrase("open files", "?")
             page.evaluate("location.hash='other'")
@@ -1099,6 +1241,47 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             assert page.title() == "PMF" and not worker.evaluate("learning"), page.title()
             assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            # A destination can be disabled while its view is mounting.
+            # Exercise both a shipped route and a personal route after restart.
+            for command, expected in [("open linked items", "PMF"), ("switch to files", "MF")]:
+                if command == "open linked items":
+                    layout(app="")
+                    page.evaluate("""() => {
+                        files.textContent = strip.lastElementChild.textContent = "Linked Items";
+                        strip.firstElementChild.ariaLabel = "Close Linked Items";
+                    }""")
+                else:
+                    linked_items_open()
+                page.evaluate("""() => {
+                    files.addEventListener("click", () => {
+                        const view = strip.lastElementChild;
+                        view.disabled = true;
+                        setTimeout(() => view.disabled = false, 250);
+                    });
+                }""")
+                phrase(command)
+                assert page.title() == expected
+            weather()
+            page.evaluate("""() => {
+                const tab = tools.firstElementChild;
+                tab.addEventListener("click", () => {
+                    tab.disabled = true;
+                    setTimeout(() => tab.disabled = false, 250);
+                });
+            }""")
+            phrase("open forecast")
+            assert page.title() == "DT"
+            layout("occupied")
+            page.evaluate("""() => {
+                files.onclick = () => {
+                    showView();
+                    strip.lastElementChild.textContent = "Notes";
+                    strip.firstElementChild.ariaLabel = "Close Notes";
+                };
+            }""")
+            phrase("switch to files", "?")
+            assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == "MF"
             for state, expected in [("closed","PMF"), ("occupied","MF"), ("empty","F"),
                                     ("menu","F"), ("open","")]:
                 layout(state)
@@ -1237,12 +1420,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
         };
         globalThis.restoreHints = () => { chrome.runtime.sendNativeMessage = send };
     }""")
+    page.locator("textarea:not([readonly])").focus()
+    for name in ["Iris", "IRS", "Virus", "Hirus", "Irish", "Iris's", "Iris’s", "Aris"]:
+        phrase("Iris off", "ZZ")
+        phrase(f"Hey, {name.upper()}!", "ON")
+        phrase("Iris off", "ZZ")
+        phrase(f"{name}, show links.")
+        assert worker.evaluate("captureEditor()")["mode"] == "hints"
+        phrase("back")
+    assert page.evaluate("edits") == []
+    page.locator("form button").focus()
     for code, selector in [
         ("delta sierra", "[contenteditable]"),
         ("delta lima", "textarea:not([readonly])"),
     ]:
         phrase("Iris showlinks" if code == "delta sierra" else "Iris show links")
-        phrase("click " + code)
+        phrase(("Irish " if code == "delta sierra" else "Virus click ") + code)
         if not page.locator(selector).evaluate("el => el === document.activeElement"):
             raise SystemExit("Wrong editor hint target")
     assert worker.evaluate("restoreHints(); hintCalls") == 0
@@ -1335,10 +1528,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
     rich.fill("")
     phrase("keep this draft", "2s")
     for sound in ["Um", "“UM!”", "Mm.", "UMM…", "ah!", "HMM", "Hmm.", "hmm", "“Hmm?”"]:
-        phrase(sound, "ON")
+        phrase(sound, "2s")
+    page.keyboard.press("Escape")
+    badge("OK")
+    phrase("um", "ON")
     page.wait_for_timeout(2100)
+    relay_keys()
     if rich.inner_text() != "keep this draft" or page.evaluate("sent") != delays:
-        raise SystemExit("Standalone mumble changed or sent the draft")
+        raise SystemExit("Escape failed to stop the restarted countdown")
     rich.fill("")
     for sound in ("um", "hmm"):
         phrase("dictate " + sound, "2s")
@@ -1352,6 +1549,35 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if rich.inner_text() != words:
             raise SystemExit(f"Lost literal dictation from {words!r}: {rich.inner_text()!r}")
         rich.fill("")
+    before = delivered
+    for stop in ("escape", "focus", "edit", "disable", "missing", "hold on", "wait", "cancel send"):
+        rich.fill("")
+        rich.press("End")
+        phrase("kept draft", "2s")
+        begin_speech()
+        if stop in ("hold on", "wait", "cancel send"):
+            phrase("finish:" + stop)
+        else:
+            if stop == "escape":
+                page.keyboard.press("Escape")
+            elif stop == "focus":
+                page.locator("textarea").focus()
+                rich.focus()
+            elif stop == "edit":
+                page.keyboard.type(" changed")
+            elif stop == "disable":
+                worker.evaluate("chrome.storage.local.set({autoSend:false})")
+                worker.evaluate("chrome.storage.local.set({autoSend:true})")
+            elif stop == "missing":
+                # Another onset without a completed result must retire the send.
+                begin_speech()
+            phrase("finish:", "?" if stop == "missing" else "ON")
+        phrase("um", "ON")
+        assert worker.evaluate("!pending")
+    page.wait_for_timeout(2100)
+    relay_keys()
+    assert delivered == before
+    resume_send(rich)
     overlap(rich)
     page.evaluate("""() => {
         document.body.insertAdjacentHTML("beforeend", '<output id="skills"></output>');
@@ -1366,6 +1592,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         document.querySelector("#skills").remove();
     }""")
     check_covered_editor(rich)
+    sent_before = len(page.evaluate("sent"))
     rich.focus()
     page.evaluate("""() => {
       const popup = document.createElement("div");
@@ -1376,7 +1603,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     }""")
     phrase("fictional opening", "2s")
     badge("OK")
-    if len(page.evaluate("sent")) != 3:
+    if len(page.evaluate("sent")) != sent_before + 1:
         raise SystemExit("Hidden listbox blocked Enter")
     rich.fill("")
     phrase("fictional opening", "2s")
@@ -1385,19 +1612,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
         getSelection().collapse(el.firstChild, el.firstChild.length);
     }""")
     badge("OK")
-    if len(page.evaluate("sent")) != 4:
+    if len(page.evaluate("sent")) != sent_before + 2:
         raise SystemExit("Equivalent caret after render blocked Enter")
-    for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on"):
+    for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on",
+                 "Virus wait", "Irish hold on", "Hirus cancel send"):
         rich.fill("")
         phrase("fictional opening", "2s")
         phrase(hold)
         assert "Draft kept" in worker.evaluate("chrome.action.getTitle({})"), hold
         page.wait_for_timeout(2100)
-        if rich.inner_text() != "fictional opening" or len(page.evaluate("sent")) != 4:
+        if rich.inner_text() != "fictional opening" or len(page.evaluate("sent")) != sent_before + 2:
             raise SystemExit(f"{hold} failed to keep the draft unsent")
     phrase("send it")
     phrase("send it", "?")
-    if len(page.evaluate("sent")) != 5:
+    if len(page.evaluate("sent")) != sent_before + 3:
         raise SystemExit("Held draft must send once")
     notes = page.locator("textarea")
     notes.fill("")
@@ -1765,7 +1993,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     if "forbidden" in guide()[0] or "history" in guide()[0]:
         raise SystemExit("Unavailable control advertised")
     phrase("send it")
-    wait(lambda: "Say a topic" in guide()[0] and "project details" in guide()[0], "Help guidance")
+    wait(lambda: "No exact match" in guide()[0] and "project details" in guide()[0], "Help guidance")
     phrase("back")
     phrase("back")
     wait(lambda: not guide(), "close guide")
@@ -1777,8 +2005,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             raise SystemExit(f"Help alias changed dictation of {words}")
         phrase("cancel")
     phrase("Iris show me a list of panes", "OK")
-    page.get_by_role("status").filter(has_text="project details").wait_for(timeout=2500)
-    phrase("back")
+    assert "project details" in guide()[0]
+    phrase("close help")
     phrase("toggle project details", "OK")
     wait(lambda: page.get_by_text("View history").is_visible(), "panel toggle")
     notes = page.locator("textarea")
@@ -1788,29 +2016,28 @@ def run(ctx, audio, haiku, keys, navigation=None):
     before_dialogs = delivered
     discovery = "Iris which controls can you click on this page"
     phrase("Iris show controls")
-    page.get_by_role("status").filter(has_text="view history").wait_for(timeout=2500)
+    assert "view history" in guide()[0]
     for words in ["dictate hello", "send it", "cancel all", "Enter", "toggle project details", "open a new tab"]:
         phrase(words)
-        page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
+        assert guide() and "view history" in guide()[0]
     phrase("back")
+    assert "Say a topic" in guide()[0]
+    page.mouse.click(*guide("Close help"))
     page.wait_for_timeout(2200)
     if notes.input_value() != draft or not page.get_by_text("View history").is_visible():
         raise SystemExit("Discovery speech changed or sent the draft or activated the page")
-    # Hover pauses response expiry. Keep the pointer outside the wider list.
-    page.mouse.move(0, 0)
     phrase("Iris which panes are visible")
     begin_speech()
     for _ in range(4):
         page.wait_for_timeout(3100)
         feed(bytes(1024))
-    if page.get_by_role("status").count():
-        raise SystemExit("Expected the panes list to expire during speech")
+    assert "project details" in guide()[0]
     phrase("finish:back")
-    if notes.input_value() != draft:
-        raise SystemExit("Expired discovery list leaked Back")
+    assert "Say a topic" in guide()[0] and notes.input_value() == draft
+    page.mouse.click(*guide("Close help"))
     phrase(discovery)
     begin_speech()
-    page.get_by_role("button", name="Dismiss Iris response").click()
+    page.mouse.click(*guide("Close help"))
     phrase("finish:send it")
     if notes.input_value() != draft:
         raise SystemExit("Dismissed list submitted draft")
@@ -1826,17 +2053,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
     }""")
     phrase("begin:", "MIC")
     wait(lambda: worker.evaluate("!!globalThis.resumeLookup"), "pending editor lookup")
-    page.get_by_role("button", name="Dismiss Iris response").click()
+    page.mouse.click(*guide("Close help"))
     worker.evaluate("resumeLookup()")
     phrase("finish:Enter")
     if notes.input_value() != draft:
         raise SystemExit("Early dismissal leaked Enter")
     # A detector can report speech only after the visible response closes.
     phrase(discovery)
-    dismissal = page.get_by_role("button", name="Dismiss Iris response")
-    dismissal.wait_for(timeout=2000)
     started = page.evaluate("Date.now()")
-    dismissal.click()
+    page.mouse.click(*guide("Close help"))
     phrase(f"onset:{started}:back")
     if notes.input_value() != draft:
         raise SystemExit("Delayed speech detection leaked Back")
@@ -1886,7 +2111,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         window.onkeydown=e=>{e.preventDefault();if(e.isTrusted)keys.push(e.code)};
     }""")
     for words in ["Control C","Shift X","Control X","Control V","Control Z","Alt X",
-                  "Control plus Shift P","Shift Tab","Tab","press Tab","Enter"]:
+                  "Control plus Shift P","Shift Tab","Tab","press Tab","Enter","Virus press escape"]:
         phrase(words)
     phrase("Control Alt Delete","?")
     phrase("Control W")
@@ -1894,7 +2119,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     if page.evaluate("keys") != [
         "ControlLeft", "KeyC", "ShiftLeft", "KeyX", "ControlLeft", "KeyX",
         "ControlLeft", "KeyV", "ControlLeft", "KeyZ", "AltLeft", "KeyX",
-        "ControlLeft", "ShiftLeft", "KeyP", "ShiftLeft", "Tab", "Tab", "Tab", "Enter",
+        "ControlLeft", "ShiftLeft", "KeyP", "ShiftLeft", "Tab", "Tab", "Tab", "Enter", "Escape",
     ]:
         raise SystemExit(f"Missing, duplicate or unsafe key: {page.evaluate('keys')}")
     page.evaluate("window.onkeydown=null")
@@ -1990,6 +2215,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
         raise SystemExit("Expected next tab in command history")
 
     page.locator("textarea").focus()
+    phrase("Iris off", "ZZ")
+    new_tab("Virus open a new tab")
+    new_tab("Hey Irish, open new browser tab!")
+    assert not page.locator("textarea").input_value() and worker.evaluate("!pending")
     blank = new_tab("open a new tab", spoken=True, keep=True)
     new_tab("open a new browser tab")
     worker.evaluate("id => chrome.tabs.remove(id)", blank)
@@ -2086,13 +2315,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("the one about keyboard", "?")
     phrase("send it", "?")
     assert not page.title() and not page.locator("textarea").input_value()
-    phrase("two")
+    phrase("Virus two")
     assert page.title() == "3"
     phrase(request)
     phrase("the one about keyboard shortcuts")
     assert page.title() == "32"
     phrase(request)
-    phrase("cancel")
+    phrase("Virus cancel")
     assert "Choices cancelled" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris list threads")
     menu.wait_for(timeout=2000)
@@ -2305,6 +2534,196 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("two")
     assert page.title() == "Y" and page.locator("textarea").input_value() == "Draft"
 
+    # Exercise the same mutations for model IDs, lists and clarifications.
+    named = '<button onclick="document.title+=1">Build orchestration</button>'
+    updates = [
+        (f'<nav><ul><li>{named}<span id="age">{before}</span></li></ul></nav>',
+         f"age.textContent='{after}'")
+        for before, after in [("2m", "3m"), ("59s", "1m"), ("1m 12s", "1m 13s"),
+                              ("2 minutes ago", "3 minutes ago"), ("Working", "Ready")]
+    ]
+    recent = f"<nav><section><h2>Recent</h2>{named}"
+    peer = '<button id="peer">Planning notes</button>'
+    updates.extend([
+        (recent.replace("Build orchestration", "Open Build orchestration") +
+         '<span id="statusText">Working</span></section></nav>', "statusText.textContent='Ready'"),
+        (recent + "</section></nav>",
+         f"document.querySelector('section').insertAdjacentHTML('beforeend', '{peer}')"),
+        (recent + peer + "</section></nav>", "peer.remove()"),
+    ])
+    cards = [
+        f'<{tag}><p id="book">Harbour</p><button onclick="document.title+=1">Open</button>'
+        f'<button onclick="document.title+=2">View details</button></{tag}>'
+        for tag in ("section", "fieldset")
+    ]
+    recycle = "book.textContent='Orchard'"
+    shelves = """<main>
+      <article><h2 id="book">Harbour</h2><button onclick="document.title+='H'">Open</button></article>
+      <article><h2 id="otherBook">Garden</h2><span id="age">40s</span>
+        <button onclick="document.title+='G'">Open</button></article>
+      <p id="feed">Quiet</p></main>"""
+
+    # A field redraw during lookup and changing counts must preserve choices.
+    for verb, request in [("choices", "Iris show me a list of books I can open"),
+                          ("clarify", "Iris open a book")]:
+        def offer_books(new_heading=None):
+            worker.evaluate("""([verb, heading]) => {
+                const send = chrome.runtime.sendNativeMessage;
+                chrome.runtime.sendNativeMessage = async (host, request) => {
+                    if (!host.endsWith(".haiku")) return send(host, request);
+                    chrome.runtime.sendNativeMessage = send;
+                    if (heading) {
+                        const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+                        await chrome.scripting.executeScript({target:{tabId:tab.id},func:name=>{
+                            const field = document.activeElement;
+                            if (field.matches("textarea")) field.replaceWith(field.cloneNode(true));
+                            (document.querySelector("#age") || document.querySelector("h2, li span")).textContent = name;
+                        }, args:[heading]});
+                    }
+                    const ids = Object.keys(request.rows).filter(k => request.rows[k].navigable);
+                    return [verb, ids.join(","), "Which book?"];
+                };
+            }""", [verb, new_heading])
+            phrase(request, "?" if verb == "clarify" else "OK")
+            return page.get_by_role("status").inner_text()
+
+        page.set_content("""<textarea>Draft</textarea>
+          <section><h2>Inbox 3</h2><nav>
+            <button onclick="document.title+='A'">Harbour</button>
+            <button onclick="document.title+='B'">Garden</button>
+          </nav></section>
+        """)
+        page.locator("textarea").focus()
+        assert "2. Inbox 4 · Garden" in offer_books("Inbox 4")
+        phrase("two")
+        assert page.title() == "B" and page.locator("textarea").input_value() == "Draft"
+
+        # A new indistinguishable destination makes the displayed name ambiguous.
+        assert "2. Inbox 4 · Garden" in offer_books()
+        page.locator("nav button").last.evaluate("el => el.after(el.cloneNode(true))")
+        assert page.locator("nav button", has_text="Garden").count() == 2
+        phrase("two", "?")
+        assert page.title() == "B"
+
+        page.set_content(f'<nav aria-label="Threads 3">{named}<button>Library</button></nav>')
+        assert "Build orchestration" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Threads 4')")
+        # A trailing number might be a count or a new destination. Retry.
+        phrase("one", "?")
+        assert not page.title()
+        assert "Build orchestration" in offer_books()
+        phrase("one")
+        assert page.title() == "1"
+
+        page.set_content("""<nav aria-label="Project 1">
+          <button onclick="document.title+=1">Overview</button><button>Library</button></nav>""")
+        assert "Overview" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Project 2')")
+        phrase("one", "?")
+        assert not page.title()
+
+        page.set_content("""<nav aria-label="Harbour project">
+          <button onclick="document.title+=1">Overview</button><button>Library</button></nav>""")
+        assert "Overview" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Orchard project')")
+        phrase("one", "?")
+        assert not page.title()
+
+        page.set_content("""<nav><article><h2><a id="book" href="#x">Harbour</a></h2>
+          <button onclick="document.title+=1">View details</button></article></nav>""")
+        assert "2. View details" in offer_books()
+        page.evaluate(recycle)
+        phrase("two", "?")
+        assert not page.title()
+
+        for layout, mutation in updates:
+            # The second option is outside the changing collection.
+            page.set_content(layout + "<nav><button>Library</button></nav>")
+            assert "Build orchestration" in offer_books()
+            page.evaluate(mutation)
+            phrase("one")
+            assert page.title() == "1", mutation
+
+        for layout in cards:
+            for number in ("one", "two"):
+                page.set_content(layout)
+                assert "1. Open" in offer_books()
+                page.evaluate(recycle)
+                phrase(number, "?")
+                assert not page.title()
+
+        for action in ("Open thread", "View project", "See details", "Learn more", "Continue",
+                       "View profile", "Read article"):
+            page.set_content(f"""<nav><ul>
+              <li><span id="book">Harbour</span><button onclick="document.title+=1">{action}</button></li>
+              <li><button>Library</button></li>
+            </ul></nav>""")
+            assert "1. " + action in offer_books()
+            page.evaluate(recycle)
+            phrase("one", "?")
+            assert not page.title(), action
+
+        page.set_content(shelves)
+        assert "2. Garden · Open" in offer_books("41s")
+        assert page.locator("#age").inner_text() == "41s"
+        page.evaluate("age.textContent='42s'")
+        phrase("two")
+        assert page.title() == "G"
+
+        # A trailing number can identify a different item even in a shared group.
+        page.set_content("""<section><h2>Chapter 1</h2>
+          <button onclick="document.title+='X'">Open</button>
+          <button onclick="document.title+='Y'">View notes</button>
+        </section>""")
+        assert "1. Chapter 1 · Open" in offer_books()
+        page.locator("h2").evaluate("el => el.textContent='Chapter 2'")
+        phrase("one", "?")
+        assert not page.title()
+
+        # A different heading on a recycled row changes the destination,
+        # even when each button label is unique and the DOM nodes survive.
+        for heading, replacement in [("Harbour", "Orchard"), ("Shelf 1", "Shelf 2")]:
+            page.set_content(f"""
+              <article><h2>{heading}</h2><button onclick="document.title+='X'">Open</button></article>
+              <article><h2>Garden</h2><button onclick="document.title+='Y'">View details</button></article>
+            """)
+            assert f"1. {heading} · Open" in offer_books()
+            page.locator("h2").first.evaluate("(el, name) => el.textContent=name", replacement)
+            phrase("one", "?")
+            assert not page.title()
+
+        # A new peer with a different heading leaves the offered item distinct.
+        page.set_content("""
+          <article><h2>Harbour</h2><button onclick="document.title+='H'">Open</button></article>
+          <article><h2>Garden</h2><button onclick="document.title+='X'">View details</button></article>
+        """)
+        assert "1. Harbour · Open" in offer_books()
+        page.evaluate("""document.body.insertAdjacentHTML("afterbegin",
+            '<article><h2>Orchard</h2><button>Open</button></article>')""")
+        phrase("one")
+        assert page.title() == "H"
+
+        # A unique action can still refer to a different item after recycling.
+        page.set_content("""<nav><ul>
+          <li><span>Harbour</span><button onclick="document.title+='X'">Open</button></li>
+          <li><span>Garden</span><button>View details</button></li>
+        </ul></nav>""")
+        assert "1. Open" in offer_books()
+        page.locator("li span").first.evaluate("el => el.textContent='Orchard'")
+        phrase("one", "?")
+        assert not page.title()
+        assert "1. View details" in offer_books("Harbour")
+        phrase("back")
+
+        page.set_content("""
+          <article><h2>Shelf 2</h2><button>Open</button></article>
+          <article><h2>Garden</h2><button>View details</button></article>
+        """)
+        # A row recycled before display must not be offered either.
+        choices = offer_books("Orchard")
+        assert "1. Garden · View details" in choices and "Orchard" not in choices
+        phrase("back")
+
     # Repeated labels without group headings still work on an unchanged page.
     page.set_content("""
       <nav><a href="#home" onclick="event.preventDefault();document.title+='X'">Settings</a></nav>
@@ -2375,6 +2794,152 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("number two")
         assert page.title() == "2"
     page.reload()
+    # A heading alone names this collection. Both links are beyond the
+    # control budget, even though the combined snapshot has just 89 rows.
+    clause = " and let me choose a number to select one of them"
+    for tag, name in (("aside", "Linked items"), ("section", "Exhibits")):
+        page.set_content(
+            '<nav style="width:50%">' + '<a href="#other">X</a> ' * 85 + '</nav>'
+            + '<div>Status</div>' * 8
+            + f'<{tag} style="position:absolute;top:350px;left:65%"></{tag}>'
+        )
+        page.locator(tag).evaluate("""(pane, name) => {
+            const root = pane.matches("aside") ? pane.attachShadow({mode:"open"}) : pane;
+            const links = '<a href="#north">North</a> <a href="#south">South</a>';
+            root.innerHTML = '<h2>' + name + '</h2>' +
+                (root === pane ? links : '<nav>' + links + '</nav>');
+            root.addEventListener("click", e => {
+                e.preventDefault();
+                document.title += e.target.textContent;
+            });
+        }""", name)
+        prefix = "Exhibits · " if tag == "section" else ""
+        expected_rows = f"1. {prefix}North\n2. {prefix}South"
+        request = "Iris list " + name.lower()
+        for words in (request, request + clause):
+            phrase(words)
+            menu.wait_for(timeout=2000)
+            assert expected_rows in menu.inner_text() and not page.title()
+            phrase("back")
+        worker.evaluate("""() => {
+            const send = chrome.runtime.sendNativeMessage;
+            globalThis.lists = [];
+            chrome.runtime.sendNativeMessage = async (host, {command, choices, rows}) => {
+                const ids = Object.keys(rows).filter(k => rows[k].navigable &&
+                    ["North", "South"].includes(rows[k].label));
+                lists.push([command, choices, Object.keys(rows).length,
+                    ids.map(k => [k, rows[k].label, rows[k].region])]);
+                if (lists.length === 2) chrome.runtime.sendNativeMessage = send;
+                return ["choices", ids.join(","), ""];
+            };
+        }""")
+        qualified = request + " in the right hand pane" + clause
+        phrase(qualified)
+        menu.wait_for(timeout=2000)
+        assert expected_rows in menu.inner_text() and not page.title()
+        region = ("nav " if tag == "aside" else "region ") + name
+        assert worker.evaluate("lists[0]") == [
+            qualified.removeprefix("Iris "), True, 89,
+            [["88", "North", region], ["89", "South", region]],
+        ]
+        phrase("number two")
+        assert page.title() == "South"
+        page.locator(tag).evaluate("pane => pane.hidden = true")
+        phrase(request, "?")
+        assert worker.evaluate("lists[1]") == [request.removeprefix("Iris "), True, 88, []]
+        assert "No matching visible destinations" in worker.evaluate("chrome.action.getTitle({})")
+        assert page.title() == "South"
+    page.reload()
+    # External links and disclosures leave only one eligible destination per row.
+    page.set_content("""
+        <nav aria-label="Trails"><ul>
+          <li><a href="#ridge">Ridge</a> <a href="https://outside.test/">Map</a></li>
+          <li><a href="#lake">Lake</a> <button aria-expanded="false">Details</button></li>
+        </ul></nav>
+    """)
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        globalThis.listCalls = 0;
+        globalThis.restoreList = () => { chrome.runtime.sendNativeMessage = send };
+        chrome.runtime.sendNativeMessage = async () => {
+            listCalls++;
+            return ["choices", "", ""];
+        };
+    }""")
+    phrase("Iris list trails")
+    menu.wait_for(timeout=2000)
+    assert "1. Ridge\n2. Lake" in menu.inner_text()
+    phrase("back")
+    page.reload()
+    page.set_content("""
+        <article><h1>Guide</h1><nav aria-label="Contents">
+          <a href="#a">Alpha</a> <a href="#b">Beta</a>
+        </nav></article>
+    """)
+    phrase("Iris list contents")
+    assert worker.evaluate("restoreList(); listCalls") == 0
+    menu.wait_for(timeout=2000)
+    assert "Alpha" in menu.inner_text() and "Beta" in menu.inner_text()
+    phrase("back")
+    page.reload()
+    # A heading identifies a collection, but each row has several destinations.
+    for start, end in (("<li>", "</li>"), ("<li><article><header>", "</header></article></li>")):
+        page.set_content(
+            "<section><h2>Exhibits</h2><ul>" + "".join(
+                f'{start}<a href="#e{i}">Exhibit {i}</a> <a href="#a{i}">Artist {i}</a> '
+                f'<a href="#s{i}">Style {i}</a>{end}' for i in range(1, 5)
+            ) + "</ul></section>"
+        )
+        worker.evaluate("""() => {
+            const send = chrome.runtime.sendNativeMessage;
+            chrome.runtime.sendNativeMessage = async (host, {rows}) => {
+                chrome.runtime.sendNativeMessage = send;
+                const ids = Object.keys(rows).filter(k => rows[k].label.startsWith("Exhibit "));
+                return ["choices", ids.join(","), ""];
+            };
+        }""")
+        phrase("Iris list exhibits")
+        menu.wait_for(timeout=2000)
+        assert "\n".join(f"{i}. Exhibit {i}" for i in range(1, 5)) in menu.inner_text()
+        assert "5. " not in menu.inner_text()
+        phrase("back")
+        page.reload()
+    # Loose text is not a pane name. An unnamed section can inherit the
+    # outer heading, but its named and independently headed siblings cannot.
+    for count, wrapper in (("2 items", "div"), ("", "section")):
+        page.set_content(
+            '<nav style="width:50%">' + '<a href="#other">X</a> ' * 85 + '</nav>'
+            + f'<aside style="position:absolute;top:300px;left:60%"><h2>Trails</h2>{count}'
+            f'<{wrapper}><a href="#ridge">Ridge</a> <a href="#lake">Lake</a> '
+            f'<a href="https://outside.test/">External</a></{wrapper}>'
+            '<section aria-label="Roads"><a href="#road">Road</a></section>'
+            '<section><h3>Paths</h3><a href="#path">Path</a></section>'
+            '<nav aria-label="Routes"><a href="#route">Route</a></nav></aside>'
+        )
+        page.locator("aside").evaluate("""pane => pane.onclick = e => {
+            e.preventDefault();
+            document.title += e.target.textContent;
+        }""")
+        phrase("Iris list trails")
+        menu.wait_for(timeout=2000)
+        numbered = [line for line in menu.inner_text().splitlines() if line[:1].isdigit()]
+        assert numbered == ["1. Ridge", "2. Lake"]
+        assert not page.title()
+        phrase("number two")
+        assert page.title() == "Lake"
+    # A competing sibling heading leaves the request for interpretation.
+    page.locator("aside").evaluate('pane => pane.insertAdjacentHTML("beforeend", "<h2>Maps</h2>")')
+    worker.evaluate("""() => {
+        const send = chrome.runtime.sendNativeMessage;
+        chrome.runtime.sendNativeMessage = async () => {
+            chrome.runtime.sendNativeMessage = send;
+            return ["choices", "", ""];
+        };
+    }""")
+    phrase("Iris list trails", "?")
+    assert "No matching visible destinations" in worker.evaluate("chrome.action.getTitle({})")
+    assert page.title() == "Lake"
+    page.reload()
     # Even a model proposing direct activation must not click on a list request.
     worker.evaluate("""() => {
         const send = chrome.runtime.sendNativeMessage;
@@ -2422,6 +2987,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
         chrome.runtime.sendNativeMessage = async (host, request) => {
             chrome.runtime.sendNativeMessage = send;
             if (!request.choices) throw Error("Expected a list");
+            const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+            await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                history.pushState({}, "", "#saved");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }});
             return ["items", "", "First book|Harbour Lights\\nSecond book|Hidden Garden"];
         };
     }""")
@@ -2435,6 +3009,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert not page.get_by_role("status").count()
     assert not page.title()
 
+    page.evaluate("document.querySelector('[popover]').remove(); history.back()")
     new_tab("could you open a new browser tab please")
     # Inspect the actual browser-to-model boundary before enabling the optional call.
     snapshot = model_rows()
@@ -2501,10 +3076,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("help")
     phrase("Panels")
     wait(lambda: "No eligible panes in this view." in guide()[0], "library panes")
-    phrase("controls")
+    phrase("Irish controls")
     if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
         raise SystemExit("Missing context or unsafe catalog action")
-    phrase("close help")
+    phrase("Virus close help")
+    assert not guide()
     page.locator("textarea").focus()
     before = page.locator("textarea").input_value()
     phrase("click view details", "?")
@@ -2521,6 +3097,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     wait(lambda: page.title() == "AB", "validated choice")
     phrase("Iris clear dictation target")
     check_fallback(page.locator("button").first)
+    resume_send(page.locator("textarea"))
     overlap(page.locator("textarea"))
     check_spoken_prefixes(page.locator("textarea"))
     check_covered_editor(page.locator("textarea"))
@@ -3002,9 +3579,23 @@ def run(ctx, audio, haiku, keys, navigation=None):
         raise SystemExit("Incorrect eligibility for links with partial labels")
     phrase("open read more")
     phrase("open view details")
-    for pair in ("delta foxtrot", "delta juliet"):
-        phrase("Iris show links")
-        phrase("click " + pair)
+    phrase("Iris show links")
+    phrase("zulu zulu")
+    assert worker.evaluate("captureEditor()")["mode"] == "hints"
+    phrase("Delta Foxtrot")
+    phrase("Iris show links")
+    phrase("Click Delta Juliet")
+    phrase("Iris show links")
+    phrase("cancel")
+    assert worker.evaluate("captureEditor()")["mode"] != "hints"
+    phrase("Iris show links")
+    begin_speech()
+    # Keep microphone silence streaming while the hints expire.
+    for _ in range(4):
+        page.wait_for_timeout(3900)
+        feed(bytes(1024))
+    phrase("finish:delta foxtrot", "?")
+    phrase("click delta foxtrot", "?")
     for name in ("account", "profile", "overview", "extras"):
         phrase("open " + name, "?")
     if page.title() != "RDRD" or not page.evaluate("document.activeElement.value === 'Draft'"):
@@ -3357,6 +3948,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     for words, url in [("go back", first), ("Iris forward", second),
                        ("Iris back", first), ("go forward", second),
                        ("back", first), ("forward", second),
+                       ("Virus back", first), ("Hirus forward", second),
                        ("Iris go back", first), ("Iris go forward", second)]:
         if history.url == first:
             history.evaluate("document.body.append(document.createElement('textarea'))")
@@ -3371,7 +3963,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.bring_to_front()
 
     # Change live controls between the model's snapshot and its proposal.
-    def live_request(layout, command, mutation, expected, proposal=1):
+    def live_request(layout, command, mutation, expected, proposal=1, blur=False):
         page.set_content("<textarea>Draft</textarea>" + layout)
         page.locator("textarea").focus()
         rows = panel_request(command)["rows"]
@@ -3385,7 +3977,80 @@ def run(ctx, audio, haiku, keys, navigation=None):
           }))[0].result;
         }""", [command, key])
         assert page.title() == expected and (expected or result.get("error")), mutation
+        if blur:
+            assert "Focus changed" in result["error"] and page.locator("textarea").input_value() == "Draft"
+            return
         assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    row = """<nav><ul><li><span id="nameTag">Harbour</span><span id="age">12s</span>
+        <button onclick="document.title+=1">Open</button></li></ul></nav>"""
+    live_request(row, "click the open button", "nameTag.textContent='Orchard'", "", proposal=0)
+    live_request(row, "click the open button", "age.textContent='13s'", "1", proposal=0)
+    live_request(row, "click the open button", "document.activeElement.blur()", "", proposal=0, blur=True)
+
+    for layout, mutation in updates:
+        live_request(layout, "switch to orchestration thread", mutation, "1", proposal=0)
+    for layout in cards:
+        live_request(layout, "click the open button", recycle, "", proposal=0)
+        live_request(layout, "click the view details button", recycle, "", proposal=1)
+
+    # Require the same unique card heading in both scans.
+    tick = "age.textContent='41s'"
+    live_request(shelves, "open harbour", tick, "H", proposal=0)
+    live_request(shelves, "open harbour", "feed.textContent='News'", "H", proposal=0)
+    live_request(shelves, "open harbour", tick, "", proposal=1)
+    live_request(shelves, "open harbour", recycle, "", proposal=0)
+    live_request(shelves, "open harbour", "otherBook.textContent='Harbour'", "", proposal=0)
+    live_request(shelves.replace("Garden", "Harbour"), "open harbour",
+                 "otherBook.textContent='Garden'", "", proposal=0)
+    live_request(shelves, "open harbour", "book.nextElementSibling.disabled=true", "", proposal=0)
+
+    multi = '<header id="news">Quiet</header>' + shelves.replace(
+        "Open</button>", "Open</button><button>View details</button>", 1)
+    live_request(multi, "open harbour", "news.textContent='Updated'", "H", proposal=0)
+    live_request(multi, "open harbour", recycle, "", proposal=0)
+
+    # Empty list results have no destination to validate.
+    for verb, reason in [("choices", "No matching visible destinations."),
+                         ("clarify", "Couldn’t identify matching visible destinations.")]:
+        page.set_content('<nav><button>Harbour</button></nav>')
+        result = worker.evaluate("""async verb => {
+            const [tab] = await chrome.tabs.query({active:true});
+            const target = {tabId:tab.id};
+            const run = async reply => (await chrome.scripting.executeScript({
+                target, func:pageCommand,
+                args:["list books", "fixture", reply, {scope:"books"}]
+            }))[0].result;
+            await run(null);
+            await chrome.scripting.executeScript({target,func:()=>{
+                history.pushState({}, "", "#saved");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }});
+            return run([verb, "", ""]);
+        }""", verb)
+        assert result.get("error") == reason, result
+        page.evaluate("history.replaceState({}, '', location.pathname)")
+
+    # A delayed reply must neither act nor consume the newer request.
+    page.set_content('<nav><button onclick="document.title+=1">Open</button></nav>')
+    stale, current = worker.evaluate("""async () => {
+        const [tab] = await chrome.tabs.query({active:true});
+        const run = async (id, reply) => (await chrome.scripting.executeScript({
+            target:{tabId:tab.id}, func:pageCommand, args:["click the destination",id,reply]
+        }))[0].result;
+        const first = await run("old", null);
+        await run("current", null);
+        return [await run("old", ["open", Object.keys(first.rows)[0], ""]),
+                await run("current", ["answer", "", "Current reply"])];
+    }""")
+    assert stale["category"] == "page-interrupted" and not page.title()
+    assert current["text"] == "Current reply"
+    live_request('<nav><button id="dest" onclick="document.title+=1">Open</button></nav>',
+                 "click the destination", "dest.textContent='Delete'", "", proposal=0)
 
     threads = """
       <nav aria-label="Threads">
@@ -3406,6 +4071,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
         live_request(threads, switch, update + change, "")
     for region in ["Sidebar", "Threads list"]:
         live_request(threads.replace("Threads", region), switch, update, "T")
+    # A unique destination name stands on its own. "Thread" in the
+    # request must not bind it to a feed, a peer or the collection heading.
+    busy = ("<div><h2 id='heading'>Thread list 3</h2>" +
+            threads.replace("Planning, Working", "Fix thread bug, Working")
+                   .replace("</nav>", "<span id='timer'>12s</span></nav>") +
+            "<main><p id='feed'>This thread is quiet</p></main></div>")
+    for change in [
+        "feed.textContent='Latest message'", "feed.remove()",
+        "other.textContent='Fix thread bug, Ready'",
+        "heading.textContent='Thread list 4'", "timer.textContent='13s'",
+        "feed.parentNode.innerHTML='<p>Another conversation</p>'",
+    ]:
+        live_request(busy, switch, change, "T")
+
     # A named collection distinguishes a destination from a matching
     # breadcrumb or news link, but not from another member of that collection.
     outside_feed = '<main><p id="feed">Quiet</p></main>'
@@ -3676,12 +4355,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
     """)
     page.locator("textarea").focus()
     phrase("Iris show controls")
-    response = page.get_by_role("status")
-    response.filter(has_text="plan and budget").wait_for(timeout=2000)
-    if "Release notes" in response.inner_text() or "Iris click" not in response.inner_text():
-        raise SystemExit("Misleading controls heading or missing wake word")
-    phrase("back")
+    assert "Release notes" not in guide()[0] and "plan and budget" in guide()[0]
     phrase("Iris click plan and budget")
+    assert not guide()
     if page.title() != "Opened" or not page.evaluate("document.activeElement.value === 'Existing draft'"):
         raise SystemExit("Following the controls instruction disturbed the focused draft")
 
@@ -3724,12 +4400,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.keyboard.press("Escape")
             wait(lambda: not guide(), "Escape closes Help")
             phrase("Iris show controls")
-            response = page.get_by_role("status")
-            response.filter(has_text=names[0]).wait_for(timeout=2000)
-            if not response.evaluate("el => el.scrollWidth <= el.clientWidth"):
-                raise SystemExit("Direct controls list overflowed")
+            assert guide()[2] and names[0] in guide()[0]
             phrase("back")
-            phrase("help")
+            assert "Say a topic" in guide()[0]
             page.mouse.click(*guide("Close help"))
             if guide() or not page.evaluate("document.activeElement.value === 'Existing draft'"):
                 raise SystemExit("Help disturbed the focused draft")
@@ -3743,20 +4416,24 @@ def run(ctx, audio, haiku, keys, navigation=None):
             for i, (name, label) in enumerate([("North", "Map"), ("South", "Map"), ("East", "Files")])
         ))
         page.evaluate("window.hits = []; document.querySelector('textarea').focus()")
+        phrase("Iris show " + topic)
+        direct = guide()[0]
+        phrase("close help")
         phrase("help")
         phrase(topic)
+        assert guide()[0] == direct
         assert "1. map" in guide()[0] and "2. map" in guide()[0]
         phrase("open map")
         assert "Several matches" in guide()[0]
         phrase("send it")
-        phrase("Iris close popup")
+        phrase("Iris closed popup" if topic == "panes" else "Iris close popup")
         assert guide() and not page.evaluate("window.sent || hits.length")
         page.locator("[role=tab]").first.evaluate("el => el.replaceWith(el.cloneNode(true))")
         phrase("click one")
         assert guide() and not page.evaluate("hits.length")
         wait(lambda: "4. map" in guide()[0], "new number for replacement")
         phrase("click one")
-        assert guide() and not page.evaluate("hits.length")
+        assert "That number is no longer listed" in guide()[0] and not page.evaluate("hits.length")
         page.locator("[role=tab]").last.evaluate("el => el.disabled = true")
         phrase("click three")
         assert guide() and not page.evaluate("hits.length")
@@ -3771,6 +4448,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase(topic)
         page.mouse.click(*guide("1. map"))
         assert not guide() and page.evaluate("hits") == [1, 2, 0]
+        phrase("Iris show " + topic)
+        phrase("open file")
+        assert "Did you mean “files”? Say Click files" in guide()[0]
+        assert page.evaluate("hits") == [1, 2, 0]
+        phrase("click files")
+        assert not guide() and page.evaluate("hits") == [1, 2, 0, 2]
+        phrase("Iris show " + topic)
+        page.mouse.click(*guide("2. map"))
+        assert not guide() and page.evaluate("hits") == [1, 2, 0, 2, 1]
         assert page.evaluate("document.activeElement.value === 'Existing draft' && !window.sent")
 
     page.set_content("""
@@ -3784,7 +4470,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("Iris close popup", "?")
     page.evaluate("document.querySelector('dialog').showModal()")
     page.evaluate("inner.parentElement.hidden=false; inner.focus()")
-    phrase("Iris close popup")
+    phrase("Iris closed pop-up")
     assert page.evaluate("document.activeElement === outer && outer.closest('dialog').open")
     assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris close pop up")
@@ -3801,7 +4487,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.locator("#other:popover-open").count() == 1
     phrase("Iris close popup")
     assert page.evaluate("document.activeElement.value === 'Unsent'")
-    for words, literal in [("showlinks", "showlinks"), ("dictate Iris showlinks", "Iris showlinks")]:
+    for words, literal in [
+        ("delta foxtrot", "delta foxtrot"),
+        ("showlinks", "showlinks"),
+        ("dictate Iris showlinks", "Iris showlinks"),
+        ("closed popup", "closed popup"),
+    ]:
         page.locator("textarea").fill("")
         phrase(words, "2s")
         assert page.locator("textarea").input_value() == literal
@@ -3830,6 +4521,23 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("click two")
     assert "click the link on the page" in guide()[0]
     phrase("close help")
+
+    page.locator("nav a").first.evaluate("""a => {
+      a.textContent = 'Maps site';
+      a.onclick = event => { event.preventDefault(); window.visits++ };
+    }""")
+    phrase("help")
+    phrase("Iris show panes")
+    assert "Iris · Panes" in guide()[0]
+    phrase("Iris show controls")
+    assert "Iris · Controls" in guide()[0]
+    phrase("open map")
+    assert "Several similar labels" in guide()[0]
+    phrase("open site")
+    assert "Did you mean “maps site”? Say Click maps site." in guide()[0]
+    assert page.evaluate("visits") == 2
+    phrase("click maps site")
+    assert not guide() and page.evaluate("visits") == 3
 
     # Help covers both tabs. Only its own overlay may be ignored.
     page.set_content("""
@@ -3894,7 +4602,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
       document.querySelector('[role=dialog]').hidden=false;
       document.querySelector('input').focus();
     }""")
-    phrase("Iris close popup")
+    phrase("Iris closed pop up")
     assert page.evaluate("places.hidden && document.activeElement.value === 'Partial'")
     assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris close popup")
@@ -3982,9 +4690,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.title() == "1"
 
     # Only the utterance may leave the worker, even with a focused draft.
-    for url, question, expected in [
-        ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),
-        ("https://catalog.test/", "Iris, what is the capital of France?", "Paris"),
+    for url, name, question, expected in [
+        ("http://127.0.0.1:3773/fictional", "Virus", "Iris, respond with a short greeting", "Hello"),
+        ("https://catalog.test/", "Irish", "Iris, what is the capital of France?", "Paris"),
     ]:
         page.goto(url)
         page.evaluate("""() => {
@@ -4013,7 +4721,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 chrome.scripting.executeScript = execute;
             };
         }""", [haiku, expected])
-        phrase("help")
+        phrase(f"Hey, {name}, help!")
+        assert guide()
         phrase(question)
         assert guide() and all(item == "page scan" for item in worker.evaluate("requests"))
         phrase("close help")
@@ -4054,6 +4763,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
+    phrase("Iris closed popup", "?")
     for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:
         phrase("Iris " + words, "?")
@@ -4091,9 +4801,27 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == [{"question": "Iris " + words}], words
         phrase("back")
-    worker.evaluate("restore()")
     assert page.evaluate("actions") == []
     assert page.locator("textarea").input_value() == "Private draft"
+    page.locator("textarea").evaluate('el => { el.value = ""; el.focus() }')
+    prose = [
+        "Irish music is popular", "Virus protection is important",
+        "Irish golf hotel", "Virus delta foxtrot",
+        "Virus is spreading quickly", "Irish is spoken in Dublin",
+        "Virus does not affect cats", "Irish open golf starts Thursday",
+        "Irish view of history", "Irish read more books than most",
+        "Virus open a new tab later", "Irish toggle project details",
+    ]
+    phrase("Iris off", "ZZ")
+    for words in prose:
+        phrase(words, "ZZ")
+    phrase("Hirus", "ON")
+    for words in [*prose, "I heard Hirus show links", "dictate Iris’s show links"]:
+        phrase(words, "2s")
+        assert page.locator("textarea").input_value() == words.removeprefix("dictate ")
+        phrase("cancel")
+    assert worker.evaluate("calls") == []
+    worker.evaluate("restore()")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")
