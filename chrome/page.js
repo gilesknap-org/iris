@@ -457,7 +457,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (/^(details|more info|learn more|continue)$/.test(name)) return true;
     const action = name.match(/^(open|view|show|read|see|go to|toggle)(?: (.+))?$/);
     return action && (!action[2] || noun.test(action[2]) ||
-      /^(details|more|more info|record)$/.test(action[2]));
+      /^(details|more|more info|record|profile|article|order|post|book|message)$/.test(action[2]));
   }
   const groupSizes = new Map();
   const members = new Set();
@@ -996,12 +996,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       // destination in both scans, including controls beyond the model cap.
       if (opening && !disclosure && original.rowText !== undefined &&
           original.heading && norm(original.heading) === target) {
-        const unique = (list) => {
-          const candidates = list.filter((item) => item.row.navigable &&
+        const underHeading = (list) => list.filter((item) => item.row.navigable &&
             (norm(item.heading || "") === target || norm(item.title) === target));
-          return candidates.length === 1 && candidates[0].el === el;
-        };
-        return unique(old.items) && unique(items) ? current : undefined;
+        const scans = [underHeading(old.items), underHeading(items)];
+        if (scans.every((list) => list.length === 1 && list[0].el === el)) return current;
+        // Multiple actions on one card still qualify for RC6's region check.
+        if (scans.some((list) => list.some((item) => item.group !== original.group))) return;
       }
       return unchangedRegion() ? current : undefined;
     }

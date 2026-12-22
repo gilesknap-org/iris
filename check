@@ -2462,7 +2462,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase(number, "?")
                 assert not page.title()
 
-        for action in ("Open thread", "View project", "See details", "Learn more", "Continue"):
+        for action in ("Open thread", "View project", "See details", "Learn more", "Continue",
+                       "View profile", "Read article"):
             page.set_content(f"""<nav><ul>
               <li><span id="book">Harbour</span><button onclick="document.title+=1">{action}</button></li>
               <li><button>Library</button></li>
@@ -3650,6 +3651,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
     live_request(shelves.replace("Garden", "Harbour"), "open harbour",
                  "otherBook.textContent='Garden'", "", proposal=0)
     live_request(shelves, "open harbour", "book.nextElementSibling.disabled=true", "", proposal=0)
+
+    multi = '<header id="news">Quiet</header>' + shelves.replace(
+        "Open</button>", "Open</button><button>View details</button>", 1)
+    live_request(multi, "open harbour", "news.textContent='Updated'", "H", proposal=0)
+    live_request(multi, "open harbour", recycle, "", proposal=0)
 
     # Empty list results have no destination to validate.
     for verb, reason in [("choices", "No matching visible destinations."),
