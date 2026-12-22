@@ -196,7 +196,10 @@ async function navigation(id, scope, route) {
   const host = document.createElement("div");
   host.popover = "manual";
   host.style.cssText =
-    "all:initial;position:fixed;inset:auto auto 18px 18px;margin:0;padding:14px;background:#241d40;color:white;font:16px system-ui;border-radius:12px";
+    `all:initial;position:fixed;inset:auto auto 12px 12px;margin:0;padding:12px 16px;
+     display:flex;flex-direction:column;box-sizing:border-box;width:min(480px,calc(100vw - 24px));
+     max-height:calc(100dvh - 24px);overflow-wrap:anywhere;
+     background:#241d40;color:white;font:16px/1.5 system-ui;border-radius:12px`;
   const shadow = host.attachShadow({ mode: "closed" });
   host.setAttribute("role", "alert");
   const name = intent[0].toUpperCase() + intent.slice(1);
@@ -237,7 +240,22 @@ async function navigation(id, scope, route) {
   }
   function render(message, buttons) {
     host.setAttribute("aria-label", message);
-    shadow.replaceChildren(message);
+    const body = document.createElement("div");
+    body.style.cssText = "overflow:auto;overscroll-behavior:contain";
+    const heading = document.createElement("div");
+    heading.style.cssText = "color:#ffcf70;font-weight:700";
+    heading.textContent = reviewAt ? "Confirm" : "Waiting for a demonstration";
+    body.append(heading, message);
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;flex:none;justify-content:end;margin-top:8px";
+    const hint = document.createElement("div");
+    hint.style.cssText = "flex:none;margin-top:24px;border-top:1px solid #aaa1c9;padding-top:8px;font-weight:700";
+    hint.textContent = reviewAt
+      ? "Say Yes or No within 12 seconds."
+      : steps.length && destination({ step: steps.at(-1) })
+        ? "Say Done to review or Cancel to stop."
+        : "Open the view within 20 seconds or say Cancel.";
+    shadow.replaceChildren(body, actions, hint);
     for (const word of buttons) {
       const button = document.createElement("button");
       button.textContent = word;
@@ -246,7 +264,7 @@ async function navigation(id, scope, route) {
         event.stopPropagation();
         if (event.isTrusted) close(word.toLowerCase());
       };
-      shadow.append(button);
+      actions.append(button);
     }
   }
   function review() {
@@ -273,7 +291,7 @@ async function navigation(id, scope, route) {
   }
   const started = Date.now();
   state.learning = { id, host, close, answer };
-  render(invitation + " Learning", ["Cancel"]);
+  render(invitation, ["Cancel"]);
   document.body.append(host);
   host.showPopover();
   timeout(20000);
@@ -349,7 +367,7 @@ async function navigation(id, scope, route) {
       if (!items || !live()) return close();
       if (arrived(items)) return review();
     }
-    render("Learning · Say Done to review", ["Cancel"]);
+    render("Waiting for the view to open.", ["Cancel"]);
   }
   listen("keydown", (e) => {
     if (e.key === "Shift") return;

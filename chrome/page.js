@@ -2476,11 +2476,13 @@ function showNotice(text, brief, responseId, prompt, kind = "info") {
   const waiting = dialogue || choice;
   const [label, color] = waiting
     ? [choice || state.dialogue.options ? "Waiting" : "Waiting for your answer", "#ffcf70"]
-    : prompt || kind === "error"
-      ? ["Error", "#ff9191"]
-      : kind === "success"
-        ? ["Success", "#83edb5"]
-        : [responseId ? "Answer" : "Information", "#91ceff"];
+    : prompt
+      ? ["More detail needed", "#ffcf70"]
+      : kind === "error"
+        ? ["Error", "#ff9191"]
+        : kind === "success"
+          ? ["Success", "#83edb5"]
+          : [responseId ? "Answer" : "Information", "#91ceff"];
 
   // Only Iris-generated choices and follow-ups end with a control line.
   // Never infer an action from the wording of an answer or page content.
@@ -2507,15 +2509,33 @@ function showNotice(text, brief, responseId, prompt, kind = "info") {
   body.style.cssText = "all:unset;display:block;overflow:auto;overscroll-behavior:contain;padding-right:28px";
   const heading = document.createElement("span");
   heading.style.cssText = `all:unset;color:${color};font-weight:700`;
-  const lead = lines[0].match(/^.{1,72}?(?:[.!?](?=\s)|$)/)?.[0];
-  heading.textContent = label + (lead ? " · " + lead : "");
-  if (lead) lines[0] = lines[0].slice(lead.length).trimStart();
-  body.append(heading);
-  for (const line of lines.filter(Boolean)) {
-    const paragraph = !waiting && line.length > 150
-      ? line.replace(/([.!?]) +(?=[A-Z])/g, "$1\n\n") : line;
-    body.append("\n", paragraph);
+  // Keep supplied line breaks and numbered items. Group longer prose at
+  // sentence boundaries, keeping titles and initials with the following name.
+  const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+  function group(line, first) {
+    let result = "", length = 0;
+    for (const { segment } of sentences.segment(line)) {
+      result += segment;
+      length += segment.length;
+      if (/\b(?:[A-Z]|Dr|Mr|Mrs|Ms|Prof)\.\s*$/.test(segment)) continue;
+      if (first && result.trimEnd().length <= 72) {
+        heading.textContent += " · " + result.trimEnd();
+        result = "";
+      } else if (length >= 160 && !waiting) {
+        result = result.trimEnd() + "\n\n";
+      } else continue;
+      first = false;
+      length = 0;
+    }
+    return result.trimEnd();
   }
+  heading.textContent = label;
+  body.append(heading);
+  lines.forEach((line, index) => {
+    const content = index === 0 || (!waiting && line.length > 160)
+      ? group(line, index === 0) : line;
+    if (index || content) body.append("\n", content);
+  });
   box.append(body, close);
   const hint = document.createElement("div");
   if (instruction) {
@@ -2527,7 +2547,7 @@ function showNotice(text, brief, responseId, prompt, kind = "info") {
   box.showPopover();
   state.notice = box;
   state.noticeBody = body;
-  if (responseId && !waiting && body.scrollHeight > body.clientHeight)
+  if (responseId && !dialogue && body.scrollHeight > body.clientHeight)
     hint.textContent = "Say Scroll down or Scroll up. " + instruction;
   close.onmousedown = (event) => event.preventDefault();
   if (dialogue) {

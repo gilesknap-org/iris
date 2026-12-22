@@ -766,9 +766,29 @@ def run(ctx, audio, haiku, keys, navigation=None):
         def popup(text):
             page.locator('[role=alert][aria-label*="' + text + '"]').wait_for(timeout=3000)
 
+        def learning_layout(button):
+            return worker.evaluate("""async word => {
+              const [tab] = await chrome.tabs.query({active:true});
+              const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},func:word=>{
+                const root = chrome.dom.openOrClosedShadowRoot(irisPage.learning.host);
+                const [body, actions, hint] = root.children;
+                const r = hint.getBoundingClientRect();
+                const b = [...actions.children].find(el => el.textContent === word).getBoundingClientRect();
+                return {point:[b.x+b.width/2, b.y+b.height/2], message:body.innerText, hint:hint.innerText,
+                  fits:r.bottom <= innerHeight && r.right <= innerWidth && body.clientHeight >= 24 &&
+                    r.top - actions.getBoundingClientRect().bottom >= 24 &&
+                    getComputedStyle(hint).borderTopWidth === "1px" &&
+                    getComputedStyle(body.firstElementChild).color === "rgb(255, 207, 112)"};
+              },args:[word]});
+              return frame.result;
+            }""", button)
+
         def demonstrate(mouse=False):
             phrase("open files", "?")
             popup("Show me how")
+            invitation = learning_layout("Cancel")
+            assert invitation["fits"] and invitation["message"].startswith("Waiting")
+            assert "say Cancel" in invitation["hint"]
             page.locator("#toggle").click()
             page.locator("#pick").click()
             if mouse:
@@ -778,12 +798,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 page.keyboard.press("ArrowDown")
                 page.keyboard.press("Enter")
             popup("Remember how")
+            review = learning_layout("Yes")
+            assert review["fits"] and review["message"].startswith("Confirm")
+            assert "Say Yes or No within 12 seconds" in review["hint"]
 
         def answer_click(word):
             # The consent controls live in a closed shadow root.
-            box = page.locator("[role=alert]").bounding_box()
-            page.mouse.click(box["x"] + box["width"] - (42 if word == "No" else 110),
-                             box["y"] + box["height"] / 2)
+            page.mouse.click(*learning_layout(word)["point"])
             wait(lambda: worker.evaluate("!learning"), "dismissal")
 
         def press_menu(event):
@@ -1060,7 +1081,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert box.inner_text().endswith("Say Cancel to resume dictation.") and footer()[1]
             phrase("cancel")
             assert worker.evaluate("captureEditor()")["mode"] == "editable"
-            notice("Long reply. " + "More detail about this item. " * 16, answer=True)
+            notice("Dr. Smith met J. K. Rowling.\n\n" + "More detail about this item. " * 16, answer=True)
+            prose = box.evaluate("el => el.firstElementChild.innerText")
+            assert "Dr. Smith met J. K. Rowling.\n\nMore detail" in prose
+            assert 2 <= prose.count("\n\n") <= 4
             assert "Say Scroll down" in box.inner_text()
             top, fits = footer()
             assert fits
@@ -1093,14 +1117,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
             box.wait_for(state="detached", timeout=5000)
             assert worker.evaluate("captureEditor()")["mode"] == "editable"
             assert page.locator("textarea").input_value() == "Draft"
-            page.set_content(CATALOG + "<textarea>Draft</textarea>")
+            page.set_content("<main>" + "".join(
+                f"<article>Library shelf {i} <button>View details</button></article>"
+                for i in range(8)
+            ) + "</main><textarea>Draft</textarea>")
             page.locator("textarea").focus()
             phrase("click view details", "?")
             assert "Waiting · Which one?" in box.inner_text()
             assert box.inner_text().endswith("Say a number or Back.") and footer()[1]
+            assert "Say Scroll down" in box.inner_text()
+            phrase("scroll down")
+            assert box.evaluate("el => el.firstElementChild.scrollTop > 0")
             phrase("back")
             phrase("Iris show button list")
             assert "Waiting · Choose one." in box.inner_text() and footer()[1]
+            assert box.evaluate("el => el.firstElementChild.scrollHeight > el.firstElementChild.clientHeight")
+            assert "Say Scroll" not in box.inner_text()
             phrase("cancel")
             assert page.locator("textarea").input_value() == "Draft"
             print("Clarification passed")
@@ -1428,6 +1460,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             for button in ["#toggle", "#pick", "#files"]:
                 page.locator(button).click()
+            popup("Waiting for the view to open")
+            assert "Say Done to review" in learning_layout("Cancel")["hint"]
             phrase("done")
             popup("Remember how")
             for sound in ("Mm.", "umm", "Ah!", "Hmm?"):
@@ -1437,6 +1471,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("dictate yes", "?")
             assert not db.exists()
             layout(app="Dismiss")
+            original_size = page.viewport_size
+            page.set_viewport_size({"width": 640, "height": 960})
+            worker.evaluate("chrome.tabs.setZoom(2)")
+            wait(lambda: page.evaluate("innerWidth <= 320"), "zoomed learning")
             demonstrate()
             phrase("begin:", "MIC")
             answer_click("No")
@@ -1445,6 +1483,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert page.locator("textarea").input_value() == "Unsent draft" and not db.exists()
             assert worker.evaluate("wordingCalls === 0")
             assert not wording.exists() and not aliases.exists()
+            worker.evaluate("chrome.tabs.setZoom(1)")
+            page.set_viewport_size(original_size)
             layout(app="Save failure")
             demonstrate()
             missing = registration.rename(registration.with_suffix(".missing"))
@@ -3060,7 +3100,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         clarification("Iris which thread needs review", "", note)
         phrase("back")
     clarification("Iris which thread needs review", "", "Which project? 1. Alpha 2. Beta")
-    assert "Which project?\n1. Alpha\n2. Beta" in page.get_by_role("status").inner_text()
+    prompt = page.get_by_role("status")
+    assert "More detail needed · Which project?\n1. Alpha\n2. Beta" in prompt.inner_text()
+    assert prompt.inner_text().endswith("Say Cancel, then repeat the full request.")
+    assert prompt.locator("span").evaluate("el => getComputedStyle(el).color") == "rgb(255, 207, 112)"
     phrase("back")
     clarification("Iris find the working thread", "1,3", "Project 1 or Project 3?")
     phrase("first")
