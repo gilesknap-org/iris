@@ -1790,12 +1790,37 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
                 page.evaluate("""() => {
                     files.addEventListener("click", () => {
                         const view = strip.lastElementChild;
+                        view.dispatchEvent(new Event("input", {bubbles: true}));
                         view.disabled = true;
                         setTimeout(() => view.disabled = false, 250);
                     });
                 }""")
                 phrase(command)
                 assert page.title() == expected
+            # Reopening a pane can restore the destination during redraw.
+            # Neither its chooser nor the already active view should be clicked.
+            layout()
+            page.evaluate("""() => {
+                strip.hidden = false;
+                const view = strip.lastElementChild;
+                view.disabled = true;
+                toggle.addEventListener("click", () => setTimeout(() => view.disabled = false, 250));
+            }""")
+            phrase("open files")
+            assert page.title() == "P"
+            for selected in (True, False):
+                weather()
+                page.evaluate("""selected => {
+                    const tab = tools.firstElementChild;
+                    tab.ariaSelected = selected;
+                    document.querySelector("button").addEventListener("click", () => {
+                        tools.dispatchEvent(new Event("input", {bubbles: true}));
+                        tab.disabled = true;
+                        setTimeout(() => tab.disabled = false, 250);
+                    });
+                }""", selected)
+                phrase("open forecast", "OK" if selected else "?")
+                assert page.title() == "D"
             weather()
             page.evaluate("""() => {
                 const tab = tools.firstElementChild;
