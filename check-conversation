@@ -211,6 +211,34 @@ class Conversation(unittest.TestCase):
                          ["show tools drawer", "forecast"])
         self.assertEqual(page.title(), "D1T")
 
+    def test_change_tab_before_review(self):
+        for same_list in (True, False):
+            page = self.start(DRAWER, "weather", panel=True)
+            page.evaluate("""same => {
+              const list = same ? tools : document.body.appendChild(document.createElement("div"));
+              list.role = "tablist";
+              list.insertAdjacentHTML("beforeend",
+                '<button role="tab" aria-selected="false" onclick="this.ariaSelected=true;document.title+=1">Rain</button>');
+              model = () => new Promise(resolve => window.release = resolve);
+            }""", same_list)
+            page.get_by_text("Show tools drawer").click()
+            page.get_by_text("Rain").click()
+            page.wait_for_function("calls.at(-1)?.steps.at(-1)[2] === 'rain'")
+            page.evaluate("model = () => ['review']; void 0")
+            page.get_by_text("Forecast").click()
+            page.evaluate("release(['review'])")
+            if same_list:
+                page.wait_for_function("chat.reviewing")
+                self.assertNotIn("rain", page.evaluate("panelRoot.textContent"))
+                self.assertEqual(page.evaluate("results"), [])
+                page.evaluate("say('yes')")
+                self.assertEqual(page.evaluate("results[0].save.map(step => step[2])"),
+                                 ["show tools drawer", "forecast"])
+            else:
+                self.assertEqual(page.evaluate("results"), [{"reason": "Control or view did not match"}])
+            self.assertEqual(page.title(), "D1T")
+            page.close()
+
     def test_refresh_waits_for_new_controls(self):
         page = self.start(DRAWER, "weather")
         page.evaluate("""() => {
@@ -236,7 +264,8 @@ class Conversation(unittest.TestCase):
         page.clock.fast_forward(500)
         self.assertEqual(page.evaluate("calls.length"), 1)
         page.evaluate("say('no')")
-        self.assertEqual(page.evaluate("results"), [{"reason": "declined"}])
+        page.wait_for_function("calls.at(-1).turns.at(-1).user === 'no'")
+        self.assertEqual(page.evaluate("results"), [])
 
     def test_panel_exit_and_expiry(self):
         for event in ("pagehide", "timeout"):

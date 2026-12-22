@@ -830,7 +830,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             press_menu(event)
             page.evaluate("""event => {
                 pick.onkeydown = e => {
-                    if (e.key === "Enter") {
+                    if (["Enter", " "].includes(e.key)) {
                         e.preventDefault();
                         pick["on" + event]();
                     }
@@ -1238,6 +1238,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     with sqlite3.connect(db) as conn:
                         assert conn.execute("SELECT command FROM corrections").fetchall() == [("display forecast",)]
                     phrase("yes" if reply == "accept" else "no")
+                elif reply == "no":
+                    phrase("no")
+                    popup("Which view next?")
+                    assert worker.evaluate("lastTurn.turns.at(-1).user") == "no"
+                    phrase("cancel")
                 else:
                     phrase(reply)
                 assert page.title() == title and field.input_value() == "Notes"
@@ -1773,6 +1778,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.mouse.click(*learning_layout("Skip")["point"])
             popup("Which view next?")
             assert worker.evaluate("!shared && !captures")
+            phrase("check the drawer")
+            popup("Share once")
+            phrase("begin:", "MIC")
+            popup("You can keep talking")
+            phrase("finish:no")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.followUp && !lastTurn.requestVisual && !shared && !captures")
+            assert worker.evaluate("lastTurn.turns.at(-1).user") == "check the drawer"
             phrase("try the visible view")
             popup("Share once")
             page.mouse.click(*learning_layout("Share once")["point"])
@@ -1838,6 +1851,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 popup("Remember “")
                 assert page.title() == "DT" and not db.exists()
                 phrase("cancel")
+            for cancel in ("Iris cancel", "never mind", "stop"):
+                weather("Cancellation")
+                phrase("open forecast", "?")
+                phrase("no")
+                popup("Which view next?")
+                assert worker.evaluate("lastTurn.turns.at(-1).user") == "no"
+                phrase(cancel)
+                wait(lambda: worker.evaluate("!learning"), "spoken cancellation")
+                assert not db.exists()
             layout(app="Keyboard")
             draft = page.locator("textarea")
             draft.evaluate("el => document.body.append(el)")
@@ -2130,7 +2152,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("open files", "?")
                 phrase("")
                 popup("I don’t know how to do that yet")
-                for key in ["Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
+                activation = "Space" if event == "pointerdown" else "Enter"
+                for key in ["Tab", "Enter", "Tab", activation, "Tab", "ArrowDown", "Enter"]:
                     page.keyboard.press(key)
                 popup("Remember “")
                 phrase("")

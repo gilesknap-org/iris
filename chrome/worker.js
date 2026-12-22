@@ -388,7 +388,7 @@ function toggle() {
           if (!interaction.noise && transcript) {
             if ((!phrase && !draft) || sensitive.test(transcript))
               cancelLearning("Reply withheld");
-            else await finishLearning(session, transcript, replyStart);
+            else await finishLearning(session, interaction.cancelChoice ? "cancel" : transcript, replyStart);
           }
           if (session === learning) status("OK", "Learning");
         } else status("OK", "Learning reply ignored");

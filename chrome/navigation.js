@@ -207,7 +207,7 @@ async function navigation(id, scope, route) {
     async ask(turn, visual) {
       const token = id + ":" + ++serial;
       current = (key) => token === key && visual.active();
-      const mode = await chrome.runtime.sendMessage({ teachingMode: id }).catch(() => "never");
+      const mode = turn.skipVisual ? "never" : await chrome.runtime.sendMessage({ teachingMode: id }).catch(() => "never");
       const approved = mode === "on-demand" && turn.requestVisual && await visual.approve();
       const capture = shareTeachingImage(mode, turn.requestVisual, approved) && await visual.capturing();
       if (!visual.active()) return;
@@ -330,6 +330,15 @@ async function navigation(id, scope, route) {
       }, 0);
     } else if (!/^(Tab|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
       close("Unexpected key");
+  });
+  listen("keyup", (e) => {
+    // A menu can consume Space on keydown without producing a click.
+    // Check synchronously before the next key can select a menu item.
+    if (e.isTrusted && e.key === " " && keyboard?.space &&
+        keyboard.step[0] === "chooser" && keyboard.el.matches("[aria-expanded=true]")) {
+      keyboard.space = false;
+      panel.observe(keyboard);
+    }
   });
   listen("click", (e) => {
     if (e.target === host || !e.isTrusted) return;

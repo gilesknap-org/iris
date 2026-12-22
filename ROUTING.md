@@ -381,7 +381,9 @@ transaction. A changed binding stops correction. The original route,
 built-in and other wording remain available.
 
 In the original view, the teaching panel explains what Iris understood.
-Click the intended control straight away or describe the destination without
+Restore the starting view before demonstrating any steps you need from there.
+Iris records only what you show, so an already open pane can leave its opener
+out of the saved route. Click the intended control or describe the destination without
 a wake word. You can alternate speech and clicks. Check the original command,
 proposed destination and steps before saying Yes within 12 seconds.
 Refusal, interruption or expiry saves no replacement.

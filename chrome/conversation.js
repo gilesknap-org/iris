@@ -1,7 +1,7 @@
 // Installed in the pinned document alongside pageCommand. The observer supplies
 // trusted activations from the local route scanner. Haiku can point out a next
 // control but cannot activate it, supply recorded steps or authorize a save.
-function teachingConversation(session, { live, scan, ask, render, close, waiting }) {
+function teachingConversation(session, { live, scan, ask, render, close, waiting, awaitingConsent }) {
   const { scope, route } = session;
   const steps = [...(route.prefix || [])];
   const invitation = route.explanation
@@ -25,21 +25,24 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     return false;
   }
 
+  let interruptedConsent = false, lastTab;
+
   function interrupt(received = false) {
     if (reviewAt || !active(revision)) return;
+    interruptedConsent = !received && !!awaitingConsent?.();
     interrupted = !received && pending !== undefined;
     clearTimeout(pending);
     revision++;
     waiting?.(received);
   }
 
-  function update(delay = 0) {
+  function update(delay = 0, skipVisual = false) {
     reviewAt = undefined;
     interrupt(true);
     if (stopped) return;
     const version = revision;
     pending = setTimeout(async () => {
-      await respond(version);
+      await respond(version, skipVisual);
       if (version === revision) pending = undefined;
     }, delay);
   }
@@ -55,8 +58,16 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
 
   function observe(item) {
     if (!active(revision)) return;
-    if (reviewAt || !item || item.open || !next(item.step, item.trigger))
+    if (reviewAt || !item || item.open) return stop("Control or view did not match");
+    // Only substitute an alternative in the same live tab list. Retain both
+    // clicks in the conversation, but never replay the rejected selection.
+    const list = lastTab?.closest('[role="tablist"]');
+    if (list && item.step[0] === "tab" && steps.at(-1)?.[0] === "tab" &&
+        lastTab !== item.el && list === item.el.closest('[role="tablist"]'))
+      steps.pop();
+    if (!next(item.step, item.trigger))
       return stop("Control or view did not match");
+    lastTab = item.step[0] === "tab" ? item.el : undefined;
     steps.push(item.step);
     turns.push({ clicked: item.step.slice(0, 3) });
     // Let the newly opened view mount. Another click supersedes this wait.
@@ -68,7 +79,11 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     const word = text.trim().toLowerCase().replace(/[.!?]+$/, "");
     if (word === "cancel") return stop();
     if (reviewAt && onset < reviewAt) return;
-    if (word === "no") return stop("declined");
+    if (reviewAt && word === "no") return stop("declined");
+    // Speech onset invalidates the prompt and its in-flight request. Resume
+    // the text-only follow-up without asking again or forwarding a refusal.
+    if (word === "no" && (interruptedConsent || awaitingConsent?.()))
+      return update(0, true);
     if (reviewAt && word === "yes") return stop(undefined, steps);
     if (!word) {
       // Retry only a superseded request. Never repeat an activation, reuse
@@ -103,12 +118,12 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     return true;
   }
 
-  async function respond(version) {
+  async function respond(version, skipVisual) {
     // Allow one fresh snapshot or visual follow-up per turn. The worker owns
     // opt-in, visibility, capture and delivery. Images never enter this object.
     let requestVisual = false;
     try {
-      for (let pass = 0; pass < 2 && active(version); pass++) {
+      for (let pass = skipVisual ? 1 : 0; pass < 2 && active(version); pass++) {
         if (pass) {
           await new Promise((resolve) => setTimeout(resolve, 200));
           if (!active(version)) return;
@@ -123,7 +138,7 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
           turns: structuredClone(turns),
           steps: steps.map((step) => step.slice(0, 3)),
           controls: choices.map(({ step }) => step.slice(0, 3)),
-          requestVisual,
+          requestVisual, skipVisual,
           followUp: pass > 0,
         }, () => active(version));
         if (!active(version)) return;
@@ -298,7 +313,7 @@ function teachingPanel(session, { live, scan, ask, close }) {
   }
 
   const chat = teachingConversation(session, {
-    live: visible, scan, ask: request, render, waiting,
+    live: visible, scan, ask: request, render, waiting, awaitingConsent: () => !!consent,
     close(result) {
       clearTimeout(timer);
       lifetime.abort();
