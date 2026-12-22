@@ -1,4 +1,62 @@
-# Speech routing at RC7
+# Speech routing in 0.7.0-rc.1
+
+Start at [speech.py](speech.py) `route` and `emit_speech`. Python sends
+reply controls and ordered alternatives with recognition. Chrome uses the
+prompt and editor captured at speech onset to select one applicable action.
+A failed action never selects the next alternative.
+
+```text
+route → wake / standby / mic check / literal dictation / ordinary speech
+  interaction.interaction → controls for the active prompt or draft
+  routing.dispatch → ordinary alternatives when the turn is free
+    browser controls, shortcuts, focus and editor preferences
+    eligible addressed wording → navigation.request → Vocabulary.resolve
+      known → local built-in or site route
+      prospective demonstrated route for navigation → try visible page first
+        local result, block or attempted action → stop
+        untouched miss → synonyms.identify → verify replay before learning
+      prospective tab or scroll → synonyms.identify → verify before learning
+      clean miss → ordinary alternative
+    general question → haiku.native (transcript only)
+    dictation or local miss
+    routing.navigation_plan → adjacent tab / list scope / destination
+      eligible saved route → local replay
+      page resolution → local result or clean navigation miss
+        haiku.route_navigation → stop / teach / model
+          haiku.ask_destination → at most one addressed follow-up
+```
+
+[interaction.py](interaction.py) classifies replies. [routing.py](routing.py)
+plans dispatch. [navigation.py](navigation.py), [vocabulary.py](vocabulary.py)
+and [synonyms.py](synonyms.py) bind wording to implementations.
+[haiku.py](haiku.py) limits model replies. [worker.js](chrome/worker.js)
+owns prompt lifetimes, shortcut and hint matching, privacy checks, teaching
+and feedback. [routes.js](chrome/routes.js) and [page.js](chrome/page.js)
+handle live replay and page checks. Chrome verifies focus and identity
+before acting. A block, interruption or uncertain action stops fallback.
+Python cannot infer a safe retry from a browser error.
+
+## Offline evidence
+
+Model calls below count simulated requests, excluding local host lookups.
+Search [check](check) for the phrases.
+
+| Fixture | Result and calls |
+| --- | --- |
+| Navigation, project and catalog editors | `editor_dispatch` inserts prose and literal text with zero calls or activations. |
+| Navigation, available book | One call and one activation with or without “Iris”. Empty Library and museum pages each get one text-only call when addressed, up from zero at RC7. |
+| Clarification, “click the special item” | One initial call on each layout. Silence or “um” while waiting preserves expiry. During the second call either interrupts without a click or extra call. “Iris I mean the second” adds one and opens the second item. Changed focus prevents the second call. |
+| Navigation, visible controls | “Iris view forecast” opens the visible tab locally. “Iris view files” stops at a disabled link and opens it when enabled. Zero model calls or aliases saved. |
+| Navigation, wording | Two new demonstrations produce two template requests. “View forecast”, two scroll directions and two tab directions use five identification calls in the successful sequence. Replaying learned wording after restart adds zero. |
+
+[check-visual](check-visual) timed 32 simulated combined requests per run.
+Phase 0 (RC7) measured 65 ms median and 90 ms nearest-rank p95. 0.7.0-rc.1
+passed all 32 at 67 ms median and 90 ms p95. The median rose 2 ms and
+p95 was unchanged. Timing starts after Python planning and includes
+capture and execution. It excludes recognition and network time. One run
+per build cannot establish a performance trend.
+
+## Historical RC7 baseline and rollback
 
 [Issue #110](https://github.com/gilesknap-org/iris/issues/110) uses
 [v0.6.0-rc.7](https://github.com/gilesknap-org/iris/tree/v0.6.0-rc.7)
@@ -43,7 +101,7 @@ use disposable Chromium profiles, synthetic input and fictional pages.
    before acting, answering or clarifying. A hidden destination or outage
    can lead to teaching. Only confirmed demonstrations are saved.
 
-## Offline comparisons
+## RC7 fixture references
 
 Search [check](check) for the quoted fixtures or helper names.
 
@@ -57,7 +115,7 @@ Search [check](check) for the quoted fixtures or helper names.
 | Interrupted or unavailable | `pending_request` and `resume` cover tab, focus and document changes. The Offline layout gets one model call, recovery guidance, no activation and no saved route. |
 | Teaching and replay | `demonstrate`, `saved` and the restart phase cover refusal, persistence and local replay. `uncertain` records panel, menu and Files once each (`PMF`), a verification error and zero model calls. |
 
-## First migration boundary
+## Original migration boundary at RC7
 
 Start with an explicitly addressed navigation request that Chrome can
 report as unmatched **before any action**. Let Python choose the next step
@@ -98,8 +156,12 @@ priority. If the page changes during the first call, Iris keeps the local
 miss message instead of asking a follow-up. Say
 “Iris, I mean the second” to narrow the request, or Cancel or Back to
 stop. The prefix distinguishes an answer from unrelated speech. A late
-addressed answer stays local. While the prompt owns speech, other words
-close it without dictation or a model call.
+addressed answer stays local. While waiting for an answer, silence and
+ignored fillers leave the fixed deadline running. Other unrelated replies
+close the prompt without dictation or a model call. Once Chrome starts
+processing the answer, the page prompt is consumed. Empty recognition or
+a filler during the second call clears the worker prompt and asks the user
+to repeat the request. Chrome discards the late result.
 
 Chrome checks the original tab, document, focus, pane and visible controls
 before sending the original command, a short answer and filtered rows,

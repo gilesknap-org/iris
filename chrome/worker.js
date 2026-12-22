@@ -328,7 +328,7 @@ function toggle() {
       const start = editor;
       editor = null;
       const paused = pending;
-      const resume = interaction && paused && start && (filler || (unmatched && transcript === ""));
+      const resume = interaction && paused && start && (filler || interaction.noise);
       if (!resume) interruptSend("speech detected");
       // Recognition can finish before Chrome returns the insertion result.
       // Wait for it to establish both eligibility and continuation ownership.
@@ -351,10 +351,16 @@ function toggle() {
         status("ON", "Listening");
         return log?.finish("cancelled", "Draft kept. " + (reason || paused.stopped));
       }
-      if (filler || (!interaction && awake === undefined && !ready)) {
+      const menu = choosing || dialogue;
+      if (filler || (interaction?.noise && menu?.followup) ||
+          (!interaction && awake === undefined && !ready)) {
         // Restore any paused choice deadline.
         if (choosing && choosing === dialogue && !choosing.followup) offerDialogue(choosing);
         teaching = choosing = answering = null;
+        if (menu?.processing) {
+          if (menu === dialogue) clearDialogue();
+          return feedback("?", "Clarification interrupted. Repeat the request", { active, target: menu.target });
+        }
         if (!interaction)
           return status("?", "Restart the microphone and repeat the request");
         return status("ON", "Listening");
@@ -380,7 +386,6 @@ function toggle() {
           return answerConfirmation(interaction.confirm);
         }
       }
-      const menu = choosing || dialogue;
       choosing = null;
       const fromStandby = standby;
       standby = awake === false;
@@ -1056,6 +1061,8 @@ async function clarifyDestination(menu, destination, context, log) {
     if (!context.active() || !frame?.result) throw Error();
     return frame.result;
   }
+  // Resume consumes the page prompt. New speech supersedes this attempt.
+  menu.processing = true;
   const { rows } = await inspect(["resume", "", destination]);
   if (!rows || dialogue !== menu) throw Error();
   if (log) {
