@@ -111,10 +111,42 @@ class Fixture:
             print(json.dumps(data), file=calls)
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
-        if isinstance(command, dict):
-            self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
+        choices = {}
+        if isinstance(command, dict) and "commands" in command:
+            choices = command["commands"]
+            command = command["request"].removeprefix("Iris ")
+        selected = {
+            "display files": "open files", "take me to files": "open files",
+            "could you display files": "open files", "would you bring files into view": "open files",
+            "could you open files": "open files", "will you show files": "open files",
+            "go up a page": "scroll up", "jump down a page": "scroll down",
+            "could you scroll up page": "scroll up", "go forward one tab": "next tab",
+            "display forecast": "open forecast", "view forecast": "open forecast",
+            "bring the forecast into view": "open forecast",
+            "tab forward": "next tab", "tab back": "previous tab",
+            "scroll the page down": "scroll down", "scroll up page": "scroll up",
+            "scroll the page up": "scroll up",
+        }.get(command) if choices else None
+        if isinstance(command, dict) and "steps" in command:
+            steps = command["steps"]
+            self.reply = (["review", "", ""] if steps and steps[-1][0] not in ("pane", "chooser")
+                          else ["ask", "", "Which view next?"])
+        elif selected in choices.values():
+            key = next(key for key, name in choices.items() if name == selected)
+            self.reply = ["command", key, ""]
+        elif command == "display files" and ids:
+            key, = [k for k in ids if data["rows"][k]["label"] == "Files"]
+            self.reply = ["open", key, ""]
+        elif isinstance(command, str) and command.endswith("the currently snoozed thread"):
+            matches = [k for k in ids if "snoozed" in data["rows"][k]["label"].lower()]
+            self.reply = (["open", matches[0], ""] if len(matches) == 1
+                          else ["clarify", ",".join(matches), "Which thread?"])
+        elif isinstance(command, dict):
+            self.reply = (["open", ids[1], ""] if command["destination"] in ("the second", "left", "right", "right not left")
                           else ["clarify", "", "Which other one?"])
-        elif command == "toggle sidebar":
+        elif command in ("toggle right pain", "toggle my auxiliary workspace", "open the weather instruments"):
+            self.reply = ["open", ids[-1], ""]
+        elif command in ("toggle sidebar", "toggle my workspace"):
             self.reply = ["clarify", "", "Which sidebar?"]
         elif command in ("click the special item", "open the special item"):
             self.reply = ["clarify", "", "Which item?"]
@@ -165,34 +197,8 @@ haiku.native()
     # Exercise upgrade registration without changing the installed checkout.
     cache = profile / ".cache/iris"
     (cache / "speech/bin").mkdir(parents=True)
-    # Always intercept the navigation host's independent wording call, even
-    # when the page model is enabled or the developer has real credentials.
     python = cache / "speech/bin/python"
-    python.write_text("""#!/usr/bin/python3
-import runpy, sys
-from pathlib import Path
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
-import haiku
-
-def suggest(rows, requests, *, prompt, report):
-    with (Path.home() / "wording").open("a") as log:
-        print(*requests, file=log)
-    assert rows is None and not report
-    if prompt.startswith("Does the spoken"):
-        if requests == ["take me to <destination>"]:
-            return [["match", "open another destination", ""]]
-        command = {"view <destination>": "open <destination>", "tab forward": "next tab",
-                   "tab back": "previous tab", "scroll the page down": "scroll down",
-                   "scroll the page up": "scroll up"}.get(requests[0])
-        assert command and command in prompt
-        return [["match", command, ""]]
-    assert "display <destination>" in prompt
-    return [["show <destination>", "display <destination>", "open something else"]]
-
-haiku.interpret = suggest
-runpy.run_path(sys.argv[1], run_name="__main__")
-""")
-    python.chmod(0o700)
+    python.symlink_to("/usr/bin/python3")
     (cache / "models").mkdir()
     (cache / "models/tokens.txt").touch()
     subprocess.run([ROOT / "install"], env=dict(os.environ, HOME=str(profile)), check=True)
@@ -698,7 +704,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
 
     if navigation:
         db = keys.parents[1] / ".local/share/iris/navigation.db"
-        wording = keys.parents[1] / "wording"
         aliases = db.with_name("vocabulary.db")
         worker.evaluate("toggle()")
         feed(bytes(4096))
@@ -763,12 +768,55 @@ def run(ctx, audio, haiku, keys, navigation=None):
                   onclick="this.ariaSelected=true;document.title+='T'">Forecast</button>
               </footer>""")
 
+        def local_alias():
+            weather("Local wording")
+            page.evaluate("""() => {
+                // Unaddressed “show” is dictation when an editor is available.
+                document.querySelector("main").remove();
+                const drawer = document.querySelector("button");
+                drawer.focus();
+                drawer.onmousedown = drawer.onclick;
+                drawer.onclick = null;
+                document.body.insertAdjacentHTML("beforeend", '<button aria-expanded="true" aria-controls="other">Toggle left panel</button><aside id="other"></aside>');
+                tools.insertAdjacentHTML("beforeend", `<button role="tab" aria-selected="false"
+                  onclick="this.ariaSelected=true;document.title+='R'">Radar</button>`);
+            }""")
+
         def popup(text):
-            page.locator('[role=alert][aria-label*="' + text + '"]').wait_for(timeout=3000)
+            wait(lambda: worker.evaluate("""async text => {
+                if (!learning) return false;
+                const [frame] = await chrome.scripting.executeScript({
+                  target: learning.target, func: text => {
+                    const host = globalThis.irisPage?.learning?.host;
+                    return host && chrome.dom.openOrClosedShadowRoot(host).textContent.includes(text);
+                  }, args: [text],
+                });
+                return frame?.result;
+            }""", text), text)
+
+        def learning_layout(button):
+            return worker.evaluate("""async word => {
+              const [tab] = await chrome.tabs.query({active:true});
+              const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},func:word=>{
+                const root = chrome.dom.openOrClosedShadowRoot(irisPage.learning.host);
+                const [body, actions, hint] = root.children;
+                const r = hint.getBoundingClientRect();
+                const b = [...actions.children].find(el => el.textContent === word).getBoundingClientRect();
+                return {point:[b.x+b.width/2, b.y+b.height/2], message:body.innerText, hint:hint.innerText,
+                  fits:r.bottom <= innerHeight && r.right <= innerWidth && body.clientHeight >= 24 &&
+                    r.top - actions.getBoundingClientRect().bottom >= 24 &&
+                    getComputedStyle(hint).borderTopWidth === "1px" &&
+                    getComputedStyle(body.firstElementChild).color === "rgb(255, 207, 112)"};
+              },args:[word]});
+              return frame.result;
+            }""", button)
 
         def demonstrate(mouse=False):
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
+            invitation = learning_layout("Cancel")
+            assert invitation["fits"] and invitation["message"].startswith("Waiting")
+            assert "Say Cancel" in invitation["hint"]
             page.locator("#toggle").click()
             page.locator("#pick").click()
             if mouse:
@@ -777,13 +825,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 page.get_by_text("Other").focus()
                 page.keyboard.press("ArrowDown")
                 page.keyboard.press("Enter")
-            popup("Remember how")
+            popup("Remember “")
+            review = learning_layout("Yes")
+            assert review["fits"] and review["message"].startswith("Confirm")
+            assert "Say Yes or No within 12 seconds" in review["hint"]
 
         def answer_click(word):
             # The consent controls live in a closed shadow root.
-            box = page.locator("[role=alert]").bounding_box()
-            page.mouse.click(box["x"] + box["width"] - (42 if word == "No" else 110),
-                             box["y"] + box["height"] / 2)
+            page.mouse.click(*learning_layout(word)["point"])
             wait(lambda: worker.evaluate("!learning"), "dismissal")
 
         def press_menu(event):
@@ -797,9 +846,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
             press_menu(event)
             page.evaluate("""event => {
                 pick.onkeydown = e => {
-                    if (e.key === "Enter") {
+                    if (["Enter", " "].includes(e.key)) {
                         e.preventDefault();
                         pick["on" + event]();
+                    }
+                };
+                files.onkeydown = e => {
+                    if (e.key === " ") {
+                        e.preventDefault();
+                        showView();
                     }
                 };
             }""", event)
@@ -837,7 +892,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
           globalThis.wordingCalls = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
-            if (request.identify) {
+            if (request.commands && !globalThis.useHost) {
               globalThis.assistBadge = await chrome.action.getBadgeText({});
               if (globalThis.failIdentify) throw Error("Host disconnected");
               if (globalThis.moveFocus) {
@@ -850,7 +905,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 return reply;
               }
             }
-            if (request.lookupPhrase && !request.verified && !request.identify) {
+            if (request.lookupPhrase && !request.selected) {
               phraseLookups++;
               if (globalThis.holdPhrase) {
                 const result = await native(host, request);
@@ -858,14 +913,31 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 return result;
               }
             }
-            if (host.endsWith(".navigation") && request.learn) {
-              wordingCalls++;
-              if (globalThis.holdWording)
-                await new Promise(resolve => { globalThis.releaseWording = resolve; });
-              globalThis.wordingResult = native(host, request);
-              return wordingResult;
+            if (request.learn) wordingCalls++;
+            if (host.endsWith(".haiku") && !globalThis.useHost && (
+                (request.commands && !request.rows) || /the currently snoozed thread$/.test(request.command) ||
+                ["take me to files", "view forecast", "take me to forecast", "display files",
+                 "could you open files", "go up a page", "jump down a page", "could you scroll up page",
+                 "go forward one tab"].includes(request.command))) {
+              modelCalls++;
+              return native(host, request);
             }
             if (!host.endsWith(".haiku")) return native(host, request);
+            if (request.teaching) {
+              globalThis.lastTurn = request.teaching;
+              if (globalThis.holdReview && lastTurn.steps.at(-1)?.[0] === "tab") {
+                globalThis.holdReview = false;
+                await new Promise(resolve => { globalThis.releaseReview = resolve; });
+                return ["ask", "", "Stale response"];
+              }
+              if (globalThis.turnOutage) throw Error("Offline");
+              if (globalThis.visualTest && !lastTurn.followUp) return ["visual", "", ""];
+              if (globalThis.visualTest) {
+                globalThis.shared = !!request.image;
+                return ["ask", "", "Which view next?"];
+              }
+              return native(host, request);
+            }
             modelCalls++;
             if (request.question) return ["answer", "", "Ordinary question"];
             if (globalThis.useHost) {
@@ -880,25 +952,21 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
+            if (/^(?:bring up|could you (?:open|toggle|turn off|turn on)|hide|collapse) the ((left )?sidebar|filters)$/.test(request.command)) {
+              globalThis.panelRequest = request.command;
+              return ["open", ids[0], ""];
+            }
             if (request.command === "which shelf is available")
               return ["clarify", "", "Which shelf?"];
             if (request.command === "describe the right hand panel")
               return ["answer", "", "The panel shows a calendar."];
-            if (request.command === "open the available book")
+            if (/^(open|click|go to) the available book$/.test(request.command))
               return ["open", ids[1], ""];
             if (request.command === "open a working thread")
               return ["clarify", ids[0]+","+ids[2], "Which project?"];
             if (request.command === "open the thread waiting for me")
               return ["open", ids[1], ""];
             return ["clarify", "", "Missing destination"];
-          };
-          globalThis.readings = [];
-          globalThis.voices = [{voiceName:"remote", remote:true, lang:"en", eventTypes:["end"]}];
-          chrome.tts.getVoices = async () => voices;
-          chrome.tts.isSpeaking = async () => !!globalThis.busy;
-          chrome.tts.speak = async (text, options) => {
-            readings.push([text, options.voiceName]);
-            globalThis.finishPrompt = () => options.onEvent({type:"end"});
           };
         }""")
         def editor_dispatch(editor):
@@ -917,6 +985,324 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert before == (page.title(), worker.evaluate("modelCalls"))
             field.evaluate("el => el.remove()")
 
+        if navigation in ("correct", "corrected"):
+            unaddressed = ("click the available book", "go to the available book")
+
+            def catalog_for_correction():
+                page.goto("https://catalog.test/")
+                page.evaluate("""() => {
+                    document.body.insertAdjacentHTML("beforeend", `
+                      <textarea>Notes</textarea><div role="tablist">
+                      <button role="tab" aria-selected="false"
+                        onclick="this.ariaSelected=true">Loans</button></div>`);
+                }""")
+
+            weather()
+            page.evaluate("""() => {
+                tools.insertAdjacentHTML("beforeend", `<button role="tab" aria-selected="false"
+                  onclick="this.ariaSelected=true;document.title+='R'">Radar</button>`);
+                document.querySelector("button").onclick = function() {
+                    tools.hidden = !tools.hidden;
+                    this.ariaExpanded = !tools.hidden;
+                    document.title += tools.hidden ? "C" : "D";
+                };
+                document.body.insertAdjacentHTML("beforeend", "<textarea>Unsent draft</textarea>");
+            }""")
+            field = page.locator("textarea")
+            field.focus()
+            if navigation == "corrected":
+                phrase("Iris display forecast")
+                assert page.title() == "DR" and field.input_value() == "Unsent draft"
+                assert worker.evaluate("modelCalls === 0 && wordingCalls === 0")
+                phrase("", "?")
+                phrase("Iris that was wrong", "?")
+                phrase("cancel")
+                assert "saved route is unchanged" in worker.evaluate("chrome.action.getTitle({})")
+                worker.evaluate("recording = crypto.randomUUID()")
+                phrase("Iris I mean radar", "?")
+                assert worker.evaluate("""async () => {
+                    recording = null;
+                    await writes;
+                    const {events = []} = await chrome.storage.local.get("events");
+                    return !events.some(event => event.heard?.toLowerCase().includes("i mean radar"));
+                }""")
+                assert field.input_value() == "Unsent draft" and page.title() == "DR"
+                # An unrelated tab must never inherit the open drawer.
+                page.evaluate("""() => document.body.insertAdjacentHTML("beforeend",
+                  '<div role="tablist"><button role="tab" aria-selected="false" onclick="this.ariaSelected=true">Calendar</button></div>')""")
+                phrase("Iris display forecast")
+                phrase("Iris that was wrong", "?")
+                page.get_by_text("Calendar", exact=True).click()
+                popup("Replace “display forecast” on this site with “open calendar”?")
+                assert worker.evaluate("lastTurn.steps") == [["tab", "tab", "calendar"]]
+                phrase("cancel")
+                assert page.title() == "DR"
+                # A failed intermediate step keeps the reviewed mapping available
+                # for explicit reteaching without retrying the ineffective click.
+                weather()
+                page.evaluate("""() => {
+                    document.querySelector("button").onclick = () => document.title += 'X';
+                }""")
+                phrase("Iris display forecast", "?")
+                assert "that was wrong" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("Iris that was wrong", "?")
+                popup("I understood")
+                phrase("the radar view")
+                popup("Which view next?")
+                phrase("cancel")
+                assert page.title() == "X", page.title()
+                for kind in ("checkbox", "password"):
+                    catalog_for_correction()
+                    page.evaluate("""kind => {
+                        const input = document.createElement("input");
+                        input.type = kind;
+                        document.body.append(input);
+                        input.focus();
+                    }""", kind)
+                    phrase("Iris open the available book")
+                    assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                    assert not page.title() and worker.evaluate("modelCalls === 0")
+                    phrase("Iris that was wrong", "?")
+                    assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+
+                catalog_for_correction()
+                tab = page.get_by_role("tab")
+                tab.evaluate("el => el.textContent = 'Archives'")
+                for answer in ("no", "yes"):
+                    tab.evaluate("el => el.ariaSelected = false")
+                    phrase("Iris open the available book", "?")
+                    assert "that was wrong" in worker.evaluate("chrome.action.getTitle({})")
+                    phrase("Iris that was wrong", "?")
+                    popup("I understood")
+                    assert tab.get_attribute("aria-selected") == "false"
+                    tab.click()
+                    popup("Replace “open the available book” on this site with “open archives”?")
+                    phrase(answer)
+                tab.evaluate("el => el.ariaSelected = false")
+                phrase("Iris open the available book")
+                assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                assert not page.title() and worker.evaluate("modelCalls === 0")
+                for words in unaddressed:
+                    catalog_for_correction()
+                    field.focus()
+                    phrase(words)
+                    assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                    assert not page.title() and worker.evaluate("modelCalls === 0")
+                    assert field.input_value() == "Notes"
+                print("Corrected local replay passed")
+                return
+
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("open forecast", "?")
+            page.locator("button").first.click()
+            page.get_by_text("Forecast", exact=True).click()
+            popup("Remember “")
+            phrase("yes")
+            assert not aliases.exists()
+            page.evaluate("""() => {
+                document.title = ""; tools.hidden = true;
+                document.querySelector("button").ariaExpanded = false;
+                tools.firstElementChild.ariaSelected = false;
+            }""")
+            field.focus()
+            field.fill("draft fragment")
+            draft = field.input_value()
+            phrase("Iris display forecast")
+            assert page.title() == "DT"
+            phrase("Iris that was wrong", "?")
+            assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == "DT"
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+                conn.execute("INSERT INTO aliases VALUES ('show forecast','open forecast','forecast',0)")
+            # A real close is restoration, not a recorded step or cancellation.
+            popup("I removed that wording")
+            page.get_by_text("Show tools drawer", exact=True).click()
+            assert page.title() == "DTC" and worker.evaluate("!!learning")
+            worker.evaluate("globalThis.turnOutage = true")
+            phrase("the radar view")
+            popup("Say Retry or Cancel")
+            worker.evaluate("turnOutage = false")
+            phrase("retry")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.goal") == "display forecast"
+            assert page.title() == "DTC"
+            page.get_by_text("Show tools drawer", exact=True).click()
+            page.get_by_text("Radar", exact=True).click()
+            popup("Replace “display forecast” on this site with “open radar”?")
+            assert page.title() == "DTCDR"
+            assert worker.evaluate("lastTurn.steps.map(step => step[0])") == ["pane", "tab"]
+            phrase("yes")
+            assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
+            assert field.input_value() == draft and not keys.exists()
+            assert worker.evaluate("wordingCalls === 0")
+            with sqlite3.connect(db) as conn:
+                assert conn.execute("SELECT command FROM routes").fetchall() == [("open forecast",)]
+                assert "draft" not in str(conn.execute("SELECT * FROM corrections").fetchall())
+
+            # Neither an expired command nor stale alias evidence can remove
+            # a newer binding. The direct demonstration remains available.
+            phrase("Iris show forecast")
+            worker.evaluate("globalThis.realNow = Date.now; Date.now = () => realNow() + 31000")
+            phrase("Iris that was wrong", "?")
+            worker.evaluate("Date.now = realNow")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris show forecast")
+            with sqlite3.connect(aliases) as conn:
+                conn.execute("UPDATE aliases SET command='open radar' WHERE phrase='show forecast'")
+            phrase("Iris that was wrong", "?")
+            assert "Nothing changed" in worker.evaluate("chrome.action.getTitle({})")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases").fetchall() == [("open radar",)]
+            assert not worker.evaluate("dialogue || learning")
+
+            # A click with failed verification is still an interpretation.
+            # No automatic deletion, replay or change to the underlying route.
+            with sqlite3.connect(aliases) as conn:
+                conn.execute("UPDATE aliases SET command='open forecast' WHERE phrase='show forecast'")
+            weather()
+            page.evaluate("""() => {
+                document.querySelector("button").onclick = () => document.title += 'X';
+            }""")
+            phrase("Iris show forecast", "?")
+            assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases").fetchall() == [("open forecast",)]
+            phrase("Iris that was wrong", "?")
+            assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("cancel")
+            assert page.title() == "X"
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+            weather()
+            phrase("open forecast")
+            assert page.title() == "DT"
+
+            # Learn a tab paraphrase, then use it at the end of the tab strip.
+            other = ctx.pages[1]
+            other.goto("https://catalog.test/")
+            page.bring_to_front()
+            phrase("Iris tab forward")
+            other.locator("article button").first.focus()
+            phrase("Iris tab forward", "?")
+            assert "No adjacent tab" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris that was wrong", "?")
+            title = worker.evaluate("chrome.action.getTitle({})")
+            assert "next tab" in title, title
+            phrase("cancel")
+            assert other.evaluate("document.hasFocus()")
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+
+            # Optional correction misses use ordinary navigation's current
+            # document, even when the speech-onset capture is now obsolete.
+            page.bring_to_front()
+            page.goto("https://catalog.test/")
+            for change in ("reload", "switch"):
+                begin_speech()
+                if change == "reload":
+                    page.reload()
+                else:
+                    other.bring_to_front()
+                phrase("finish:Iris click view details", "?")
+                assert "Which one?" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("cancel")
+                assert not page.title() and not other.title()
+            page.bring_to_front()
+
+            # Reload during the optional lookup itself. A miss must not pin
+            # the old document or associate its scope with the new action.
+            page.locator("article button").first.focus()
+            worker.evaluate("""() => {
+                const native = chrome.runtime.sendNativeMessage;
+                chrome.runtime.sendNativeMessage = async (host, request) => {
+                    if (request.lookupPhrase) {
+                        const reply = await native(host, request);
+                        await new Promise(resolve => { globalThis.resumeLookup = resolve; });
+                        return reply;
+                    }
+                    if (request.command === "click the available book") {
+                        chrome.runtime.sendNativeMessage = native;
+                        return native(host, {...request, command: "open the available book"});
+                    }
+                    return native(host, request);
+                };
+            }""")
+            phrase("Iris click the available book", "MIC")
+            wait(lambda: worker.evaluate("!!globalThis.resumeLookup"), "optional lookup")
+            page.reload()
+            worker.evaluate("resumeLookup()")
+            badge("OK")
+            assert page.title() == "B"
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+
+            # A suggested control navigates this tab to a different document.
+            # Recovery must not echo the command or start teaching there.
+            for url in ("https://catalog.test/details", "https://museum.test/"):
+                catalog_for_correction()
+                page.evaluate("""url => {
+                    document.querySelectorAll("article button")[1].onclick = () => location.assign(url);
+                }""", url)
+                phrase("Iris open the available book")
+                page.wait_for_url(url)
+                phrase("Iris that was wrong", "?")
+                title = worker.evaluate("chrome.action.getTitle({})")
+                assert "can’t learn a replacement" in title and "available book" not in title, title
+                assert not worker.evaluate("dialogue || learning")
+                assert "available book" not in page.locator("body").inner_text().lower()
+
+            for reply in ("cancel", "no", "expire", "decline", "accept"):
+                catalog_for_correction()
+                field.focus()
+                phrase("Iris open the available book")
+                title = page.title()
+                assert title.endswith("B")
+                phrase("Iris that was wrong", "?")
+                assert "suggested control" in worker.evaluate("chrome.action.getTitle({})")
+                popup("I understood")
+                if reply == "expire":
+                    page.get_by_role("tab").click()
+                    popup("Replace “")
+                    for _ in range(3):
+                        page.wait_for_timeout(3500)
+                        feed(bytes(1024))
+                    page.locator('[role=region][aria-label="Teach Iris"]').wait_for(state="detached", timeout=15000)
+                elif reply in ("decline", "accept"):
+                    page.get_by_text("Loans", exact=True).click()
+                    popup("Replace “open the available book” on this site with “open loans”?")
+                    with sqlite3.connect(db) as conn:
+                        assert conn.execute("SELECT command FROM corrections").fetchall() == [("display forecast",)]
+                    phrase("yes" if reply == "accept" else "no")
+                elif reply == "no":
+                    phrase("no")
+                    popup("Which view next?")
+                    assert worker.evaluate("lastTurn.turns.at(-1).user") == "no"
+                    phrase("cancel")
+                else:
+                    phrase(reply)
+                assert page.title() == title and field.input_value() == "Notes"
+                assert worker.evaluate("!learning && !dialogue")
+            # Once dispatch selects navigation, a wake word is optional.
+            # Only the correction request needs the wake word.
+            for words in unaddressed:
+                catalog_for_correction()
+                field.focus()
+                before = worker.evaluate("modelCalls")
+                phrase(words)
+                assert page.title() == "B" and worker.evaluate("modelCalls") == before + 1
+                phrase("Iris that was wrong", "?")
+                assert "suggested control" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("the loans view")
+                popup("Which view next?")
+                page.get_by_text("Loans", exact=True).click()
+                popup(f"Replace “{words}” on this site with “open loans”?")
+                phrase("yes")
+                assert field.input_value() == "Notes" and worker.evaluate("modelCalls") == before + 1
+            print("Correction passed")
+            return
+
         if navigation == "clarify":
             worker.evaluate("globalThis.useHost=true")
             calls = keys.with_name("offline.py.calls")
@@ -929,6 +1315,31 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris toggle sidebar", "?")
             assert "toggle left sidebar" in worker.evaluate("chrome.action.getTitle({})")
             assert worker.evaluate("!dialogue && modelCalls === 1") and not page.title()
+
+            # The model proposes the same right control after each answer.
+            for side, expected in [("left", "?"), ("right not left", "?"), ("right", "OK")]:
+                phrase("Iris toggle my workspace", "?")
+                assert worker.evaluate("dialogue?.followup")
+                phrase("Iris I mean " + side, expected)
+                assert page.title() == ("R" if side == "right" else "")
+
+            for layout, request, exact in [
+                ('<button aria-pressed="false" onclick="document.title+=\'R\'">Toggle right panel</button>',
+                 "toggle right pain", "toggle right panel"),
+                ('<nav><button aria-expanded="false" onclick="document.title+=\'R\'">Toggle tools drawer</button></nav>',
+                 "toggle my auxiliary workspace", "toggle tools drawer"),
+                ('<header><button aria-pressed="false" onclick="document.title+=\'R\'">Toggle tools drawer</button></header>',
+                 "open the weather instruments", "open tools drawer"),
+            ]:
+                page.set_content("<textarea>fictional draft</textarea>" + layout)
+                page.locator("textarea").focus()
+                before = worker.evaluate("modelCalls")
+                phrase("Iris " + exact)
+                assert page.title() == "R" and worker.evaluate("modelCalls") == before
+                phrase("Iris " + request)
+                assert page.title() == "RR" and worker.evaluate("modelCalls") == before + 1
+                assert page.evaluate("document.activeElement.value") == "fictional draft"
+                assert "fictional draft" not in calls.read_text() and not db.exists()
 
             page.goto("https://catalog.test/")
             worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
@@ -944,6 +1355,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             def ask():
                 phrase("Iris click the special item", "?")
                 page.get_by_role("status").filter(has_text="Which item?").wait_for(timeout=3000)
+                reply = page.get_by_role("status").inner_text()
+                assert "Waiting for your answer" in reply
+                assert reply.endswith("Say “Iris, I mean …” or Cancel within 20 seconds.")
                 assert worker.evaluate("dialogue?.followup")
 
             for url, expected in [("https://fiction.test/", "2"), ("https://catalog.test/", "B")]:
@@ -954,9 +1368,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
                   field.focus();
                 }""")
                 before = worker.evaluate("modelCalls")
+                phrase("Iris off", "ZZ")
+                for wake in ("Iris on", "Iris, ON!"):
+                    phrase(wake, "ON")
+                    assert worker.evaluate("captureEditor()")["mode"] == "editable"
+                    assert worker.evaluate("modelCalls") == before
+                    phrase("mic check")
                 ask()
                 deadline = worker.evaluate("dialogue.expires")
-                for noise in ("", "um"):
+                for noise in ("", "um", "Iris on"):
                     phrase(noise, "ON")
                     assert worker.evaluate("dialogue?.expires") == deadline
                 assert worker.evaluate("modelCalls") == before + 1
@@ -1021,6 +1441,118 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris click the special item", "?")
             assert not worker.evaluate("dialogue")
             assert "Reveal it manually" in worker.evaluate("chrome.action.getTitle({})")
+            # Exercise the real injected notice and response routing on a plain form.
+            page.set_content("<form><textarea>Draft</textarea></form>")
+            page.locator("textarea").focus()
+            page.set_viewport_size({"width": 640, "height": 640})
+            worker.evaluate("chrome.tabs.setZoom(2)")
+            wait(lambda: page.evaluate("innerWidth <= 320"), "200% zoom")
+            box = page.get_by_role("status")
+
+            def notice(text, badge="OK", answer=False):
+                worker.evaluate("""([text,badge,answer]) => feedback(badge,text,
+                    answer ? {answer, responseId:crypto.randomUUID()} : {})""",
+                    [text, badge, answer])
+
+            def footer():
+                return box.evaluate("""box => {
+                  const body = box.firstElementChild, hint = box.lastElementChild;
+                  const r = hint.getBoundingClientRect();
+                  return [r.top, r.bottom <= innerHeight && r.right <= innerWidth &&
+                    r.top - body.getBoundingClientRect().bottom >= 24 &&
+                    getComputedStyle(hint).borderTopWidth === "1px" &&
+                    body.clientHeight >= 24 && body.scrollWidth <= body.clientWidth &&
+                    hint.scrollWidth <= hint.clientWidth];
+                }""")
+
+            notice("Focus moved. Say Cancel all, then confirm.", "?")
+            assert "Error · Focus moved." in box.inner_text()
+            assert "Say Cancel all, then confirm." in box.inner_text()
+            assert "resume dictation" not in box.inner_text()
+            assert worker.evaluate("captureEditor()")["mode"] == "editable"
+            notice("Saved")
+            assert "Success · Saved" in box.inner_text()
+            for name in ("St. Louis", "Mt. Everest", "Smith vs. Jones", "Lee Jr. spoke", "Lee Sr. spoke"):
+                notice(name + " today. More details.", answer=True)
+                assert "Answer · " + name + " today." in box.inner_text()
+            notice("1. Alpha\n2. Beta", answer=True)
+            assert "Answer\n1. Alpha\n2. Beta" in box.inner_text()
+            notice("Short reply", answer=True)
+            assert "Answer · Short reply" in box.inner_text()
+            assert box.inner_text().endswith("Say Cancel to resume dictation.") and footer()[1]
+            phrase("cancel")
+            assert worker.evaluate("captureEditor()")["mode"] == "editable"
+            notice("Dr. Smith met J. K. Rowling.\n\n" + "More detail about this item. " * 16, answer=True)
+            prose = box.evaluate("el => el.firstElementChild.innerText")
+            assert "Dr. Smith met J. K. Rowling.\n\nMore detail" in prose
+            assert 2 <= prose.count("\n\n") <= 4
+            assert "Say Scroll down" in box.inner_text()
+            top, fits = footer()
+            assert fits
+            phrase("scroll down")
+            assert box.evaluate("el => el.firstElementChild.scrollTop > 0")
+            assert footer() == [top, True]
+            phrase("ordinary prose")
+            assert page.locator("textarea").input_value() == "Draft"
+            phrase("back")
+            phrase("cancel all")
+            assert worker.evaluate("""async () => {
+              const [tab] = await chrome.tabs.query({active:true});
+              const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                const root = chrome.dom.openOrClosedShadowRoot(irisPrompt.host);
+                const [heading, actions, hint] = root.children;
+                const r = hint.getBoundingClientRect();
+                return heading.innerText.startsWith("Confirm ·") && heading.clientHeight >= 24 &&
+                  hint.innerText.includes("Say Yes or No") && r.bottom <= innerHeight &&
+                  r.top - actions.getBoundingClientRect().bottom >= 24;
+              }});
+              return frame.result;
+            }""")
+            phrase("no")
+            page.mouse.move(1, 1)
+            notice("Temporary reply", answer=True)
+            # Keep the synthetic microphone alive through the response timeout.
+            for _ in range(3):
+                page.wait_for_timeout(3500)
+                feed(bytes(1024))
+            box.wait_for(state="detached", timeout=5000)
+            assert worker.evaluate("captureEditor()")["mode"] == "editable"
+            assert page.locator("textarea").input_value() == "Draft"
+            page.set_content("<main>" + "".join(
+                f"<article>Library shelf {i} <button>View details</button></article>"
+                for i in range(8)
+            ) + "</main><textarea>Draft</textarea>")
+            page.locator("textarea").focus()
+            phrase("click view details", "?")
+            assert "Waiting · Which one?" in box.inner_text()
+            assert box.inner_text().endswith("Say a number or Back.") and footer()[1]
+            assert "Say Scroll down" in box.inner_text()
+            phrase("scroll down")
+            assert box.evaluate("el => el.firstElementChild.scrollTop > 0")
+            phrase("back")
+            phrase("Iris show button list")
+            assert "Waiting · Choose one." in box.inner_text() and footer()[1]
+            assert box.evaluate("el => el.firstElementChild.scrollHeight > el.firstElementChild.clientHeight")
+            assert "Say Scroll" not in box.inner_text()
+            phrase("cancel")
+            assert page.locator("textarea").input_value() == "Draft"
+            page.set_content("""
+                <textarea>Draft</textarea>
+                <button aria-pressed="false">Toggle left sidebar</button>
+                <button aria-pressed="false">Toggle right sidebar</button>
+            """)
+            page.locator("textarea").focus()
+            for words, title, hint in [
+                ("Iris toggle sidebar", "Which pane?", "Say one of the commands above."),
+                ("open a new tab for the library", "Repeat the full command.", "Say “open a new browser tab”"),
+            ]:
+                phrase(words, "?")
+                box.filter(has_text=title).wait_for(timeout=2000)
+                assert "More detail needed · " + title in box.inner_text()
+                assert hint in box.evaluate("el => el.lastElementChild.innerText") and footer()[1]
+                assert "Cancel" not in box.inner_text()
+                assert worker.evaluate("captureEditor()")["mode"] == "editable"
+            assert page.locator("textarea").input_value() == "Draft"
             print("Clarification passed")
             return
 
@@ -1089,8 +1621,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.goto("https://museum.test/")
             page.set_content('<article><input type=password value="fictional-secret"></article>')
             phrase("Iris open the available book", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             requests = [json.loads(line) for line in calls.read_text().splitlines()]
+            for data in requests:
+                command, = data["requests"]
+                if isinstance(command, str):
+                    continue
+                assert set(command["commands"].values()) == {"next tab", "previous tab", "scroll up", "scroll down"}
+                data["requests"] = [command["request"]]
             assert requests == [
                 {"rows": {}, "application": "Library", "requests": ["click the available book"]},
                 {"rows": {}, "requests": ["open the available book"]},
@@ -1117,7 +1655,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             for words in ("Iris click loans", "Iris click my password", "Iris open maps"):
                 phrase(words, "?")
             assert page.title() == "P" and worker.evaluate("modelCalls === 7")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             phrase("cancel")
             assert not db.exists()
 
@@ -1137,21 +1675,36 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert worker.evaluate("routeDecision") == decision
 
             page.set_content('<main tabindex="-1"></main>')
-            pending_route("open files", "teach")
+            pending_route("open files", "stop")
             ctx.pages[1].bring_to_front()
             resume("Tab closed or switched")
             page.bring_to_front()
-            pending_route("open files", "teach")
+            pending_route("open files", "stop")
             page.locator("main").focus()
             resume("Focus changed")
             pending_route("click files", "stop")
             page.evaluate("history.pushState({}, '', '#changed')")
             resume("Address changed")
-            pending_route("open files", "teach")
+            pending_route("open files", "stop")
             page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<div role="dialog">Options</div>')""")
             resume("Active pane changed")
             assert len(calls.read_text().splitlines()) == 2
             worker.evaluate("useHost=false")
+            layout(app="Automatic")
+            page.locator("#toggle").evaluate("""button => {
+                button.setAttribute("aria-controls", "pane");
+                button.setAttribute("aria-description", "Files");
+            }""")
+            phrase("open files", "?")
+            popup("I don’t know how to do that yet")
+            assert page.title() == "P"
+            page.locator("#pick").click()
+            page.locator("#files").click()
+            popup("Remember “")
+            assert page.title() == "PMF"
+            assert worker.evaluate("lastTurn.steps.map(step => step[0])") == ["pane", "chooser", "menu"]
+            phrase("cancel")
+            assert not db.exists()
             layout(app="Upgrade")
             registration = keys.parents[1] / "NativeMessagingHosts/org.gilesknap.iris.navigation.json"
             missing = registration.rename(registration.with_suffix(".missing"))
@@ -1222,9 +1775,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             pending_request()
             weather("Replacement")
             resume("Original page unavailable")
-            assert not page.title() and not page.locator("[role=alert]").count()
+            assert not page.title() and not page.locator('[role=region][aria-label="Teach Iris"]').count()
             phrase("open forecast", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             page.locator("main").click()
             page.get_by_role("status").filter(has_text="Click did not match").wait_for(timeout=3000)
             assert "repeat the request" in worker.evaluate("chrome.action.getTitle({})")
@@ -1236,44 +1789,186 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open a working thread", "?")
             assert worker.evaluate("modelCalls") == calls + 1
             assert not page.title() and not db.exists()
-            popup("Check CLAUDE_API_KEY")
-            assert "CLAUDE_API_KEY" in worker.evaluate("chrome.action.getTitle({})")
-            phrase("cancel")
+            assert not worker.evaluate("learning")
+            assert "Haiku configuration" in worker.evaluate("chrome.action.getTitle({})")
             worker.evaluate('outage=""')
             layout(app="Learning")
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             calls = worker.evaluate("modelCalls")
-            phrase("Iris respond with a short greeting", "?")
-            wait(lambda: worker.evaluate("!learning"), "dismiss learning without a model request")
+            phrase("Iris respond with a short greeting")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.turns.at(-1).user") == "Iris respond with a short greeting"
             assert worker.evaluate("modelCalls") == calls
-            page.get_by_role("status").filter(has_text="Unexpected speech").wait_for(timeout=3000)
             assert page.locator("textarea").input_value() == "Unsent draft"
-            layout(app="Spoken")
-            worker.evaluate('voices.push({...voices[0], remote:false, voiceName:"local"})')
-            phrase("open files", "?")
-            wait(lambda: worker.evaluate("readings.length === 1"), "spoken invitation")
-            phrase("yes")
-            popup("Show me how")
-            worker.evaluate("finishPrompt()")
-            for button in ["#toggle", "#pick", "#files"]:
-                page.locator(button).click()
-            popup("Remember how")
-            wait(lambda: worker.evaluate("readings.length === 2"), "spoken review")
-            assert worker.evaluate(r"readings.every(([s,v])=>v==='local' && !/files|draft|yes|no\b/i.test(s))")
-            phrase("yes")
-            popup("Remember how")
-            worker.evaluate("finishPrompt();globalThis.busy=true")
-            phrase("no")
-            layout(app="Busy")
-            phrase("open files", "?")
+            worker.evaluate("globalThis.turnOutage = true")
+            phrase("the hidden view")
+            popup("Say Retry or Cancel")
+            worker.evaluate("turnOutage = false")
+            phrase("retry")
+            popup("Which view next?")
             phrase("cancel")
-            assert worker.evaluate("readings.length === 2")
-            worker.evaluate("busy=false;voices.pop()")
+            assert not db.exists()
+            # Exercise the real worker/isolated-world capture path with a blank
+            # synthetic image. A model request cannot grant either permission.
+            worker.evaluate("""async () => {
+                globalThis.visualTest = true;
+                globalThis.allowed = false;
+                captures = 0;
+                chrome.permissions.contains = async () => allowed;
+                const canvas = new OffscreenCanvas(1280, 720);
+                canvas.getContext("2d");
+                const blob = await canvas.convertToBlob();
+                const png = new Uint8Array(await blob.arrayBuffer()).toBase64();
+                chrome.tabs.captureVisibleTab = async () => {
+                  captures++;
+                  if (globalThis.redraw)
+                    await chrome.scripting.executeScript({
+                      target: learning.target, func: () => {
+                        const tab = document.querySelector('[role=tab]');
+                        tab.replaceWith(tab.cloneNode(true));
+                      },
+                    });
+                  if (globalThis.failCapture) throw Error("No capture");
+                  return "data:image/png;base64," + png;
+                };
+                await chrome.storage.local.set({teachingScreenshots:"on-demand"});
+            }""")
+            weather("Visual")
+            phrase("open forecast", "?")
+            phrase("look for the drawer")
+            popup("Which view next?")
+            assert worker.evaluate("!shared && !captures")
+            worker.evaluate("allowed = true")
+            page.get_by_text("Show tools drawer").click()
+            popup("Share once")
+            assert worker.evaluate("lastTurn.steps[0][0] === 'pane' && !captures")
+            page.mouse.click(*learning_layout("Skip")["point"])
+            popup("Which view next?")
+            assert worker.evaluate("!shared && !captures")
+            phrase("check the drawer")
+            popup("Share once")
+            phrase("begin:", "MIC")
+            popup("You can keep talking")
+            phrase("finish:no")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.followUp && !lastTurn.requestVisual && !shared && !captures")
+            assert worker.evaluate("lastTurn.turns.at(-1).user") == "check the drawer"
+            phrase("try the visible view")
+            popup("Share once")
+            page.mouse.click(*learning_layout("Share once")["point"])
+            popup("Which view next?")
+            assert worker.evaluate("shared && captures === 1")
+            worker.evaluate("globalThis.redraw = true")
+            phrase("look again")
+            popup("Share once")
+            page.mouse.click(*learning_layout("Share once")["point"])
+            popup("Which view next?")
+            assert worker.evaluate("!shared && captures === 2")
+            worker.evaluate("redraw=false; globalThis.failCapture=true; chrome.storage.local.set({teachingScreenshots:'always'})")
+            phrase("which one")
+            popup("Which view next?")
+            assert worker.evaluate("!shared && captures > 2")
+            phrase("cancel")
+            assert not db.exists() and page.title() == "D"
+            worker.evaluate("failCapture=false; chrome.storage.local.set({teachingScreenshots:'on-demand'})")
+            for choice in ("Share once", "Skip"):
+                layout(app="Consent " + choice)
+                page.evaluate("""() => {
+                    pick.removeAttribute("aria-controls");
+                    const open = pick.onclick;
+                    pick.onmousedown = () => {
+                        pick.setAttribute("aria-controls", "choices");
+                        open.call(pick);
+                    };
+                    pick.onclick = null;
+                    pick.onkeydown = e => {
+                        if (e.key === "Enter") {
+                            e.preventDefault();
+                            pick.onmousedown();
+                        }
+                    };
+                    document.addEventListener("pointerdown", e => {
+                        if (!choices.hidden && !choices.contains(e.target)) {
+                            choices.hidden = true;
+                            pick.ariaExpanded = false;
+                            pick.removeAttribute("aria-controls");
+                        }
+                    }, true);
+                }""")
+                worker.evaluate("visualTest = true")
+                phrase("open files", "?")
+                page.locator("#toggle").click()
+                page.locator("#pick").click()
+                popup("Share once")
+                page.mouse.click(*learning_layout(choice)["point"])
+                popup("Which view next?")
+                assert page.locator("#choices").is_hidden()
+                worker.evaluate("visualTest = false")
+                page.locator("#pick").focus()
+                page.keyboard.press("Enter")
+                page.locator("#files").click()
+                popup("Remember “")
+                assert worker.evaluate("lastTurn.steps.map(step => step[0])") == ["pane", "chooser", "menu"]
+                assert page.title() == "PMMF" and not db.exists()
+                phrase("cancel")
+            worker.evaluate("""() => {
+                visualTest = false;
+                chrome.tabs.captureVisibleTab = capture;
+                chrome.permissions.contains = contains;
+                return chrome.storage.local.remove("teachingScreenshots");
+            }""")
             layout(app="")
             page.locator("meta").first.evaluate("el=>el.remove()")
             phrase("open files")
             assert page.title() == "PMF" and not db.exists()
+            # Switch twice in the same document with focus outside and inside
+            # the composer. The menu offers whichever view is currently closed.
+            layout("open", app="")
+            phrase("Iris dictate here")
+            page.evaluate("""() => {
+                const view = strip.lastElementChild;
+                view.textContent = "Linked Items";
+                strip.firstElementChild.ariaLabel = "Close Linked Items";
+                files.onclick = () => {
+                    [view.textContent, files.textContent] = [files.textContent, view.textContent];
+                    strip.firstElementChild.ariaLabel = "Close " + view.textContent;
+                    showView();
+                    view.dispatchEvent(new Event("input", {bubbles: true}));
+                };
+                document.activeElement.blur();
+            }""")
+            for mode in ("preferred", "editable"):
+                if mode == "editable":
+                    page.locator("textarea").focus()
+                assert worker.evaluate("captureEditor()")["mode"] == mode
+                before = page.title()
+                phrase("open linked items")
+                assert page.title() == before
+                phrase("open files")
+                assert page.title() == before + "MF"
+                assert worker.evaluate("captureEditor()")["mode"] == mode
+                phrase("open linked items")
+                assert page.title() == before + "MFMF"
+                assert page.locator("#strip button").last.inner_text() == "Linked Items"
+
+            # A blocked chooser refuses before acting. A disabled destination
+            # after selection leaves a visible change that Iris cannot verify.
+            page.evaluate("pick.disabled = true")
+            before = page.title()
+            phrase("open files", "?")
+            assert "Navigation changed" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == before
+            page.evaluate("""() => {
+                pick.disabled = false;
+                files.addEventListener("click", () => strip.lastElementChild.disabled = true);
+            }""")
+            phrase("open files", "?")
+            assert "couldn’t verify that files opened" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == before + "MF"
+            assert page.locator("#strip button").last.inner_text() == "Files"
+            assert page.locator("textarea").input_value() == "Unsent draft"
+            phrase("Iris clear dictation target")
             weather("Observatory")
             phrase("open forecast")
             assert page.title() == "DT" and not db.exists()
@@ -1286,8 +1981,41 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     page.keyboard.press("Enter")
                 else:
                     page.get_by_role("tab").click()
-                popup("Remember how")
+                popup("Remember “")
                 phrase("no")
+            for index, sound in enumerate(["umm", "", "Iris on"]):
+                weather("Noise " + str(index))
+                phrase("open forecast", "?")
+                drawer = page.get_by_text("Show tools drawer")
+                drawer.evaluate("""el => {
+                  const open = el.onclick;
+                  el.onclick = () => setTimeout(() => open.call(el), 150);
+                }""")
+                drawer.focus()
+                page.keyboard.down("Space")
+                page.wait_for_timeout(300)
+                assert not page.title()
+                page.keyboard.up("Space")
+                popup("Which view next?")
+                assert ["tab", "tab", "forecast"] in worker.evaluate("lastTurn.controls")
+                worker.evaluate("globalThis.holdReview = true; globalThis.releaseReview = null")
+                page.get_by_role("tab").click()
+                wait(lambda: worker.evaluate("!!releaseReview"), "delayed teaching reply")
+                phrase(sound, "ON" if sound else "OK")
+                popup("Remember “")
+                worker.evaluate("releaseReview()")
+                popup("Remember “")
+                assert page.title() == "DT" and not db.exists()
+                phrase("cancel")
+            for cancel in ("Iris cancel", "never mind", "stop"):
+                weather("Cancellation")
+                phrase("open forecast", "?")
+                phrase("no")
+                popup("Which view next?")
+                assert worker.evaluate("lastTurn.turns.at(-1).user") == "no"
+                phrase(cancel)
+                wait(lambda: worker.evaluate("!learning"), "spoken cancellation")
+                assert not db.exists()
             layout(app="Keyboard")
             draft = page.locator("textarea")
             draft.evaluate("el => document.body.append(el)")
@@ -1295,7 +2023,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             for key in ["Shift+Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             phrase("no")
             assert draft.input_value() == "Unsent draft"
             layout(app="Decline")
@@ -1309,26 +2037,26 @@ def run(ctx, audio, haiku, keys, navigation=None):
             }""")
             demonstrate(mouse=True)
             page.wait_for_timeout(200)
-            popup("Remember how")
+            popup("Remember “")
             phrase("no")
             layout(app="Decline")
             phrase("open files", "?")
-            assert not page.locator("[role=alert]").count()
+            assert not page.locator('[role=region][aria-label="Teach Iris"]').count()
             layout(app="Timeout")
             demonstrate(mouse=True)
             started = page.evaluate("Date.now()")
             for _ in range(3):
                 page.wait_for_timeout(3500)
                 feed(bytes(1024))
-            page.locator("[role=alert]").wait_for(state="detached", timeout=15000)
-            page.get_by_role("status").filter(has_text="Review timed out").wait_for(timeout=3000)
+            page.locator('[role=region][aria-label="Teach Iris"]').wait_for(state="detached", timeout=15000)
+            page.get_by_role("status").filter(has_text="Teaching timed out").wait_for(timeout=3000)
             page.locator("textarea").focus()
             phrase(f"onset:{started}:press enter")
             assert not keys.exists() and not db.exists()
             layout(app="Cancel")
             phrase("open files", "?")
             phrase("cancel")
-            assert not page.locator("[role=alert]").count()
+            assert not page.locator('[role=region][aria-label="Teach Iris"]').count()
             phrase("open files", "?")
             page.evaluate("""() => {
                 const field = document.createElement('input');
@@ -1346,15 +2074,18 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             for button in ["#toggle", "#pick", "#files"]:
                 page.locator(button).click()
-            phrase("done")
-            popup("Remember how")
+            popup("Remember “")
             for sound in ("Mm.", "umm", "Ah!", "Hmm?"):
                 phrase(sound, "ON")
-                popup("Remember how")
+                popup("Remember “")
                 assert worker.evaluate("!!learning")
             phrase("dictate yes", "?")
             assert not db.exists()
             layout(app="Dismiss")
+            original_size = page.viewport_size
+            page.set_viewport_size({"width": 640, "height": 960})
+            worker.evaluate("chrome.tabs.setZoom(2)")
+            wait(lambda: page.evaluate("innerWidth <= 320"), "zoomed learning")
             demonstrate()
             phrase("begin:", "MIC")
             answer_click("No")
@@ -1362,7 +2093,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("finish:yes")
             assert page.locator("textarea").input_value() == "Unsent draft" and not db.exists()
             assert worker.evaluate("wordingCalls === 0")
-            assert not wording.exists() and not aliases.exists()
+            assert not aliases.exists()
+            worker.evaluate("chrome.tabs.setZoom(1)")
+            page.set_viewport_size(original_size)
             layout(app="Save failure")
             demonstrate()
             missing = registration.rename(registration.with_suffix(".missing"))
@@ -1370,53 +2103,194 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "Could not save" in worker.evaluate("chrome.action.getTitle({})")
             missing.rename(registration)
             assert worker.evaluate("wordingCalls === 0")
-            assert not db.exists() and not wording.exists() and not aliases.exists()
+            assert not db.exists() and not aliases.exists()
             layout()
-            demonstrate()
-            worker.evaluate("globalThis.holdWording = true")
+            phrase("open files", "?")
+            page.locator("#toggle").click()
+            phrase("use the menu to add a view")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.steps[0][0]") == "pane"
+            assert worker.evaluate("lastTurn.turns.at(-1).user") == "use the menu to add a view"
+            page.locator("#pick").click()
+            page.locator("#files").click()
+            popup("Remember “")
+            assert page.title() == "PMF" and page.locator("textarea").input_value() == "Unsent draft"
             phrase("yes")
-            wait(lambda: worker.evaluate("!!globalThis.releaseWording"), "background wording")
-            assert saved(1) and "Remembered" in worker.evaluate("chrome.action.getTitle({})")
+            wait(lambda: saved(1), "first confirmed route")
+            assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
             assert not aliases.exists()
-            worker.evaluate("holdWording = false; releaseWording()")
-
-            def learned(count):
-                wait(lambda: worker.evaluate("wordingCalls") == count, "wording request")
-                worker.evaluate("wordingResult")
+            page.goto("about:blank")
+            for question in ("translate hello into French", "define photosynthesis"):
+                phrase("Iris off", "ZZ")
+                phrase("Hey Iris " + question)
+                assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris off", "ZZ")
+            phrase("Hey Iris view forecast", "?")
+            assert "Focus a web page first" in worker.evaluate("chrome.action.getTitle({})")
+            page.goto("https://fiction.test/")
+            phrase("Iris add notes panel to main pane", "?")
+            assert "add controls" in worker.evaluate("chrome.action.getTitle({})")
+            for request, label, expected in (
+                ("could you open the sidebar", "Toggle sidebar", "OK"),
+                ("could you open the left sidebar", "Toggle right sidebar", "?"),
+            ):
+                page.set_content(f"""<title></title><button aria-pressed="false"
+                    onclick="this.ariaPressed=true;document.title+='S'">{label}</button>""")
+                worker.evaluate("globalThis.panelRequest = null")
+                phrase("Iris " + request, expected)
+                assert worker.evaluate("panelRequest") == request
+                assert page.title() == ("S" if expected == "OK" else "") and not aliases.exists()
+            for attr in ("aria-pressed", "aria-expanded"):
+                for state in ("false", "true"):
+                    for verb, expected, clicks in (
+                        ("hide", "?", ""), ("collapse", "?", ""),
+                        ("could you turn off", "OK", "S" if state == "true" else ""),
+                        ("could you toggle", "OK", "S"),
+                        ("bring up", "OK", "S" if state == "false" else ""),
+                    ):
+                        page.set_content(f"""<title></title><button {attr}="{state}"
+                            onclick="document.title+='S'">Toggle sidebar</button>""")
+                        request = verb + " the sidebar"
+                        worker.evaluate("globalThis.panelRequest = null")
+                        phrase("Iris " + request, expected)
+                        assert worker.evaluate("panelRequest") == request
+                        assert page.title() == clicks and not aliases.exists(), (attr, state, request)
+            # The label may stay fixed, while aria-expanded gives
+            # the current state. A direct match must not consult the model.
+            for opened in (False, True):
+                for label, target in (
+                    ("Hide sidebar", "sidebar"),
+                    ("Show sidebar", "sidebar"),
+                    ("Collapse sidebar" if opened else "Expand sidebar", "sidebar"),
+                    ("Left side panel", "left side pane"),
+                    ("Hide filters" if opened else "Show filters", "filters"),
+                ):
+                    for prefix in ("", "could you "):
+                        if prefix and target == "left side pane":
+                            continue
+                        for verb, click in (("toggle", True), ("turn off", opened), ("turn on", not opened)):
+                            page.set_content(f"""<title></title><button aria-expanded="{str(opened).lower()}"
+                                onclick="document.title+='S'">{label}</button>""")
+                            request = prefix + verb + " the " + target
+                            calls = worker.evaluate("modelCalls")
+                            phrase("Iris " + request)
+                            assert page.title() == ("S" if click else ""), (label, request)
+                            assert worker.evaluate("modelCalls") == calls + bool(prefix), (label, request)
+                for prefix in ("", "could you "):
+                    page.set_content(f"""<details {'open' if opened else ''}>
+                        <summary>Filters</summary>Options</details>""")
+                    calls = worker.evaluate("modelCalls")
+                    phrase("Iris " + prefix + "toggle the filters")
+                    assert page.locator("details").evaluate("el => el.open") != opened
+                    assert "Toggled Filters" in worker.evaluate("chrome.action.getTitle({})")
+                    assert worker.evaluate("modelCalls") == calls + bool(prefix)
+                for label in ("Show filters", "Hide filters"):
+                    page.set_content(f"""<details {'open' if opened else ''}>
+                        <summary>{label}</summary>Options</details>""")
+                    phrase("Iris could you turn " + ("off" if opened else "on") + " the filters")
+                    assert page.locator("details").evaluate("el => el.open") != opened
+                assert not aliases.exists()
+            for control in ('<a href="#sidebar">Sidebar</a>', '<button>Open sidebar</button>'):
+                page.set_content('<title></title>' + control)
+                page.evaluate("""() => {
+                    document.querySelector("a,button").onclick = () => document.title+='X';
+                }""")
+                for verb in ("hide", "collapse", "could you turn off", "could you toggle"):
+                    phrase("Iris " + verb + " the sidebar", "?")
+                    assert not page.title()
+            # A number identifies the target, preserving the initial action.
+            for label in ("Toggle sidebar", "Sidebar", "Show sidebar", "Hide sidebar"):
+                for request, clicks in (("bring up", "X"), ("could you turn off", "Y"),
+                                        ("could you turn on", "X"), ("could you toggle", "XY")):
+                    page.set_content(f"""<title></title>
+                      <button aria-expanded="false" onclick="document.title+='X'">{label}</button>
+                      <button aria-expanded="true" onclick="document.title+='Y'">{label}</button>""")
+                    for choice in ("first", "second"):
+                        phrase(f"Iris {request} the sidebar", "?")
+                        phrase(choice)
+                    assert page.title() == clicks and not aliases.exists(), (label, request)
+            # A changing description is resolved afresh even after a successful action.
+            page.goto("https://fiction.test/")
+            count = worker.evaluate("modelCalls")
+            for verb in ("switch to", "bring up", "display", "would you switch to"):
+                for index in (0, 1):
+                    page.evaluate("""index => {
+                        document.title = "";
+                        document.querySelectorAll("nav [role=button]").forEach((el, i) => {
+                            el.ariaLabel = "Project " + (i + 1) + (i === index ? ", Snoozed" : ", Working");
+                        });
+                    }""", index)
+                    phrase("Iris " + verb + " the currently snoozed thread")
+                    count += 1
+                    assert page.title() == str(index + 1)
+                    assert worker.evaluate("modelCalls") == count
+                    assert not aliases.exists()
+            page.evaluate("""() => {
+                document.title = "";
+                document.querySelector("nav [role=button]").ariaLabel = "Project 1, Snoozed";
+            }""")
+            phrase("Iris bring up the currently snoozed thread", "?")
+            assert not page.title()
+            phrase("second")
+            count += 1
+            assert page.title() == "2" and not aliases.exists()
+            assert worker.evaluate("modelCalls") == count
+            page.set_content('<nav><a href="#files" onclick="document.title=1">Files</a></nav>')
+            phrase("Iris display files")
+            count += 1
+            assert page.title() == "1" and worker.evaluate("modelCalls") == count
+            layout()
+            phrase("Iris open files")
+            assert page.title() == "PMF" and worker.evaluate("modelCalls") == count
+            assert not aliases.exists()
+            for words in ("display files", "take me to files", "could you display files",
+                          "would you bring files into view", "could you open files", "will you show files"):
+                layout()
+                count = worker.evaluate("modelCalls")
+                phrase("Iris " + words)
+                assert page.title() == "PMF" and worker.evaluate("modelCalls") == count + 1
                 with sqlite3.connect(aliases) as conn:
-                    return dict(conn.execute("select phrase, command from aliases"))
-
-            assert learned(1) == {"show files": "open files", "display files": "open files"}
-            assert wording.read_text().splitlines() == ["open <destination>"]
+                    assert conn.execute("SELECT command FROM aliases WHERE phrase=?", (words,)).fetchone() == ("open files",)
+                layout()
+                phrase("Iris " + words)
+                assert page.title() == "PMF" and worker.evaluate("modelCalls") == count + 1
             weather()
             phrase("open forecast", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             for key in ["Tab", "Enter", "Tab", "Enter"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             answer_click("Yes")
             wait(lambda: saved(2), "second route")
-            generated = learned(2)
-            assert generated["show forecast"] == generated["display forecast"] == "open forecast"
+            for words in ("display forecast", "bring the forecast into view"):
+                weather()
+                count = worker.evaluate("modelCalls")
+                phrase("Iris " + words)
+                assert page.title() == "DT" and worker.evaluate("modelCalls") == count + 1
+                with sqlite3.connect(aliases) as conn:
+                    assert conn.execute("SELECT command FROM aliases WHERE phrase=?", (words,)).fetchone() == ("open forecast",)
             # A stale shipped route can be taught over while still installed.
             layout(app="T3 Code", label="Show tools drawer")
             demonstrate(mouse=True)
             phrase("yes")
             wait(lambda: saved(3), "personal override")
-            assert worker.evaluate("wordingCalls === 2")
-            assert wording.read_text().splitlines() == ["open <destination>"] * 2
+            assert worker.evaluate("wordingCalls === 0")
 
             layout(app="Done")
             uncertain()
             phrase("open files", "?")
             for button in ["#toggle", "#pick", "#files"]:
                 page.locator(button).click()
-            phrase("done")
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: saved(4), "unverified destination")
-            wait(lambda: worker.evaluate("wordingCalls === 3"), "wording before outage")
+            assert worker.evaluate("wordingCalls === 0")
             worker.evaluate('outage="API rate limit reached. Try again shortly."')
+            layout(app="Rate limit")
+            phrase("open files", "?")
+            assert not worker.evaluate("learning")
+            assert "retry" in worker.evaluate("chrome.action.getTitle({})")
+            worker.evaluate('outage=""')
             for count, event in enumerate(["mousedown", "pointerdown"], 5):
                 layout(app=event)
                 press_menu(event)
@@ -1425,16 +2299,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("yes")
                 wait(lambda: saved(count), event)
                 wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "saved offline")
-                assert worker.evaluate("wordingCalls === 3")
+                assert worker.evaluate("wordingCalls === 0")
             worker.evaluate('outage=""')
             layout("occupied", app="")
             rename_chooser()
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             assert not page.title()
             page.locator("#pick").click()
             page.locator("#files").click()
-            popup("Remember how")
+            popup("Remember “")
             popup("toggle right panel")
             assert page.title() == "MF"
             phrase("yes")
@@ -1443,20 +2317,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 keyboard_menu(event)
                 phrase("open files", "?")
                 phrase("")
-                popup("Show me how")
-                for key in ["Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
+                popup("I don’t know how to do that yet")
+                activation = "Space" if event == "pointerdown" else "Enter"
+                for key in ["Tab", "Enter", "Tab", activation, "Tab", "ArrowDown", activation]:
                     page.keyboard.press(key)
-                popup("Remember how")
+                popup("Remember “")
                 phrase("")
-                popup("Remember how")
+                popup("Remember “")
                 page.keyboard.press("Tab")
                 page.keyboard.press("Enter")
                 wait(lambda: saved(count), "keyboard menu and consent")
+                assert page.title() == "PMF"
             arrow_tabs()
             phrase("open forecast", "?")
             for key in ["Tab", "Enter", "Tab", "ArrowRight"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             page.keyboard.press("Shift+Tab")
             page.keyboard.press("Enter")
             wait(lambda: worker.evaluate("!learning"), "keyboard decline")
@@ -1466,15 +2342,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open forecast", "?")
             for key in ["Tab", "Enter", "Tab", "ArrowRight"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: saved(10), "focus-selected tab")
             linked_items_open()
             phrase("switch to files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             page.locator("#pick").click()
             page.locator("#files").click()
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: saved(11), "switch from an open pane")
             layout(app="URL")
@@ -1487,7 +2363,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert notice.is_visible() and "repeat the request" in notice.inner_text()
             layout(app="Escape")
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             page.keyboard.press("Escape")
             wait(lambda: worker.evaluate("!learning"), "Escape cancels teaching")
             assert "Learning stopped. Nothing saved" in worker.evaluate("chrome.action.getTitle({})")
@@ -1501,7 +2377,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 ))
             # An optional host outage before assistance preserves ordinary dispatch.
             weather()
-            before = wording.read_text()
             missing = registration.rename(registration.with_suffix(".missing"))
             phrase("Iris tab forward")
             assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
@@ -1509,17 +2384,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
             weather()
             calls = worker.evaluate("modelCalls")
             page.evaluate("document.body.appendChild(document.createElement('iframe')).focus()")
-            phrase("Iris tab forward", "?")
-            assert "Focus changed" in worker.evaluate("chrome.action.getTitle({})")
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            worker.evaluate("globalThis.useHost = true; globalThis.lastRequest = null")
+            phrase("Iris multiply 3.5 by 2")
+            assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("back")
+            phrase("Iris view forecast", "?")
+            assert worker.evaluate("lastRequest.command === 'view forecast' && !lastRequest.commands")
+            assert not page.title() and worker.evaluate("modelCalls") == calls + 2
+            worker.evaluate("useHost = false")
+            calls += 2
             # Once assistance starts, a disconnect cannot retry as a question.
             weather()
             worker.evaluate("globalThis.failIdentify = true")
             phrase("Iris tab forward", "?")
             worker.evaluate("failIdentify = false")
             assert worker.evaluate("assistBadge") == "AI"
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
-            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("modelCalls") == calls
             # The demonstrated route is known, but none of these phrases has an alias.
             # Ordinary visible controls still win before wording identification.
             for words in ("Iris view forecast", "Iris go to forecast", "Iris take me to forecast"):
@@ -1546,7 +2426,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             }""")
             phrase("Iris view forecast", "?")
             assert page.title() == "X"
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            assert worker.evaluate("modelCalls") == calls
             with sqlite3.connect(aliases) as conn:
                 assert not conn.execute(
                     "select * from aliases where phrase in ('view forecast', 'go to forecast', 'take me to forecast', 'view files')"
@@ -1554,11 +2434,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             # A rejected identification is terminal.
             weather()
             calls = worker.evaluate("modelCalls")
-            before = wording.read_text()
             phrase("Iris take me to forecast", "?")
-            assert wording.read_text()[len(before):].splitlines() == ["take me to <destination>"]
-            assert worker.evaluate("modelCalls") == calls and not page.title()
-            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("modelCalls") == calls + 1 and not page.title()
             # A stale route and a scroll at the boundary cannot teach wording.
             weather()
             worker.evaluate("globalThis.moveFocus = true")
@@ -1568,12 +2445,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.locator("footer").evaluate("el => el.remove()")
             phrase("Iris view forecast", "?")
             weather()
-            phrase("Iris scroll the page up", "?")
+            phrase("Iris scroll up page", "?")
             with sqlite3.connect(aliases) as conn:
                 assert not conn.execute(
-                    "select * from aliases where phrase in ('view forecast', 'scroll the page up', 'take me to forecast')"
+                    "select * from aliases where phrase in ('view forecast', 'scroll up page', 'take me to forecast')"
                 ).fetchall()
-            before = wording.read_text()
             calls = worker.evaluate("modelCalls")
             weather()
             worker.evaluate("recording = crypto.randomUUID()")
@@ -1587,30 +2463,167 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             assert page.evaluate("scrollY > 0")
-            phrase("Iris scroll the page up")
+            page.evaluate("""() => {
+                const field = document.createElement("textarea");
+                field.readOnly = true;
+                document.body.append(field);
+                field.focus({preventScroll:true});
+            }""")
+            assert worker.evaluate("captureEditor()")["mode"] == "blocked"
+            phrase("Iris scroll up page")
             assert page.evaluate("scrollY === 0")
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
             other = ctx.pages[1]
             other.goto("https://weather.test/other")
             page.bring_to_front()
+            page.locator("textarea").evaluate("el => { el.readOnly = false; el.setAttribute('role','terminal'); el.focus() }")
+            assert worker.evaluate("captureEditor()")["mode"] == "blocked"
             phrase("Iris tab forward")
             assert other.evaluate("document.hasFocus()")
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
             phrase("Iris tab back")
             assert page.evaluate("document.hasFocus()")
-            assert wording.read_text()[len(before):].splitlines() == [
-                "view <destination>", "scroll the page down", "scroll the page up", "tab forward", "tab back"]
-            assert worker.evaluate("modelCalls") == calls
-            # Seed only unrelated legacy conflict fixtures.
+            assert worker.evaluate("modelCalls") == calls + 5
+            for _ in range(2):
+                page.evaluate("scrollTo(0, 0)")
+                phrase("Iris jump down a page")
+                page.wait_for_function("scrollY === Math.round(innerHeight * 0.75)", timeout=3000)
+                for words in ("go up a page", "could you scroll up page"):
+                    page.evaluate("scrollTo(0, 200)")
+                    phrase("Iris " + words)
+                    page.wait_for_function("scrollY === 0", timeout=3000)
+                phrase("Iris go forward one tab")
+                assert other.evaluate("document.hasFocus()")
+                phrase("Iris tab back")
+                assert page.evaluate("document.hasFocus()")
+                assert worker.evaluate("modelCalls") == calls + 9
+            with sqlite3.connect(aliases) as conn:
+                assert dict(conn.execute("SELECT phrase, command FROM aliases")) == {
+                    "display files": "open files", "take me to files": "open files",
+                    "could you display files": "open files", "would you bring files into view": "open files",
+                    "could you open files": "open files", "will you show files": "open files",
+                    "go up a page": "scroll up", "jump down a page": "scroll down",
+                    "could you scroll up page": "scroll up", "go forward one tab": "next tab",
+                    "display forecast": "open forecast", "bring the forecast into view": "open forecast",
+                    "view forecast": "open forecast", "scroll the page down": "scroll down",
+                    "scroll up page": "scroll up", "tab forward": "next tab", "tab back": "previous tab",
+                }
+            # A spoken goal can name a different destination. Only save the
+            # demonstrated mapping, without generating equivalent wording.
+            weather("Coast")
+            wording_count = worker.evaluate("wordingCalls")
+            phrase("open weather", "?")
+            popup("I don’t know how to do that yet")
+            page.get_by_text("Show tools drawer").click()
+            phrase("the forecast tab")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.goal") == "open weather"
+            assert ["tab", "tab", "forecast"] in worker.evaluate("lastTurn.controls")
+            page.get_by_role("tab").click()
+            popup("Remember “open weather” as “open forecast”")
+            assert page.title() == "DT" and saved(11)
+            phrase("yes")
+            wait(lambda: saved(12), "differently named destination")
+            with sqlite3.connect(db) as conn:
+                intent, steps = conn.execute(
+                    "select intent, steps from routes where application='Coast' and command='open weather'"
+                ).fetchone()
+                assert intent == "forecast" and json.loads(steps)[-1] == ["tab", "tab", "forecast"]
+            assert worker.evaluate("wordingCalls") == wording_count
+            for phrase_text in ("view weather", "go to weather", "view forecast"):
+                options = worker.evaluate("""command => chrome.runtime.sendNativeMessage(navigationHost, {
+                    command, origin: "https://weather.test", application: "Coast",
+                    lookupPhrase: true, checkPhrase: true,
+                })""", phrase_text)
+                if phrase_text == "view forecast":
+                    assert options == {}  # Existing alias has no matching local implementation.
+                else:
+                    assert set(options["commands"]) == {"next tab", "previous tab", "scroll up", "scroll down"}
+            for label in ("Delete account", "Forecast"):
+                weather("Refuse")
+                phrase("open weather", "?")
+                page.get_by_text("Show tools drawer").click()
+                page.locator("footer").evaluate("""(el, label) => {
+                    const extra = el.firstElementChild.cloneNode(true);
+                    extra.textContent = label;
+                    el.append(extra);
+                }""", label)
+                page.get_by_role("tab").last.click()
+                wait(lambda: worker.evaluate("!learning"), "unsafe or duplicate target rejected")
+                assert saved(12)
+            weather("Broadcast")
+            page.get_by_role("tab", include_hidden=True).evaluate("tab => tab.textContent='The Wire'")
+            phrase("open maps", "?")
+            page.get_by_text("Show tools drawer").click()
+            page.get_by_role("tab").click()
+            popup("Remember “open maps” as “open the wire”")
+            phrase("yes")
+            wait(lambda: saved(13), "destination with a leading article")
+            # Seed shared wording and an inconsistent legacy route for conflict protection.
             subprocess.run(["/usr/bin/python3", "-B", "-c", """
 import navigation, vocabulary
 scope = dict(origin="https://weather.test", application="Observatory")
 store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
+store.learn("show files", "open files", origin="http://127.0.0.1:3773", application="mousedown")
+store.learn("show forecast", "open forecast", **scope)
 store.learn("show outlook", "open forecast", **scope)
 store.learn("show archive", "open forecast", **scope)
 navigation.request(dict(scope, application="Sky", command="show archive", intent="archive",
-                        save=[["tab", "tab", "archive"]]))
+                        save=[["tab", "tab", "inconsistent label"]]))
 """], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
+            local_alias()
+            phrase("Iris show files", "?")
+            popup("I don’t know how")
+            page.get_by_text("Show tools drawer").click()
+            page.get_by_text("Forecast", exact=True).click()
+            popup("Remember “show files” as “open forecast”")
+            phrase("yes")
+            with sqlite3.connect(db) as conn:
+                assert conn.execute("SELECT intent FROM routes WHERE application='Local wording' "
+                                    "AND command='show files'").fetchone() == ("forecast",)
+            for words in ("show files", "Iris show files"):
+                local_alias()
+                phrase(words)
+                assert page.title() == "DT"
+            phrase("Iris that was wrong", "?")
+            popup("I understood “show files” as “open forecast”")
+            # Click directly in the open drawer. The saved opener needs mousedown.
+            assert page.title() == "DT"
+            page.get_by_text("Radar", exact=True).click()
+            popup("Replace “show files” on this site with “open radar”?")
+            assert page.title() == "DTR"
+            assert worker.evaluate("lastTurn.steps") == [
+                ["pane", "button", "show tools drawer"], ["tab", "tab", "radar"]]
+            with sqlite3.connect(db) as conn:
+                assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='corrections'").fetchone()
+            phrase("yes")
+            with sqlite3.connect(db) as conn:
+                steps, = conn.execute("SELECT steps FROM corrections WHERE command='show files'").fetchone()
+                assert json.loads(steps) == [["pane", "button", "show tools drawer", "mousedown"],
+                                             ["tab", "tab", "radar"]]
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases WHERE phrase='show files'").fetchone() == ("open files",)
         else:
-            before = wording.read_text()
+            weather("Broadcast")
+            page.get_by_role("tab", include_hidden=True).evaluate("tab => tab.textContent='The Wire'")
+            phrase("open maps")
+            assert page.title() == "DT" and worker.evaluate("!learning && !modelCalls && !globalThis.lastTurn")
+            weather("Coast")
+            phrase("open weather")
+            assert page.title() == "DT" and worker.evaluate("!learning && !modelCalls && !globalThis.lastTurn")
+            phrase("Iris that was wrong", "?")
+            popup("I understood “open weather” as “open forecast”")
+            phrase("cancel")
+            for words in ("Iris show files", "show files"):
+                local_alias()
+                phrase(words)
+                assert page.title() == "DR" and worker.evaluate("!learning && !modelCalls")
+            weather("Coast")
+            page.get_by_role("tab", include_hidden=True).evaluate("tab => tab.textContent='Weather'")
+            phrase("open weather", "?")
+            assert page.title() == "D" and worker.evaluate("!learning && !modelCalls")
             # Studio taught two different paths to Files. Shared wording
             # must stop there, but can replay a unique local implementation.
             layout()
@@ -1624,24 +2637,24 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("Iris show forecast")
             assert page.title() == "DT" and worker.evaluate("modelCalls === 0")
             assert worker.evaluate("wordingCalls === 0")
-            assert wording.read_text() == before
             weather()
             page.evaluate("document.body.appendChild(document.createElement('textarea')).focus()")
             field = page.locator("textarea")
+            lookups = worker.evaluate("phraseLookups")
             for words in ("display forecast", "dictate Iris display forecast", "Irish display forecast"):
                 phrase(words, "2s")
                 assert field.input_value() == words.removeprefix("dictate ")
                 phrase("cancel")
                 assert field.input_value() == "" and not page.title()
             phrase("private draft", "2s")
-            assert worker.evaluate("phraseLookups === 0")
+            assert worker.evaluate("phraseLookups") == lookups
             phrase("Iris display forecast")
             assert page.title() == "DT" and field.input_value() == "private draft"
-            assert worker.evaluate("phraseLookups === 1 && !pending")
+            assert worker.evaluate("phraseLookups") == lookups + 1 and not worker.evaluate("pending")
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             page.wait_for_function("scrollY > 0", timeout=3000)
-            phrase("Iris scroll the page up")
+            phrase("Iris scroll up page")
             page.wait_for_function("scrollY === 0", timeout=3000)
             weather()
             phrase("Iris view forecast")
@@ -1704,7 +2717,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("Iris show outlook", "?")
             assert "couldn’t verify the next step" in worker.evaluate("chrome.action.getTitle({})")
             phrase("open forecast", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             assert page.title() == "D" and worker.evaluate("modelCalls === 0")
             phrase("cancel")
             weather()
@@ -1790,12 +2803,37 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
                 page.evaluate("""() => {
                     files.addEventListener("click", () => {
                         const view = strip.lastElementChild;
+                        view.dispatchEvent(new Event("input", {bubbles: true}));
                         view.disabled = true;
                         setTimeout(() => view.disabled = false, 250);
                     });
                 }""")
                 phrase(command)
                 assert page.title() == expected
+            # Reopening a pane can restore the destination during redraw.
+            # Neither its chooser nor the already active view should be clicked.
+            layout()
+            page.evaluate("""() => {
+                strip.hidden = false;
+                const view = strip.lastElementChild;
+                view.disabled = true;
+                toggle.addEventListener("click", () => setTimeout(() => view.disabled = false, 250));
+            }""")
+            phrase("open files")
+            assert page.title() == "P"
+            for selected in (True, False):
+                weather()
+                page.evaluate("""selected => {
+                    const tab = tools.firstElementChild;
+                    tab.ariaSelected = selected;
+                    document.querySelector("button").addEventListener("click", () => {
+                        tools.dispatchEvent(new Event("input", {bubbles: true}));
+                        tab.disabled = true;
+                        setTimeout(() => tab.disabled = false, 250);
+                    });
+                }""", selected)
+                phrase("open forecast", "OK" if selected else "?")
+                assert page.title() == "D"
             weather()
             page.evaluate("""() => {
                 const tab = tools.firstElementChild;
@@ -1867,12 +2905,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("open files", "?")
             assert page.title() == "X" and not worker.evaluate("learning")
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             assert page.title() == "X" and worker.evaluate("modelCalls === 0")
             page.evaluate("pick.onclick=null")
             for button in ["#pick", "#files"]:
                 page.locator(button).click()
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "press replacement")
             layout()
@@ -1891,13 +2929,25 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("open forecast")
             assert page.title() == "DT" and page.locator("main").inner_text() == "Weather notes"
             weather("Unrelated")
-            phrase("Iris display forecast")
-            assert not page.title() and worker.evaluate("modelCalls === 1")
-            assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            page.evaluate("""() => {
+                document.body.insertAdjacentHTML("beforeend", '<a href="#files">Files</a>');
+                document.querySelector("a").onclick = e => { e.preventDefault(); document.title += "F" };
+            }""")
+            for words in ("show files", "take me to files"):
+                phrase("Iris " + words)
+            assert page.title() == "FF" and worker.evaluate("modelCalls === 0")
+            phrase("Iris display files")
+            assert page.title() == "FFF" and worker.evaluate("modelCalls === 1")
+            page.locator("a").evaluate("el => el.remove()")
+            phrase("Iris show files", "?")
+            popup("I don’t know how to do that yet")
+            phrase("cancel")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases WHERE phrase IN ('show files', 'take me to files')").fetchall() == [("open files",)] * 2
         worker.evaluate("toggle()")
         badge("")
         if navigation == "restart":
-            assert worker.evaluate("wordingCalls === 0") and wording.read_text() == before
+            assert worker.evaluate("wordingCalls === 0")
         print("Navigation passed", navigation)
         return
 
@@ -2194,6 +3244,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         badge("OK")
         if "listbox" not in worker.evaluate("chrome.action.getTitle({})"):
             raise SystemExit("Expected specific preflight refusal")
+        # Check this before later dictation can evict it from the 200-entry log.
+        assert worker.evaluate("""async () => {
+            await writes;
+            const {events} = await chrome.storage.local.get("events");
+            return events.some(event => event.response.includes("visible listbox"));
+        }"""), "Missing draft diagnostic for visible listbox"
         count = len(page.evaluate("sent"))
         popup.evaluate("el => el.style.display='none'")
         if followup == "send it":
@@ -2284,12 +3340,21 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     delays = page.evaluate("sent")
     rich.fill("typed before")
     phrase("dictate cancel all", "2s")
-    phrase("wait")
+    # Headless Chromium can keep DOM focus across tab switches.
+    rich.evaluate("el => el.blur()")
+    badge("OK")
     if rich.inner_text().lower() != "typed before cancel all":
         raise SystemExit("Literal Cancel all misinterpreted")
     def confirming():
         return worker.evaluate("Boolean(confirmation)")
 
+    cancel_hint = "Focus or caret moved. To clear the entire field, say Cancel all, then confirm."
+    ctx.pages[1].bring_to_front()
+    page.bring_to_front()
+    rich.evaluate("el => { el.focus(); getSelection().collapse(el, 1) }")
+    phrase("cancel", "?")
+    assert cancel_hint in worker.evaluate("chrome.action.getTitle({})")
+    assert not confirming() and rich.inner_text().lower() == "typed before cancel all"
     phrase("cancel all")
     phrase("legacy:yes", "?")
     assert "Restart the microphone" in worker.evaluate("chrome.action.getTitle({})")
@@ -2745,7 +3810,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     events = options.evaluate(
         "async () => (await chrome.storage.local.get('events')).events"
     )
-    for reason in ["Key expired", "visible listbox", "delivery unknown",
+    for reason in ["Key expired", "delivery unknown",
                    "Countdown stopped. speech detected", "destination changed"]:
         if not any(reason in event["response"] for event in events):
             raise SystemExit(f"Missing draft diagnostic for {reason}")
@@ -2754,7 +3819,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         failure.get("command") != "previous tab"
         or failure.get("display") != "toast"
         or failure["outcome"] != "not completed"
-        or not toast.endswith("Iris · " + failure["response"])
+        or "Error · " + failure["response"] not in toast
     ):
         raise SystemExit("Expected logged error to match the visible toast")
     if not any(
@@ -2842,6 +3907,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     menu = page.get_by_role("status").filter(has_text="Visible destinations")
     menu.wait_for(timeout=2000)
     numbered = menu.inner_text()
+    assert "Choose one" in numbered and numbered.endswith("a label or Cancel within 20 seconds.")
     phrase("switch to two")
     assert page.title() == "3"
     assert page.locator("textarea").input_value() == "fictional draft"
@@ -2964,7 +4030,8 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     def clarification(request, ids, note):
         worker.evaluate("""reply => {
             const original = chrome.runtime.sendNativeMessage;
-            chrome.runtime.sendNativeMessage = async () => {
+            chrome.runtime.sendNativeMessage = async (host, request) => {
+                if (!host.endsWith(".haiku")) return original(host, request);
                 chrome.runtime.sendNativeMessage = original;
                 return reply;
             };
@@ -2977,7 +4044,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         clarification("Iris which thread needs review", "", note)
         phrase("back")
     clarification("Iris which thread needs review", "", "Which project? 1. Alpha 2. Beta")
-    assert "Which project?\n1. Alpha\n2. Beta" in page.get_by_role("status").inner_text()
+    prompt = page.get_by_role("status")
+    assert "More detail needed · Which project?\n1. Alpha\n2. Beta" in prompt.inner_text()
+    assert prompt.inner_text().endswith("Say Cancel, then repeat the full request.")
+    assert prompt.locator("span").evaluate("el => getComputedStyle(el).color") == "rgb(255, 207, 112)"
     phrase("back")
     clarification("Iris find the working thread", "1,3", "Project 1 or Project 3?")
     phrase("first")
@@ -3522,6 +4592,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("Iris show button list")
     menu.wait_for(timeout=2000)
     numbered = menu.inner_text()
+    assert "Choose one" in numbered and numbered.endswith("a label or Cancel within 20 seconds.")
     phrase("2")
     assert page.title() == "B"
     page.reload()
@@ -3640,8 +4711,8 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     if page.title() != "A" or page.locator("textarea").input_value() != before:
         raise SystemExit("Choice reply escaped to the page")
     phrase("click view details", "?")
-    phrase("fifth")
     page.get_by_role("status").filter(has_text="Say a number or Back").wait_for(timeout=2000)
+    phrase("fifth")
     # The spoken number refers to the order at clarification time.
     page.evaluate("document.querySelector('main').prepend(document.querySelectorAll('article')[1])")
     phrase("the second one")
@@ -3739,6 +4810,24 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("cancel")
     if page.locator("textarea").input_value() != "Existing notes":
         raise SystemExit("Cancel removed typed notes")
+    phrase("new dictation", "2s")
+    phrase("wait")
+    notes_box.evaluate("el => el.blur()")
+    phrase("cancel", "?")
+    assert "Cancel all" not in worker.evaluate("chrome.action.getTitle({})")
+    notes_box.evaluate("el => { el.focus(); el.setSelectionRange(0, 0); el.readOnly = true }")
+    phrase("cancel", "?")
+    assert "Cancel all" not in worker.evaluate("chrome.action.getTitle({})")
+    notes_box.evaluate("el => el.readOnly = false")
+    phrase("cancel", "?")
+    assert cancel_hint in worker.evaluate("chrome.action.getTitle({})")
+    assert not confirming() and notes_box.input_value() == "Existing notes new dictation"
+    phrase("cancel all")
+    assert confirming()
+    phrase("no")
+    assert not confirming() and notes_box.input_value() == "Existing notes new dictation"
+    notes_box.fill("Existing notes")
+    page.keyboard.press("End")
     phrase("new dictation", "2s")
     badge("OK")
     if page.locator("textarea").input_value() != "Existing notes new dictation\n":
@@ -3907,8 +4996,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
           });
           return result;
         }""", [command, proposal])
-    for proposal in (["open", "Toggle right panel"], ["clarify"]):
-        result = panel_request("open files", proposal)
+    for command, proposal in [("open left pane", ["open", "Toggle right panel"]),
+                              ("open files", ["clarify"])]:
+        result = panel_request(command, proposal)
         if (result.get("category") != "destination-hidden" or
                 "right panel" in result["error"].lower() or page.title()):
             raise SystemExit("Expected guidance without opening an unknown pane")
@@ -3916,13 +5006,14 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     guidance = panel_request("click files")
     if "open files" not in guidance.get("error", "") or page.title() != "P":
         raise SystemExit("Expected open-by-name guidance without a click")
+    assert panel_request("jump to the documents", ["open", "Files"]).get("outcome") == "acted"
     for name in ("files", "linked items", "side chat"):
         phrase("open " + name)
     for name in ("news", "history", "sync", "orders", "billing", "notes"):
         phrase("open " + name, "?")
     if "rows" not in panel_request("open room"):
         raise SystemExit("Stripped a real part of a button label")
-    if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+    if page.title() != "PFFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Grouped pane navigation changed the wrong control or editor")
 
     # Existing views use paired close and pressed-state buttons. A popup
@@ -3962,9 +5053,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase("open " + name, "?")
     if haiku:
         phrase("open files", "?")
-        page.locator('[role=alert][aria-label*="Show me how"]').wait_for(timeout=2000)
+        page.locator('[role=region][aria-label="Teach Iris"]').wait_for(timeout=2000)
         phrase("cancel")
-    for proposal in (["open", "Toggle terminal drawer"], ["open", "Add panel surface"], ["clarify"]):
+    for proposal in (["open", "Add panel surface"], ["clarify"]):
         result = panel_request("open files", proposal)
         if (result.get("category") != "destination-hidden" or
                 "Add panel surface" not in result["error"] or "drawer" in result["error"].lower()):
@@ -3997,7 +5088,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     }""")
     phrase("open delete notes", "?")
     phrase("open extras", "?")
-    phrase("open files")
+    assert panel_request("open my documents", ["open", "Files"]).get("outcome") == "acted"
     phrase("open files")
     if page.title() != "LSF":
         raise SystemExit("Failed to select the visible view in its related menu")
@@ -4017,11 +5108,14 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='X'">Toggle tools drawer</button>
     """)
     page.locator("main").focus()
-    phrase("open wind")
+    assert panel_request("open the breeze chart", ["open", "Wind"]).get("outcome") == "acted"
+    assert "already open" in panel_request("take me to the breeze chart", ["open", "Wind"])["text"]
+    for unsafe in ("Clouds", "Delete station"):
+        assert panel_request("open the sky chart", ["open", unsafe]).get("error")
     phrase("open wind")
     phrase("open clouds", "?")
     phrase("open delete station", "?")
-    result = panel_request("open forecast", ["open", "Toggle tools drawer"])
+    result = panel_request("open forecast", ["clarify"])
     if ("drawer" in result["error"].lower() or page.title() != "W" or
             page.locator("main").inner_text() != "Observations"):
         raise SystemExit("Unrelated pane layout or unknown destination failed")
@@ -4069,18 +5163,17 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='R';this.ariaPressed=true">Toggle right sidebar</button>
     """)
     page.locator("textarea").focus()
-    result = panel_request("open terminal", ["open", "Toggle terminal drawer"])
+    result = panel_request("open terminal", ["clarify"])
     if result.get("category") != "name-required" or "open terminal drawer" not in result["error"]:
         raise SystemExit("Missing exact drawer guidance")
     for verb in ("open", "toggle", "click"):
-        for proposal in (["clarify", "Toggle left sidebar", "Toggle right sidebar"],
-                         ["open", "Toggle right sidebar"]):
+        for proposal in (["clarify"], ["open", "Toggle right sidebar"]):
             result = panel_request(verb + " sidebar", proposal)
             if result.get("category") != "ambiguous" or page.title() or not all(
                 f"“{verb} {side} sidebar”" in result["error"] for side in ("left", "right")
             ):
                 raise SystemExit(f"Expected exact {verb} sidebar choices without activation")
-    result = panel_request("open files", ["open", "Toggle terminal drawer"])
+    result = panel_request("open files", ["clarify"])
     if "drawer" in result.get("error", "") or page.title():
         raise SystemExit("Suggested or activated an unrelated drawer")
     phrase("open terminal drawer")
@@ -4089,6 +5182,335 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase(verb + " right sidebar")
     if page.title() != "TXRXRXR" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Explicit pane commands did not select the requested controls")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="document.title+='L'">Toggle left panel</button>
+      <button aria-expanded="false" onclick="document.title+='R'">Toggle right panel</button>
+      <button disabled onclick="document.title+='X'">Toggle top panel</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle payment panel</button>
+      <button onclick="document.title+='X'">Delete panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Show bottom panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle left rail</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle main left panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle primary left sidebar</button>
+      <button onclick="document.title+='X'">Navigation left sidebar</button>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='X'">Word wrap</button>
+        <button aria-pressed="false" onclick="document.title+='X'">Switch to dark mode</button>
+        <button aria-pressed="false" aria-controls="preview" onclick="document.title+='X'">Switch to light theme</button>
+        <aside id="preview" hidden></aside>
+        <button aria-pressed="false" onclick="document.title+='X'">Dark mode</button>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    for request, label in [
+        ("toggle right pain", "Toggle left panel"),
+        ("toggle left workspace", "Toggle right panel"),
+        ("toggle my workspace", "Toggle top panel"),
+        ("toggle my workspace", "Toggle payment panel"),
+        ("open my workspace", "Delete panel"),
+        ("open my workspace", "Dark mode"),
+        ("open my workspace", "Switch to dark mode"),
+        ("open my workspace", "Switch to light theme"),
+        ("open my workspace", "Word wrap"),
+        ("open right rail", "Toggle left rail"),
+        ("turn off my workspace", "Show bottom panel"),
+        ("open and delete my workspace", "Toggle right panel"),
+    ]:
+        assert panel_request(request, ["open", label]).get("error"), (request, label)
+        assert not page.title()
+    for label in ("Toggle main left panel", "Toggle primary left sidebar", "Navigation left sidebar"):
+        for proposal in (["open", label], ["clarify", label, "Toggle right panel"]):
+            result = panel_request("toggle right pain", proposal)
+            assert result.get("category") == "destination-hidden" and not page.title(), label
+    page.locator('[role="toolbar"] button').evaluate_all(
+        "buttons => buttons.forEach(button => button.removeAttribute('aria-pressed'))"
+    )
+    for label in ("Word wrap", "Switch to dark mode", "Switch to light theme"):
+        assert panel_request("open my workspace", ["open", label]).get("error"), label
+        assert not page.title()
+    assert panel_request("take me to my workspace", ["open", "Toggle left panel"]).get("outcome") == "acted"
+    choices = ["clarify", "Toggle left panel", "Toggle right panel"]
+    assert panel_request("toggle my workspace", choices).get("numbered")
+    phrase("the second one")
+    assert page.title() == "LR" and page.evaluate("document.activeElement.value") == "Draft"
+
+    # A setting can affect an entire section without selecting a view.
+    page.set_content("""
+      <section id="video" aria-label="Video">Preview</section>
+      <section id="editor" aria-label="Editor">Draft</section>
+      <button aria-pressed="false" aria-controls="video" onclick="document.title+='X'">Mute</button>
+      <button aria-pressed="false" aria-controls="editor" onclick="document.title+='X'">Word wrap</button>
+      <div role="toolbar" aria-label="Views">
+        <button aria-controls="editor" onclick="document.title+='D'">Switch to dark mode</button>
+      </div>
+    """)
+    for title in ("Mute", "Word wrap", "Switch to dark mode"):
+        assert panel_request("open my workspace", ["open", title]).get("error"), title
+        assert not page.title()
+    assert panel_request("switch to dark mode", ["open", "Switch to dark mode"]).get("outcome") == "acted"
+    assert page.title() == "D"
+
+    page.set_content("""
+      <aside hidden id="inspector"></aside>
+      <button aria-controls="inspector" onclick="document.title+='X'">Right inspector</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right side bar</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right panel (Ctrl+B)</button>
+      <button aria-expanded="false" onclick="document.title+='L'">Toggle left panel</button>
+    """)
+    for request, title in [
+        ("open left tools", "Right inspector"),
+        ("toggle left pain", "Toggle right side bar"),
+        ("toggle left pain", "Toggle right panel (Ctrl+B)"),
+    ]:
+        for proposal in (["open", title], ["clarify", title, "Toggle left panel"]):
+            result = panel_request(request, proposal)
+            assert result.get("category") == "destination-hidden" and not page.title(), title
+
+    # An explicit disclosure remains navigable inside a views toolbar.
+    page.set_content("""
+      <div role="toolbar" aria-label="Views">
+        <button aria-expanded="false" onclick="document.title+='E'">Explorer</button>
+        <button aria-expanded="false" onclick="document.title+='N'">Notifications</button>
+        <button aria-expanded="false" onclick="document.title+='S'">Security</button>
+      </div>
+    """)
+    for request in ("open the file tree", "take me to explorer"):
+        assert panel_request(request, ["open", "Explorer"]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", "Explorer", "Notifications"]).get("numbered")
+        phrase("the first one")
+    for label in ("notifications", "security"):
+        assert panel_request("open " + label).get("outcome") == "acted"
+    assert page.title() == "EEEENS"
+
+    # A toolbar does not revoke independent navigation evidence.
+    page.set_content("""
+      <div role="toolbar" aria-label="Views">
+        <button onclick="document.title+='T'">Show timeline</button>
+        <button aria-current="false" onclick="document.title+='M'">Map</button>
+        <button onclick="document.title+='N'">Show notifications</button>
+        <button role="tab" onclick="document.title+='S'">Security</button>
+      </div>
+    """)
+    assert panel_request("open the history chart", ["open", "Show timeline"]).get("outcome") == "acted"
+    assert panel_request("open the atlas", ["open", "Map"]).get("outcome") == "acted"
+    page.locator("[aria-current]").evaluate("el => el.ariaCurrent = 'page'")
+    assert "already open" in panel_request("open the atlas", ["open", "Map"])["text"]
+    for label in ("notifications", "security"):
+        assert panel_request("open " + label).get("outcome") == "acted"
+    assert page.title() == "TMNS"
+    page.set_content("""
+      <nav><div role="toolbar" aria-label="Views">
+        <button onclick="document.title+='M'">Map</button>
+      </div></nav>
+    """)
+    assert panel_request("open the atlas", ["open", "Map"]).get("outcome") == "acted"
+    assert page.title() == "M"
+
+    # A word in a thread title does not contradict its position in the list.
+    page.set_content("""
+      <nav>
+        <a href="#one" onclick="event.preventDefault();document.title+='B'">Fix bottom toolbar overlap</a>
+        <a href="#two" onclick="event.preventDefault();document.title+='P'">Restore previous tab</a>
+        <a href="#prev" onclick="event.preventDefault();document.title+='X'">Previous page</a>
+        <button onclick="document.title+='X'">Previous month</button>
+      </nav>
+    """)
+    for titles in (["Fix bottom toolbar overlap", "Restore previous tab"],
+                   ["Fix bottom panel", "Restore previous sidebar"]):
+        for link, title in zip(page.locator("nav a").all(), titles):
+            link.evaluate("(el, title) => el.textContent = title", title)
+        for position, title in zip(("top", "next"), titles):
+            request = "open the " + position + " thread"
+            assert panel_request(request, ["open", title]).get("outcome") == "acted"
+            assert panel_request(request, ["clarify", *titles]).get("numbered")
+            phrase("the first one" if position == "top" else "the second one")
+    for unit in ("page", "month"):
+        assert panel_request("open the next " + unit, ["open", "Previous " + unit]).get("error")
+    assert panel_request("open the next page please", ["open", "Previous page"]).get("error")
+    assert page.title() == "BBPPBBPP"
+
+    for request, title, tag, attrs in [
+        ("open the top thread", "Bottom toolbar overlap", "a", 'href="#thread"'),
+        ("open the top thread", "Move bottom toolbar up", "a", 'href="#move"'),
+        ("open the top thread", "Show bottom toolbar on mobile", "a", 'href="#mobile"'),
+        ("open the previous thread", "Show next steps after signup", "a", 'href="#signup"'),
+        ("open the previous project", "Next.js migration", "a", 'href="#project"'),
+        ("open the thread on the left", "Right to work", "a", 'href="#work"'),
+        ("expand the top section", "Fix bottom toolbar overlap", "button", 'aria-expanded="false"'),
+        ("open the top item", "Restore bottom tab", "button", 'role="treeitem" aria-expanded="false"'),
+    ]:
+        page.set_content(f"""
+          <nav>
+            <{tag} {attrs} onclick="event.preventDefault();document.title+='A'">{title}</{tag}>
+            <button style="display:block" onclick="document.title+='X'">Other</button>
+          </nav>
+        """)
+        assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+        assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+        phrase("the first one")
+        assert page.title() == "AA", title
+
+    # Accordion headings describe content, even when their answers are regions.
+    for request, title in [
+        ("expand the top question", "What is the bottom line?"),
+        ("expand the section on the left", "Your right to a refund"),
+        ("expand the next section", "Previous employment"),
+    ]:
+        page.set_content(f"""
+          <button aria-expanded="false" aria-controls="answer" onclick="document.title+='A'">{title}</button>
+          <div role="region" aria-label="{title}" id="answer" hidden>Answer</div>
+          <button aria-expanded="false" onclick="document.title+='X'">Other</button>
+        """)
+        assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+        assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+        phrase("the first one")
+        assert page.title() == "AA", title
+
+    page.set_content("""
+      <button onclick="document.title+='T'">Show transcript</button>
+      <button onclick="document.title+='C'">Show captions</button>
+      <button onclick="document.title+='X'">Toggle subtitles</button>
+      <button aria-expanded="true" onclick="document.title+='X'">Toggle notes</button>
+    """)
+    for request, title, choice in [
+        ("turn on the transcript", "Show transcript", "the first one"),
+        ("turn on the subtitles", "Show captions", "the second one"),
+    ]:
+        assert panel_request(request, ["open", title]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", "Show transcript", "Show captions"]).get("numbered")
+        phrase(choice)
+    for action in ("turn on", "turn off"):
+        assert "unknown" in panel_request(action + " the text", ["open", "Toggle subtitles"])["error"]
+    assert "already on" in panel_request("turn on my annotations", ["open", "Toggle notes"])["text"]
+    assert panel_request("turn off the subtitles", ["open", "Show captions"]).get("error")
+    assert panel_request("turn on the text", ["clarify", "Show captions", "Toggle subtitles"]).get("numbered")
+    phrase("the second one", "?")
+    assert page.title() == "TTCC"
+
+    page.set_content("""
+      <button aria-pressed="false" onclick="this.ariaPressed=this.ariaPressed!=='true';document.title+='R'">
+        Toggle right sidebar</button>
+    """)
+    for state in ("on", "off"):
+        request = "turn " + state + " the right workspace"
+        assert panel_request(request, ["open", "Toggle right sidebar"]).get("outcome") == "acted"
+        assert "already " + state in panel_request(request, ["open", "Toggle right sidebar"])["text"]
+    assert page.title() == "RR"
+
+    page.set_content("""
+      <div role="toolbar" aria-label="Views"><div role="tablist">
+        <button role="tab" onclick="document.title+='D'">Dark mode spec</button>
+        <button role="tab" onclick="document.title+='X'">Plan</button>
+      </div></div>
+    """)
+    assert panel_request("open first tab", ["open", "Dark mode spec"]).get("outcome") == "acted"
+    assert panel_request("open first tab", ["clarify", "Dark mode spec", "Plan"]).get("numbered")
+    phrase("the first one")
+    assert page.title() == "DD"
+
+    # A tab names its document even when it identifies a tabpanel.
+    page.set_content("""
+      <div role="tablist">
+        <button role="tab" aria-controls="fix" onclick="document.title+='F'">Fix left rail</button>
+        <button role="tab" aria-controls="steps" onclick="document.title+='N'">Next steps</button>
+      </div>
+      <div role="tabpanel" id="fix" hidden></div>
+      <div role="tabpanel" id="steps" hidden></div>
+    """)
+    titles = ["Fix left rail", "Next steps"]
+    for request, title, choice in [
+        ("open the tab on the right", titles[0], "the first one"),
+        ("open the previous document", titles[1], "the second one"),
+    ]:
+        assert panel_request(request, ["open", title]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", *titles]).get("numbered")
+        phrase(choice)
+    assert page.title() == "FFNN"
+
+    # Document titles can start with verbs that would reverse a disclosure.
+    for tag, attrs in [("a", 'href="/documents/42"'),
+                       ("button", 'role="tab"'),
+                       ("button", 'role="tab" aria-controls="article"')]:
+        for request, title in [
+            ("take me to the latest thread", "Hide completed todos"),
+            ("jump to the first document", "Collapse long messages"),
+            ("open the top thread", "Toggle sidebar with a key"),
+            ("open the top thread", "Turn off the lights"),
+        ]:
+            page.set_content(f"""
+              <nav>
+                <{tag} {attrs} onclick="event.preventDefault();document.title+='D'">{title}</{tag}>
+                <a style="display:block" href="/documents/43" onclick="document.title+='X'">Other</a>
+              </nav>
+              <div role="tabpanel" id="article" hidden>Article</div>
+            """)
+            assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+            assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+            phrase("the first one")
+            assert page.title() == "DD", (attrs, title)
+
+    # Action words in a document tab name describe its contents.
+    page.set_content("""
+      <div role="tablist">
+        <button role="tab" title="Delete old branches" onclick="document.title+='D'">Delete old branches</button>
+        <button onclick="document.title+='X'">Delete account</button>
+        <button role="tab" aria-label="Overview" onclick="document.title+='X'">Delete project</button>
+        <button role="tab" title="Delete project">Summary</button>
+        <button role="tab" aria-description="Push changes">History</button>
+        <a role="tab" href="/action">Delete records</a>
+      </div>
+      <form><button role="tab" aria-controls="guide">Push updates</button></form>
+      <section id="guide" role="tabpanel" hidden></section>
+    """)
+    assert panel_request("open delete old branches").get("outcome") == "acted"
+    assert panel_request("open the pruning guide", ["open", "Delete old branches"]).get("outcome") == "acted"
+    for title in ("Delete account", "Overview", "Summary", "History", "Delete records", "Push updates"):
+        assert panel_request("open the manual", ["open", title]).get("error"), title
+    assert page.title() == "DD"
+
+    page.set_content("""
+      <header><span role="tab" aria-controls="lesson"
+        onclick="document.title+='G'">Getting started with Git Push</span></header>
+      <article id="lesson" role="tabpanel" hidden></article>
+    """)
+    assert panel_request("open getting started with git push").get("outcome") == "acted"
+    assert panel_request("open the tutorial", ["open", "Getting started with Git Push"]).get("outcome") == "acted"
+    assert panel_request("open and delete my workspace", ["open", "Getting started with Git Push"]).get("error")
+    assert page.title() == "GG"
+
+    # The number picks one of the verified tabs. The original request
+    # still has to name the full title when it contains an action word.
+    page.set_content("""
+      <div role="tablist">
+        <button role="tab" onclick="document.title+='A'">Delete old branches</button>
+        <button role="tab" onclick="document.title+='B'">Delete old branches</button>
+      </div>
+    """)
+    phrase("open delete old branches", "?")
+    phrase("the second one")
+    assert page.title() == "B"
+    assert panel_request("open and delete my workspace", ["open", "Delete old branches"]).get("numbered")
+    phrase("the first one", "?")
+    assert page.title() == "B"
+
+    # Neither a query nor a fragment demonstrates a different document.
+    # Even a different path cannot override disclosure semantics.
+    for attrs in ('href="?comments=0"', 'href="#comments"', 'href="/comments" role="button"',
+                  'href="/comments" aria-expanded="true"', 'href="/comments" aria-controls="comments"'):
+        page.set_content(f"""
+          <nav>
+            <a {attrs} onclick="event.preventDefault();document.title+='X'">Hide comments</a>
+            <a style="display:block" href="/other">Other</a>
+          </nav>
+          <aside id="comments">Comments</aside>
+        """)
+        request = "take me to the discussion"
+        assert "already open" in panel_request(request, ["open", "Hide comments"])["text"]
+        assert panel_request(request, ["clarify", "Hide comments", "Other"]).get("numbered")
+        phrase("the first one")
+        assert not page.title(), attrs
 
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
@@ -4124,10 +5546,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     snapshot = panel_request("open hidden canary")["rows"]
     if "canary" in str(snapshot).lower() or "Close" in str(snapshot):
         raise SystemExit("Hidden or offscreen link references reached the model")
+    # Only the grouped destination has view evidence. Hint mode below
+    # offers only the ordinary anchors, in the original order.
     if [row["label"] for row in snapshot.values() if row.get("navigable")] != [
-        "Read more", "View details"
+        "Links", "Read more", "View details"
     ]:
-        raise SystemExit("Incorrect eligibility for links with partial labels")
+        raise SystemExit("Incorrect eligibility for views or links with partial labels")
     phrase("open read more")
     phrase("open view details")
     phrase("Iris show links")
@@ -4368,7 +5792,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-expanded="true" onclick="document.title+='X'">Files</button>
       <button aria-expanded="false" onclick="document.title+='F'">Folders</button>
       <button aria-expanded="false" onclick="document.title+='X'">Files</button>
-      <button aria-expanded="false" onclick="document.title+='X'">Toggle tools panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right tools panel</button>
     """)
     page.locator("textarea").focus()
     documents = ["clarify", "Files", "Folders"]
@@ -4380,7 +5804,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("the second one")
     panel_request("open delete documents", documents)
     phrase("the second one", "?")
-    panel_request("open documents", ["clarify", "Files", "Toggle tools panel"])
+    panel_request("open left documents", ["clarify", "Files", "Toggle right tools panel"])
     phrase("the second one", "?")
     if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("An ordinal lost the original opening request or its safeguards")
@@ -4532,6 +5956,44 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             assert "Focus changed" in result["error"] and page.locator("textarea").input_value() == "Draft"
             return
         assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    # A clock outside the controls changes the snapshot while the target stays put.
+    clock = '<p id="clock">10:01</p>'
+    advance = "document.getElementById('clock').textContent='10:02'"
+    for attrs, panes in [
+        ('role="tab"', ''),
+        ('aria-controls="shelf"', '<section id="shelf" aria-label="Library">Books</section>'),
+    ]:
+        page.set_content(clock + f"""
+          <button {attrs} onclick="document.title+='X'">Files</button>
+          <button {attrs} onclick="document.title+='F'">Folders</button>
+        """ + panes)
+        assert panel_request("open my documents", ["clarify", "Files", "Folders"]).get("numbered")
+        page.evaluate(advance)
+        phrase("the second one")
+        assert page.title() == "F", attrs
+
+    # A numbered view choice still needs the original snapshot.
+    page.set_content(clock + """
+      <aside aria-label="Library panel">
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='X'">Files</button>
+          <button onclick="document.title+='X'">Folders</button>
+        </div>
+      </aside>
+    """)
+    assert panel_request("open my documents", ["clarify", "Files", "Folders"]).get("numbered")
+    page.evaluate(advance)
+    phrase("the second one", "?")
+    assert not page.title()
+
+    for command, button in [
+        ("open wind", '<button role="tab" id="dest" onclick="document.title+=1">Wind map</button>'),
+        ("open folders", '<button aria-controls="map" id="dest" onclick="document.title+=1">Folders map</button>'
+                         '<section id="map" aria-label="Library">Books</section>'),
+    ]:
+        live_request(clock + button, command, advance, "1", proposal=0)
+        live_request(clock + button, command, "dest.replaceWith(dest.cloneNode(true))", "", proposal=0)
 
     row = """<nav><ul><li><span id="nameTag">Harbour</span><span id="age">12s</span>
         <button onclick="document.title+=1">Open</button></li></ul></nav>"""
@@ -4857,7 +6319,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         if not fits or not content.startswith("Iris · " + topic.title()):
             raise SystemExit(f"Missing or clipped {topic} topic")
         if topic == "navigation" and not all(example in content for example in (
-                "Go back", "Go forward", "Scroll to start", "Scroll to end", "Learning a route", "Done",
+                "Go back", "Go forward", "Scroll to start", "Scroll to end", "Learning a route", "Cancel",
                 "Iris choose atlas dot md", "After an interruption")):
             raise SystemExit("Incomplete navigation help")
         if topic == "hints" and not all(example in content for example in (
@@ -4881,6 +6343,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             raise SystemExit(f"Expected two rows of three cards at {width}×{height}, got {rows}")
     page.mouse.click(*guide("Aliases"))
     wait(lambda: "Iris · Aliases" in guide()[0], "clickable aliases")
+    assert "Iris on" in guide()[0]
     phrase("back")
     page.set_viewport_size({"width": 1280, "height": 720})
     if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
@@ -5289,23 +6752,32 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         assert worker.evaluate("captureEditor()")["mode"] == "response"
         worker.evaluate("restore()")
         phrase("Iris, respond with another greeting")
-        page.get_by_role("status").filter(has_text="or Back").wait_for(timeout=2000)
+        page.get_by_role("status").filter(has_text="Say Cancel to resume dictation").wait_for(timeout=2000)
         assert worker.evaluate("captureEditor()")["mode"] == "response"
         phrase("back")
         assert page.evaluate("actions") == []
         assert page.locator("textarea").input_value() == "Private draft"
         assert page.evaluate("document.activeElement.tagName") == "TEXTAREA"
-    # Stub both routes to observe the decision before page capture or API use.
+    # Let the local context probe inspect the page. A verb alone matching a
+    # visible label must not send page data with an unrelated calculation.
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<a href="#math">Multiply</a><a href="#news">News</a>')""")
     worker.evaluate("""() => {
         const execute = chrome.scripting.executeScript;
         const send = chrome.runtime.sendNativeMessage;
         globalThis.calls = [];
         chrome.scripting.executeScript = opts => {
-            if (opts.func !== pageCommand || opts.args[1] === "response") return execute(opts);
+            if (opts.func !== pageCommand || opts.args[1] === "response" || opts.args[7] === "context")
+                return execute(opts);
             calls.push("page");
             return Promise.resolve([{result:{text:"Page request"}}]);
         };
         chrome.runtime.sendNativeMessage = async (host, data) => {
+            if (host.endsWith(".navigation")) {
+                if (["fetch the blue folder", "multiply 3 5 by 2", "convert 5 degrees",
+                     "differentiate threads and processes", "render good news in french"].includes(data.command))
+                    return {commands:["next tab"]};
+                return {};
+            }
             calls.push(data);
             return ["answer", "", "General reply"];
         };
@@ -5314,11 +6786,17 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
-    # An unknown addressed verb goes straight to general Q&A, even in an editor.
-    unknown = "Iris fetch the blue folder"
-    phrase(unknown)
-    assert worker.evaluate("calls.splice(0)") == [{"question": unknown}]
-    phrase("back")
+    for question in ("Iris add three and five", "Iris compare threads and processes",
+                     "Iris translate good news into French", "Iris on what day does spring begin"):
+        phrase(question)
+        assert worker.evaluate("calls.splice(0)") == [{"question": question}]
+        phrase("back")
+    # An unknown addressed verb can resolve or answer without sharing the editor.
+    for unknown in ("Iris fetch the blue folder", "Iris multiply 3.5 by 2", "Iris convert -5 degrees",
+                    "Iris differentiate threads and processes", "Iris render good news in French"):
+        phrase(unknown)
+        assert worker.evaluate("calls.splice(0)") == [{"command": unknown, "commands": ["next tab"]}]
+        phrase("back")
     phrase("Iris closed popup", "?")
     for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:
@@ -5395,14 +6873,17 @@ if __name__ == "__main__":
     )
     parser.add_argument("--offline", action="store_true", help="simulate the Haiku HTTP response")
     parser.add_argument("--navigation", action="store_true")
+    parser.add_argument("--correction", action="store_true")
     parser.add_argument("--clarification", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         profile = Path(tmp) / "profile"
-        simulated = args.navigation or args.clarification
+        simulated = args.navigation or args.clarification or args.correction
         audio = hosts(profile, args.haiku or simulated, args.offline or simulated)
         try:
             phases = ["teach", "restart"] if args.navigation else [None]
+            if args.correction:
+                phases = ["correct", "corrected"]
             for phase in (["clarify"] if args.clarification else phases):
                 ctx = pw.chromium.launch_persistent_context(
                     profile,

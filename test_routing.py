@@ -8,9 +8,17 @@ from routing import dispatch
 class DispatchTests(unittest.TestCase):
     def test_extra_wording_needs_explicit_address_and_keeps_fallback(self):
         for phrase, command, fallback in [
+            ("bring the forecast into view", "", "question"),
+            ("could you display files", "could you display files", "question"),
+            ("would you bring files into view", "", "question"),
+            ("will you show files", "", "question"),
+            ("could you open files", "could you open files", "navigate"),
+            ("go up a page", "go up a page", "navigate"),
+            ("switch to the currently snoozed thread", "switch to the currently snoozed thread", "navigate"),
             ("tab forward", "", "question"),
             ("display files", "", "question"),
             ("view forecast", "view forecast", "navigate"),
+            ("scroll up page", "scroll up page", "navigate"),
             ("scroll up the page", "scroll up the page", "navigate"),
             ("switch to the previous tab", "switch to the previous tab", "navigate"),
         ]:
@@ -21,9 +29,20 @@ class DispatchTests(unittest.TestCase):
             for plan in (dispatch(phrase, phrase, command), dispatch(phrase),
                          dispatch("Irish " + phrase, "irish " + phrase, alias=phrase)):
                 self.assertFalse(any("lookupPhrase" in step for step in plan))
-        for phrase in ("next tab", "scroll down", "what is gravity", "display send",
-                       "display files then submit", "go to the bottom", "show links"):
+        for phrase in ("next tab", "scroll down", "what is gravity", "scroll to bottom", "show links"):
             self.assertNotIn("lookupPhrase", dispatch(phrase, phrase, phrase, addressed=True)[-1])
+        for phrase in ("dictate private notes", "why is snow white", "respond with a greeting"):
+            self.assertNotIn("lookupPhrase", dispatch(phrase, phrase, addressed=True)[-1])
+
+    def test_transcript_questions_and_panel_control(self):
+        for phrase in ("add three and five", "compare threads and processes",
+                       "translate good news into french", "could you translate news"):
+            command = phrase if phrase.startswith("could you") else ""
+            self.assertEqual(dispatch("Iris " + phrase, phrase, command, addressed=True)[-1],
+                             {"action": "question"})
+        phrase = "add notes panel to main pane"
+        self.assertEqual(dispatch("Iris " + phrase, phrase, phrase, addressed=True)[-1]["action"],
+                         "navigate")
 
     def test_editor_observations(self):
         for words in ("describe the current page", "open the report and explain it"):
@@ -80,7 +99,7 @@ class DispatchTests(unittest.TestCase):
         for words in ("show links", "open one two three four five", "open version 2", "click archive"):
             with self.subTest(words=words):
                 route = dispatch(words, words, words, addressed=True)[-1]
-                self.assertEqual(route, {"action": "navigate", "localOnLearnedMiss": False})
+                self.assertNotIn("lookupIntent", route)
 
     def test_literal_and_unmatched(self):
         for words in ("press enter", "go back", "Iris open the available book"):

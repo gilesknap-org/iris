@@ -6,10 +6,11 @@ command records the original wording. Only register trusted equivalent wording.
 This store cannot judge semantic equivalence or grant execution permission.
 """
 
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 PACK = Path(__file__).with_name("knowledge.db")
@@ -22,6 +23,15 @@ class Match:
     command: str
     # None selects the built-in handler. Route steps are for this lookup only.
     steps: list | None = None
+
+    binding: str = field(default="", compare=False)
+
+    personal: bool = field(default=False, compare=False)
+
+    @property
+    def demonstrated(self):
+        return (self.personal and bool(self.steps) and isinstance(self.steps[-1], list)
+                and self.steps[-1][2:3] == [self.intent])
 
     @property
     def meaning(self):
@@ -61,8 +71,13 @@ def _local_routes(origin, application):
     return routes
 
 
+def fingerprint(phrase, alias):
+    return hashlib.sha256(json.dumps([phrase, *alias]).encode()).hexdigest()
+
+
 class Vocabulary:
-    def __init__(self, path: Path, builtins: dict[str, str], *, read_only=False):
+    def __init__(self, path: Path, builtins: dict[str, str], *, read_only=False, wording_route=None):
+        self.wording_route = wording_route
         self.read_only = read_only
         self.path = path.resolve()
         if self.path in (PERSONAL.resolve(), PACK.resolve()):
@@ -106,11 +121,11 @@ class Vocabulary:
                 raise Conflict("Both a built-in and a route match")
             return Match(self.builtins[command], command)
         if route:
-            intent, encoded, _ = route
+            intent, encoded, personal = route
             steps = json.loads(encoded)
             if not isinstance(steps, list):
                 raise ValueError("Invalid route steps")
-            return Match(intent, command, steps)
+            return Match(intent, command, steps, personal=personal)
         return None
 
     def learn(self, phrase, command, *, origin, application):
@@ -163,8 +178,8 @@ class Vocabulary:
             self._check_columns(db)
             return self._alias(db, phrase)
 
-    def resolve(self, phrase, *, origin, application, validate_alias=None):
-        """Return a local implementation. With a validator, require a seeded alias."""
+    def resolve(self, phrase, *, origin, application, alias_only=False):
+        """Return a local implementation. Optionally require a stored alias."""
         phrase = _words(phrase)
         try:
             alias = self._read_alias(phrase)
@@ -174,41 +189,68 @@ class Vocabulary:
                 raise
             alias = None
         routes = _local_routes(origin, application)
-        if validate_alias:
-            if not alias:
-                return None
-            command, intent, builtin = alias
-            target = self._direct(command, routes)
-            if not validate_alias(command, phrase) or (target and target.meaning != (intent, builtin)):
-                raise Conflict("Invalid alias binding")
-            # Other sites can implement the same destination under another
-            # verb. Fixed commands must still exist with their original kind.
-            if builtin and not target:
-                raise Conflict("Missing built-in")
-        return self._resolve(phrase, alias, routes)
-
-    def prospective(self, phrase, *, origin, application, equivalent):
-        """Resolve a possible new binding under the same rules as replay."""
-        if self._read_alias(phrase):
+        if alias_only and not alias:
             return None
-        routes = _local_routes(origin, application)
-        if phrase in routes or phrase in self.builtins:
-            raise Conflict("Phrase already reserved")
-        for command in (*self.builtins, *routes):
-            if equivalent(command, phrase):
-                target = self._direct(command, routes)
-                if target:
-                    self._check_route_conflicts(phrase, target.meaning)
-                    return self._resolve(phrase, (command, *target.meaning), routes)
-        return None
+        match = self._resolve(phrase, alias, routes, alias_only=alias_only)
+        if alias and match and match.command != phrase:
+            return replace(match, binding=fingerprint(phrase, alias))
+        return match
 
-    def _resolve(self, phrase, alias, routes):
+    def remove_binding(self, phrase, binding):
+        """Delete only the alias actually used, even across a local route override."""
+        if self.read_only:
+            raise ValueError("Read-only vocabulary")
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            alias = self._alias(db, phrase)
+            if not alias or fingerprint(phrase, alias) != binding:
+                return False
+            db.execute("DELETE FROM aliases WHERE phrase=?", (phrase,))
+            return True
+
+    def available(self, phrase, *, origin, application):
+        """A disabled route or unavailable known alias is not new wording."""
+        routes = _local_routes(origin, application)
+        if phrase in routes or phrase in self.builtins or self._read_alias(phrase):
+            return []
+        return [*self.builtins, *(name for name, route in routes.items() if route
+                                 and (not self.wording_route or self.wording_route(name, route[0])))]
+
+    def prospective(self, phrase, command, *, origin, application):
+        """Apply replay conflict rules before executing a selected command."""
+        routes = _local_routes(origin, application)
+        if self._read_alias(phrase) or phrase in routes or phrase in self.builtins:
+            raise Conflict("Phrase already reserved")
+        target = self._direct(command, routes)
+        if target and (target.steps is None or not self.wording_route
+                       or self.wording_route(command, target.intent)):
+            self._check_route_conflicts(phrase, target.meaning)
+            return self._resolve(phrase, (command, *target.meaning), routes)
+
+    def _resolve(self, phrase, alias, routes, *, alias_only=False):
         direct = self._direct(phrase, routes)
         if alias is None:
             return direct
         command, intent, builtin = alias
         target = self._direct(command, routes)
-        if (not target and command in routes) or (not direct and phrase in routes):
+        disabled = not target and command in routes
+        # The user explicitly taught this exact phrase here. It owns no
+        # shared binding, even if the same words mean something elsewhere.
+        if (direct and direct.demonstrated and not builtin and command not in self.builtins
+                and self.wording_route and self.wording_route(command, intent)):
+            return direct
+        # A personal repair can now lead to a differently named view. Keep
+        # that route exact-only. The alias still names its original intent.
+        if (target and not builtin and target.demonstrated and target.intent != intent
+                and self.wording_route and self.wording_route(command, intent)):
+            if direct and direct.meaning != alias[1:]:
+                raise Conflict("Learned phrase conflicts with a direct command")
+            target = None
+        if alias_only and target and target.meaning != alias[1:]:
+            raise Conflict("Invalid alias binding")
+        if alias_only and builtin and not target:
+            raise Conflict("Missing built-in")
+        if disabled or (not direct and phrase in routes):
             return None
         if builtin:
             if target and target.meaning != alias[1:]:
@@ -229,7 +271,8 @@ class Vocabulary:
 
         # A repaired personal route supersedes other wording from the pack.
         candidates = {name: route for name, route in routes.items()
-                      if route and route[0] == intent}
+                      if route and route[0] == intent
+                      and (not self.wording_route or self.wording_route(name, intent))}
         personal = [name for name, route in candidates.items() if route[2]]
         names = personal or list(candidates)
         if not names:

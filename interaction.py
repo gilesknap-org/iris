@@ -15,18 +15,18 @@ DRAFT_ACTIONS = {
 def interaction(transcript, *, phrase=None, draft="", aliasPhrase="", addressed=False, **_):
     """Send only applicable controls. Chrome checks prompt identity and deadlines."""
     controls = {}
-    # Confirmation and teaching require the full utterance. Never accept a
+    # Confirmation requires the full utterance. Never accept a
     # stripped wake word, "please" prefix or explicit dictation as approval.
     if phrase or draft:
         reply = re.sub(r"[.!?]+$", "", transcript.strip().lower())
         if reply in ("yes", "no", "cancel", "back"):
             controls["confirm"] = reply == "yes"
-        if reply in ("yes", "no", "done", "cancel"):
-            controls["teach"] = reply
     elif transcript == "" and phrase == "":
         controls["noise"] = True
 
     word = aliasPhrase or phrase or draft
+    if addressed and not aliasPhrase and word == "that was wrong":
+        controls["correct"] = True
     if addressed and not aliasPhrase and word.startswith("i mean "):
         answer = word.removeprefix("i mean ")
         if (len(answer) <= 80 and len(answer.split()) <= 10
