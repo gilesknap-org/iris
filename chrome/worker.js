@@ -651,7 +651,7 @@ function toggle() {
           (route.lookupPhrase || (action === "navigate" && !route.scope &&
             /^(?:click|open|show|switch to|choose|select|view|go to|jump to|take me to) [a-z]+(?: [a-z]+){0,7}$/.test(phrase)));
         context.correctionOnly = context.correctable && !route.lookupPhrase && !route.lookupIntent;
-        if ((route.lookupPhrase || context.correctionOnly) && (target.target || standbyWake)) {
+        if (route.lookupPhrase && (target.target || standbyWake)) {
           // Standby can replay known wording. Leave target.id absent for
           // proposals that require a speech-onset capture.
           context.target = target.target || { tabId: await focusedWebTabId() };
@@ -705,8 +705,11 @@ function toggle() {
         } else if (session?.route.builtin) {
           const { command, builtin, proposal } = session.route;
           context.verify = !!proposal;
-          result = await navigate(command, builtin, port, active, log?.entry, context);
-          interpretation(context, session.route);
+          try {
+            result = await navigate(command, builtin, port, active, log?.entry, context);
+          } finally {
+            if (result || session.route.binding) interpretation(context, session.route);
+          }
         } else if (action === "browser") {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
@@ -1166,6 +1169,20 @@ async function navigate(
     context.answer = result.answer;
     return result.text;
   }
+  // An optional correction miss must leave ordinary page targeting alone.
+  // Only a saved hit replays in the lookup document.
+  const optional = context.correctionOnly ? { ...context } : null;
+  if (optional) {
+    const saved = await lookupNavigation(command, null, optional, id).catch(() => null);
+    if (!active()) return;
+    if (saved?.route.steps) {
+      if (await focusedWebTabId() !== saved.target.tabId) throw Error("Tab changed");
+      if (!active()) return;
+      context.target = saved.target;
+      context.originalScope = optional.originalScope;
+      return runNavigation(saved, context, active);
+    }
+  }
   const session = lookupIntent && !context.localOnly
     ? await lookupNavigation(command, lookupIntent, context, id)
     : null;
@@ -1185,6 +1202,8 @@ async function navigate(
   });
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
+  if (first.documentId && optional?.target.documentIds?.[0] === first.documentId)
+    context.originalScope = optional.originalScope;
   context.target.documentIds = [first.documentId];
   if (context.verify) {
     if (!first.result.scrolled) throw Error(first.result.error || "Could not verify scrolling");

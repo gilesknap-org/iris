@@ -1049,6 +1049,87 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert conn.execute("SELECT command FROM aliases").fetchall() == [("open radar",)]
             assert not worker.evaluate("dialogue || learning")
 
+            # A click with failed verification is still an interpretation.
+            # No automatic deletion, replay or change to the underlying route.
+            with sqlite3.connect(aliases) as conn:
+                conn.execute("UPDATE aliases SET command='open forecast' WHERE phrase='show forecast'")
+            weather()
+            page.evaluate("""() => {
+                document.querySelector("button").onclick = () => document.title += 'X';
+            }""")
+            phrase("Iris show forecast", "?")
+            assert "couldn’t verify" in worker.evaluate("chrome.action.getTitle({})")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases").fetchall() == [("open forecast",)]
+            phrase("Iris that was wrong", "?")
+            assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("cancel")
+            assert page.title() == "X"
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+            weather()
+            phrase("open forecast")
+            assert page.title() == "DT"
+
+            # Learn a tab paraphrase, then use it at the end of the tab strip.
+            other = ctx.pages[1]
+            other.goto("https://catalog.test/")
+            page.bring_to_front()
+            phrase("Iris tab forward")
+            other.locator("article button").first.focus()
+            phrase("Iris tab forward", "?")
+            assert "No adjacent tab" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris that was wrong", "?")
+            title = worker.evaluate("chrome.action.getTitle({})")
+            assert "next tab" in title, title
+            phrase("cancel")
+            assert other.evaluate("document.hasFocus()")
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+
+            # Optional correction misses use ordinary navigation's current
+            # document, even when the speech-onset capture is now obsolete.
+            page.bring_to_front()
+            page.goto("https://catalog.test/")
+            for change in ("reload", "switch"):
+                begin_speech()
+                if change == "reload":
+                    page.reload()
+                else:
+                    other.bring_to_front()
+                phrase("finish:Iris click view details", "?")
+                assert "Which one?" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("cancel")
+                assert not page.title() and not other.title()
+            page.bring_to_front()
+
+            # Reload during the optional lookup itself. A miss must not pin
+            # the old document or associate its scope with the new action.
+            page.locator("article button").first.focus()
+            worker.evaluate("""() => {
+                const native = chrome.runtime.sendNativeMessage;
+                chrome.runtime.sendNativeMessage = async (host, request) => {
+                    if (request.correctionOnly) {
+                        const reply = await native(host, request);
+                        await new Promise(resolve => { globalThis.resumeLookup = resolve; });
+                        return reply;
+                    }
+                    if (request.command === "click the available book") {
+                        chrome.runtime.sendNativeMessage = native;
+                        return native(host, {...request, command: "open the available book"});
+                    }
+                    return native(host, request);
+                };
+            }""")
+            phrase("Iris click the available book", "MIC")
+            wait(lambda: worker.evaluate("!!globalThis.resumeLookup"), "optional lookup")
+            page.reload()
+            worker.evaluate("resumeLookup()")
+            badge("OK")
+            assert page.title() == "B"
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+
             # A suggested control navigates this tab to a different document.
             # Recovery must not echo the command or start teaching there.
             for url in ("https://catalog.test/details", "https://museum.test/"):

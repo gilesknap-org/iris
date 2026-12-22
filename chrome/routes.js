@@ -125,8 +125,9 @@ async function runNavigation(session, context, active) {
       args: [id, scope, { intent, ...route }],
     })
     .catch(() => []);
-  if (route.correction && (frame?.result?.stale || frame?.result?.error)) {
-    interpretation(context, route);
+  const failed = frame?.result?.stale || frame?.result?.error;
+  if (failed && (route.correction || route.binding)) interpretation(context, route);
+  if (route.correction && failed) {
     const reason = frame.result.error || "Corrected route changed. Check the view.";
     throw Error(reason + (context.interpretation ? " Say “Iris, that was wrong” to teach it again." : ""));
   }
