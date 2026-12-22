@@ -2398,6 +2398,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
         for tag in ("section", "fieldset")
     ]
     recycle = "book.textContent='Orchard'"
+    shelves = """<main>
+      <article><h2 id="book">Harbour</h2><button onclick="document.title+='H'">Open</button></article>
+      <article><h2 id="otherBook">Garden</h2><span id="age">40s</span>
+        <button onclick="document.title+='G'">Open</button></article>
+      <p id="feed">Quiet</p></main>"""
 
     # A field redraw during lookup and changing counts must preserve choices.
     for verb, request in [("choices", "Iris show me a list of books I can open"),
@@ -2413,7 +2418,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                         await chrome.scripting.executeScript({target:{tabId:tab.id},func:name=>{
                             const field = document.activeElement;
                             if (field.matches("textarea")) field.replaceWith(field.cloneNode(true));
-                            document.querySelector("h2, li span").textContent = name;
+                            (document.querySelector("#age") || document.querySelector("h2, li span")).textContent = name;
                         }, args:[heading]});
                     }
                     const ids = Object.keys(request.rows).filter(k => request.rows[k].navigable);
@@ -2456,6 +2461,23 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 page.evaluate(recycle)
                 phrase(number, "?")
                 assert not page.title()
+
+        for action in ("Open thread", "View project", "See details", "Learn more", "Continue"):
+            page.set_content(f"""<nav><ul>
+              <li><span id="book">Harbour</span><button onclick="document.title+=1">{action}</button></li>
+              <li><button>Library</button></li>
+            </ul></nav>""")
+            assert "1. " + action in offer_books()
+            page.evaluate(recycle)
+            phrase("one", "?")
+            assert not page.title(), action
+
+        page.set_content(shelves)
+        assert "2. Garden · Open" in offer_books("41s")
+        assert page.locator("#age").inner_text() == "41s"
+        page.evaluate("age.textContent='42s'")
+        phrase("two")
+        assert page.title() == "G"
 
         # A trailing number can identify a different item even in a shared group.
         page.set_content("""<section><h2>Chapter 1</h2>
@@ -3617,6 +3639,17 @@ def run(ctx, audio, haiku, keys, navigation=None):
     for layout in cards:
         live_request(layout, "click the open button", recycle, "", proposal=0)
         live_request(layout, "click the view details button", recycle, "", proposal=1)
+
+    # Require the same unique card heading in both scans.
+    tick = "age.textContent='41s'"
+    live_request(shelves, "open harbour", tick, "H", proposal=0)
+    live_request(shelves, "open harbour", "feed.textContent='News'", "H", proposal=0)
+    live_request(shelves, "open harbour", tick, "", proposal=1)
+    live_request(shelves, "open harbour", recycle, "", proposal=0)
+    live_request(shelves, "open harbour", "otherBook.textContent='Harbour'", "", proposal=0)
+    live_request(shelves.replace("Garden", "Harbour"), "open harbour",
+                 "otherBook.textContent='Garden'", "", proposal=0)
+    live_request(shelves, "open harbour", "book.nextElementSibling.disabled=true", "", proposal=0)
 
     # Empty list results have no destination to validate.
     for verb, reason in [("choices", "No matching visible destinations."),

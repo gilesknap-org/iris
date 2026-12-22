@@ -450,7 +450,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const collection = scope && norm(scope)
     .replace(/ and let me choose a number(?: to select one of them)?$/, "")
     .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
-  const rowAction = /^(?:(?:open|view|show|read|go to|toggle)(?: (?:details|more|more info|item|record))?|details|more info)$/i;
+  const noun =
+    /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
+  function rowAction(title) {
+    const name = norm(title);
+    if (/^(details|more info|learn more|continue)$/.test(name)) return true;
+    const action = name.match(/^(open|view|show|read|see|go to|toggle)(?: (.+))?$/);
+    return action && (!action[2] || noun.test(action[2]) ||
+      /^(details|more|more info|record)$/.test(action[2]));
+  }
   const groupSizes = new Map();
   const members = new Set();
   const items = [];
@@ -725,7 +733,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const choiceIdentity = control &&
       JSON.stringify([{ ...row, group: undefined, focused: undefined }, ...destination]);
     items.push({
-      choiceIdentity,
+      choiceIdentity, heading: row.group,
       el, row, rect, group, region, identity, title, reason, visibility, preference,
       paneControl, kind, caption: text.get(el),
     });
@@ -761,7 +769,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       chosen.push(item);
   const entries = items.filter((x) => chosen.includes(x));
   for (const item of entries) {
-    item.heading = item.row.group;
     item.collection = groupSizes.get(item.group) > 1 && item.group.matches("section,fieldset,[role=group]");
   }
   // Keep visible row text local. A repeated button can stay in place while
@@ -775,25 +782,29 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // share a section. A named destination needn't track a separate status.
   for (const item of entries) {
     const words = context.get(item.group);
-    if (words && item.row.navigable && rowAction.test(item.title))
+    if (words && item.row.navigable && rowAction(item.title))
       item.rowText = JSON.stringify(words.filter((word) =>
         word !== item.heading && !/^\d+(?:\.\d+)?\s*(?:ms|s|sec|mins?)$/i.test(word)));
   }
   for (const [group, words] of context) context.set(group, JSON.stringify(words));
+  // Repeated actions with headings already have a timer-free row binding.
+  const choiceText = (item) => item.heading && item.rowText !== undefined
+    ? JSON.stringify([item.heading, item.rowText])
+    : context.get(item.group);
   // Undefined means a unique label. Null means indistinguishable duplicates.
   function choiceContext(item) {
     const peers = entries.filter(
       (peer) => peer !== item && peer.row.navigable && peer.row.label === item.row.label,
     );
     if (!peers.length) return;
-    const description = context.get(item.group);
-    if (!description || peers.some((peer) => context.get(peer.group) === description))
+    const description = choiceText(item);
+    if (!description || peers.some((peer) => choiceText(peer) === description))
       return null;
     return description;
   }
   function sameChoice(description, item) {
     if (description === undefined) return choiceContext(item) !== null;
-    return description !== null && description === context.get(item.group) &&
+    return description !== null && description === choiceText(item) &&
       choiceContext(item) !== null;
   }
   const rows = {};
@@ -924,8 +935,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       .replace(/^(?:me )?(?:the|my) /, "")
       .replace(/ please$/, "")
       .replace(/ (?:in (?:the )?sidebar|now)$/, "");
-    const noun =
-      /^(thread|folder|tab|page|view|link|button|item|project|chat|conversation|file|section|document|channel)$/;
     const words = subject.split(" ");
     // Include every named region of this kind in either snapshot, even
     // if a second collection has just appeared.
@@ -982,8 +991,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       return [];
     };
     const matches = [matching(old.entries), matching(entries)];
-    if (matches.every((list) => !list.length))
+    if (matches.every((list) => !list.length)) {
+      // A card heading can name its only action. Require the same unique
+      // destination in both scans, including controls beyond the model cap.
+      if (opening && !disclosure && original.rowText !== undefined &&
+          original.heading && norm(original.heading) === target) {
+        const unique = (list) => {
+          const candidates = list.filter((item) => item.row.navigable &&
+            (norm(item.heading || "") === target || norm(item.title) === target));
+          return candidates.length === 1 && candidates[0].el === el;
+        };
+        return unique(old.items) && unique(items) ? current : undefined;
+      }
       return unchangedRegion() ? current : undefined;
+    }
     if (matches.every((list) => list.length === 1 && list[0].el === el))
       return current;
   }
