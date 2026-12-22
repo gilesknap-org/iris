@@ -46,7 +46,7 @@ class Conversation(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
 
-    def start(self, layout=PANEL, intent="atlas", correction=None):
+    def start(self, layout=PANEL, intent="atlas", correction=None, panel=False):
         page = self.browser.new_page()
         page.set_default_timeout(2000)
         self.addCleanup(page.close)
@@ -54,7 +54,16 @@ class Conversation(unittest.TestCase):
         page.goto("https://fixture.test/")
         for script in ("page", "navigation", "conversation"):
             page.add_script_tag(path=CHROME / (script + ".js"))
-        page.evaluate("""([intent, correction]) => {
+        if panel:
+            page.clock.install()
+            page.add_style_tag(content="body {padding-top: 300px}")
+        page.evaluate("""([intent, correction, panel]) => {
+          if (panel) {
+            const attach = Element.prototype.attachShadow;
+            Element.prototype.attachShadow = function(options) {
+              return window.panelRoot = attach.call(this, options);
+            };
+          }
           window.scope = {origin: location.origin, application: "", command: "open " + intent};
           window.calls = [];
           window.messages = [];
@@ -67,19 +76,129 @@ class Conversation(unittest.TestCase):
             session.correction = correction;
             scope.command = "open my board";
           }
-          window.chat = teachingConversation(session, {
+          window.chat = (panel ? teachingPanel : teachingConversation)(session, {
             live: () => valid,
             scan,
-            ask(data) { calls.push(data); return model(data) },
+            ask(data, context) { calls.push(data); return model(data, context) },
             render(message, review) { messages.push({message, review}) },
             close(result) { results.push(result) }
           });
+          if (panel) (window.irisPage ||= {}).learning = chat;
           window.say = text => chat.answer(text, Date.now());
           document.addEventListener("click", event => {
-            if (event.isTrusted) chat.observe(scan().find(item => item.el === event.target));
-          }, true);
-        }""", [intent, correction])
+            if (event.isTrusted && event.target !== chat.host) chat.observe(scan().find(item => item.el === event.target));
+          }, {capture: true, signal: chat.signal});
+        }""", [intent, correction, panel])
         return page
+
+    def click_panel(self, page, label):
+        x, y = page.evaluate("""label => {
+          const el = [...panelRoot.querySelectorAll('button')].find(el => el.textContent === label);
+          const r = el.getBoundingClientRect();
+          return [r.x + r.width / 2, r.y + r.height / 2];
+        }""", label)
+        page.mouse.click(x, y)
+
+    def test_panel_review_and_cleanup(self):
+        page = self.start(DRAWER, "forecast", panel=True)
+        self.assertEqual(page.evaluate("chat.host.getBoundingClientRect().top"), 12)
+        self.assertEqual(page.evaluate("getComputedStyle(panelRoot.lastChild).marginTop"), "24px")
+        self.assertIn("watching for clicks", page.evaluate("panelRoot.textContent"))
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_role("tab").click()
+        page.wait_for_function("chat.reviewing")
+        self.assertIn("Confirm", page.evaluate("panelRoot.textContent"))
+        self.assertNotIn("watching", page.evaluate("panelRoot.textContent"))
+        page.evaluate("panelRoot.querySelector('button').click()")
+        self.assertEqual(page.evaluate("results"), [])
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate("panelRoot.activeElement.textContent"), "Yes")
+        page.keyboard.press("Enter")
+        self.assertEqual(page.evaluate("results[0].intent"), "forecast")
+        self.assertTrue(page.evaluate("chat.signal.aborted && !chat.host.isConnected"))
+
+    def visual_prompt(self):
+        page = self.start(panel=True)
+        page.evaluate("""() => {
+          window.captures = [];
+          model = async (data, visual) => {
+            if (!data.requestVisual) return ["visual"];
+            window.visual = visual;
+            if (await visual.approve() && await visual.capturing())
+              captures.push(panelRoot.textContent);
+            return ["ask", "", "Which view?"];
+          };
+          say("the other view");
+        }""")
+        page.wait_for_function("panelRoot.textContent.includes('Share once')")
+        return page
+
+    def test_trusted_one_shot_image_consent(self):
+        page = self.visual_prompt()
+        page.evaluate("panelRoot.querySelector('button:last-child').click()")
+        self.assertTrue(page.evaluate("panelRoot.textContent.includes('Share once')"))
+        self.click_panel(page, "Share once")
+        page.wait_for_function("panelRoot.textContent.includes('Which view?')")
+        self.assertIn("Capturing screenshot", page.evaluate("captures[0]"))
+        self.assertFalse(page.evaluate("visual.capturing()"))
+        page.evaluate("say('again')")
+        page.wait_for_function("panelRoot.textContent.includes('Share once')")
+        self.click_panel(page, "Skip")
+        page.wait_for_function("panelRoot.textContent.includes('Which view?')")
+        self.assertEqual(page.evaluate("captures.length"), 1)
+
+    def test_capture_interrupted_before_paint(self):
+        page = self.visual_prompt()
+        page.evaluate("window.requestAnimationFrame = fn => { window.paint = fn }; void 0")
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate("panelRoot.activeElement.textContent"), "Skip")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        self.assertIn("Capturing screenshot", page.evaluate("panelRoot.textContent"))
+        page.evaluate("chat.interrupt(); paint(); paint()")
+        self.assertFalse(page.evaluate("visual.active()"))
+        self.assertEqual(page.evaluate("captures"), [])
+
+    def test_confirmation_timeout(self):
+        page = self.start(DRAWER, "forecast", panel=True)
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_role("tab").click()
+        page.wait_for_function("chat.reviewing")
+        page.clock.fast_forward(13000)
+        page.evaluate("say('yes')")
+        self.assertEqual(page.evaluate("results"), [{"reason": "Teaching timed out"}])
+        self.assertTrue(page.evaluate("chat.signal.aborted && !chat.host.isConnected"))
+
+    def test_pending_consent_superseded(self):
+        for action in ("speech", "click"):
+            page = self.visual_prompt()
+            page.evaluate("model = () => ['ask', '', 'New question']; void 0")
+            if action == "speech":
+                page.evaluate("chat.interrupt(); say('another view')")
+            else:
+                page.get_by_text("Toggle right panel").click()
+            page.wait_for_function("panelRoot.textContent.includes('New question')")
+            self.assertFalse(page.evaluate("visual.active()"))
+            self.assertEqual(page.evaluate("captures"), [])
+            self.assertNotIn("Share once", page.evaluate("panelRoot.textContent"))
+            page.keyboard.press("Escape")
+            self.assertTrue(page.evaluate("chat.signal.aborted"))
+            page.close()
+
+    def test_panel_exit_and_expiry(self):
+        for event in ("pagehide", "timeout"):
+            page = self.visual_prompt()
+            if event == "timeout":
+                page.clock.fast_forward(31000)
+            else:
+                page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+            self.assertTrue(page.evaluate("chat.signal.aborted && !chat.host.isConnected"))
+            self.assertFalse(page.evaluate("visual.active()"))
+            self.assertEqual(page.evaluate("captures"), [])
+            self.assertEqual(page.evaluate("results.length"), 1)
+            page.close()
 
     def test_teaching_screenshot_preferences(self):
         with tempfile.TemporaryDirectory() as tmp:

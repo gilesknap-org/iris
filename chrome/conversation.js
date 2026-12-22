@@ -1,7 +1,7 @@
 // Installed in the pinned document alongside pageCommand. The observer supplies
 // trusted activations from the local route scanner. Haiku can point out a next
 // control but cannot activate it, supply recorded steps or authorize a save.
-function teachingConversation(session, { live, scan, ask, render, close }) {
+function teachingConversation(session, { live, scan, ask, render, close, waiting }) {
   const { scope, route } = session;
   const steps = [...(route.prefix || [])];
   const invitation =
@@ -24,10 +24,18 @@ function teachingConversation(session, { live, scan, ask, render, close }) {
     return false;
   }
 
+  function interrupt() {
+    if (reviewAt || !active(revision)) return;
+    clearTimeout(pending);
+    revision++;
+    waiting?.();
+  }
+
   function update() {
     reviewAt = undefined;
-    clearTimeout(pending);
-    const version = ++revision;
+    interrupt();
+    if (stopped) return;
+    const version = revision;
     // Let the click handler update the view before collecting visible controls.
     pending = setTimeout(() => respond(version), 0);
   }
@@ -98,7 +106,7 @@ function teachingConversation(session, { live, scan, ask, render, close }) {
           controls: choices.map(({ step }) => step.slice(0, 3)),
           requestVisual,
           followUp: pass > 0,
-        });
+        }, () => active(version));
         if (!active(version)) return;
         if (!Array.isArray(reply)) break;
         const [verb, id, text] = reply;
@@ -133,5 +141,157 @@ function teachingConversation(session, { live, scan, ask, render, close }) {
   }
 
   render(invitation, false);
-  return { invitation, observe, answer, stop: (reason) => stop(reason) };
+  return { invitation, observe, answer, interrupt, stop: (reason) => stop(reason) };
+}
+
+// The navigation observer attaches to signal, ignores host, and calls
+// interrupt at the start of a trusted press or speech before its result arrives.
+function teachingPanel(session, { live, scan, ask, close }) {
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  const host = document.createElement("div");
+  host.popover = "manual";
+  host.setAttribute("role", "region");
+  host.setAttribute("aria-label", "Teach Iris");
+  host.style.cssText = `all:initial;display:flex;flex-direction:column;position:fixed;inset:12px 0 auto;
+    margin:0 auto;box-sizing:border-box;width:min(608px,calc(100vw - 24px));
+    max-height:calc(100dvh - 24px);overflow:hidden;padding:12px 16px;
+    border-radius:12px;background:#241d40;color:white;font:16px/1.5 system-ui;
+    box-shadow:0 4px 24px #0004;overflow-wrap:anywhere;color-scheme:dark`;
+  const shadow = host.attachShadow({ mode: "closed" });
+  const body = document.createElement("div");
+  body.setAttribute("role", "status");
+  body.setAttribute("aria-atomic", "true");
+  body.style.cssText = "overflow:auto;overscroll-behavior:contain";
+  const heading = document.createElement("div");
+  heading.style.cssText = "color:#ffcf70;font-weight:700";
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;flex:none;justify-content:end;gap:8px;margin-top:8px";
+  const footer = document.createElement("div");
+  footer.style.cssText = "flex:none;margin-top:24px;border-top:1px solid #aaa1c9;padding-top:8px;font-weight:700";
+  shadow.append(body, actions, footer);
+  document.body.append(host);
+  host.showPopover();
+
+  let timer, deadline, consent, reviewing = false;
+  const visible = () => !signal.aborted && live() && Date.now() < deadline &&
+    host.matches(":popover-open") &&
+    host.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+
+  function button(label, action) {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.textContent = label;
+    element.style.cssText = "font:inherit;padding:4px 12px;cursor:pointer";
+    element.onclick = (event) => {
+      event.stopPropagation();
+      if (event.isTrusted && visible() && actions.contains(element)) action();
+    };
+    actions.append(element);
+  }
+
+  function render(message, review = false, title = "Waiting for your reply") {
+    consent?.(false);
+    reviewing = review;
+    clearTimeout(timer);
+    const duration = review ? 12000 : 30000;
+    deadline = Date.now() + duration;
+    timer = setTimeout(() => chat.stop("Teaching timed out"), duration);
+    heading.textContent = review ? "Confirm" : title;
+    body.replaceChildren(heading, message);
+    body.scrollTop = 0;
+    actions.replaceChildren();
+    if (review) {
+      button("Yes", () => chat.answer("yes", Date.now()));
+      button("No", () => chat.answer("no", Date.now()));
+    } else button("Cancel", () => chat.stop());
+    footer.textContent = (review
+      ? "Listening · Say Yes or No within 12 seconds."
+      : "Listening and watching for clicks.") + " Say Cancel to stop.";
+  }
+
+  function waiting() {
+    render("You can keep talking or clicking.", false, "Listening");
+  }
+
+  // The worker checks mode and Chrome permission independently. These callbacks
+  // belong to one request only and cannot be reused by a later turn.
+  async function request(data, current) {
+    let finished = false, prompted = false, approved = false, capturing = false;
+    const active = () => !finished && current();
+    try {
+      return await ask(data, {
+        active,
+        approve() {
+          if (!active() || !data.requestVisual || prompted || capturing) return false;
+          prompted = true;
+          render("Share one fresh screenshot of this visible tab with Anthropic? Everything visible may be shared.", false, "Confirm screenshot");
+          return new Promise((resolve) => {
+            consent = (approved) => {
+              consent = undefined;
+              resolve(approved);
+            };
+            const choose = (answer) => {
+              approved = answer;
+              consent(approved);
+              waiting();
+            };
+            button("Skip", () => choose(false));
+            button("Share once", () => choose(true));
+          });
+        },
+        async capturing() {
+          if (!active() || (prompted && !approved) || capturing) return false;
+          capturing = true;
+          render("Sharing a visible tab screenshot with Anthropic.", false, "Capturing screenshot");
+          // Give the indicator a paint before allowing capture.
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return active();
+        },
+      });
+    } finally {
+      finished = true;
+      if (current() && (consent || capturing)) waiting();
+    }
+  }
+
+  const chat = teachingConversation(session, {
+    live: visible, scan, ask: request, render, waiting,
+    close(result) {
+      clearTimeout(timer);
+      lifetime.abort();
+      consent?.(false);
+      host.remove();
+      close(result);
+    },
+  });
+  for (const event of ["pagehide", "visibilitychange", "blur", "popstate", "hashchange"])
+    window.addEventListener(event, () => chat.stop("Page left"), { signal });
+  host.addEventListener("toggle", () => {
+    if (!host.matches(":popover-open")) chat.stop("Panel closed");
+  }, { signal });
+  window.addEventListener("keydown", (event) => {
+    if (!event.isTrusted) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      chat.stop();
+    } else if (consent && event.key === "Tab" && event.target !== host) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      actions.children[1].focus();
+    } else if (reviewing && event.key === "Tab") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const [yes, no] = actions.children;
+      const focused = shadow.activeElement;
+      (focused ? (focused === yes ? no : yes) : event.shiftKey ? no : yes).focus();
+    } else if (event.target === host) {
+      event.stopImmediatePropagation();
+    } else if (reviewing && ["Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, { capture: true, signal });
+  return { ...chat, host, signal, get reviewing() { return reviewing; } };
 }
