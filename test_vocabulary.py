@@ -49,6 +49,40 @@ class VocabularyTest(unittest.TestCase):
         self.path = root / "vocabulary.db"
         self.store = Vocabulary(self.path, BUILTINS)
 
+    def test_correction_removes_only_the_exact_replayed_alias(self):
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        self.store.learn("show catalog", "open catalog", **LIBRARY)
+        request = dict(LIBRARY, command="display catalog", lookupPhrase=True, correctable=True)
+        binding = navigation.request(request)["binding"]
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE aliases SET command='show catalog' WHERE phrase='display catalog'")
+        self.assertFalse(navigation.request(dict(request, removeBinding=binding))["removed"])
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM aliases").fetchone(), (2,))
+            db.execute("UPDATE aliases SET command='open catalog' WHERE phrase='display catalog'")
+        self.assertTrue(navigation.request(dict(request, removeBinding=binding))["removed"])
+        self.assertFalse(navigation.request(dict(request, removeBinding=binding))["removed"])
+        self.assertEqual(navigation.request(request), {})
+        self.assertEqual(self.store.resolve("show catalog", **LIBRARY).steps, DRAWER)
+        self.assertEqual(self.store.resolve("open catalog", **LIBRARY).steps, DRAWER)
+
+    def test_correct_newly_verified_builtin(self):
+        request = dict(LIBRARY, command="tab forward", lookupPhrase=True, checkPhrase=True)
+        token = navigation.request(request)["eligible"]
+        binding = navigation.request(dict(request, verified=token))["binding"]
+        self.assertTrue(navigation.request(dict(request, removeBinding=binding))["removed"])
+        self.assertIsNone(self.store.resolve("tab forward", **LIBRARY))
+        self.assertEqual(self.store.resolve("next tab", **LIBRARY).intent, "tab.next")
+
+    def test_corrected_demo_is_scoped_and_stale_review_cannot_replace_it(self):
+        request = dict(LIBRARY, command="display catalog", correctable=True, lookupPhrase=True)
+        save = dict(request, correction="", intent="catalog", save=DRAWER)
+        self.assertTrue(navigation.request(save)["saved"])
+        self.assertFalse(navigation.request(dict(save, save=MENU))["saved"])
+        self.assertEqual(navigation.request(request)["steps"], DRAWER)
+        self.assertEqual(navigation.request(dict(request, **GARDEN)), {})
+        self.assertEqual(navigation.request(dict(request, application="Other")), {})
+
     def native(self, scope, command, **fields):
         home = self.path.parent
         data = json.dumps(dict(scope, command=command, **fields)).encode()

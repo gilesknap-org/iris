@@ -6,6 +6,14 @@ from interaction import interaction
 
 
 class InteractionTests(unittest.TestCase):
+    def test_correction_needs_an_explicit_address(self):
+        words = "that was wrong"
+        self.assertEqual(interaction("Iris, " + words, addressed=True, phrase=words),
+                         {"correct": True})
+        self.assertEqual(interaction(words, phrase=words), {})
+        self.assertEqual(interaction("Irish " + words, aliasPhrase=words), {})
+        self.assertEqual(interaction("Iris " + words), {})
+
     def test_complete_reply(self):
         self.assertEqual(interaction("  YES?! ", phrase="yes"), {"confirm": True, "teach": "yes"})
         self.assertEqual(interaction("No.", phrase="no"), {"confirm": False, "teach": "no"})

@@ -41,7 +41,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     return;
   learningClosed = message.closed;
   learning = null;
-  if (message.decline) declined.add(JSON.stringify(session.scope));
+  if (message.decline && session.correction === undefined) declined.add(JSON.stringify(session.scope));
   if (message.reason)
     return feedback("?", interrupted(message.reason), { target: session.target });
   if (!message.save) return status("OK", "Learning stopped. Nothing saved");
@@ -54,6 +54,7 @@ async function saveNavigation(session, steps) {
       ...session.scope,
       intent: session.intent,
       save: steps,
+      correction: session.correction,
     });
     if (!result.saved) throw Error();
     status("OK", "Remembered " + session.scope.command);
@@ -97,8 +98,12 @@ async function lookupNavigation(command, intent, context, id) {
   const scope = { ...frame.result, command };
   const target = { ...context.target, documentIds: [frame.documentId] };
   context.target = target;
+  if (context.correctable && !sensitive.test(scope.application) && !sensitive.test(command))
+    context.originalScope = { ...scope };
+  const options = context.correctionOnly ? { correctionOnly: true }
+    : intent ? {} : { lookupPhrase: true, checkPhrase: context.checkPhrase };
   const route = await chrome.runtime
-    .sendNativeMessage(navigationHost, intent ? scope : { ...scope, lookupPhrase: true, checkPhrase: context.checkPhrase })
+    .sendNativeMessage(navigationHost, { ...scope, ...options, correctable: !!context.originalScope })
     .catch(() => null);
   if (route?.conflict)
     throw Error("Conflicting navigation commands. Try a different phrase.");
@@ -122,6 +127,7 @@ async function runNavigation(session, context, active) {
     .catch(() => []);
   if (frame?.result?.stale && active()) {
     // Never retry the spoken alias as a visible target or save a repair under it.
+    if (route.correction) throw Error("Corrected route changed. Check the view.");
     if (route.command)
       throw Error("Navigation changed. Try “" + route.command + "” to repair it.");
     if (!frame.result.prefix) return null;
@@ -141,6 +147,7 @@ async function runNavigation(session, context, active) {
   if (learning === session) cancelLearning();
   if (!frame?.result?.text)
     throw Error(frame?.result?.error || "Navigation interrupted");
+  interpretation(context, route);
   return frame.result.text;
 }
 
@@ -201,3 +208,78 @@ chrome.runtime.onMessage.addListener(({ reviewLearning }, sender) => {
     speakLearning(learning, true);
   }
 });
+
+// One turn in worker memory. Never retain a page snapshot, model reply,
+// transcript, route steps or editor data for correction.
+function interpretation(context, route) {
+  const scope = context.originalScope;
+  if (!scope) return;
+  const understood = route.correction ? "open " + route.intent : route.command;
+  if (!understood || sensitive.test(understood)) return;
+  context.interpretation = {
+    scope, understood, binding: route.binding, correction: route.correction,
+    target: context.target, selectedTab: context.selectedTab,
+  };
+}
+
+async function askCorrection(previous, captured, active) {
+  const context = { active, target: captured.target };
+  const switched = previous?.selectedTab && captured.sourceTabId === previous.selectedTab;
+  if (!previous || Date.now() >= previous.expires ||
+      (!switched && captured.target?.documentIds[0] !== previous.target.documentIds[0]))
+    return feedback("?", "I can’t identify a recent command to correct.", context);
+  const { scope, understood, binding, target } = previous;
+  if (binding) {
+    const result = await chrome.runtime.sendNativeMessage(navigationHost, {
+      ...scope, removeBinding: binding,
+    }).catch(() => null);
+    if (!active()) return;
+    if (!result?.removed)
+      return feedback("?", "I couldn’t match the saved wording. Nothing changed.", context);
+  }
+  const explanation = "I understood “" + scope.command + "” as “" + understood + "”." +
+    (binding ? " I removed that wording." : "");
+  if (switched)
+    return feedback("?", explanation + " Return to the original tab to teach a route.", context);
+  const id = crypto.randomUUID();
+  const [frame] = await chrome.scripting.executeScript({
+    target,
+    func: (id, scope) => {
+      if (!document.hasFocus() || location.origin !== scope.origin ||
+          (document.querySelector('meta[name="application-name"]')?.content.trim() || "") !== scope.application)
+        return false;
+      (globalThis.irisPage ||= {}).dialogue = { id };
+      return true;
+    },
+    args: [id, scope],
+  }).catch(() => []);
+  if (!active()) return;
+  if (!frame?.result)
+    return feedback("?", explanation + " Return to the original view to teach a route.", { active, target });
+  const tab = await chrome.tabs.get(target.tabId).catch(() => null);
+  if (!active() || !tab?.active) return;
+  offerDialogue({
+    target, id, windowId: tab.windowId, expires: Date.now() + 12000,
+    followup: true, correction: previous,
+  });
+  const instructions = "Say “Iris, I mean” and the view name, or Cancel within 12 seconds.";
+  return feedback("?", explanation + " What did you intend?\n" + instructions,
+    { active, target, responseId: id });
+}
+
+async function teachCorrection(menu, answer, context) {
+  const { scope, correction = "" } = menu.correction;
+  clearDialogue();
+  const intent = answer.replace(/^(?:(?:open|show|switch to) )?(?:the )?/, "");
+  if (Date.now() >= menu.expires || !/^[a-z]+(?: [a-z]+){0,3}$/.test(intent))
+    return feedback("?", "Correction cancelled. Name a short view next time.", context);
+  const session = {
+    target: menu.target, id: crypto.randomUUID(), scope, intent,
+    correction, route: { replacing: true },
+  };
+  try {
+    await runNavigation(session, context, context.active);
+  } catch (error) {
+    if (context.active()) return feedback("?", error.message, context);
+  }
+}

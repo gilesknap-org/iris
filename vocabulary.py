@@ -6,10 +6,11 @@ command records the original wording. Only register trusted equivalent wording.
 This store cannot judge semantic equivalence or grant execution permission.
 """
 
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 PACK = Path(__file__).with_name("knowledge.db")
@@ -22,6 +23,8 @@ class Match:
     command: str
     # None selects the built-in handler. Route steps are for this lookup only.
     steps: list | None = None
+
+    binding: str = field(default="", compare=False)
 
     @property
     def meaning(self):
@@ -59,6 +62,10 @@ def _local_routes(origin, application):
         # A personal row shadows the pack even when disabled.
         routes.setdefault(command, (intent, steps, personal) if enabled else None)
     return routes
+
+
+def fingerprint(phrase, alias):
+    return hashlib.sha256(json.dumps([phrase, *alias]).encode()).hexdigest()
 
 
 class Vocabulary:
@@ -185,7 +192,22 @@ class Vocabulary:
             # verb. Fixed commands must still exist with their original kind.
             if builtin and not target:
                 raise Conflict("Missing built-in")
-        return self._resolve(phrase, alias, routes)
+        match = self._resolve(phrase, alias, routes)
+        if alias and match and match.command != phrase:
+            return replace(match, binding=fingerprint(phrase, alias))
+        return match
+
+    def remove_binding(self, phrase, binding):
+        """Delete only the alias actually used, even across a local route override."""
+        if self.read_only:
+            raise ValueError("Read-only vocabulary")
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            alias = self._alias(db, phrase)
+            if not alias or fingerprint(phrase, alias) != binding:
+                return False
+            db.execute("DELETE FROM aliases WHERE phrase=?", (phrase,))
+            return True
 
     def prospective(self, phrase, *, origin, application, equivalent):
         """Resolve a possible new binding under the same rules as replay."""

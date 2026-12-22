@@ -30,7 +30,7 @@ def dispatch(transcript, phrase="", command="", *, addressed=False, alias=""):
         phrase = alias
         addressed = True
     # A late destination reply cannot become a standalone model question.
-    if addressed and phrase.startswith("i mean "):
+    if addressed and (phrase.startswith("i mean ") or phrase == "that was wrong"):
         return [{"action": "unmatched"}]
     if direction := HISTORY.fullmatch(phrase):
         return [{"action": "browser", "direction": direction[1]}]

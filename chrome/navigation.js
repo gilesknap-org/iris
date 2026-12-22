@@ -255,7 +255,7 @@ async function navigation(id, scope, route) {
     timeout(12000);
     chrome.runtime.sendMessage({ reviewLearning: id }).catch(() => {});
     render(
-      "Remember how to open " +
+      (route.replacing ? "Remember “" + scope.command + "” to open " : "Remember how to open ") +
         name +
         " on this site? · " +
         steps.map((step) => step[2]).join(" → "),

@@ -917,6 +917,123 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert before == (page.title(), worker.evaluate("modelCalls"))
             field.evaluate("el => el.remove()")
 
+        if navigation in ("correct", "corrected"):
+            def catalog_for_correction():
+                page.goto("https://catalog.test/")
+                page.evaluate("""() => {
+                    document.body.insertAdjacentHTML("beforeend", `
+                      <textarea>Notes</textarea><div role="tablist">
+                      <button role="tab" aria-selected="false"
+                        onclick="this.ariaSelected=true">Loans</button></div>`);
+                }""")
+
+            weather()
+            page.evaluate("""() => {
+                tools.insertAdjacentHTML("beforeend", `<button role="tab" aria-selected="false"
+                  onclick="this.ariaSelected=true;document.title+='R'">Radar</button>`);
+                document.body.insertAdjacentHTML("beforeend", "<textarea>Unsent draft</textarea>");
+            }""")
+            field = page.locator("textarea")
+            field.focus()
+            if navigation == "corrected":
+                phrase("Iris display forecast")
+                assert page.title() == "DR" and field.input_value() == "Unsent draft"
+                assert worker.evaluate("modelCalls === 0 && wordingCalls === 0")
+                phrase("Iris that was wrong", "?")
+                phrase("cancel")
+                assert field.input_value() == "Unsent draft" and page.title() == "DR"
+                catalog_for_correction()
+                phrase("Iris open the available book")
+                assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                assert not page.title() and worker.evaluate("modelCalls === 0")
+                print("Corrected local replay passed")
+                return
+
+            phrase("Iris that was wrong", "?")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("open forecast", "?")
+            page.locator("button").first.click()
+            page.get_by_text("Forecast", exact=True).click()
+            popup("Remember how")
+            phrase("yes")
+            wait(lambda: worker.evaluate("wordingCalls === 1"), "initial paraphrases")
+            worker.evaluate("wordingResult")
+            page.evaluate("""() => {
+                document.title = ""; tools.hidden = true;
+                document.querySelector("button").ariaExpanded = false;
+                tools.firstElementChild.ariaSelected = false;
+            }""")
+            field.focus()
+            phrase("draft fragment", "2s")
+            draft = field.input_value()
+            phrase("Iris display forecast")
+            assert page.title() == "DT"
+            phrase("Iris that was wrong", "?")
+            assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == "DT"
+            with sqlite3.connect(aliases) as conn:
+                assert dict(conn.execute("SELECT phrase, command FROM aliases")) == {"show forecast": "open forecast"}
+            # The user restores the original starting view before demonstrating.
+            page.evaluate("""() => {
+                tools.hidden = true;
+                document.querySelector("button").ariaExpanded = false;
+            }""")
+            phrase("Iris I mean radar", "?")
+            popup("Show me how")
+            assert page.title() == "DT"
+            page.get_by_text("Show tools drawer", exact=True).click()
+            page.get_by_text("Radar", exact=True).click()
+            popup("display forecast")
+            phrase("yes")
+            assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
+            assert field.input_value() == draft and not keys.exists()
+            assert worker.evaluate("wordingCalls === 1")
+            with sqlite3.connect(db) as conn:
+                assert conn.execute("SELECT command FROM routes").fetchall() == [("open forecast",)]
+                assert "draft" not in str(conn.execute("SELECT * FROM corrections").fetchall())
+
+            # Neither an expired command nor stale alias evidence can remove
+            # a newer binding. The direct demonstration remains available.
+            phrase("Iris show forecast")
+            worker.evaluate("globalThis.realNow = Date.now; Date.now = () => realNow() + 31000")
+            phrase("Iris that was wrong", "?")
+            worker.evaluate("Date.now = realNow")
+            assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris show forecast")
+            with sqlite3.connect(aliases) as conn:
+                conn.execute("UPDATE aliases SET command='open radar' WHERE phrase='show forecast'")
+            phrase("Iris that was wrong", "?")
+            assert "Nothing changed" in worker.evaluate("chrome.action.getTitle({})")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases").fetchall() == [("open radar",)]
+            assert not worker.evaluate("dialogue || learning")
+
+            for reply in ("cancel", "no", "expire", "decline", "accept"):
+                catalog_for_correction()
+                field.focus()
+                phrase("Iris open the available book")
+                title = page.title()
+                assert title.endswith("B")
+                phrase("Iris that was wrong", "?")
+                assert "suggested control" in worker.evaluate("chrome.action.getTitle({})")
+                if reply == "expire":
+                    phrase("begin:", "MIC")
+                    worker.evaluate("dialogue.expires = Date.now() - 1")
+                    phrase("finish:Iris I mean loans", "?")
+                elif reply in ("decline", "accept"):
+                    phrase("Iris I mean loans", "?")
+                    page.get_by_text("Loans", exact=True).click()
+                    popup("available book")
+                    with sqlite3.connect(db) as conn:
+                        assert conn.execute("SELECT command FROM corrections").fetchall() == [("display forecast",)]
+                    phrase("yes" if reply == "accept" else "no")
+                else:
+                    phrase(reply)
+                assert page.title() == title and field.input_value() == "Notes"
+                assert worker.evaluate("!learning && !dialogue")
+            print("Correction passed")
+            return
+
         if navigation == "clarify":
             worker.evaluate("globalThis.useHost=true")
             calls = keys.with_name("offline.py.calls")
@@ -5395,14 +5512,17 @@ if __name__ == "__main__":
     )
     parser.add_argument("--offline", action="store_true", help="simulate the Haiku HTTP response")
     parser.add_argument("--navigation", action="store_true")
+    parser.add_argument("--correction", action="store_true")
     parser.add_argument("--clarification", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         profile = Path(tmp) / "profile"
-        simulated = args.navigation or args.clarification
+        simulated = args.navigation or args.clarification or args.correction
         audio = hosts(profile, args.haiku or simulated, args.offline or simulated)
         try:
             phases = ["teach", "restart"] if args.navigation else [None]
+            if args.correction:
+                phases = ["correct", "corrected"]
             for phase in (["clarify"] if args.clarification else phases):
                 ctx = pw.chromium.launch_persistent_context(
                     profile,

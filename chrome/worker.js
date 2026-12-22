@@ -262,7 +262,7 @@ function toggle() {
   let retained;
   let interrupted = false;
   let answering;
-  let choosing, teaching, replyStart;
+  let choosing, teaching, replyStart, recent;
   let lastInsertion = 0,
     onset = 0;
   port.onMessage.addListener(
@@ -365,6 +365,8 @@ function toggle() {
           return status("?", "Restart the microphone and repeat the request");
         return status("ON", "Listening");
       }
+      const previous = recent;
+      recent = null;
       if ((teaching || learning) && awake === undefined && !ready) {
         const session = teaching;
         teaching = null;
@@ -406,18 +408,18 @@ function toggle() {
           );
         return status("ON", result + ". " + help);
       }
-      const log = logEntry(transcript, command);
+      const log = menu?.correction ? null : logEntry(transcript, command);
       if (menu) {
         const context = { active, target: menu.target };
         try {
           if (log) log.entry.stage = "destination choice";
           if (menu !== dialogue)
             return feedback("?", "Choices closed", context, log, "cancelled");
-          if (interaction.cancelChoice) {
+          if (interaction.cancelChoice || (menu.correction && interaction.confirm === false)) {
             clearDialogue();
             return feedback(
               "OK",
-              "Choices cancelled",
+              menu.correction ? "Correction cancelled. No replacement saved" : "Choices cancelled",
               context,
               log,
               "cancelled",
@@ -427,8 +429,10 @@ function toggle() {
             const answer = interaction.destination;
             if (!answer || sensitive.test(transcript) || sensitive.test(answer)) {
               clearDialogue();
-              return feedback("?", "Clarification cancelled. Repeat the request.", context, log, "cancelled");
+              return feedback("?", menu.correction ? "Correction cancelled. No replacement saved" :
+                "Clarification cancelled. Repeat the request.", context, log, "cancelled");
             }
+            if (menu.correction) return await teachCorrection(menu, answer, context);
             return await clarifyDestination(menu, answer, context, log);
           }
           const [frame] = await chrome.scripting.executeScript({
@@ -525,6 +529,7 @@ function toggle() {
         status("OK", "Help");
         return log?.finish("completed", "Help");
       }
+      if (interaction.correct) return askCorrection(previous, target, active);
       if (check) {
         retained = null;
         return feedback(
@@ -639,7 +644,13 @@ function toggle() {
         const { action, direction } = route;
         const standbyWake = fromStandby && !start;
         let session;
-        if (route.lookupPhrase && (target.target || standbyWake)) {
+        // Eligibility follows dispatch so command-shaped dictation never qualifies.
+        context.correctable = (context.addressed || route.lookupIntent) && target.mode !== "blocked" &&
+          !sensitive.test(transcript) && !sensitive.test(phrase) &&
+          (route.lookupPhrase || (action === "navigate" && !route.scope &&
+            /^(?:click|open|show|switch to|choose|select|view|go to|jump to|take me to) [a-z]+(?: [a-z]+){0,7}$/.test(phrase)));
+        context.correctionOnly = context.correctable && !route.lookupPhrase && !route.lookupIntent;
+        if ((route.lookupPhrase || context.correctionOnly) && (target.target || standbyWake)) {
           // Standby can replay known wording. Leave target.id absent for
           // proposals that require a speech-onset capture.
           context.target = target.target || { tabId: await focusedWebTabId() };
@@ -694,6 +705,7 @@ function toggle() {
           const { command, builtin, proposal } = session.route;
           context.verify = !!proposal;
           result = await navigate(command, builtin, port, active, log?.entry, context);
+          interpretation(context, session.route);
         } else if (action === "browser") {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
@@ -922,10 +934,17 @@ function toggle() {
         }
         if (!result) return superseded();
         if (active() && session?.route.proposal) {
-          await chrome.runtime.sendNativeMessage(navigationHost, {
+          const saved = await chrome.runtime.sendNativeMessage(navigationHost, {
             ...session.scope, command: phrase, lookupPhrase: true, checkPhrase: true,
             verified: session.route.proposal,
           }).catch(() => {});
+          if (context.interpretation) context.interpretation.binding = saved?.binding;
+        }
+        if (active() && context.interpretation) {
+          recent = { ...context.interpretation, expires: Date.now() + 30000 };
+          setTimeout(() => {
+            if (recent && Date.now() >= recent.expires) recent = null;
+          }, 30000);
         }
         if (active() && context.dialogue) {
           offerDialogue(context.dialogue);
@@ -1116,6 +1135,7 @@ async function navigate(
     const target = tabs.find((t) => t.index === tab.index + tabOffset);
     if (!target) throw Error("No adjacent tab");
     await chrome.tabs.update(target.id, { active: true });
+    context.selectedTab = target.id;
     if (context.verify) {
       const [selected] = await chrome.tabs.query({ lastFocusedWindow: true, active: true });
       if (selected?.id !== target.id || !(await chrome.windows.get(win.id)).focused)
@@ -1284,5 +1304,7 @@ async function navigate(
     return invite();
   }
   if (teachable && last.result.category === "destination-hidden") return invite();
+  if (!last.result.error && !last.result.dialogue && ["open", "point"].includes(reply[0]))
+    interpretation(context, { command: reply[0] === "open" ? "open a suggested control" : "click a suggested point" });
   return response(last.result);
 }

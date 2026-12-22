@@ -1327,6 +1327,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           ["Done", "Finish demonstrating if Iris hasn’t detected the destination."],
           ["Yes", "Check the preview before saving. Say No to discard it."],
         ]],
+        ["Correcting a command", [
+          ["Iris, that was wrong", "Correct the last navigation interpretation within 30 seconds. Iris removes mistaken wording without undoing the action."],
+          ["Iris, I mean Calendar", "Name the intended view within 12 seconds. Show the steps, then say Yes to save the new meaning on this site."],
+          ["Cancel", "Stop without saving a replacement. Removed wording stays removed."],
+        ]],
         ["After an interruption", [
           ["Open Notifications", "Check the page or toolbar message. Return to the intended view and repeat your original request once the page settles."],
         ]],

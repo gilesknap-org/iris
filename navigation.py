@@ -67,6 +67,18 @@ def learn_wording(origin, application, command):
             continue
 
 
+# A correction is a site-specific demonstration for the original wording.
+# Keep it out of semantic alias resolution and automatic synonym generation.
+def correction(db, key):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='corrections'").fetchone():
+        return {}
+    row = db.execute("SELECT intent, steps FROM corrections WHERE origin=? AND application=? AND command=?",
+                     key).fetchone()
+    if not row:
+        return {}
+    return dict(intent=row[0], steps=json.loads(row[1]), correction=vocabulary.fingerprint(key, row))
+
+
 def request(msg):
     key = msg["origin"], msg["application"], msg["command"]
     if "save" in msg:
@@ -76,12 +88,32 @@ def request(msg):
                 db.executescript(SCHEMA)
             if db.execute("PRAGMA user_version").fetchone()[0] != 1:
                 raise ValueError("Unsupported navigation database")
-            write(db, *key, msg["intent"], msg["save"])
+            if "correction" in msg:
+                db.execute("BEGIN IMMEDIATE")
+                if correction(db, key).get("correction", "") != msg["correction"]:
+                    return {"saved": False}
+                db.execute("""CREATE TABLE IF NOT EXISTS corrections (
+                    origin TEXT, application TEXT, command TEXT, intent TEXT, steps TEXT,
+                    PRIMARY KEY (origin, application, command)) WITHOUT ROWID""")
+                db.execute("INSERT OR REPLACE INTO corrections VALUES (?,?,?,?,?)",
+                           (*key, msg["intent"], json.dumps(msg["save"])))
+            else:
+                write(db, *key, msg["intent"], msg["save"])
         return {"saved": True}
     phrase = msg["command"]
     extra = msg.get("lookupPhrase", False)
     store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"),
                                   BUILTINS, read_only=True)
+    if "removeBinding" in msg:
+        return {"removed": store.path.exists() and vocabulary.Vocabulary(
+            store.path, BUILTINS).remove_binding(phrase, msg["removeBinding"])}
+    if msg.get("correctable") and vocabulary.PERSONAL.exists():
+        with closing(sqlite3.connect(vocabulary.PERSONAL.as_uri() + "?mode=ro", uri=True)) as db:
+            saved = correction(db, key)
+            if saved:
+                return saved
+    if msg.get("correctionOnly"):
+        return {}
     proposed = False
     try:
         match = store.resolve(phrase, origin=msg["origin"], application=msg["application"],
@@ -112,6 +144,8 @@ def request(msg):
                 if msg["verified"] == binding:
                     vocabulary.Vocabulary(store.path, BUILTINS).learn(
                         phrase, match.command, origin=key[0], application=key[1])
+                    return {"binding": vocabulary.fingerprint(
+                        phrase, (match.command, match.intent, int(match.steps is None)))}
                 return {}
             if "identify" not in msg:
                 # Use the page resolver's existing destination grammar only
@@ -121,6 +155,9 @@ def request(msg):
             if msg["identify"] != binding or not synonyms.identify(match.command, phrase):
                 return {"declined": True}
             result["proposal"] = binding
+            # Only the verified write can establish a new binding.
+        elif msg.get("correctable"):
+            result["binding"] = match.binding
         return result
     if match.steps is None:
         return {}
@@ -131,6 +168,8 @@ def request(msg):
     result = {"intent": match.intent, "steps": match.steps}
     if match.command != msg["command"]:
         result["command"] = match.command
+        if msg.get("correctable"):
+            result["binding"] = match.binding
     return result
 
 
