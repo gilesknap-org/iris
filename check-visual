@@ -69,6 +69,15 @@ def host_failures():
             return json.loads(output[4:])
 
     assert send(message(action)) == ["open", "1", ""]
+    miss = {"outcome": "miss", "attempted": False, "addressed": True}
+    for observation in [
+        {}, dict(miss, attempted=True),
+        *(dict(miss, outcome=name) for name in ("blocked", "interrupted", "uncertain", "acted")),
+    ]:
+        assert send(None, dict(request, observation=observation), calls=0)[0] == "stop"
+    empty = dict(request, rows={}, observation=dict(miss, addressed=False, teachable=True))
+    assert send(None, empty, calls=0)[0] == "teach"
+    assert send(message(action), dict(request, observation=miss)) == ["open", "1", ""]
     # The page supplies the refusal for a known but disabled control.
     blocked = dict(request, rows={"1": {"label": "Delete all", "navigable": False}})
     assert send(message(action), blocked) == ["open", "1", ""]

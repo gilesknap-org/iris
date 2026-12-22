@@ -177,11 +177,24 @@ POINT_PROMPT = """
 Only for a unique safe navigation target absent from the list, return [["point","123,456",""]] with its center in integer screenshot pixels from top left (x,y). Otherwise use the normal triples."""
 
 
+def route_navigation(observation, rows):
+    """Decide before any model call. Never infer a miss from an error."""
+    if observation.get("outcome") != "miss" or observation.get("attempted") is not False:
+        return "stop"
+    if observation.get("addressed") is True or rows:
+        return "haiku"
+    return "teach" if observation.get("teachable") else "stop"
+
+
 def native():
     (size,) = struct.unpack("=I", sys.stdin.buffer.read(4))
     if size > 2_000_000:
         return
     request = json.loads(sys.stdin.buffer.read(size))
+    if "observation" in request:
+        route = route_navigation(request["observation"], request["rows"])
+        if route != "haiku":
+            return respond([route, "", "No visible controls or readable text."])
     try:
         if "question" in request:
             (reply,) = interpret(
@@ -220,6 +233,10 @@ def native():
             "",
             "Haiku unavailable. Check the Iris native host.",
         ]
+    respond(reply)
+
+
+def respond(reply):
     payload = json.dumps(reply).encode()
     sys.stdout.buffer.write(struct.pack("=I", len(payload)) + payload)
 
