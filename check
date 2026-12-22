@@ -3231,12 +3231,21 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     delays = page.evaluate("sent")
     rich.fill("typed before")
     phrase("dictate cancel all", "2s")
-    phrase("wait")
+    # Headless Chromium can keep DOM focus across tab switches.
+    rich.evaluate("el => el.blur()")
+    badge("OK")
     if rich.inner_text().lower() != "typed before cancel all":
         raise SystemExit("Literal Cancel all misinterpreted")
     def confirming():
         return worker.evaluate("Boolean(confirmation)")
 
+    cancel_hint = "Focus or caret moved. To clear the entire field, say Cancel all, then confirm."
+    ctx.pages[1].bring_to_front()
+    page.bring_to_front()
+    rich.evaluate("el => { el.focus(); getSelection().collapse(el, 1) }")
+    phrase("cancel", "?")
+    assert cancel_hint in worker.evaluate("chrome.action.getTitle({})")
+    assert not confirming() and rich.inner_text().lower() == "typed before cancel all"
     phrase("cancel all")
     phrase("legacy:yes", "?")
     assert "Restart the microphone" in worker.evaluate("chrome.action.getTitle({})")
@@ -4692,6 +4701,24 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("cancel")
     if page.locator("textarea").input_value() != "Existing notes":
         raise SystemExit("Cancel removed typed notes")
+    phrase("new dictation", "2s")
+    phrase("wait")
+    notes_box.evaluate("el => el.blur()")
+    phrase("cancel", "?")
+    assert "Cancel all" not in worker.evaluate("chrome.action.getTitle({})")
+    notes_box.evaluate("el => { el.focus(); el.setSelectionRange(0, 0); el.readOnly = true }")
+    phrase("cancel", "?")
+    assert "Cancel all" not in worker.evaluate("chrome.action.getTitle({})")
+    notes_box.evaluate("el => el.readOnly = false")
+    phrase("cancel", "?")
+    assert cancel_hint in worker.evaluate("chrome.action.getTitle({})")
+    assert not confirming() and notes_box.input_value() == "Existing notes new dictation"
+    phrase("cancel all")
+    assert confirming()
+    phrase("no")
+    assert not confirming() and notes_box.input_value() == "Existing notes new dictation"
+    notes_box.fill("Existing notes")
+    page.keyboard.press("End")
     phrase("new dictation", "2s")
     badge("OK")
     if page.locator("textarea").input_value() != "Existing notes new dictation\n":
