@@ -77,17 +77,31 @@ base branch and test suite. The letters below stand for full commit SHAs.
    unchanged SHA. Pause edits during review. Delegate a fresh Opus child
    with `role: review` and `isolation: shared`. Supply the absolute writer
    path returned by T3, branch, B, A, scope, exclusions and reviewer
-   instructions. Omit rationale, opinions and previous findings.
+   instructions. Omit rationale and opinions. From round two, include the
+   previous findings. One reviewer per round is enough. Use two in round
+   one if the project marks the change as risky.
 4. Suppose review one finds a command needs network access. Have the
    original writer fix and retest it, producing C. Handle small fixes
-   directly when required by T3. Start a second fresh Opus review of the
-   whole B-to-C change. Even if A passed, run two independent reviews
-   before the first push. Review every later change again, including
-   rebases and CI fixes. Escalate disputes with both views. Record
-   deferred cases under “Not handled”.
+   directly when required by T3. Start a fresh Opus review of C. Review
+   every later change again, including rebases and CI fixes. Publish only a
+   commit whose review has no blocking findings. Escalate disputes with
+   both views.
 
-   If findings remain after eight rounds or at the end of each separately
-   authorized extension, stop review. Skip this prompt if review is clear.
+   Only blocking findings justify another round. Record the rest under
+   “Not handled” in the PR. The project defines what blocks, for example in
+   `AGENTS.md`. Without a definition, block on wrong or harmful actions,
+   data loss, security or privacy problems, a missed requirement of the
+   issue, or a break in commonly used behaviour.
+
+   If findings still block after round three, reassess before patching
+   again. Prefer a simpler design or removing checks this branch added.
+   Never drop anything the issue asks for without the owner’s approval. If
+   you think scope should be cut, ask in the lead thread and carry on with
+   the full scope without waiting for the answer.
+
+   If blocking findings remain after eight rounds or at the end of each
+   separately authorized extension, stop review and leave the branch
+   unpublished. Work that does not depend on it continues.
    The visible implementation lead must ask Giles in its own thread using
    a structured interactive question (`functions.request_user_input_async`
    when available). Give the round count, brief blockers, a recommendation
@@ -97,6 +111,9 @@ base branch and test suite. The letters below stand for full commit SHAs.
    Notify orchestration with a direct link to the lead thread. Keep the
    decision pending until Giles explicitly answers. Never time out, assume
    a default, extend automatically or hand off as complete.
+
+   Otherwise message orchestration only when the PR is ready, or when you
+   are blocked or need a decision. Do not send progress updates.
 
 5. Confirm checks passed on reviewed C and the branch still points there.
    Never publish a secret even in an intermediate commit. Clean the
@@ -164,5 +181,10 @@ supplied revisions. Inspect every outgoing commit, including messages and
 later deletions, for sensitive data and debug debris. Report sensitive
 findings by location only. Check scope, correctness, security, coverage,
 duplication and documentation. Do not edit, commit or post. Give severity,
-file and line, concrete failure and confidence for each finding, or state
-that there are no significant findings.
+file and line, concrete failure and confidence for each finding. Mark each
+one blocking or non-blocking using the project’s definition, or the default
+in step 4. State clearly if nothing blocks.
+
+When given previous findings, check that the blocking ones are fixed and that
+the fixes broke nothing. Still inspect every outgoing commit for sensitive
+data. Raise anything else only if it blocks.
