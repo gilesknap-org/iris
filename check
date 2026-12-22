@@ -2184,6 +2184,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     assert page.locator("details").evaluate("el => el.open") != opened
                     assert "Toggled Filters" in worker.evaluate("chrome.action.getTitle({})")
                     assert worker.evaluate("modelCalls") == calls + bool(prefix)
+                for label in ("Show filters", "Hide filters"):
+                    page.set_content(f"""<details {'open' if opened else ''}>
+                        <summary>{label}</summary>Options</details>""")
+                    phrase("Iris could you turn " + ("off" if opened else "on") + " the filters")
+                    assert page.locator("details").evaluate("el => el.open") != opened
                 assert not aliases.exists()
             for control in ('<a href="#sidebar">Sidebar</a>', '<button>Open sidebar</button>'):
                 page.set_content('<title></title>' + control)
@@ -2197,8 +2202,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
             for label in ("Toggle sidebar", "Sidebar", "Show sidebar", "Hide sidebar"):
                 for request, clicks in (("bring up", "X"), ("could you turn off", "Y"),
                                         ("could you turn on", "X"), ("could you toggle", "XY")):
-                    if request == "bring up" and label.startswith(("Hide", "Show")):
-                        continue
                     page.set_content(f"""<title></title>
                       <button aria-expanded="false" onclick="document.title+='X'">{label}</button>
                       <button aria-expanded="true" onclick="document.title+='Y'">{label}</button>""")

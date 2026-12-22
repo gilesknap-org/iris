@@ -109,6 +109,28 @@ class Conversation(unittest.TestCase):
         self.assertIn(["view", "button", "dark mode spec"], steps)
         self.assertFalse(any(step[-1] == "dark mode" for step in steps))
 
+    def test_grouped_view_with_theme_words(self):
+        page = self.start("""
+            <aside aria-label="Workspace panel"><div role="group" aria-label="Open a view">
+              <button>Dark mode spec</button><button>Atlas</button>
+              <button aria-pressed="false">Dark mode</button>
+            </div></aside>""", "forecast")
+        steps = page.evaluate('pageCommand("open forecast", "route").map(item => item.step)')
+        self.assertIn(["group", "button", "dark mode spec"], steps)
+        self.assertFalse(any(step[-1] == "dark mode" for step in steps))
+
+    def test_contextual_close_never_opens_a_sidebar(self):
+        for expanded in ("false", "true"):
+            page = self.start(f"""<button aria-expanded="{expanded}" onclick="document.title+='X'">Sidebar</button>""")
+            for words in ("turn the sidebar off", "dismiss the sidebar"):
+                result = page.evaluate("""words => {
+                  const first = pageCommand(words, "probe", null, null, false, null, null, "context");
+                  const key = Object.keys(first.rows).find(k => first.rows[k].label === "Sidebar");
+                  return pageCommand(words, "probe", ["open", key, ""]);
+                }""", words)
+                self.assertIn("turn off", result["error"])
+                self.assertEqual(page.title(), "")
+
     def test_panel_review_and_cleanup(self):
         page = self.start(DRAWER, "forecast", panel=True)
         self.assertEqual(page.evaluate("chat.host.getBoundingClientRect().top"), 12)

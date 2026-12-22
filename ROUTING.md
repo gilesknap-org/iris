@@ -372,9 +372,9 @@ recognizable cue can miss page context. When matching a panel, Iris strips
 polite prefixes such as “could you” for matching and state checks. Numbered
 replies retain the original action. “Turn off” requires a known state and
 leaves a closed pane alone. “Toggle” reverses the state of a matching
-control. Unsupported “hide” and “collapse” requests decline a suggested
-click. Other wording
-such as “bring up the sidebar” can still fail the panel name check.
+control. “Bring up the sidebar” can open a closed sidebar and leaves an open
+one alone. For “hide”, “collapse”, “dismiss” or “turn the sidebar off”,
+Iris declines a suggested click and asks for “turn off” followed by the name.
 
 Without such a cue, [haiku.py](haiku.py) sends the original transcript
 without page rows, pixels or editor contents. This preserves signs and

@@ -376,6 +376,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
   const request = (selectedChoice?.command || command).replace(
     /^(?:(?:can|could|would|will) you )?(?:please )?/, "",
   );
+  const unsupportedClose = closesPane(request) || /^(?:dismiss |turn .+ off$)/.test(request);
   const stateRequest = /^(toggle|turn on|turn off) /.test(request);
   // A recorded label is already normalized. Its leading article may be
   // part of the name, even though spoken requests allow an optional one.
@@ -396,7 +397,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
   const hintScan = command === "show links" || id === "hint";
   const opening =
     !hintScan &&
-    (!!followup || (contextual && !stateRequest && !closesPane(request) && !request.startsWith("click ")) ||
+    (!!followup || (contextual && !stateRequest && !unsupportedClose && !request.startsWith("click ")) ||
       /^(open|show|expand|switch to|view|choose|select|go to) /.test(command));
   // These contextual requests also ask to open, even without a local name.
   const wantsOpen = opening || /^(jump to|take me to) /.test(selectedChoice?.command || command);
@@ -654,7 +655,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       // evidence of a view or disclosure, beyond aria-controls alone.
       const viewToggle = toggle && (role === "tab" ||
         (isPanel(destination) && row.expanded !== undefined));
-      const semanticView = (!themeLabel || (observing && view)) &&
+      const semanticView = (!themeLabel || (observing && (view || groupedDestination))) &&
         (observedView || (id !== "route" && (namedView || viewToggle)));
       const panelButton =
         wantsOpen &&
@@ -2128,6 +2129,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     return question("Please name one visible file." + (names.length ? " " + names.join(", ") : ""),
       exact.length > 1 ? "ambiguous" : "destination-hidden");
   }
+  function controlState(el, row) {
+    return el.matches("details > summary") ? el.parentElement.open : row.on;
+  }
   function activate(key) {
     if (!keys.includes(key) || (!navigate && !ordinal))
       return notice(
@@ -2157,15 +2161,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     const { paneControl } = entries[key - 1];
     // Matching strips action verbs. Recheck the action on the chosen
     // control, including ordinary links and model or ordinal choices.
-    if (closesPane(request))
+    if (unsupportedClose)
       return notice("To close a pane, say turn off followed by its exact name.", true);
     // Recheck the action on the live control, including numbered choices.
     const action = documentTarget(el) ? "" : norm(row.label);
-    if (wantsOpen && closesPane(action))
+    const on = controlState(el, row);
+    if (wantsOpen && closesPane(action) && on !== false)
       return { text: "That pane is already open" };
     const toggleLabel = /^toggle( |$)/.test(action);
-    const summary = el.matches("details > summary");
-    const on = summary ? el.parentElement.open : row.on;
     if (stateRequest && (!paneControl ||
         (on === undefined && !toggleLabel &&
           !(request.startsWith("turn on ") && /^(show|open|expand) /.test(action)))))
@@ -2552,7 +2555,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     if (directions.some(([a, b]) => contradicts(a, b) || contradicts(b, a))) return true;
     // A disclosure can keep a fixed Show or Hide label. Let activate
     // compare the requested state with its live state before clicking.
-    if (stateRequest && panelMatch(name) && row.on !== undefined) return false;
+    if (stateRequest && panelMatch(name) && controlState(el, row) !== undefined) return false;
     return (/^turn off /.test(request) && /^(open|show|expand|turn on) /.test(action)) ||
       (/^turn on /.test(request) && closesPane(action)) ||
       ((wantsOpen || /^turn on /.test(request)) && /^turn off /.test(action));
