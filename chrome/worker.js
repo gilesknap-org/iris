@@ -279,6 +279,8 @@ function toggle() {
       transcript,
       addressed,
       aliasPhrase,
+      localAlias,
+      routes,
     }) => {
       if (listener !== port) return;
       if (keyResult) return settleKey(keyResult);
@@ -486,8 +488,7 @@ function toggle() {
         (parseKey(aliasPhrase) ||
           ((target.mode === "hints" || aliasPhrase.startsWith("click ")) &&
             hintLetters(aliasPhrase)) ||
-          historyDirection.test(aliasPhrase) ||
-          localReply.test(aliasPhrase))
+          localAlias)
       ) {
         phrase = aliasPhrase;
         addressed = true;
@@ -627,29 +628,19 @@ function toggle() {
         if (!active()) return log?.finish(outcome, message);
         return feedback(reason ? "?" : "OK", message, { active }, log, outcome);
       }
-      const focus = command?.match(
-        /^(?:set focus (?:to|on)|focus(?: on)?) (?:the )?(.+)$/,
-      );
-      const dictate =
-        !addressed &&
-        transcript &&
-        !isBrowserCommand(command) &&
-        (!command ||
-          ["editable", "preferred", "missing", "sole", "blocked"].includes(
-            target.mode,
-          ));
-      const context = {
-        active,
-        addressed: !!addressed && !aliasPhrase,
-        localOnly: target.learnedMiss && !addressed && !isBrowserCommand(command),
-      };
+      const context = { active, addressed: !!addressed && !aliasPhrase };
       try {
         let result;
         const chord = phrase && parseKey(phrase);
-        // Long requests can exceed the page-command limit. The explicit
-        // “dictate” escape omits phrase, so it still inserts literal text.
-        const direction = phrase?.match(historyDirection)?.[1];
-        if (direction || newTabRequest.test(phrase)) {
+        // Apply the host's ordered alternatives only after prompt ownership
+        // and draft controls. Never retry another route after execution.
+        const route = routes?.find(
+          (r) => (!r.whenShortcut || chord) && (!r.modes || r.modes.includes(target.mode)),
+        );
+        if (!route) throw Error("Restart the microphone and repeat the request");
+        context.localOnly = target.learnedMiss && route.localOnLearnedMiss;
+        const { action, direction } = route;
+        if (action === "browser") {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
           if (destination === null)
@@ -689,7 +680,7 @@ function toggle() {
             result = "Opened a new browser tab";
           }
           context.keepNotice = true;
-        } else if (addressed && /^close pop ?up$/.test(command)) {
+        } else if (action === "dismiss") {
           if (!target.target) throw Error("Focus the popup first");
           context.target = target.target;
           const [frame] = await chrome.scripting.executeScript({
@@ -700,12 +691,7 @@ function toggle() {
           if (!frame?.result?.text)
             throw Error(frame?.result?.error || "Popup changed. Try again.");
           result = frame.result.text;
-        } else if (command === "help" || (addressed && command === "show links")) {
-          result = await navigate(command, port, active, log?.entry, context);
-        } else if (
-          addressed &&
-          ["dictate here", "clear dictation target"].includes(command)
-        ) {
+        } else if (action === "preference") {
           if (!target.site) throw Error("Focus a web page first");
           if (command === "dictate here") {
             const [frame] = await chrome.scripting.executeScript({
@@ -724,7 +710,7 @@ function toggle() {
             await chrome.storage.local.remove(target.site);
             result = "Dictation target cleared";
           }
-        } else if (chord) {
+        } else if (action === "shortcut") {
           if (chord.action) {
             context.keepNotice = true;
             result = await requestConfirmation(
@@ -733,17 +719,17 @@ function toggle() {
               () => listener === port && !standby,
             );
           } else result = await shortcut(target, phrase, active);
-        } else if (focus && (addressed || isBrowserCommand(command))) {
+        } else if (action === "focus") {
           if (!target.target) throw Error("Focus a web page first");
           const [frame] = await chrome.scripting.executeScript({
             target: target.target,
             func: editorAction,
-            args: [target.id, null, false, focus[1]],
+            args: [target.id, null, false, route.label],
           });
           if (frame?.result !== true)
             throw Error(frame?.result || "Focus changed");
-          result = "Focused " + focus[1];
-        } else if (addressed && !aliasPhrase && phrase && generalQuestion(command, phrase)) {
+          result = "Focused " + route.label;
+        } else if (action === "question") {
           if (sensitive.test(transcript) || sensitive.test(phrase))
             throw Error("Sensitive request withheld");
           if (!command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
@@ -769,7 +755,7 @@ function toggle() {
           context.answer = true;
           context.responseId = crypto.randomUUID();
           return feedback("OK", reply[2].trim().slice(0, 500), context, log);
-        } else if (dictate) {
+        } else if (action === "dictate") {
           context.target = target.target;
           if (log) {
             log.entry.route = "dictation";
@@ -873,14 +859,12 @@ function toggle() {
             if (!active() || pending !== target) return superseded();
             return countdown(target, active, log);
           } else result = "Inserted dictation. " + schedule;
-        } else {
-          if (unmatched || !command)
-            throw Error(
-              transcript
-                ? "No matching Iris command"
-                : "No speech recognized. Please repeat",
-            );
+        } else if (action === "navigate") {
           result = await navigate(command, port, active, log?.entry, context);
+        } else {
+          throw Error(
+            transcript ? "No matching Iris command" : "No speech recognized. Please repeat",
+          );
         }
         if (!result) return superseded();
         if (active() && context.dialogue) offerDialogue(context.dialogue);
@@ -907,12 +891,6 @@ function toggle() {
 }
 chrome.action.onClicked.addListener(toggle);
 
-const historyDirection = /^(?:go )?(back|forward)$/;
-const localReply =
-  /^(wait|hold on|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/;
-const newTabRequest =
-  /^(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: |$)/;
-
 // Speech normalization removes punctuation. Only navigate when the original
 // suffix names a single host. Never reconstruct a URL from stripped words.
 function newTabDestination(transcript) {
@@ -937,37 +915,6 @@ function newTabDestination(transcript) {
   )
     return null;
   return "https://" + host;
-}
-
-// Keep explicit page questions and polite commands on the page route.
-// Decide before pageCommand builds any visible rows.
-function generalQuestion(command, phrase) {
-  if (!command) {
-    // A stray wake word must not send intended dictation to Haiku.
-    if (/^dictate\b/.test(phrase)) return false;
-    // Standalone draft controls and late dialog replies stay local.
-    return !localReply.test(phrase);
-  }
-  const request = command.replace(/^(can|could) you (please )?/, "");
-  // Page references take priority over general descriptions and questions.
-  if (
-    /^(describe|summari[sz]e) (page|screen|site|website)$/.test(request) ||
-    /\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$/.test(request) ||
-    /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
-    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|what am i looking at|what can i click|what's visible|is visible$|are visible$)\b/.test(command) ||
-    /\b(^(?:is|are) there|which|what(?! is | are )|this|the|my|current|these|those|any|how many|^describe|^summari[sz]e) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
-  )
-    return false;
-
-  if (/^find (me )?(a |an )?(synonym|antonym|rhyme|word|translation) (for|of|that) /.test(request))
-    return true;
-  if (/^(describe|summari[sz]e) /.test(request))
-    return !/^(describe|summari[sz]e) (the|my|visible|open|current|all|unread) /.test(request);
-
-  // Preserve the existing page grammar, including polite action requests.
-  if (request !== command)
-    return !/^(open|show|list|switch|click|select|choose|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|give me (a |the )?list) /.test(request);
-  return /^(which|what|what's|where|where's|who|how|is|are|do|does|tell) /.test(command);
 }
 
 // captureVisibleTab addresses a window. Discard even a brief switch away and

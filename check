@@ -13,6 +13,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from routing import browser_command
+
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
 EXT = ROOT / "chrome"
@@ -829,6 +831,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
             globalThis.finishPrompt = () => options.onEvent({type:"end"});
           };
         }""")
+        def editor_dispatch(editor):
+            # With an editor, a command-shaped sentence is prose. A literal
+            # escape also wins over a browser command. Neither may scan or act.
+            before = page.title(), worker.evaluate("modelCalls")
+            page.evaluate("tag => document.body.appendChild(document.createElement(tag)).focus()", editor)
+            field = page.locator(editor).last
+            for words in ("describe the current page", "dictate open a new browser tab"):
+                phrase(words, "2s")
+                assert field.input_value() == words.removeprefix("dictate ")
+                phrase("cancel")
+                assert field.input_value() == ""
+            phrase("Iris dictate my private notes", "?")
+            assert "No matching Iris command" in worker.evaluate("chrome.action.getTitle({})")
+            assert before == (page.title(), worker.evaluate("modelCalls"))
+            field.evaluate("el => el.remove()")
+
         if navigation == "teach":
             page.evaluate("""() => {
                 for (const control of document.querySelectorAll("nav [role=button]")) {
@@ -863,6 +881,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("the first one")
             phrase("open the thread waiting for me")
             assert page.title() == "12" and worker.evaluate("modelCalls === 2")
+            editor_dispatch("textarea")
             page.goto("https://catalog.test/")
             phrase("open the available book")
             assert page.title() == "B" and worker.evaluate("modelCalls === 3")
@@ -870,6 +889,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris open the available book")
             assert page.title() == "B" and not worker.evaluate("learning")
             assert worker.evaluate("modelCalls === 4")
+            editor_dispatch("input")
             # Exercise Python routing with only HTTP simulated. RC7 stopped
             # or invited teaching immediately on the two empty layouts.
             calls = keys.with_name("offline.py.calls")
@@ -4438,7 +4458,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     for example in ("Click Settings", "Open Notifications", "Focus Search", "Expand Details",
                     "Turn on dark mode", "Turn off dark mode", "Toggle side panel",
                     "Open second project", "Switch project to Atlas"):
-        if example not in guide()[0] or not worker.evaluate("s => isBrowserCommand(s)", example.lower()):
+        if example not in guide()[0] or not browser_command(example.lower()):
             raise SystemExit(f"Missing or unsafe short command {example}")
     phrase("close help")
 
