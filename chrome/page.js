@@ -2370,11 +2370,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         (name) => "“" + action + " " + name + "”",
       );
       if (commands.length)
-        return blocked(
-          commands.length > 1 ? "ambiguous" : "name-required",
-          (commands.length > 1 ? "Which pane? Say " : "Say ") +
-            commands.join(" or ") + ".",
-        );
+        return {
+          ...blocked(
+            commands.length > 1 ? "ambiguous" : "name-required",
+            [commands.length > 1 ? "Which pane?" : "Name the pane.", ...commands].join("\n"),
+          ),
+          retryHint: commands.length > 1 ? "Say one of the commands above." : "Say the command above.",
+        };
     }
     const menus = entries.filter(
       ({ el, row }) =>
@@ -2467,7 +2469,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
 }
 
 // Inject separately so browser and microphone feedback needs no page scan.
-function showNotice(text, brief, responseId, prompt, kind = "info") {
+function showNotice(text, brief, responseId, prompt, kind = "info", retryHint) {
   if (document.hidden || !document.hasFocus() || !document.body) return false;
   const state = (globalThis.irisPage ||= {});
   state.notice?.remove();
@@ -2476,7 +2478,7 @@ function showNotice(text, brief, responseId, prompt, kind = "info") {
   const waiting = dialogue || choice;
   const [label, color] = waiting
     ? [choice || state.dialogue.options ? "Waiting" : "Waiting for your answer", "#ffcf70"]
-    : prompt
+    : prompt || retryHint
       ? ["More detail needed", "#ffcf70"]
       : kind === "error"
         ? ["Error", "#ff9191"]
@@ -2487,9 +2489,9 @@ function showNotice(text, brief, responseId, prompt, kind = "info") {
   // Only Iris-generated choices and follow-ups end with a control line.
   // Never infer an action from the wording of an answer or page content.
   const lines = text.split("\n");
-  const instruction = waiting ? lines.pop() : prompt
+  const instruction = retryHint || (waiting ? lines.pop() : prompt
     ? "Say Cancel, then repeat the full request."
-    : responseId ? "Say Cancel to resume dictation." : "";
+    : responseId ? "Say Cancel to resume dictation." : "");
   const box = document.createElement("div");
   box.popover = "manual";
   box.setAttribute("role", "status");
@@ -2513,11 +2515,12 @@ function showNotice(text, brief, responseId, prompt, kind = "info") {
   // sentence boundaries, keeping titles and initials with the following name.
   const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
   function group(line, first) {
+    if (/^\d+[.)]\s/.test(line)) return line;
     let result = "", length = 0;
     for (const { segment } of sentences.segment(line)) {
       result += segment;
       length += segment.length;
-      if (/\b(?:[A-Z]|Dr|Mr|Mrs|Ms|Prof)\.\s*$/.test(segment)) continue;
+      if (/\b(?:[A-Z]|Dr|Mr|Mrs|Ms|Prof|St|Mt|vs|Jr|Sr)\.\s*$/.test(segment)) continue;
       if (first && result.trimEnd().length <= 72) {
         heading.textContent += " · " + result.trimEnd();
         result = "";

@@ -152,7 +152,8 @@ async function feedback(
     );
   const color =
     badge === "!" ? "#963021" : badge === "?" ? "#995900" : "#126451";
-  status(badge, message + ". " + help, color);
+  const fullMessage = context.retryHint ? message + "\n" + context.retryHint : message;
+  status(badge, fullMessage + (context.retryHint ? " " : ". ") + help, color);
   try {
     if (log) log.entry.display = "toolbar";
     if (context.keepNotice) return;
@@ -175,6 +176,7 @@ async function feedback(
         context.responseId ?? null,
         !!context.responseId && !context.answer,
         badge !== "OK" ? "error" : context.answer || outcome === "cancelled" ? "info" : "success",
+        context.retryHint ?? null,
       ],
     });
     if (log && notice?.result) log.entry.display = "toast";
@@ -182,7 +184,7 @@ async function feedback(
     // Chrome blocks injection on restricted pages and during some navigations.
     // The toolbar still carries the result.
   } finally {
-    log?.finish(outcome, message);
+    log?.finish(outcome, fullMessage);
   }
 }
 
@@ -701,8 +703,8 @@ function toggle() {
           if (destination === null)
             return feedback(
               "?",
-              "Repeat the full command. Say “open a new browser tab” alone or add a domain like example dot org",
-              context,
+              "Repeat the full command.",
+              { ...context, retryHint: "Say “open a new browser tab” alone or add a domain like example dot org." },
               log,
               "clarification",
             );
@@ -1085,6 +1087,7 @@ async function clarifyDestination(menu, destination, context, log) {
   const result = await inspect(reply);
   if (log && result.category) log.entry.category = result.category;
   if (result.numbered) context.numbered = true;
+  context.retryHint = result.retryHint;
   context.answer = result.answer;
   if (result.prompt || result.answer) context.responseId = id;
   if (result.error) return feedback("?", result.error, context, log, "not completed");
@@ -1132,6 +1135,7 @@ async function navigate(
   function response(result) {
     if (result.answer || result.prompt || result.followup) context.responseId = id;
     if (result.numbered) context.numbered = true;
+    context.retryHint = result.retryHint;
     if (result.error) throw Error(result.error);
     if (result.dialogue)
       context.dialogue = {

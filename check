@@ -1076,6 +1076,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert worker.evaluate("captureEditor()")["mode"] == "editable"
             notice("Saved")
             assert "Success · Saved" in box.inner_text()
+            for name in ("St. Louis", "Mt. Everest", "Smith vs. Jones", "Lee Jr. spoke", "Lee Sr. spoke"):
+                notice(name + " today. More details.", answer=True)
+                assert "Answer · " + name + " today." in box.inner_text()
+            notice("1. Alpha\n2. Beta", answer=True)
+            assert "Answer\n1. Alpha\n2. Beta" in box.inner_text()
             notice("Short reply", answer=True)
             assert "Answer · Short reply" in box.inner_text()
             assert box.inner_text().endswith("Say Cancel to resume dictation.") and footer()[1]
@@ -1134,6 +1139,23 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert box.evaluate("el => el.firstElementChild.scrollHeight > el.firstElementChild.clientHeight")
             assert "Say Scroll" not in box.inner_text()
             phrase("cancel")
+            assert page.locator("textarea").input_value() == "Draft"
+            page.set_content("""
+                <textarea>Draft</textarea>
+                <button aria-pressed="false">Toggle left sidebar</button>
+                <button aria-pressed="false">Toggle right sidebar</button>
+            """)
+            page.locator("textarea").focus()
+            for words, title, hint in [
+                ("Iris toggle sidebar", "Which pane?", "Say one of the commands above."),
+                ("open a new tab for the library", "Repeat the full command.", "Say “open a new browser tab”"),
+            ]:
+                phrase(words, "?")
+                box.filter(has_text=title).wait_for(timeout=2000)
+                assert "More detail needed · " + title in box.inner_text()
+                assert hint in box.evaluate("el => el.lastElementChild.innerText") and footer()[1]
+                assert "Cancel" not in box.inner_text()
+                assert worker.evaluate("captureEditor()")["mode"] == "editable"
             assert page.locator("textarea").input_value() == "Draft"
             print("Clarification passed")
             return
