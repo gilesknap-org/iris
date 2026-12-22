@@ -1371,6 +1371,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     function render(word) {
       if (["close help", "escape", "cancel"].includes(word)) return close();
       if (isScroll(word)) return scrollArea(body, word, 0.8);
+      if (word === "show controls" || word === "show panes") word = word.slice(5);
       if (word === "pains" || word === "panels") word = "panes";
       const topic = Object.keys(topics).find(
         (name) => name.toLowerCase() === word,
@@ -1425,7 +1426,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             const near = choices.filter(({ name }) => label.length >= 3 &&
               (name.includes(label) || (name.length >= 3 && label.includes(name))));
             head.textContent = matches.length ? "Several matches. Say Click and the number."
-              : near.length === 1 ? "Did you mean “" + near[0].name + "”? Say Click " + near[0].number + "."
+              : near.length === 1 ? "Did you mean “" + near[0].name + "”? Say Click " + near[0].name + "."
               : near.length > 1 ? "Several similar labels. Say Click and the number."
               : "No exact match. Say Click and the full label or number, Back or Close help.";
             return;

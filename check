@@ -3751,7 +3751,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         assert guide() and not page.evaluate("hits.length")
         wait(lambda: "4. map" in guide()[0], "new number for replacement")
         phrase("click one")
-        assert guide() and not page.evaluate("hits.length")
+        assert "That number is no longer listed" in guide()[0] and not page.evaluate("hits.length")
         page.locator("[role=tab]").last.evaluate("el => el.disabled = true")
         phrase("click three")
         assert guide() and not page.evaluate("hits.length")
@@ -3768,7 +3768,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         assert not guide() and page.evaluate("hits") == [1, 2, 0]
         phrase("Iris show " + topic)
         phrase("open file")
-        assert "Did you mean “files”? Say Click 3" in guide()[0]
+        assert "Did you mean “files”? Say Click files" in guide()[0]
         assert page.evaluate("hits") == [1, 2, 0]
         phrase("click files")
         assert not guide() and page.evaluate("hits") == [1, 2, 0, 2]
@@ -3834,6 +3834,23 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("click two")
     assert "click the link on the page" in guide()[0]
     phrase("close help")
+
+    page.locator("nav a").first.evaluate("""a => {
+      a.textContent = 'Maps site';
+      a.onclick = event => { event.preventDefault(); window.visits++ };
+    }""")
+    phrase("help")
+    phrase("Iris show panes")
+    assert "Iris · Panes" in guide()[0]
+    phrase("Iris show controls")
+    assert "Iris · Controls" in guide()[0]
+    phrase("open map")
+    assert "Several similar labels" in guide()[0]
+    phrase("open site")
+    assert "Did you mean “maps site”? Say Click maps site." in guide()[0]
+    assert page.evaluate("visits") == 2
+    phrase("click maps site")
+    assert not guide() and page.evaluate("visits") == 3
 
     # Help covers both tabs. Only its own overlay may be ignored.
     page.set_content("""
