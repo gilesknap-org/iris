@@ -1,0 +1,185 @@
+#!/usr/bin/env -S uv run --isolated --no-project --with playwright==1.66.1 python
+"""Exercise conversation turns and route replay in disposable Chromium."""
+
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+CHROME = Path(__file__).parent / "chrome"
+PANEL = """
+<textarea>Unsent draft</textarea>
+<button aria-pressed="false" onclick="this.ariaPressed=true;pane.hidden=false;document.title+='P'">Toggle right panel</button>
+<aside id="pane" aria-label="Workspace panel" hidden>
+  <div id="strip" hidden>
+    <button aria-label="Close Atlas">×</button>
+    <button aria-pressed="true">Atlas</button>
+  </div>
+  <button id="pick" aria-haspopup="menu" aria-controls="choices" aria-expanded="false"
+    onclick="this.ariaExpanded=true;choices.hidden=false;document.title+='M'">Add panel surface</button>
+</aside>
+<div role="menu" id="choices" hidden>
+  <button role="menuitem" onclick="choices.hidden=true;pick.ariaExpanded=false;strip.hidden=false;document.title+='A'">Atlas</button>
+</div>
+"""
+DRAWER = """
+<button aria-expanded="false" aria-controls="tools"
+  onclick="this.ariaExpanded=true;tools.hidden=false;document.title+='D'">Show tools drawer</button>
+<footer role="tablist" hidden id="tools">
+  <button role="tab" aria-selected="false"
+    onclick="this.ariaSelected=true;document.title+='T'">Forecast</button>
+</footer>
+"""
+
+
+class Conversation(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def start(self, layout=PANEL, intent="atlas", correction=None):
+        page = self.browser.new_page()
+        page.set_default_timeout(2000)
+        self.addCleanup(page.close)
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html", body=layout))
+        page.goto("https://fixture.test/")
+        for script in ("page", "navigation", "conversation"):
+            page.add_script_tag(path=CHROME / (script + ".js"))
+        page.evaluate("""([intent, correction]) => {
+          window.scope = {origin: location.origin, application: "", command: "open " + intent};
+          window.calls = [];
+          window.messages = [];
+          window.results = [];
+          window.valid = true;
+          window.model = () => ["ask", "", "Which view?"];
+          const scan = () => pageCommand("open " + intent, "route");
+          const session = {scope, route: {}, intent};
+          if (correction !== null) {
+            session.correction = correction;
+            scope.command = "open my board";
+          }
+          window.chat = teachingConversation(session, {
+            live: () => valid,
+            scan,
+            ask(data) { calls.push(data); return model(data) },
+            render(message, review) { messages.push({message, review}) },
+            close(result) { results.push(result) }
+          });
+          window.say = text => chat.answer(text, Date.now());
+          document.addEventListener("click", event => {
+            if (event.isTrusted) chat.observe(scan().find(item => item.el === event.target));
+          }, true);
+        }""", [intent, correction])
+        return page
+
+    def test_interleaved_and_replay(self):
+        page = self.start()
+        page.locator("textarea").focus()
+        page.evaluate("model = () => new Promise(resolve => window.release = resolve); void 0")
+        page.get_by_text("Toggle right panel").click()
+        page.wait_for_function("calls.length === 1")
+        page.evaluate("""() => {
+          model = data => data.steps.length === 3 ? ["review"] : ["suggest", "0"];
+          say("the menu for adding views");
+        }""")
+        page.wait_for_function("messages.at(-1).message.includes('add panel surface')")
+        page.locator("#pick").click()
+        page.get_by_role("menuitem").click()
+        page.wait_for_function("messages.at(-1).review")
+        page.evaluate("release(['ask', '', 'stale']); chat.answer('yes', 0)")
+        self.assertTrue(page.evaluate("messages.at(-1).review"))
+        self.assertEqual(page.evaluate("results"), [])
+        self.assertEqual(page.title(), "PMA")
+        self.assertNotIn("Unsent draft", str(page.evaluate("calls")))
+        self.assertEqual(page.locator("textarea").input_value(), "Unsent draft")
+        self.assertIn({"user": "the menu for adding views"}, page.evaluate("calls.at(-1).turns"))
+        page.evaluate("say('Yes.'); say('yes')")
+        (result,) = page.evaluate("results")
+        page.reload()
+        for script in ("page", "navigation"):
+            page.add_script_tag(path=CHROME / (script + ".js"))
+        replay = page.evaluate("""steps => navigation(1, {
+          origin: location.origin, application: "", command: "open atlas"
+        }, {intent:"atlas", steps})""", result["save"])
+        self.assertEqual(replay, {"text": "Opened atlas"})
+        self.assertEqual(page.title(), "PMA")
+
+    def test_speech_first_refusal(self):
+        page = self.start(DRAWER, "forecast", "")
+        page.evaluate("say('look inside the drawer')")
+        page.wait_for_function("messages.length === 2")
+        page.get_by_text("Show tools drawer").click()
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_role("tab").click()
+        page.wait_for_function("messages.at(-1).review")
+        summary = page.evaluate("messages.at(-1).message")
+        self.assertIn("Replace “open my board”", summary)
+        self.assertIn("open forecast", summary)
+        page.evaluate("say('no'); say('yes')")
+        self.assertEqual(page.evaluate("results"), [{"reason": "declined"}])
+
+    def test_correction_confirmation_returns_proposed_intent(self):
+        page = self.start(DRAWER, "forecast", "")
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_role("tab").click()
+        page.wait_for_function("messages.at(-1).review")
+        page.evaluate("say('yes')")
+        self.assertEqual(page.evaluate("results[0].intent"), "forecast")
+        self.assertEqual(page.evaluate("scope.command"), "open my board")
+        self.assertEqual(page.title(), "DT")
+
+    def test_outage_and_cancel(self):
+        page = self.start()
+        page.evaluate("model = () => Promise.reject(Error()); say('help')")
+        page.wait_for_function("messages.at(-1).message.includes('Retry')")
+        page.evaluate("model = () => ['ask', '', 'Which one?']; say('Retry')")
+        page.wait_for_function("messages.at(-1).message === 'Which one?'")
+        page.get_by_text("Toggle right panel").click()
+        page.evaluate("say('Cancel'); say('yes')")
+        self.assertEqual(page.evaluate("results"), [{}])
+
+    def test_visual_request_after_click_without_image(self):
+        page = self.start()
+        page.evaluate("""() => {
+          model = data => data.requestVisual
+            ? ["ask", "", "Which panel control?"]
+            : ["visual"];
+        }""")
+        page.get_by_text("Toggle right panel").click()
+        page.wait_for_function("messages.at(-1).message === 'Which panel control?'")
+        first, followup = page.evaluate("calls")
+        self.assertFalse(first["requestVisual"])
+        self.assertTrue(followup["requestVisual"])
+        self.assertIn(["chooser", "button", "add panel surface"], followup["controls"])
+        self.assertNotIn("image", followup)
+        self.assertEqual(page.title(), "P")
+
+    def test_model_cannot_save_or_review_an_incomplete_route(self):
+        page = self.start()
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Toggle right panel").click()
+        page.wait_for_function("messages.at(-1).message.includes('Retry')")
+        page.evaluate("model = () => ['save']; say('yes')")
+        page.wait_for_function("calls.length === 2")
+        self.assertEqual(page.evaluate("results"), [])
+        self.assertFalse(page.evaluate("messages.at(-1).review"))
+
+    def test_expiry_during_reply(self):
+        page = self.start()
+        page.evaluate("model = () => new Promise(r => window.release = r); say('hello')")
+        page.wait_for_function("calls.length === 1")
+        page.evaluate("valid = false; release(['ask', '', 'Too late'])")
+        page.wait_for_function("results.length === 1")
+        self.assertEqual(page.evaluate("messages.length"), 1)
+        self.assertNotIn("save", page.evaluate("results[0]"))
+
+
+if __name__ == "__main__":
+    unittest.main()
