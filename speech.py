@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import sherpa_onnx as so
 
+from interaction import DRAFT_ACTIONS, interaction
 from routing import dispatch, local_alias
 
 MODELS = Path.home() / ".cache/iris/models"
@@ -76,6 +77,7 @@ def emit_speech(**event):
     alias = event.get("aliasPhrase", "")
     emit(
         **event,
+        interaction=interaction(**event),
         localAlias=local_alias(alias),
         routes=dispatch(
             event["transcript"], event.get("phrase", ""), event.get("command", ""),
@@ -121,14 +123,14 @@ def route(transcript, awake):
         direction = endpoint[1] or endpoint[2]
         command = "scroll to top" if direction in ("top", "start", "beginning", "up") else "scroll to bottom"
     if command in ("mic check", "microphone check"):
-        emit(check=True, transcript=transcript)
+        emit(check=True, transcript=transcript, interaction={})
     elif words.startswith("dictate "):
         emit_speech(
             unmatched=True,
             transcript=re.sub(r"^dictate[,:]?\s+", "", transcript, flags=re.IGNORECASE),
         )
-    elif words in ("wait", "hold on", "cancel", "cancel all", "send it", "cancel send"):
-        emit(draft=words, transcript=transcript)
+    elif words in DRAFT_ACTIONS:
+        emit(draft=words, transcript=transcript, interaction=interaction(transcript, draft=words))
     elif (
         wake and wake[1] not in ("iris", "irs")
         and command not in FIXED_COMMANDS and not BLANK_TAB.fullmatch(command)

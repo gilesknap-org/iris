@@ -274,6 +274,7 @@ function toggle() {
       speechStart,
       phrase,
       draft,
+      interaction,
       unmatched,
       check,
       transcript,
@@ -326,7 +327,7 @@ function toggle() {
       const start = editor;
       editor = null;
       const paused = pending;
-      const resume = paused && start && (filler || (unmatched && transcript === ""));
+      const resume = interaction && paused && start && (filler || (unmatched && transcript === ""));
       if (!resume) interruptSend("speech detected");
       // Recognition can finish before Chrome returns the insertion result.
       // Wait for it to establish both eligibility and continuation ownership.
@@ -349,26 +350,20 @@ function toggle() {
         status("ON", "Listening");
         return log?.finish("cancelled", "Draft kept. " + (reason || paused.stopped));
       }
-      if (filler) {
+      if (filler || (!interaction && awake === undefined && !ready)) {
         // Restore any paused choice deadline.
         if (choosing && choosing === dialogue) offerDialogue(choosing);
         teaching = choosing = answering = null;
+        if (!interaction)
+          return status("?", "Restart the microphone and repeat the request");
         return status("ON", "Listening");
       }
       if ((teaching || learning) && awake === undefined && !ready) {
         const session = teaching;
         teaching = null;
         if (session && session === learning) {
-          const word =
-            (phrase || draft) &&
-            transcript
-              ?.trim()
-              .toLowerCase()
-              .replace(/[.!?]+$/, "");
-          // Empty VAD segments are noise. Dictation escapes and other
-          // nonempty transcripts must still dismiss the prompt.
-          if (transcript !== "" || phrase !== "")
-            await finishLearning(session, word || "", replyStart);
+          if (!interaction.noise)
+            await finishLearning(session, interaction.teach || "", replyStart);
           if (session === learning) status("OK", "Learning");
         } else status("OK", "Learning reply ignored");
         return;
@@ -379,18 +374,9 @@ function toggle() {
         answering = null;
         if (awake === undefined && !ready) {
           if (!confirmation) return status("OK", "Confirmation cancelled");
-          // Match the complete utterance, before command prefixes or dictation escapes.
-          const reply = transcript
-            ?.trim()
-            .toLowerCase()
-            .replace(/[.!?]+$/, "");
-          if (
-            prompt !== confirmation ||
-            (!phrase && !draft) ||
-            !["yes", "no", "cancel", "back"].includes(reply)
-          )
+          if (prompt !== confirmation || typeof interaction.confirm !== "boolean")
             return status("OK", confirmation.question + " Say Yes or No");
-          return answerConfirmation(reply === "yes");
+          return answerConfirmation(interaction.confirm);
         }
       }
       const menu = choosing || dialogue;
@@ -417,14 +403,11 @@ function toggle() {
       const log = logEntry(transcript, command);
       if (menu) {
         const context = { active, target: menu.target };
-        const cancel = /^(cancel|back|never mind|nevermind|stop)$/.test(
-          aliasPhrase || phrase || draft,
-        );
         try {
           if (log) log.entry.stage = "destination choice";
           if (menu !== dialogue)
             return feedback("?", "Choices closed", context, log, "cancelled");
-          if (cancel) {
+          if (interaction.cancelChoice) {
             clearDialogue();
             return feedback(
               "OK",
@@ -499,7 +482,7 @@ function toggle() {
         const word = phrase || draft || (transcript ? "unsupported" : "");
         const hint =
           hintLetters(phrase) ||
-          (["back", "cancel", "escape"].includes(word) ? "cancel" : "repeat");
+          (interaction.cancelHint ? "cancel" : "repeat");
         const [frame] = await chrome.scripting
           .executeScript({
             target: target.target,
@@ -550,13 +533,11 @@ function toggle() {
           ? "Empty follow-up. Draft kept"
           : "Missing recognition. Draft kept");
       }
-      if (/^(press|hit) enter$/.test(phrase)) draft = "now";
-      // Addressed controls arrive as phrases. Only accept holds this way.
-      const hold = draft || (interrupted && addressed && phrase);
-      if (["wait", "hold on", "cancel send"].includes(hold))
+      const draftAction = interaction.draft;
+      if (draftAction === "hold" || (draftAction === "holdInterrupted" && interrupted))
         return feedback("OK", "Draft kept", { active }, log, "cancelled");
-      if (draft) {
-        if (draft === "cancel all") {
+      if (["clear", "explicit", "erase", "now"].includes(draftAction)) {
+        if (draftAction === "clear") {
           const saved = retained;
           if (target.mode !== "editable")
             return feedback(
@@ -592,16 +573,16 @@ function toggle() {
           }
         }
         const saved = retained;
-        const erase = draft === "cancel";
+        const erase = draftAction === "erase";
         let reason;
-        if (draft === "send it") {
+        if (draftAction === "explicit") {
           reason = await finishDraft(target, "explicit", active);
         } else if (!saved || saved.used) {
           reason = "No unchanged draft available for that action";
         } else if (saved.target.documentIds[0] !== target.target?.documentIds[0]) {
           reason = "Draft destination changed";
         } else {
-          reason = await finishDraft(saved, erase ? "erase" : "now", active, target.id);
+          reason = await finishDraft(saved, draftAction, active, target.id);
         }
         if (
           !reason &&
