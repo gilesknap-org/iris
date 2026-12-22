@@ -1032,15 +1032,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   }
   const directory = (topic, sections, choose) => {
     const content = element("div");
-    if (choose && topic === "controls")
-      element("div", content, "Outside Help, say “Iris show controls” for a timed list.");
+    element("div", content, "“Iris show " + topic + "” opens this Help topic directly. Say Back for the index or Close help to leave.");
     if (!sections.length) {
       element("div", content, "No eligible " + topic + " in this view.");
       return content;
     }
-    element("div", content, choose
-      ? "Click an entry or say “Click five” or “Open Files”. Use the number for duplicate labels."
-      : "Say “Back”, then “Iris click” + a label. If asked, say the number shown.");
+    element("div", content, "Click an entry or say “Click five” or “Open Files”. Use the full label or the number shown.");
     const columns = element("div", content);
     columns.style.cssText = "columns:3 310px;column-gap:16px;margin-top:14px";
     for (const { title, lines } of sections) {
@@ -1050,31 +1047,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       heading.style.cssText = "color:#8cebdd;font-weight:650;margin-bottom:6px";
       for (const item of lines) {
         const { name, status } = item;
-        const line = element(choose ? "button" : "div", card);
-        line.style.cssText = "display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #ffffff18;break-inside:avoid";
-        if (choose) {
-          line.style.cssText += ";width:100%;text-align:left;padding:6px;margin-top:3px";
-          line.onmousedown = (event) => event.preventDefault();
-          line.onclick = () => choose(item);
-        }
-        element("span", line, choose ? item.number + ". " + name : name);
+        const line = element("button", card);
+        line.style.cssText = "display:flex;justify-content:space-between;gap:10px;border-top:1px solid #ffffff18;break-inside:avoid;width:100%;text-align:left;padding:6px;margin-top:3px";
+        line.onmousedown = (event) => event.preventDefault();
+        line.onclick = () => choose(item);
+        element("span", line, item.number + ". " + name);
         if (status) element("span", line, status).style.cssText =
           "color:#d4c8ff;font-size:0.9em;text-align:right";
       }
     }
     return content;
-  };
-  const answerList = (topic) => {
-    const sections = list(topic);
-    const content = directory(topic, sections);
-    // Unlike Help, timed answers live outside the shadow root. Reset
-    // page layout rules before showNotice attaches this response.
-    for (const node of [content, ...all(content, "*")])
-      node.style.cssText = "all:revert;" + node.style.cssText;
-    state.directory = { id, content };
-    const summary = sections.map(({ title, lines }) =>
-      [title, ...lines.map(({ name, status }) => [name, status].filter(Boolean).join(" · "))].join("\n"));
-    return { text: summary.join("\n\n") || content.textContent, answer: true };
   };
   if (command === "guide refresh") {
     const sections = list(id);
@@ -1082,7 +1064,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       for (const item of section.lines) item.binding = binding(item.key, section.title);
     return sections;
   }
-  if (command === "help" && id !== "hint") {
+  let helpTopic;
+  if (/^(panes|panels)$/.test(dialogue?.scope))
+    helpTopic = "panes";
+  else if (
+    !dialogue &&
+    /^(which|what|list|show|tell me)\b/.test(command) &&
+    /\b(controls|buttons|links|panes|panels)\b/.test(command) &&
+    !/^(show links|show hints)$/.test(command)
+  )
+    helpTopic = /\b(panes|panels)\b/.test(command) ? "panes" : "controls";
+  if (id !== "hint" && (command === "help" || helpTopic)) {
     // Each row pairs a speakable example with its effect. The overview is
     // deliberately independent of the longer explanations on topic pages.
     const overview = [
@@ -1112,8 +1104,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Iris clear dictation target", "Forget defaults"],
       ], "Auto-send can press Enter after two seconds."],
       ["Focus & controls", ["Controls"], [
-        ["Iris show controls", "List clickable labels"],
-        ["Iris show panes", "List views and states"],
+        ["Iris show controls", "Open Help at Controls"],
+        ["Iris show panes", "Open Help at Panes"],
         ["Iris close popup", "Dismiss one popup"],
         ["Click Settings", "Use a visible label"],
         ["Open Notifications", "Open a view"],
@@ -1409,6 +1401,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     function render(word) {
       if (["close help", "escape", "cancel"].includes(word)) return close();
       if (isScroll(word)) return scrollArea(body, word, 0.8);
+      if (word === "show controls" || word === "show panes") word = word.slice(5);
       if (word === "pains" || word === "panels") word = "panes";
       const topic = Object.keys(topics).find(
         (name) => name.toLowerCase() === word,
@@ -1454,9 +1447,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           const index = numbers.get(number);
           const numbered = choices.find((item) => item.number === index);
           const matches = choices.filter((item) => item.name === label || item.name === reply);
-          if (!numbered && (index || matches.length !== 1)) {
-            head.textContent = matches.length > 1 ? "Several matches. Say Click and the number."
-              : "Say a topic, Back or Close help, or check the list and say Click and the number.";
+          if (index && !numbered) {
+            head.textContent = "That number is no longer listed. Check the current numbers.";
+            return;
+          }
+          if (!numbered && matches.length !== 1) {
+            // Suggest similar labels, but never turn a partial match into a click.
+            const near = choices.filter(({ name }) => label.length >= 3 &&
+              (name.includes(label) || (name.length >= 3 && label.includes(name))));
+            head.textContent = matches.length ? "Several matches. Say Click and the number."
+              : near.length === 1 ? "Did you mean “" + near[0].name + "”? Say Click " + near[0].name + "."
+              : near.length > 1 ? "Several similar labels. Say Click and the number."
+              : "No exact match. Say Click and the full label or number, Back or Close help.";
             return;
           }
           choose(numbered || matches[0], reply.startsWith("open ") ? "open" : "click", !numbered);
@@ -1503,20 +1505,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     document.body.append(host);
     host.showPopover();
     state.guide = { host, render, close };
-    render("help");
+    render(helpTopic || "help");
     return { text: "Help", keepNotice: true };
   }
-  // Panel toggles have a local state summary and are excluded from choices.
-  if (/^(panes|panels)$/.test(dialogue?.scope))
-    return answerList("panes");
-  if (
-    id !== "hint" &&
-    !dialogue &&
-    /^(which|what|list|show|tell me)\b/.test(command) &&
-    /\b(controls|buttons|links|panes|panels)\b/.test(command) &&
-    !/^(show links|show hints)$/.test(command)
-  )
-    return answerList(/\b(panes|panels)\b/.test(command) ? "panes" : "controls");
   let selectedKey;
   // Vimium's private hint map is unavailable in this isolated world. Bind
   // spoken pairs to Iris's own eligible DOM nodes, never type hint letters.
@@ -2323,12 +2314,7 @@ function showNotice(text, brief, responseId, prompt) {
   close.textContent = "×";
   close.style.cssText =
     "all:unset;float:right;position:sticky;top:0;padding:0 6px;margin-left:10px;background:#241d40;color:white;cursor:pointer;font:22px/1 system-ui";
-  if (responseId && state.directory?.id === responseId) {
-    box.style.width = "min(1240px, 94vw)";
-    box.style.whiteSpace = "normal";
-    box.append(close, state.directory.content);
-    delete state.directory;
-  } else box.append(close, "Iris · " + text);
+  box.append(close, "Iris · " + text);
   document.body.append(box);
   box.showPopover();
   state.notice = box;
