@@ -75,6 +75,12 @@ def run(ctx):
                     document.querySelector("[aria-label='Build job']").textContent = "Build 13s";
                 }});
             }
+            if (globalThis.renameCard) {
+                const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+                await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                    document.querySelector("h2").textContent = "Orchard";
+                }});
+            }
             if (globalThis.tick) {
                 const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
                 await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
@@ -125,6 +131,7 @@ def run(ctx):
         if image:
             samples.append(elapsed)
             page.wait_for_timeout(550)
+        return result[0]
 
     page.set_content("""<nav>
         <button aria-label="More options" onclick="document.title='O'">⋮</button>
@@ -321,6 +328,17 @@ def run(ctx):
     worker.evaluate("globalThis.changeStatus = false")
     page.locator("button").evaluate("el => el.disabled=true")
     case("click the job at bottom right", [960, 480])
+    # The enclosing card changes while the separate action strip stays put.
+    page.set_content("""<main><article>
+        <div><h2>Harbour</h2></div>
+        <div><nav><button onclick="document.title='H'"
+          style="position:absolute;left:1150px;top:580px;width:100px;height:40px">Open</button>
+        </nav></div></article></main>""")
+    case("click the harbour destination", [960, 480], "H")
+    worker.evaluate("globalThis.renameCard = true")
+    refusal = case("click the harbour destination", [960, 480])
+    assert refusal.startswith("The pane or focus changed") and page.locator("h2").inner_text() == "Orchard"
+    worker.evaluate("globalThis.renameCard = false")
     # 80 earlier controls exhaust the model budget. CSS (1200,600) maps to
     # (960,480) in the 1280x720 image of a 1600x900 viewport at DPR 1.5.
     page.set_content("<nav>" + "".join(f"<button>Bay {i}</button>" for i in range(80)) +

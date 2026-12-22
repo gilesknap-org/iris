@@ -13,6 +13,23 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   )
     return;
   const state = (globalThis.irisPage ||= {});
+  const modelReply = reply && id !== "guide select";
+  const prior = state.snapshot;
+  if (modelReply && prior?.id !== id)
+    return interrupted("Page request expired or was replaced. Repeat the request.");
+  const sensitive =
+    /(password|passphrase|pass[ -]?code|security.code|\b(cvv|otp)\b|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|seed phrase|cookie\s*[:=]|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|https?:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,})/i;
+  const notice = (text, error = false) =>
+    error ? { error: text } : { text, answer: true };
+  // A host failure describes the request, even if the view has since changed.
+  if (modelReply) delete state.snapshot;
+  if (modelReply && reply[0] === "clarify" && reply[2].startsWith("Haiku unavailable")) {
+    const reason = reply[2].replace(
+      "Check CLAUDE_API_KEY in ~/.env.",
+      "Check Haiku configuration in ~/.env.",
+    );
+    return notice(sensitive.test(reason) ? "Haiku unavailable." : reason, true);
+  }
   const all = (root, selector) => Array.from(root.querySelectorAll(selector));
   const parent = (el) => el.assignedSlot || el.parentElement || el.getRootNode().host;
   // Follow the composed tree, including light DOM assigned to a shadow slot.
@@ -148,6 +165,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       "pane-changed",
       "The pane or focus changed. Name the visible destination again.",
     );
+  if (modelReply && reply[0] !== "point") {
+    // The worker has pinned this reply to its original tab and document.
+    if (!dialogue && reply[0] === "answer")
+      return notice((!sensitive.test(reply[2]) && reply[2]) || "Please repeat the request.");
+    if (prior.url !== location.href)
+      return interrupted("Address changed. Check the page and repeat the request.");
+    const offering = dialogue || (reply[0] === "clarify" && reply[1]);
+    if (!offering && prior.focus !== focus)
+      return interrupted("Focus changed. Refocus the page and repeat the request.");
+    if (prior.root !== root)
+      return interrupted("Active pane changed. Check the page and repeat the request.");
+  }
   const pane = state.reveal;
   delete state.reveal;
   if (
@@ -164,8 +193,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       !pane.trigger.matches("[aria-expanded=true],[aria-pressed=true]"))
   )
     return changed();
-  const notice = (text, error = false) =>
-    error ? { error: text } : { text, answer: true };
   // A question owns speech even when it has no validated navigation targets.
   const question = (error, category) => ({ error, category, prompt: true });
   if (isScroll(command)) {
@@ -187,8 +214,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   }
 
   // Filter before clipping. Never inspect field values, code blocks or URLs for model context.
-  const sensitive =
-    /(password|passphrase|pass[ -]?code|security.code|\b(cvv|otp)\b|secret|credential|private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|recovery.code|seed phrase|cookie\s*[:=]|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|https?:\/\/|[\w+/=-]{24,}|\d{6,}|(?:\d[ -]?){13,})/i;
   const excluded =
     "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],pre,code,kbd,samp,script,style,[autocomplete],form:has(input[type=password])";
   const clean = (s) => s?.replace(/\s+/g, " ").trim() || "";
@@ -417,6 +442,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const collection = scope && norm(scope)
     .replace(/ and let me choose a number(?: to select one of them)?$/, "")
     .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
+  const groupSizes = new Map();
   const members = new Set();
   const items = [];
   const candidates = new Set([
@@ -678,15 +704,19 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         else reason = toggle ? "toggle" : "unverified";
       }
     }
-    // A labelled control can display a ticking status. Local choices bind
-    // to its name and destination. Model proposals also bind to the caption.
-    const identity = JSON.stringify([
-      row,
+    // A labelled control can display a ticking status. Choices bind to
+    // its name and destination. Direct proposals also bind to the caption.
+    const destination = [
       title,
       closest(el, "a")?.href,
       el.getAttribute("aria-controls"),
-    ]);
+    ];
+    const identity = JSON.stringify([row, ...destination]);
+    if (group && row.navigable) groupSizes.set(group, (groupSizes.get(group) || 0) + 1);
+    const choiceIdentity = control &&
+      JSON.stringify([{ ...row, group: undefined, focused: undefined }, ...destination]);
     items.push({
+      choiceIdentity,
       el, row, rect, group, region, identity, title, reason, visibility, preference,
       paneControl, kind, caption: text.get(el),
     });
@@ -721,6 +751,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (chosen.length < 100 && item.row.navigable === undefined)
       chosen.push(item);
   const entries = items.filter((x) => chosen.includes(x));
+  for (const item of entries) {
+    item.heading = item.row.group;
+    item.collection = groupSizes.get(item.group) > 1 && item.group.matches("section,fieldset,[role=group]");
+  }
   // Keep visible row text local. A repeated button can stay in place while
   // the item beside it changes, even when there is no heading.
   const context = new Map();
@@ -741,9 +775,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return description;
   }
   function sameChoice(description, item) {
-    return description === undefined ||
-      (description !== null && description === context.get(item.group) &&
-        choiceContext(item) !== null);
+    if (description === undefined) return choiceContext(item) === undefined;
+    return description !== null && description === context.get(item.group) &&
+      choiceContext(item) !== null;
   }
   const rows = {};
   const groupsSeen = new Map();
@@ -826,19 +860,29 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return { width: innerWidth, height: innerHeight, masks };
   }
 
+  function sameHeading(before, item) {
+    if (before.heading === item.heading) return true;
+    // A number may identify the item. Only tolerate a new count when
+    // showing the updated heading, never when acting on a displayed choice.
+    if (!modelReply) return false;
+    const count = /^(.+) \d+$/;
+    return before.collection && item.collection && count.test(before.heading) &&
+      before.heading.match(count)[1] === item.heading.match(count)?.[1];
+  }
+  function sameControl(before, item, localChoice = false) {
+    return before?.row.navigable && item?.row.navigable &&
+      before.el === item.el && before.region === item.region &&
+      before.group === item.group &&
+      (localChoice ? before.choiceIdentity === item.choiceIdentity && sameHeading(before, item) :
+        before.identity === item.identity && before.caption === item.caption);
+  }
   // Screen coordinates and generated group numbers aren't part of identity.
   function liveKey(old, key, byNumber) {
     if (!sameContext(old)) return;
     const original = old.entries[key - 1];
     if (!original?.row.navigable) return;
-    const { el, region, group, identity, row } = original;
-    const index = entries.findIndex(
-      (item) =>
-        item.el === el &&
-        item.region === region &&
-        item.group === group &&
-        item.identity === identity && (byNumber || item.caption === original.caption),
-    );
+    const { el, region, row } = original;
+    const index = entries.findIndex((item) => sameControl(original, item, byNumber));
     if (index < 0) return;
     const current = String(index + 1);
     // Preserve the original regional check for contextual navigation and
@@ -1603,29 +1647,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     });
     // Keep the original control and spoken description even if rows move.
     const choice = (key) => {
-      const { el, row, title } = entries[key - 1];
+      const { row } = entries[key - 1];
       return {
         key,
-        el,
-        title,
         description: choiceContext(entries[key - 1]),
-        href: closest(el, "a")?.href,
-        controls: el.getAttribute("aria-controls"),
         text: [row.group?.replace(/^\d+\s*/, ""), row.label]
           .filter(Boolean)
           .join(" · "),
       };
     };
     const currentKey = (option, original) =>
-      eligible.find((key) => {
+      original.url === location.href && original.root === root && eligible.find((key) => {
         const item = entries[key - 1];
-        return (
-          item.el === option.el &&
-          item.title === option.title &&
-          (same(original, !reply) || sameChoice(option.description, item)) &&
-          closest(item.el, "a")?.href === option.href &&
-          item.el.getAttribute("aria-controls") === option.controls
-        );
+        return sameControl(original.entries[option.key - 1], item, true) &&
+          (same(original, !reply) || sameChoice(option.description, item));
       });
     const present = (options, heading, original = snapshot) => {
       if (!options.length)
@@ -1678,23 +1713,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     } else {
       delete state.choice;
       if (reply) {
-        const prior = state.snapshot;
-        delete state.snapshot;
-        if (prior?.id !== id)
-          return interrupted("Page request expired or was replaced. Repeat the request.");
-        if (
-          reply[0] === "clarify" &&
-          reply[2].startsWith("Haiku unavailable")
-        ) {
-          const reason = reply[2].replace(
-            "Check CLAUDE_API_KEY in ~/.env.",
-            "Check Haiku configuration in ~/.env.",
-          );
-          return notice(
-            sensitive.test(reason) ? "Haiku unavailable." : reason,
-            true,
-          );
-        }
         if (reply[0] === "items") {
           const items = reply[2]
             .split(/\r?\n/)
@@ -1715,10 +1733,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             true,
           );
         const proposed = reply[1].split(",").map((k) => k.trim());
-        const options = prior.options.filter(
-          (option) => proposed.includes(option.key) && currentKey(option, prior),
-        );
-        return present(options, "Choose one.", prior);
+        const options = prior.options
+          .filter((option) => proposed.includes(option.key))
+          .map((option) => currentKey(option, prior))
+          .filter(Boolean)
+          .map(choice);
+        return present(options, "Choose one.");
       }
       const scope = norm(dialogue.scope);
       const local = eligible.filter(
@@ -1996,7 +2016,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (!selectedChoice)
         return notice("Please name the control again.", true);
       let key = selectedChoice.keys[choiceNumber];
-      if (!same(selectedChoice, true)) key = liveKey(selectedChoice, key, true);
+      if (!same(selectedChoice, true) ||
+          !sameControl(selectedChoice.entries[key - 1], entries[key - 1], true))
+        key = liveKey(selectedChoice, key, true);
       if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
       if (
@@ -2144,10 +2166,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         : undefined;
     return { rows, application, teachable, navigation: navigate || !!dialogue };
   }
-  const prior = state.snapshot;
-  if (prior?.id !== id)
-    return interrupted("Page request expired or was replaced. Repeat the request.");
-  delete state.snapshot;
   const [verb, originalKey, note] = reply;
   let key = originalKey;
   if (verb === "point") {
@@ -2160,14 +2178,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         norm(other.title) === norm(item.title) && other.region === item.region &&
         other.group === item.group)) return question("Multiple controls match. Name one.");
     key = localKey(item);
-  } else if (!same(prior)) {
-    if (verb !== "open") {
-      if (prior.url !== snapshot.url)
-        return interrupted("Address changed. Check the page and repeat the request.");
-      if (prior.focus !== snapshot.focus)
-        return interrupted("Focus changed. Refocus the page and repeat the request.");
-      return interrupted("Page content changed. Repeat the request when the view settles.");
-    }
+  } else if (verb === "open" && (!same(prior) ||
+      (prior.entries[key - 1]?.row.navigable && !sameControl(prior.entries[key - 1], entries[key - 1])))) {
     key = liveKey(prior, key, false);
     if (!key) return notice("Page changed. Please name the control again.", true);
   }
@@ -2245,32 +2257,34 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (navigate) return askChoice(duplicates);
     return question("Multiple controls match. Please specify their position.");
   }
-  if (verb === "clarify" && !note.startsWith("Haiku unavailable")) {
-    const options = keys.filter((k) =>
-      key
-        .split(",")
-        .map((s) => s.trim())
-        .includes(k),
-    );
+  if (verb === "clarify") {
+    // Keep the model's original screen order. Only current keys may reach
+    // askChoice, which binds spoken numbers to the displayed controls.
+    const proposed = new Set(key.split(",").map((s) => s.trim()).filter(Boolean));
+    const originals = prior.entries.filter((item, i) =>
+      item.row.navigable && proposed.has(String(i + 1)));
+    const options = [];
+    for (const original of originals) {
+      const current = keys.find((k) => sameControl(original, entries[k - 1], true));
+      if (current) options.push(current);
+    }
+    if (navigate && originals.length >= 2 && !options.length)
+      return notice("Choices changed. Name a visible destination again.", true);
     if (
       navigate &&
-      (options.length < 2 ||
+      (originals.length < 2 ||
         options.some(
           (k) => panel.test(panelName(rows[k].label)) && !panelMatch(rows[k].label),
-        )) &&
-      !note.startsWith("Haiku unavailable")
+        ))
     ) {
       return missingDestination();
     }
     if (!note || sensitive.test(note))
       return notice("Please repeat the request.", true);
-    if (navigate && options.length > 1) return askChoice(options);
+    if (navigate && options.length) return askChoice(options);
     return question(note);
   }
-  return notice(
-    (!sensitive.test(note) && note) || "Please repeat the request.",
-    verb !== "answer",
-  );
+  return notice((!sensitive.test(note) && note) || "Please repeat the request.", true);
 }
 
 // Inject separately so browser and microphone feedback needs no page scan.
