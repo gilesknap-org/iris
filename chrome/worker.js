@@ -235,6 +235,7 @@ function toggle() {
       check,
       transcript,
       addressed,
+      aliasPhrase,
     }) => {
       if (listener !== port) return;
       if (keyResult) return settleKey(keyResult);
@@ -410,6 +411,18 @@ function toggle() {
         status("OK", "Dialog closed");
         return log?.finish("cancelled", "Dialog closed");
       }
+      // A possible recognition alias never authorizes a free-form request.
+      // Strip it only for controls that this worker can handle locally.
+      if (
+        aliasPhrase &&
+        (parseKey(aliasPhrase) ||
+          hintLetters(aliasPhrase) ||
+          historyDirection.test(aliasPhrase) ||
+          localReply.test(aliasPhrase))
+      ) {
+        phrase = aliasPhrase;
+        addressed = true;
+      }
       if (target.mode === "hints" || target.mode === "response") {
         // Literal dictation and mic checks have no command phrase. Never
         // interpret their transcript as a choice or dismissal.
@@ -563,7 +576,7 @@ function toggle() {
         const chord = phrase && parseKey(phrase);
         // Long requests can exceed the page-command limit. The explicit
         // “dictate” escape omits phrase, so it still inserts literal text.
-        const direction = phrase?.match(/^(?:go )?(back|forward)$/)?.[1];
+        const direction = phrase?.match(historyDirection)?.[1];
         if (direction || newTabRequest.test(phrase)) {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
@@ -655,7 +668,7 @@ function toggle() {
           if (frame?.result !== true)
             throw Error(frame?.result || "Focus changed");
           result = "Focused " + focus[1];
-        } else if (addressed && phrase && generalQuestion(command, phrase)) {
+        } else if (addressed && !aliasPhrase && phrase && generalQuestion(command, phrase)) {
           if (sensitive.test(transcript) || sensitive.test(phrase))
             throw Error("Sensitive request withheld");
           if (!command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
@@ -842,6 +855,9 @@ function toggle() {
 }
 chrome.action.onClicked.addListener(toggle);
 
+const historyDirection = /^(?:go )?(back|forward)$/;
+const localReply =
+  /^(wait|hold on|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/;
 const newTabRequest =
   /^(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: |$)/;
 
@@ -878,7 +894,7 @@ function generalQuestion(command, phrase) {
     // A stray wake word must not send intended dictation to Haiku.
     if (/^dictate\b/.test(phrase)) return false;
     // Standalone draft controls and late dialog replies stay local.
-    return !/^(wait|hold on|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/.test(phrase);
+    return !localReply.test(phrase);
   }
   const request = command.replace(/^(can|could) you (please )?/, "");
   // Page references take priority over general descriptions and questions.

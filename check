@@ -205,7 +205,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if not keys.exists():
             return
         names = {"LEFTCTRL":"Control", "LEFTALT":"Alt", "LEFTSHIFT":"Shift",
-                 "ENTER":"Enter", "TAB":"Tab"}
+                 "ENTER":"Enter", "TAB":"Tab", "ESC":"Escape"}
         for chord in keys.read_text().splitlines()[delivered:]:
             page.keyboard.press("+".join(names.get(k, k.lower()) for k in chord.split("+")))
             delivered += 1
@@ -1251,7 +1251,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         ("delta lima", "textarea:not([readonly])"),
     ]:
         phrase("Iris showlinks" if code == "delta sierra" else "Iris show links")
-        phrase("click " + code)
+        phrase("Virus click " + code)
         if not page.locator(selector).evaluate("el => el === document.activeElement"):
             raise SystemExit("Wrong editor hint target")
     assert worker.evaluate("restoreHints(); hintCalls") == 0
@@ -1396,7 +1396,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
     badge("OK")
     if len(page.evaluate("sent")) != 4:
         raise SystemExit("Equivalent caret after render blocked Enter")
-    for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on"):
+    for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on",
+                 "Virus wait", "Irish hold on", "Hirus cancel send"):
         rich.fill("")
         phrase("fictional opening", "2s")
         phrase(hold)
@@ -1895,7 +1896,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         window.onkeydown=e=>{e.preventDefault();if(e.isTrusted)keys.push(e.code)};
     }""")
     for words in ["Control C","Shift X","Control X","Control V","Control Z","Alt X",
-                  "Control plus Shift P","Shift Tab","Tab","press Tab","Enter"]:
+                  "Control plus Shift P","Shift Tab","Tab","press Tab","Enter","Virus press escape"]:
         phrase(words)
     phrase("Control Alt Delete","?")
     phrase("Control W")
@@ -1903,7 +1904,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     if page.evaluate("keys") != [
         "ControlLeft", "KeyC", "ShiftLeft", "KeyX", "ControlLeft", "KeyX",
         "ControlLeft", "KeyV", "ControlLeft", "KeyZ", "AltLeft", "KeyX",
-        "ControlLeft", "ShiftLeft", "KeyP", "ShiftLeft", "Tab", "Tab", "Tab", "Enter",
+        "ControlLeft", "ShiftLeft", "KeyP", "ShiftLeft", "Tab", "Tab", "Tab", "Enter", "Escape",
     ]:
         raise SystemExit(f"Missing, duplicate or unsafe key: {page.evaluate('keys')}")
     page.evaluate("window.onkeydown=null")
@@ -3366,6 +3367,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     for words, url in [("go back", first), ("Iris forward", second),
                        ("Iris back", first), ("go forward", second),
                        ("back", first), ("forward", second),
+                       ("Virus back", first), ("Hirus forward", second),
                        ("Iris go back", first), ("Iris go forward", second)]:
         if history.url == first:
             history.evaluate("document.body.append(document.createElement('textarea'))")
@@ -4104,7 +4106,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.evaluate("actions") == []
     assert page.locator("textarea").input_value() == "Private draft"
     page.locator("textarea").evaluate('el => { el.value = ""; el.focus() }')
-    prose = ["Irish music is popular", "Virus protection is important"]
+    prose = [
+        "Irish music is popular", "Virus protection is important",
+        "Virus is spreading quickly", "Irish is spoken in Dublin",
+        "Virus does not affect cats", "Irish open golf starts Thursday",
+        "Irish view of history", "Irish read more books than most",
+    ]
     phrase("Iris off", "ZZ")
     for words in prose:
         phrase(words, "ZZ")

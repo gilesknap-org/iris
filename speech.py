@@ -58,6 +58,15 @@ SCROLL_ENDPOINT = re.compile(
 WAKE = re.compile(r"(?:hey )?(iris|irs|virus|hirus|irish|iris's|aris)(?: (.+))?")
 
 
+# Only Iris and IRS can introduce open-ended requests. Even "open" or
+# "is" after a recognition alias can be the start of ordinary prose.
+FIXED_COMMANDS = {
+    "help", "show links", "dictate here", "clear dictation target",
+    "close popup", "close pop up", "next tab", "previous tab",
+    "scroll up", "scroll down", "scroll to top", "scroll to bottom",
+}
+
+
 def route(transcript, awake):
     words = " ".join(re.findall(r"[\w']+", transcript.lower().replace("’", "'")))
     # Parakeet sometimes joins "Iris off" into one word. Only allow this
@@ -101,9 +110,16 @@ def route(transcript, awake):
         )
     elif words in ("wait", "hold on", "cancel", "cancel all", "send it", "cancel send"):
         emit(draft=words, transcript=transcript)
+    elif wake and wake[1] not in ("iris", "irs") and command not in FIXED_COMMANDS:
+        if not awake:
+            emit(awake=False)
+            return False
+        # Chrome alone knows the shortcut and hint grammars. Keep the whole
+        # phrase unless the worker recognizes a local control.
+        emit(unmatched=True, transcript=transcript, phrase=words, aliasPhrase=command)
     elif (
         command == "help"
-        or (wake and command in ("dictate here", "clear dictation target", "close popup", "close pop up"))
+        or (wake and command in FIXED_COMMANDS)
         or (wake and re.fullmatch(r"(?:give me (?:a |the )?list of|list|choose) .{1,160}", command))
         or COMMAND.fullmatch(command)
     ):
@@ -111,14 +127,6 @@ def route(transcript, awake):
             command=command, transcript=transcript, addressed=bool(wake), phrase=command
         )
     else:
-        # Only the original names introduce free-form requests. Keep ordinary
-        # prose beginning with a recognition alias intact and local.
-        if wake and wake[1] not in ("iris", "irs"):
-            if not awake:
-                emit(awake=False)
-                return False
-            wake = None
-            command = words
         emit(
             unmatched=True, transcript=transcript, addressed=bool(wake), phrase=command
         )
