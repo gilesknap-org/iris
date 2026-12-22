@@ -2452,6 +2452,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("one")
         assert page.title() == "1"
 
+        page.set_content("""<nav aria-label="Harbour project">
+          <button onclick="document.title+=1">Overview</button><button>Library</button></nav>""")
+        assert "Overview" in offer_books()
+        page.locator("nav").evaluate("el => el.setAttribute('aria-label', 'Orchard project')")
+        phrase("one", "?")
+        assert not page.title()
+
+        page.set_content("""<nav><article><h2><a id="book" href="#x">Harbour</a></h2>
+          <button onclick="document.title+=1">View details</button></article></nav>""")
+        assert "2. View details" in offer_books()
+        page.evaluate(recycle)
+        phrase("two", "?")
+        assert not page.title()
+
         for layout, mutation in updates:
             # The second option is outside the changing collection.
             page.set_content(layout + "<nav><button>Library</button></nav>")

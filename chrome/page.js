@@ -734,7 +734,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       JSON.stringify([{
         ...row, group: undefined, focused: undefined,
         // The same landmark may display a changing count beside a named destination.
-        region: rowAction(title) ? row.region : undefined,
+        region: rowAction(title) ? row.region : row.region?.replace(/ \d+$/, " #"),
       }, ...destination]);
     items.push({
       choiceIdentity, heading: row.group,
@@ -780,15 +780,23 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const context = new Map();
   for (const { group, row } of entries)
     if (group && row.navigable !== undefined) context.set(group, []);
-  for (const { group, row, title } of items)
-    if (row.navigable === undefined) context.get(group)?.push(title);
+  const rowControls = new Map();
+  for (const { group, row, title, el } of items) {
+    if (!context.has(group)) continue;
+    if (row.navigable === undefined) context.get(group).push(title);
+    else {
+      // A card title can itself be a link or button beside the action.
+      if (!rowControls.has(group)) rowControls.set(group, []);
+      rowControls.get(group).push([title, closest(el, "a")?.href]);
+    }
+  }
   // An action like Open depends on its row even when several actions
   // share a section. A named destination needn't track a separate status.
   for (const item of entries) {
     const words = context.get(item.group);
     if (words && item.row.navigable && rowAction(item.title))
-      item.rowText = JSON.stringify(words.filter((word) =>
-        word !== item.heading && !/^\d+(?:\.\d+)?\s*(?:ms|s|sec|mins?)$/i.test(word)));
+      item.rowText = JSON.stringify([rowControls.get(item.group), words.filter((word) =>
+        word !== item.heading && !/^\d+(?:\.\d+)?\s*(?:ms|s|sec|mins?)$/i.test(word))]);
   }
   for (const [group, words] of context) context.set(group, JSON.stringify(words));
   // Repeated actions with headings already have a timer-free row binding.
