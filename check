@@ -5444,6 +5444,35 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("the first one")
             assert page.title() == "DD", (attrs, title)
 
+    # Action words in a document tab name describe its contents.
+    page.set_content("""
+      <div role="tablist">
+        <button role="tab" title="Delete old branches" onclick="document.title+='D'">Delete old branches</button>
+        <button onclick="document.title+='X'">Delete account</button>
+        <button role="tab" aria-label="Overview" onclick="document.title+='X'">Delete project</button>
+        <button role="tab" title="Delete project">Summary</button>
+        <button role="tab" aria-description="Push changes">History</button>
+        <a role="tab" href="/action">Delete records</a>
+      </div>
+      <form><button role="tab" aria-controls="guide">Push updates</button></form>
+      <section id="guide" role="tabpanel" hidden></section>
+    """)
+    assert panel_request("open delete old branches").get("outcome") == "acted"
+    assert panel_request("open the pruning guide", ["open", "Delete old branches"]).get("outcome") == "acted"
+    for title in ("Delete account", "Overview", "Summary", "History", "Delete records", "Push updates"):
+        assert panel_request("open the manual", ["open", title]).get("error"), title
+    assert page.title() == "DD"
+
+    page.set_content("""
+      <header><span role="tab" aria-controls="lesson"
+        onclick="document.title+='G'">Getting started with Git Push</span></header>
+      <article id="lesson" role="tabpanel" hidden></article>
+    """)
+    assert panel_request("open getting started with git push").get("outcome") == "acted"
+    assert panel_request("open the tutorial", ["open", "Getting started with Git Push"]).get("outcome") == "acted"
+    assert panel_request("open and delete my workspace", ["open", "Getting started with Git Push"]).get("error")
+    assert page.title() == "GG"
+
     # Neither a query nor a fragment demonstrates a different document.
     # Even a different path cannot override disclosure semantics.
     for attrs in ('href="?comments=0"', 'href="#comments"', 'href="/comments" role="button"',

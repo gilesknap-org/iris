@@ -560,7 +560,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         ? "link"
         : el.getAttribute("role") || el.localName;
     if (!/^[a-z]{1,20}$/.test(role) || sensitive.test(role)) continue;
-    let reason, visibility, preference, paneControl, kind;
+    let reason, visibility, preference, paneControl, kind, tabTitle;
     const row = { role, label: title.slice(0, 150) };
     if (region)
       row.region = clean(
@@ -729,6 +729,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
             )
             .join(" ")
         : "";
+      // A tab's visible name describes its content. Require a tab strip
+      // or tabpanel and keep independent warnings and links in the veto.
+      tabTitle = wantsOpen && role === "tab" && !link && documentTarget(el) &&
+        (destination || closest(el, "[role=tablist]")) &&
+        !closest(parent(el), controls + ",[role=form]") &&
+        title === text.get(el) && (!name || name === title);
       if (closest(el, "[aria-disabled=true],:disabled")) reason = "disabled";
       else if (name === null && !captionOnly) reason = "incomplete";
       else if (
@@ -739,10 +745,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         danger.test(
           norm(
             [
-              title,
-              text.get(el),
-              el.title,
-              captionOnly ? el.getAttribute("aria-label") : name,
+              tabTitle ? "" : title,
+              tabTitle ? "" : text.get(el),
+              tabTitle && el.title === title ? "" : el.title,
+              tabTitle ? "" : captionOnly ? el.getAttribute("aria-label") : name,
               checkDescription
                 ? descriptionForSafety(el.getAttribute("aria-description"))
                 : "",
@@ -819,7 +825,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     items.push({
       choiceIdentity, heading: row.group,
       el, row, rect, group, region, identity, title, reason, visibility, preference,
-      paneControl, kind, caption: text.get(el),
+      paneControl, kind, tabTitle, caption: text.get(el),
     });
   }
   if (id === "route") {
@@ -2123,13 +2129,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       exact.length > 1 ? "ambiguous" : "destination-hidden");
   }
   function activate(key) {
-    if (danger.test(command)) return unavailable("action");
     if (!keys.includes(key) || (!navigate && !ordinal))
       return notice(
         "I can’t verify safe navigation. Review and confirm the action manually on the page.",
         true,
       );
-    const el = entries[Number(key) - 1].el;
+    const { el, tabTitle, title } = entries[key - 1];
+    if (danger.test(selectedChoice?.command || command) &&
+        !(tabTitle && norm(title) === target))
+      return unavailable("action");
     if (!el.isConnected || !hit(el, el.getBoundingClientRect())) return;
     const link = closest(el, "a");
     if (
@@ -2280,7 +2288,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
           !sameControl(selectedChoice.entries[key - 1], entries[key - 1], true))
         key = liveKey(selectedChoice, key, true);
       if (!key) return notice("Please name the control again.", true);
-      if (danger.test(selectedChoice.target)) return unavailable("action");
       return activate(key);
     }
     // “File below example.md” must not select below-example.md locally.
