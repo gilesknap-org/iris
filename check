@@ -112,9 +112,11 @@ class Fixture:
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
         if isinstance(command, dict):
-            self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
+            self.reply = (["open", ids[1], ""] if command["destination"] in ("the second", "left", "right")
                           else ["clarify", "", "Which other one?"])
-        elif command == "toggle sidebar":
+        elif command in ("toggle right pain", "toggle my auxiliary workspace", "open the weather instruments"):
+            self.reply = ["open", ids[-1], ""]
+        elif command in ("toggle sidebar", "toggle my workspace"):
             self.reply = ["clarify", "", "Which sidebar?"]
         elif command in ("click the special item", "open the special item"):
             self.reply = ["clarify", "", "Which item?"]
@@ -929,6 +931,31 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris toggle sidebar", "?")
             assert "toggle left sidebar" in worker.evaluate("chrome.action.getTitle({})")
             assert worker.evaluate("!dialogue && modelCalls === 1") and not page.title()
+
+            # The model proposes the same right control after either answer.
+            for side, expected in [("left", "?"), ("right", "OK")]:
+                phrase("Iris toggle my workspace", "?")
+                assert worker.evaluate("dialogue?.followup")
+                phrase("Iris I mean " + side, expected)
+                assert page.title() == ("R" if side == "right" else "")
+
+            for layout, request, exact in [
+                ('<button aria-pressed="false" onclick="document.title+=\'R\'">Toggle right panel</button>',
+                 "toggle right pain", "toggle right panel"),
+                ('<nav><button aria-expanded="false" onclick="document.title+=\'R\'">Toggle tools drawer</button></nav>',
+                 "toggle my auxiliary workspace", "toggle tools drawer"),
+                ('<header><button aria-pressed="false" onclick="document.title+=\'R\'">Toggle tools drawer</button></header>',
+                 "open the weather instruments", "open tools drawer"),
+            ]:
+                page.set_content("<textarea>fictional draft</textarea>" + layout)
+                page.locator("textarea").focus()
+                before = worker.evaluate("modelCalls")
+                phrase("Iris " + exact)
+                assert page.title() == "R" and worker.evaluate("modelCalls") == before
+                phrase("Iris " + request)
+                assert page.title() == "RR" and worker.evaluate("modelCalls") == before + 1
+                assert page.evaluate("document.activeElement.value") == "fictional draft"
+                assert "fictional draft" not in calls.read_text() and not db.exists()
 
             page.goto("https://catalog.test/")
             worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
@@ -3907,8 +3934,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
           });
           return result;
         }""", [command, proposal])
-    for proposal in (["open", "Toggle right panel"], ["clarify"]):
-        result = panel_request("open files", proposal)
+    for command, proposal in [("open left pane", ["open", "Toggle right panel"]),
+                              ("open files", ["clarify"])]:
+        result = panel_request(command, proposal)
         if (result.get("category") != "destination-hidden" or
                 "right panel" in result["error"].lower() or page.title()):
             raise SystemExit("Expected guidance without opening an unknown pane")
@@ -3964,7 +3992,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase("open files", "?")
         page.locator('[role=alert][aria-label*="Show me how"]').wait_for(timeout=2000)
         phrase("cancel")
-    for proposal in (["open", "Toggle terminal drawer"], ["open", "Add panel surface"], ["clarify"]):
+    for proposal in (["open", "Add panel surface"], ["clarify"]):
         result = panel_request("open files", proposal)
         if (result.get("category") != "destination-hidden" or
                 "Add panel surface" not in result["error"] or "drawer" in result["error"].lower()):
@@ -4021,7 +4049,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("open wind")
     phrase("open clouds", "?")
     phrase("open delete station", "?")
-    result = panel_request("open forecast", ["open", "Toggle tools drawer"])
+    result = panel_request("open forecast", ["clarify"])
     if ("drawer" in result["error"].lower() or page.title() != "W" or
             page.locator("main").inner_text() != "Observations"):
         raise SystemExit("Unrelated pane layout or unknown destination failed")
@@ -4069,18 +4097,17 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='R';this.ariaPressed=true">Toggle right sidebar</button>
     """)
     page.locator("textarea").focus()
-    result = panel_request("open terminal", ["open", "Toggle terminal drawer"])
+    result = panel_request("open terminal", ["clarify"])
     if result.get("category") != "name-required" or "open terminal drawer" not in result["error"]:
         raise SystemExit("Missing exact drawer guidance")
     for verb in ("open", "toggle", "click"):
-        for proposal in (["clarify", "Toggle left sidebar", "Toggle right sidebar"],
-                         ["open", "Toggle right sidebar"]):
+        for proposal in (["clarify"], ["open", "Toggle right sidebar"]):
             result = panel_request(verb + " sidebar", proposal)
             if result.get("category") != "ambiguous" or page.title() or not all(
                 f"“{verb} {side} sidebar”" in result["error"] for side in ("left", "right")
             ):
                 raise SystemExit(f"Expected exact {verb} sidebar choices without activation")
-    result = panel_request("open files", ["open", "Toggle terminal drawer"])
+    result = panel_request("open files", ["clarify"])
     if "drawer" in result.get("error", "") or page.title():
         raise SystemExit("Suggested or activated an unrelated drawer")
     phrase("open terminal drawer")
@@ -4089,6 +4116,33 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase(verb + " right sidebar")
     if page.title() != "TXRXRXR" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Explicit pane commands did not select the requested controls")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="document.title+='L'">Toggle left panel</button>
+      <button aria-expanded="false" onclick="document.title+='R'">Toggle right panel</button>
+      <button disabled onclick="document.title+='X'">Toggle top panel</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle payment panel</button>
+      <button onclick="document.title+='X'">Delete panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Show bottom panel</button>
+    """)
+    page.locator("textarea").focus()
+    for request, label in [
+        ("toggle right pain", "Toggle left panel"),
+        ("toggle left workspace", "Toggle right panel"),
+        ("toggle my workspace", "Toggle top panel"),
+        ("toggle my workspace", "Toggle payment panel"),
+        ("open my workspace", "Delete panel"),
+        ("turn off my workspace", "Show bottom panel"),
+        ("open and delete my workspace", "Toggle right panel"),
+    ]:
+        assert panel_request(request, ["open", label]).get("error"), (request, label)
+        assert not page.title()
+    assert panel_request("take me to my workspace", ["open", "Toggle left panel"]).get("outcome") == "acted"
+    choices = ["clarify", "Toggle left panel", "Toggle right panel"]
+    assert panel_request("toggle my workspace", choices).get("numbered")
+    phrase("the second one")
+    assert page.title() == "LR" and page.evaluate("document.activeElement.value") == "Draft"
 
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
@@ -4368,7 +4422,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-expanded="true" onclick="document.title+='X'">Files</button>
       <button aria-expanded="false" onclick="document.title+='F'">Folders</button>
       <button aria-expanded="false" onclick="document.title+='X'">Files</button>
-      <button aria-expanded="false" onclick="document.title+='X'">Toggle tools panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right tools panel</button>
     """)
     page.locator("textarea").focus()
     documents = ["clarify", "Files", "Folders"]
@@ -4380,7 +4434,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("the second one")
     panel_request("open delete documents", documents)
     phrase("the second one", "?")
-    panel_request("open documents", ["clarify", "Files", "Toggle tools panel"])
+    panel_request("open left documents", ["clarify", "Files", "Toggle right tools panel"])
     phrase("the second one", "?")
     if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("An ordinal lost the original opening request or its safeguards")

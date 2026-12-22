@@ -910,13 +910,19 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (state.snapshot === snapshot) delete state.snapshot;
     }, 20000);
   }
+  const directions = [
+    ["left", "right"], ["top", "bottom"], ["up", "down"],
+    ["next", "previous"], ["back", "forward"],
+  ];
   if (resuming || (prior?.followup && modelReply)) {
     if (!unchanged(prior)) return interrupted("Page changed. Repeat the request.");
     if (resuming) {
       if (!displayed || danger.test(reply[2]) || sensitive.test(reply[2]))
         return interrupted("Destination unavailable. Repeat the request.");
       delete state.dialogue;
-      snapshot.followup = true;
+      // Keep only explicit directions from the spoken clarification.
+      const words = norm(reply[2]).split(" ");
+      snapshot.followup = directions.flat().filter((word) => words.includes(word));
       rememberSnapshot();
       return { rows };
     }
@@ -1870,6 +1876,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     }
   }
   const navigate = isNavigation(command);
+  // These contextual requests also ask to open, even without a local name.
+  const wantsOpen = opening || /^(jump to|take me to) /.test(selectedChoice?.command || command);
   function panelMatch(label) {
     const name = panelName(label);
     return (
@@ -2068,11 +2076,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const { paneControl } = entries[key - 1];
     // Matching strips action verbs. Recheck the action on the chosen
     // control, including ordinary links and model or ordinal choices.
-    if (opening && closesPane(row.label))
+    if (wantsOpen && closesPane(row.label))
       return { text: "That pane is already open" };
     const toggleLabel = /^toggle( |$)/.test(norm(row.label));
     if (
-      opening &&
+      wantsOpen &&
       (paneControl || toggleLabel) &&
       !entries[key - 1].preference &&
       (row.on === true ||
@@ -2084,7 +2092,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     )
       return { text: row.label + " is already open" };
     if (
-      opening &&
+      wantsOpen &&
       toggleLabel &&
       row.on === undefined &&
       (!destination || destination.checkVisibility())
@@ -2097,19 +2105,22 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       el.matches("[aria-pressed],[role=switch],[aria-checked]") ||
       (paneControl && panel.test(panelName(row.label)) && row.on !== undefined)
     ) {
+      // A number selects the control, while the original request determines
+      // whether to open it, reverse its state or leave it alone.
+      const request = selectedChoice?.command || command;
       if (
-        (!navigate && !followup) ||
-        !panelMatch(row.label) ||
-        (!opening && !/^(toggle|turn on|turn off|click) /.test(command))
+        !isNavigation(request) ||
+        (!entries[key - 1].visibility && !panelMatch(row.label)) ||
+        (!wantsOpen && !/^(toggle|turn on|turn off|click) /.test(request))
       )
         return notice("Name the exact panel or preference to toggle.", true);
-      if (!/^(toggle|click) /.test(command)) {
+      if (!/^(toggle|click) /.test(request)) {
         if (row.on === undefined)
           return notice(
             "Current state unknown. Check the control first.",
             true,
           );
-        if (row.on === !command.startsWith("turn off "))
+        if (row.on === !request.startsWith("turn off "))
           return { text: row.label + " is already " + (row.on ? "on" : "off") };
       }
     }
@@ -2128,6 +2139,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         keys.map((key) => [key, choiceContext(entries[key - 1])]),
       ),
       keys,
+      command,
       opening,
       target,
     };
@@ -2186,13 +2198,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         key = liveKey(selectedChoice, key, true);
       if (!key) return notice("Please name the control again.", true);
       if (danger.test(selectedChoice.target)) return unavailable("action");
-      if (
-        followup &&
-        rows[key] &&
-        panel.test(panelName(rows[key].label)) &&
-        !panelMatch(rows[key].label)
-      )
-        return missingDestination();
       return activate(key);
     }
     // “File below example.md” must not select below-example.md locally.
@@ -2352,7 +2357,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     key = liveKey(prior, key, false);
     if (!key) return notice("Page changed. Please name the control again.", true);
   }
-  function missingDestination() {
+  function paneGuidance(ambiguousOnly = false) {
     // A missing pane type or side can explain a near match. Offer the
     // exact command without authorizing a click or an ordinal shortcut.
     const action = opening ? "open" : command.match(/^(toggle|click) /)?.[1];
@@ -2373,13 +2378,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const commands = [...new Set(names)].map(
         (name) => "“" + action + " " + name + "”",
       );
-      if (commands.length)
+      if (commands.length > (ambiguousOnly ? 1 : 0))
         return blocked(
           commands.length > 1 ? "ambiguous" : "name-required",
           (commands.length > 1 ? "Which pane? Say " : "Say ") +
             commands.join(" or ") + ".",
         );
     }
+  }
+  function missingDestination() {
+    const guidance = paneGuidance();
+    if (guidance) return guidance;
     const menus = entries.filter(
       ({ el, row }) =>
         row.expanded === false && viewStrips.has(el.parentNode) && chooser(el),
@@ -2404,15 +2413,30 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         : "I can’t locate that destination. Reveal it manually, then name a visible control.",
     );
   }
+  // Haiku resolves wording. Reject explicit contradictions independently
+  // of label overlap, including before offering a numbered choice.
+  function conflicts(k) {
+    const { el, row } = entries[k - 1];
+    const name = norm(row.label);
+    if (chooser(el)) return true;
+    const requested = norm(command).split(" ").concat(prior.followup || []);
+    const offered = name.split(" ");
+    for (const [a, b] of directions) {
+      if ((requested.includes(a) && offered.includes(b)) ||
+          (requested.includes(b) && offered.includes(a))) return true;
+    }
+    if (/^turn (on|off) /.test(command) && row.on === undefined) return true;
+    return (/^turn off /.test(command) && /^(open|show|expand|turn on) /.test(name)) ||
+      (/^turn on /.test(command) && closesPane(name)) ||
+      ((wantsOpen || /^turn on /.test(command)) && /^turn off /.test(name));
+  }
   if (verb === "ask") return missingDestination();
   if (verb === "open" || verb === "point") {
-    if (
-      Object.hasOwn(rows, key) &&
-      (chooser(entries[key - 1].el) ||
-        (panel.test(panelName(rows[key].label)) &&
-          panelName(rows[key].label) !== panelName(target)))
-    )
-      return missingDestination();
+    if (Object.hasOwn(rows, key) && conflicts(key)) return missingDestination();
+    if (entries[key - 1]?.visibility) {
+      const guidance = paneGuidance(true);
+      if (guidance) return guidance;
+    }
     if (!keys.includes(key))
       return notice(
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
@@ -2453,15 +2477,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     }
     if (navigate && originals.length >= 2 && !options.length)
       return notice("Choices changed. Name a visible destination again.", true);
-    if (
-      navigate &&
-      (originals.length < 2 ||
-        options.some(
-          (k) => panel.test(panelName(rows[k].label)) && !panelMatch(rows[k].label),
-        ))
-    ) {
+    if (navigate && (originals.length < 2 || options.some(conflicts)))
       return missingDestination();
-    }
     if (!note || sensitive.test(note))
       return notice("Please repeat the request.", true);
     if (navigate && options.length) return askChoice(options);

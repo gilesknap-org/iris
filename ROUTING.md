@@ -136,6 +136,15 @@ for fallback. Chrome stops these outcomes before the native routing call.
 Python checks the outcome and attempt flag defensively. Successful local
 commands need no new host call.
 
+On a local miss, Haiku can select an eligible navigation control even when
+the words differ entirely from its label. Chrome checks the live target,
+explicit direction and action conflicts, and pane state. Numbered replies
+keep the original action. Haiku must clarify a missing destination rather
+than guess what a closed pane contains. Chrome cannot distinguish every
+mistaken choice of an eligible pane from a paraphrase. A single activation
+does not teach an alias. Saved wording still requires separate validation.
+Run `./check --clarification` for simulated native replies and local matches.
+
 An explicitly addressed miss with no rows now gets one model call before
 clarification or eligible teaching. Chrome supplies the filtered application
 name when available. Empty misses are text-only even with screenshots
