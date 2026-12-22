@@ -53,7 +53,7 @@ Search [check](check) for the quoted fixtures or helper names.
 | Local miss vs general handoff | `Iris dictate my private notes` and `Iris fetch the blue folder` distinguish zero calls from one question with no page scan, draft edit or click. |
 | Literal text and privacy | `dictate Iris open the available book` inserts the command literally. The alias prose loop makes no page or native requests. `Sensitive request withheld` checks redaction and zero requests. |
 | Page handoff | `open the thread waiting for me` and `open the available book` (with and without “Iris”) each add one model call and one activation on unrelated layouts. |
-| Empty page | With no rows, `Iris click the available book` reports a miss and `Iris open the available book` invites teaching. Neither adds a model call. |
+| Empty page at RC7 (historical) | With no rows, `Iris click the available book` reports a miss and `Iris open the available book` invites teaching. Neither adds a model call. |
 | Interrupted or unavailable | `pending_request` and `resume` cover tab, focus and document changes. The Offline layout gets one model call, recovery guidance, no activation and no saved route. |
 | Teaching and replay | `demonstrate`, `saved` and the restart phase cover refusal, persistence and local replay. `uncertain` records panel, menu and Files once each (`PMF`), a verification error and zero model calls. |
 
@@ -121,15 +121,27 @@ unmatched feedback and unchanged model and activation counts beside both
 project rows and library cards. `./check --haiku --offline` exercises
 prompt ownership, shortcuts, aliases, privacy and interruptions.
 
+### Navigation dispatch
+
+`navigation_plan` in [routing.py](routing.py) adds at most one instruction
+to the same recognition event. Adjacent tabs get a signed offset. List
+requests get a scope before any demonstrated route is considered, so
+“show the project list” lists projects. Short open, show and switch-to
+destinations get a lookup intent, except “show links”. Chrome skips lookup
+when the learned editor restriction makes the request local-only. It uses
+the original command with the live origin and application for lookup and
+pins replay to the observed document. The visual checks call the same
+Python planner directly because they enter at navigation.
+
 ### Remaining Phase 1 decisions in Chrome
 
 The worker still resolves active interactions, including filler and draft
 continuation, confirmations, teaching, choices, hints, responses and help.
 It identifies shortcut chords and hint letters, applies the live privacy
-guards and validates tab destinations. Within navigation it still selects
-adjacent tabs, list scope, route lookup and replay, local page and pane
-resolution, eligibility for non-navigation model requests, and teaching
-versus feedback on stale replay, local results, model replies or outages.
+guards and validates tab destinations. Within navigation it still handles
+route replay, local page and pane resolution, eligibility for
+non-navigation model requests, and teaching versus feedback on stale
+replay, local results, model replies or outages.
 Only ordinary navigation misses use the earlier Python fallback decision.
 Chrome continues to own live observations, identity and focus checks,
 draft mechanics, execution, verification and feedback.

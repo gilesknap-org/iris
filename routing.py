@@ -34,7 +34,7 @@ def dispatch(transcript, phrase="", command="", *, addressed=False, alias=""):
     if addressed and command in ("close popup", "close pop up"):
         return [{"action": "dismiss"}]
     if command == "help" or (addressed and command == "show links"):
-        return [{"action": "navigate", "localOnLearnedMiss": not addressed}]
+        return [navigation_plan(command, local_on_learned_miss=not addressed)]
     if addressed and command in ("dictate here", "clear dictation target"):
         return [{"action": "preference"}]
     if phrase:
@@ -51,8 +51,39 @@ def dispatch(transcript, phrase="", command="", *, addressed=False, alias=""):
     else:
         if not addressed and not browser:
             plan.append({"action": "dictate", "modes": DICTATION_MODES})
-        plan.append({"action": "navigate", "localOnLearnedMiss": not addressed and not browser})
+        plan.append(navigation_plan(command, local_on_learned_miss=not addressed and not browser))
     return plan
+
+
+def navigation_plan(command, *, local_on_learned_miss):
+    """Select one navigation path before Chrome observes the live tab."""
+    plan = {"action": "navigate", "localOnLearnedMiss": local_on_learned_miss}
+    if command in ("next tab", "previous tab"):
+        plan["tabOffset"] = 1 if command == "next tab" else -1
+    elif scope := list_scope(command):
+        plan["scope"] = scope
+    elif command != "show links":
+        # Only short destinations can use or teach a demonstrated route.
+        destination = re.fullmatch(r"(?:open|show|switch to) (?:the )?([a-z]+(?: [a-z]+){0,3})", command)
+        if destination:
+            plan["lookupIntent"] = destination[1]
+    return plan
+
+
+def list_scope(command):
+    if match := re.fullmatch(
+        r"(?:can you |could you )?(?:list|(?:give me|show(?: me)?) (?:a |the )?list of) "
+        r"(?:the )?(?:visible )?(.+)", command,
+    ):
+        return re.sub(
+            r" (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$",
+            "", match[1],
+        )
+    if match := re.fullmatch(
+        r"(?:can you |could you )?show (?:me )?(?:the |a )?(?:visible )?(.+) list", command,
+    ):
+        # Match a singular list name to a plural region or role.
+        return match[1] if match[1].endswith("s") else match[1] + "s"
 
 
 def browser_command(command):

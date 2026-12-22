@@ -860,7 +860,7 @@ function toggle() {
             return countdown(target, active, log);
           } else result = "Inserted dictation. " + schedule;
         } else if (action === "navigate") {
-          result = await navigate(command, port, active, log?.entry, context);
+          result = await navigate(command, route, port, active, log?.entry, context);
         } else {
           throw Error(
             transcript ? "No matching Iris command" : "No speech recognized. Please repeat",
@@ -974,6 +974,7 @@ function mapPoint(reply, image) {
 
 async function navigate(
   command,
+  { tabOffset, scope, lookupIntent },
   port,
   active = () => listener === port,
   trace,
@@ -985,10 +986,8 @@ async function navigate(
   const tabs = await chrome.tabs.query({ windowId: win.id });
   const tab = tabs.find((t) => t.active);
   if (!tab || !active()) throw Error("Window changed");
-  if (["next tab", "previous tab"].includes(command)) {
-    const target = tabs.find(
-      (t) => t.index === tab.index + (command === "next tab" ? 1 : -1),
-    );
+  if (tabOffset) {
+    const target = tabs.find((t) => t.index === tab.index + tabOffset);
     if (!target) throw Error("No adjacent tab");
     await chrome.tabs.update(target.id, { active: true });
     return command;
@@ -997,21 +996,6 @@ async function navigate(
   context.target = { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  let scope = command
-    .match(
-      /^(?:can you |could you )?(?:list|(?:give me|show(?: me)?) (?:a |the )?list of) (?:the )?(?:visible )?(.+)$/,
-    )?.[1]
-    .replace(
-      / (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$/,
-      "",
-    );
-  if (!scope) {
-    // Match a singular list name to a plural region or role.
-    scope = command.match(
-      /^(?:can you |could you )?show (?:me )?(?:the |a )?(?:visible )?(.+) list$/,
-    )?.[1];
-    if (scope && !scope.endsWith("s")) scope += "s";
-  }
   const request = scope ? { scope } : null;
   function response(result) {
     if (result.answer || result.prompt) context.responseId = id;
@@ -1028,7 +1012,9 @@ async function navigate(
     context.answer = result.answer;
     return result.text;
   }
-  const session = scope ? null : await lookupNavigation(command, context, id);
+  const session = lookupIntent && !context.localOnly
+    ? await lookupNavigation(command, lookupIntent, context, id)
+    : null;
   if (!active()) return;
   const stored = session?.route.steps;
   if (stored) {

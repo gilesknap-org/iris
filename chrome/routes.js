@@ -76,11 +76,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 // Pin both the native lookup and subsequent injections to the same document.
-async function lookupNavigation(command, context, id) {
-  const intent = command.match(
-    /^(?:open|show|switch to) (?:the )?([a-z]+(?: [a-z]+){0,3})$/,
-  )?.[1];
-  if (!intent || context.localOnly || command === "show links") return;
+async function lookupNavigation(command, intent, context, id) {
   const [frame] = await chrome.scripting.executeScript({
     target: context.target,
     func: () => {

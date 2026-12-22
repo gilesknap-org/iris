@@ -12,10 +12,13 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual(shortcut, {"action": "shortcut", "whenShortcut": True})
             self.assertEqual(editor["action"], "dictate")
             self.assertCountEqual(editor["modes"], ["editable", "preferred", "sole", "missing", "blocked"])
-            self.assertEqual(other, {"action": "navigate", "localOnLearnedMiss": True})
+            expected = {"action": "navigate", "localOnLearnedMiss": True}
+            if words.startswith("open "):
+                expected["lookupIntent"] = "report and explain it"
+            self.assertEqual(other, expected)
 
     def test_commands_override_editor(self):
-        for words in ("open the available book", "next project", "scroll to bottom"):
+        for words in ("click the available book", "next project", "scroll to bottom"):
             self.assertEqual(dispatch(words, words, words)[1:], [
                 {"action": "navigate", "localOnLearnedMiss": False},
             ])
@@ -23,6 +26,42 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(dispatch(focus, focus, focus)[-1], {"action": "focus", "label": "search field"})
         tab = "open a new tab " + "word " * 50
         self.assertEqual(dispatch(tab, tab), [{"action": "browser"}])
+
+    def test_adjacent_tabs_override_editor_after_shortcuts(self):
+        for words, offset in (("next tab", 1), ("previous tab", -1)):
+            shortcut, route = dispatch(words, words, words)
+            self.assertTrue(shortcut["whenShortcut"])
+            self.assertEqual(route, {"action": "navigate", "localOnLearnedMiss": False, "tabOffset": offset})
+
+    def test_list_scope_precedes_lookup(self):
+        for words, scope in (
+            ("list the visible projects that i can switch to", "projects"),
+            ("could you give me a list of books i could choose from", "books"),
+            ("show list of files", "files"),
+            ("show the project list", "projects"),
+            ("can you show me the visible books list", "books"),
+        ):
+            with self.subTest(words=words):
+                route = dispatch(words, words, words, addressed=True)[-1]
+                self.assertEqual(route, {"action": "navigate", "localOnLearnedMiss": False, "scope": scope})
+
+    def test_demonstrated_destinations(self):
+        for words, intent in (
+            ("open the available book", "available book"),
+            ("switch to the long term project archive", "long term project archive"),
+        ):
+            shortcut, route = dispatch(words, words, words)
+            self.assertTrue(shortcut["whenShortcut"])
+            self.assertEqual(route, {"action": "navigate", "localOnLearnedMiss": False, "lookupIntent": intent})
+        words = "show the archive"
+        _, editor, route = dispatch(words, words, words)
+        self.assertEqual(editor["action"], "dictate")
+        self.assertTrue(route["localOnLearnedMiss"])
+        self.assertEqual(route["lookupIntent"], "archive")
+        for words in ("show links", "open one two three four five", "open version 2", "click archive"):
+            with self.subTest(words=words):
+                route = dispatch(words, words, words, addressed=True)[-1]
+                self.assertEqual(route, {"action": "navigate", "localOnLearnedMiss": False})
 
     def test_literal_and_unmatched(self):
         for words in ("press enter", "go back", "Iris open the available book"):
