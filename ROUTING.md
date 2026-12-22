@@ -227,7 +227,9 @@ routes for local resolution. Chrome checks the speech-onset focus first.
 If the spoken command ordinarily navigates, Chrome tries it on the visible
 page before requesting help with a demonstrated route. For example, “Iris
 view forecast” can activate a visible Forecast tab without calling Haiku
-or saving wording. A blocked control, a choice prompt or a pane activation
+or saving wording. “Take me to” uses the “go to” matcher for this local
+check. If taught paths disagree, even new wording can stop before the
+visible check. Use the exact taught command in that case. A blocked control, a choice prompt or a pane activation
 ends the attempt. Only an explicit miss with no action can proceed.
 
 Chrome checks focus again after a local miss, then shows the AI badge,

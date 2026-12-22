@@ -654,8 +654,9 @@ function toggle() {
             };
             await checkFocus();
             if (!active()) return superseded();
-            if (session.route.tryVisible && action === "navigate") {
-              const local = await navigate(command, { visibleOnly: true }, port, active, log?.entry, context);
+            const { visibleCommand } = session.route;
+            if (visibleCommand && action === "navigate") {
+              const local = await navigate(visibleCommand, { visibleOnly: true }, port, active, log?.entry, context);
               if (!active()) return superseded();
               if (local !== null) return feedback("OK", local, context, log);
               await checkFocus();

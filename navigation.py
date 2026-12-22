@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import struct
 import sys
@@ -113,7 +114,10 @@ def request(msg):
                         phrase, match.command, origin=key[0], application=key[1])
                 return {}
             if "identify" not in msg:
-                return {"eligible": binding, "tryVisible": match.steps is not None}
+                # Use the page resolver's existing destination grammar only
+                # for this local attempt. Keep the spoken phrase for learning.
+                visible = re.sub(r"^take me to ", "go to ", phrase) if match.steps else None
+                return {"eligible": binding, "visibleCommand": visible}
             if msg["identify"] != binding or not synonyms.identify(match.command, phrase):
                 return {"declined": True}
             result["proposal"] = binding

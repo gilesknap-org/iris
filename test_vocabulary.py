@@ -107,7 +107,8 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(navigation.request(dict(request, application="Other")), {})
         model.assert_not_called()
         model.return_value = [["match", "open <destination>", ""]]
-        self.assertTrue(navigation.request(dict(request, command="view catalog"))["tryVisible"])
+        for spoken, visible in (("view catalog", "view catalog"), ("take me to catalog", "go to catalog")):
+            self.assertEqual(navigation.request(dict(request, command=spoken))["visibleCommand"], visible)
         binding = navigation.request(request)["eligible"]
         self.assertEqual(navigation.request(dict(request, identify="stale")), {"declined": True})
         model.assert_not_called()
@@ -139,7 +140,7 @@ class VocabularyTest(unittest.TestCase):
             haiku.HaikuError("offline"),
         ]
         candidate = navigation.request(request)
-        self.assertFalse(candidate["tryVisible"])
+        self.assertIsNone(candidate["visibleCommand"])
         request["identify"] = candidate["eligible"]
         model.assert_not_called()
         for count in range(1, 6):
