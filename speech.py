@@ -55,23 +55,27 @@ SCROLL_ENDPOINT = re.compile(
 )
 
 
-def route(words, awake, transcript):
+WAKE = re.compile(r"(?:hey )?(iris|irs|virus|hirus|irish|iris's|aris)(?: (.+))?")
+
+
+def route(transcript, awake):
+    words = " ".join(re.findall(r"[\w']+", transcript.lower().replace("’", "'")))
     # Parakeet sometimes joins "Iris off" into one word. Only allow this
     # recognition variant to end a session, never to wake or navigate.
     if re.fullmatch(r"[ia]ris(?:off|loff|lov)", words):
         emit(awake=False, transcript=transcript if awake else None)
         return False
-    wake = re.fullmatch(r"(?:hey )?(?:iris|irs)(?: (.+))?", words)
+    wake = WAKE.fullmatch(words)
     if not awake and not wake:
         emit(awake=False)
         return False
-    if wake and wake[1] in ("off", "stop"):
+    if wake and wake[2] in ("off", "stop"):
         emit(awake=False, transcript=transcript if awake else None)
         return False
-    if wake and not wake[1]:
+    if wake and not wake[2]:
         emit(awake=True, transcript=transcript)
         return True
-    command = wake[1] if wake else words
+    command = wake[2] if wake else words
     command = re.sub(r"^please ", "", command)
     command = re.sub(r"^opened ", "open ", command)
     command = re.sub(r"^switched to ", "switch to ", command)
@@ -107,6 +111,14 @@ def route(words, awake, transcript):
             command=command, transcript=transcript, addressed=bool(wake), phrase=command
         )
     else:
+        # Only the original names introduce free-form requests. Keep ordinary
+        # prose beginning with a recognition alias intact and local.
+        if wake and wake[1] not in ("iris", "irs"):
+            if not awake:
+                emit(awake=False)
+                return False
+            wake = None
+            command = words
         emit(
             unmatched=True, transcript=transcript, addressed=bool(wake), phrase=command
         )
@@ -155,8 +167,7 @@ def listen(recognizer, vad, blocks):
             vad.pop()
             recognizer.decode_stream(stream)
             transcript = stream.result.text.strip()
-            words = " ".join(re.findall(r"[\w']+", transcript.lower()))
-            awake = route(words, awake, transcript)
+            awake = route(transcript, awake)
 
 
 def microphone(proc):

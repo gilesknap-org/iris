@@ -44,7 +44,6 @@ def hosts(profile, haiku, offline=False):
     source = profile / "audio"
     source.mkdir()
     (source / "listen.py").write_text("""
-import re
 import sys
 from types import SimpleNamespace
 sys.path.insert(0, sys.argv[1])
@@ -73,18 +72,18 @@ class FixtureDevice:
         pass
 evdev.UInput = FixtureDevice
 def blocks(pipe):
+    awake = True
     for block in speech.microphone(SimpleNamespace(stdout=pipe)):
         if block and block.startswith(b"IRIS-FIXTURE "):
             phrase=block[13:].rstrip(bytes(1)).decode()
             if phrase.startswith("onset:"):
                 _, started, phrase = phrase.split(":", 2)
                 speech.emit(speaking=True, speechStart=int(started))
-            elif not phrase.startswith("finish:"):
+            elif awake and not phrase.startswith("finish:"):
                 speech.emit(speaking=True)
             if phrase != "begin:":
                 phrase = phrase.removeprefix("finish:")
-                words = " ".join(re.findall(r"[\\w']+", phrase.lower()))
-                speech.route(words, True, phrase)
+                awake = speech.route(phrase, awake)
         else:
             yield block
 with open(sys.argv[2], "rb", buffering=0) as pipe:
@@ -1237,6 +1236,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
         };
         globalThis.restoreHints = () => { chrome.runtime.sendNativeMessage = send };
     }""")
+    page.locator("textarea:not([readonly])").focus()
+    for name in ["Iris", "IRS", "Virus", "Hirus", "Irish", "Iris's", "Iris’s", "Aris"]:
+        phrase("Iris off", "ZZ")
+        phrase(f"Hey, {name.upper()}!", "ON")
+        phrase("Iris off", "ZZ")
+        phrase(f"{name}, show links.")
+        assert worker.evaluate("captureEditor()")["mode"] == "hints"
+        phrase("back")
+    assert page.evaluate("edits") == []
+    page.locator("form button").focus()
     for code, selector in [
         ("delta sierra", "[contenteditable]"),
         ("delta lima", "textarea:not([readonly])"),
@@ -3982,9 +3991,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.title() == "1"
 
     # Only the utterance may leave the worker, even with a focused draft.
-    for url, question, expected in [
-        ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),
-        ("https://catalog.test/", "Iris, what is the capital of France?", "Paris"),
+    for url, name, question, expected in [
+        ("http://127.0.0.1:3773/fictional", "Virus", "Iris, respond with a short greeting", "Hello"),
+        ("https://catalog.test/", "Irish", "Iris, what is the capital of France?", "Paris"),
     ]:
         page.goto(url)
         page.evaluate("""() => {
@@ -4013,7 +4022,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 chrome.scripting.executeScript = execute;
             };
         }""", [haiku, expected])
-        phrase("help")
+        phrase(f"Hey, {name}, help!")
+        assert guide()
         phrase(question)
         assert guide() and all(item == "page scan" for item in worker.evaluate("requests"))
         phrase("close help")
@@ -4091,9 +4101,20 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == [{"question": "Iris " + words}], words
         phrase("back")
-    worker.evaluate("restore()")
     assert page.evaluate("actions") == []
     assert page.locator("textarea").input_value() == "Private draft"
+    page.locator("textarea").evaluate('el => { el.value = ""; el.focus() }')
+    prose = ["Irish music is popular", "Virus protection is important"]
+    phrase("Iris off", "ZZ")
+    for words in prose:
+        phrase(words, "ZZ")
+    phrase("Hirus", "ON")
+    for words in [*prose, "I heard Hirus show links", "dictate Iris’s show links"]:
+        phrase(words, "2s")
+        assert page.locator("textarea").input_value() == words.removeprefix("dictate ")
+        phrase("cancel")
+    assert worker.evaluate("calls") == []
+    worker.evaluate("restore()")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")
