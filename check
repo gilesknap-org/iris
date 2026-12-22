@@ -2375,6 +2375,28 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("two")
     assert page.title() == "Y" and page.locator("textarea").input_value() == "Draft"
 
+    # Exercise the same mutations for model IDs, lists and clarifications.
+    named = '<button onclick="document.title+=1">Build orchestration</button>'
+    updates = [
+        (f'<nav><ul><li>{named}<span id="age">{before}</span></li></ul></nav>',
+         f"age.textContent='{after}'")
+        for before, after in [("2m", "3m"), ("59s", "1m"), ("1m 12s", "1m 13s"),
+                              ("2 minutes ago", "3 minutes ago"), ("Working", "Ready")]
+    ]
+    recent = f"<nav><section><h2>Recent</h2>{named}"
+    peer = '<button id="peer">Planning notes</button>'
+    updates.extend([
+        (recent + "</section></nav>",
+         f"document.querySelector('section').insertAdjacentHTML('beforeend', '{peer}')"),
+        (recent + peer + "</section></nav>", "peer.remove()"),
+    ])
+    cards = [
+        f'<{tag}><p id="book">Harbour</p><button onclick="document.title+=1">Open</button>'
+        f'<button onclick="document.title+=2">View details</button></{tag}>'
+        for tag in ("section", "fieldset")
+    ]
+    recycle = "book.textContent='Orchard'"
+
     # A field redraw during lookup and changing counts must preserve choices.
     for verb, request in [("choices", "Iris show me a list of books I can open"),
                           ("clarify", "Iris open a book")]:
@@ -2416,6 +2438,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
         assert page.locator("nav button", has_text="Garden").count() == 2
         phrase("two", "?")
         assert page.title() == "B"
+
+        for layout, mutation in updates:
+            # The second option is outside the changing collection.
+            page.set_content(layout + "<nav><button>Library</button></nav>")
+            assert "Build orchestration" in offer_books()
+            page.evaluate(mutation)
+            phrase("one")
+            assert page.title() == "1", mutation
+
+        for layout in cards:
+            for number in ("one", "two"):
+                page.set_content(layout)
+                assert "1. Open" in offer_books()
+                page.evaluate(recycle)
+                phrase(number, "?")
+                assert not page.title()
 
         # A trailing number can identify a different item even in a shared group.
         page.set_content("""<section><h2>Chapter 1</h2>
@@ -3571,6 +3609,37 @@ def run(ctx, audio, haiku, keys, navigation=None):
     live_request(row, "click the open button", "nameTag.textContent='Orchard'", "", proposal=0)
     live_request(row, "click the open button", "age.textContent='13s'", "1", proposal=0)
     live_request(row, "click the open button", "document.activeElement.blur()", "", proposal=0, blur=True)
+
+    for layout, mutation in updates:
+        live_request(layout, "switch to orchestration thread", mutation, "1", proposal=0)
+    for layout in cards:
+        live_request(layout, "click the open button", recycle, "", proposal=0)
+        live_request(layout, "click the view details button", recycle, "", proposal=1)
+
+    # Empty list results have no destination to validate.
+    for verb, reason in [("choices", "No matching visible destinations."),
+                         ("clarify", "Couldn’t identify matching visible destinations.")]:
+        page.set_content('<nav><button>Harbour</button></nav>')
+        result = worker.evaluate("""async verb => {
+            const [tab] = await chrome.tabs.query({active:true});
+            const target = {tabId:tab.id};
+            const run = async reply => (await chrome.scripting.executeScript({
+                target, func:pageCommand,
+                args:["list books", "fixture", reply, {scope:"books"}]
+            }))[0].result;
+            await run(null);
+            await chrome.scripting.executeScript({target,func:()=>{
+                history.pushState({}, "", "#saved");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }});
+            return run([verb, "", ""]);
+        }""", verb)
+        assert result.get("error") == reason, result
+        page.evaluate("history.replaceState({}, '', location.pathname)")
 
     # A delayed reply must neither act nor consume the newer request.
     page.set_content('<nav><button onclick="document.title+=1">Open</button></nav>')

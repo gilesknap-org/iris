@@ -169,8 +169,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
       words,
     );
-  const readOnly = (dialogue && reply?.[0] === "items") ||
-    (!dialogue && !isNavigation(command) && reply?.[0] === "clarify");
+  const readOnly = dialogue
+    ? reply?.[0] === "items" || reply?.[0] === "clarify" ||
+      (reply?.[0] === "choices" && !reply[1].trim())
+    : !isNavigation(command) && reply?.[0] === "clarify";
   if (modelReply && !readOnly && reply[0] !== "point") {
     // The worker has pinned this reply to its original tab and document.
     if (!dialogue && reply[0] === "answer")
@@ -448,6 +450,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const collection = scope && norm(scope)
     .replace(/ and let me choose a number(?: to select one of them)?$/, "")
     .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
+  const navigationAction = /^(open|view|show|go to|toggle|details|more info)\b/i;
   const groupSizes = new Map();
   const members = new Set();
   const items = [];
@@ -621,7 +624,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             "summary,[role=tab],[role=treeitem],[aria-expanded],[aria-controls],[aria-current]",
           ) ||
           !!closest(el, "nav,[role=navigation],[role=tablist]") ||
-          /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
+          navigationAction.test(title);
       const checkDescription = link
         ? paneControl
         : groupedDestination ||
@@ -768,11 +771,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (group && row.navigable !== undefined) context.set(group, []);
   for (const { group, row, title } of items)
     if (row.navigable === undefined) context.get(group)?.push(title);
-  // The only Open button can still belong to a recycled row. Bind its
-  // visible description separately from the heading and ticking durations.
+  // An action like Open depends on its row even when several actions
+  // share a section. A named destination needn't track a separate status.
   for (const item of entries) {
     const words = context.get(item.group);
-    if (words && !item.collection && item.row.navigable)
+    if (words && item.row.navigable && navigationAction.test(item.title))
       item.rowText = JSON.stringify(words.filter((word) =>
         word !== item.heading && !/^\d+(?:\.\d+)?\s*(?:ms|s|sec|mins?)$/i.test(word)));
   }
