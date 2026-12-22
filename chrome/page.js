@@ -1290,6 +1290,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           ["Open Notifications", "Use the label of a visible destination."],
           ["Click Settings", "If asked, say the number shown."],
           ["Iris choose atlas dot md", "Open atlas.md. Say “dot” before the extension."],
+          ["Click the file below atlas.md", "Keep both files visible in the same column. You can also say above."],
           ["Switch project to Atlas", "Match the name before a comma."],
           ["Open second project", "Use first through fifth in a uniform Projects region."],
         ]],
@@ -1324,7 +1325,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Pausing", [
           ["Wait", "Say Wait, Hold on or Cancel send to keep the draft. During the countdown, “Iris wait” works too."],
           ["Escape", "Press the key to interrupt the countdown."],
-          ["See you tomorrow", "New dictation can restart the two-second timer, even after typing."],
+          ["See you tomorrow", "An empty pause or filler restarts the timer only for an unchanged pending draft."],
         ]],
         ["Correcting", [
           ["Cancel", "Remove unchanged recent dictation."],
@@ -1365,13 +1366,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       Hints: [
         ["Point by code", [
           ["Iris show links", "Show Iris codes on controls and fields for 15 seconds."],
-          ["Delta Foxtrot", "Choose DF. Click is optional. Fields only receive focus."],
+          ["Delta Foxtrot", "While hints are visible, choose DF with or without Click. Fields only receive focus."],
           ["Cancel", "Dismiss the hints."],
         ]],
         ["Ask for choices", [
           ["Iris list buttons", "Ask for visible destinations by role or region."],
           ["Iris list projects", "Prioritize the Projects region and list up to ten visible choices in screen order."],
-          ["Two", "Choose 1–10 within 20 seconds."],
+          ["Two", "Choose 1–10 within 20 seconds. If the destination changes, ask for a fresh list."],
           ["Travel", "Use consecutive words from a label or heading."],
           ["Stop", "Leave the list."],
         ]],
