@@ -155,7 +155,39 @@ class VocabularyTest(unittest.TestCase):
             db.execute("UPDATE routes SET enabled=0 WHERE command='show catalog'")
         self.assertIsNone(restarted.resolve("display catalog", **GARDEN))
 
+    def test_personal_repair_overrides_other_pack_wording(self):
+        with closing(sqlite3.connect(navigation.PACK)) as db, db:
+            navigation.write(db, GARDEN["origin"], GARDEN["application"],
+                             "show catalog", "catalog", MENU)
+        self.store.learn("display catalog", "open catalog", **GARDEN)
+        navigation.request(dict(GARDEN, command="open catalog", intent="catalog", save=DRAWER))
+        self.assertEqual(self.store.resolve("display catalog", **GARDEN).steps, DRAWER)
+        self.store.learn("view catalog", "open catalog", **GARDEN)
+        self.assertEqual(self.store.resolve("view catalog", **GARDEN).steps, DRAWER)
+
+    def test_original_wording_has_another_local_meaning(self):
+        self.store.learn("display catalog", "open catalog", **LIBRARY)
+        navigation.request(dict(GARDEN, command="open catalog", intent="orders", save=DRAWER))
+        navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=MENU))
+        self.store.learn("display catalog", "show catalog", **GARDEN)
+        self.assertEqual(self.store.resolve("display catalog", **GARDEN),
+                         Match("catalog", "show catalog", MENU))
+
+    def test_disabled_route_and_retired_builtin(self):
+        self.store.learn("tab forward", "next tab", **LIBRARY)
+        navigation.request(dict(GARDEN, command="next tab", intent="catalog", save=DRAWER))
+        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+            db.execute("UPDATE routes SET enabled=0 WHERE command='next tab'")
+        self.assertEqual(self.store.resolve("tab forward", **GARDEN),
+                         Match("tab.next", "next tab"))
+        navigation.request(dict(LIBRARY, command="tab forward", intent="catalog", save=MENU))
+        with self.assertRaises(Conflict):
+            self.store.resolve("tab forward", **LIBRARY)
+        self.assertEqual(Vocabulary(self.path, {}).resolve("tab forward", **LIBRARY),
+                         Match("catalog", "tab forward", MENU))
+
     def test_equivalent_steps_and_ambiguous_implementations(self):
+        navigation.request(dict(GARDEN, command="open catalog", intent="catalog", save=MENU))
         self.store.learn("display catalog", "open catalog", **LIBRARY)
         navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=MENU))
         self.store.learn("display catalog", "show catalog", **GARDEN)
