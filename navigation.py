@@ -1,4 +1,5 @@
 """One request per Chrome native messaging connection. No browsing history."""
+import hashlib
 import json
 import os
 import sqlite3
@@ -80,9 +81,14 @@ def request(msg):
     extra = msg.get("lookupPhrase", False)
     store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"),
                                   BUILTINS, read_only=True)
+    proposed = False
     try:
         match = store.resolve(phrase, origin=msg["origin"], application=msg["application"],
                               validate_alias=synonyms.equivalent if extra else None)
+        if not match and extra and msg.get("assist") and synonyms.candidate(phrase):
+            match = store.prospective(phrase, origin=key[0], application=key[1],
+                                      equivalent=synonyms.equivalent)
+            proposed = True
     except vocabulary.Conflict:
         return {"conflict": True}
     if not match:
@@ -93,9 +99,23 @@ def request(msg):
             return {"conflict": True}
         plan = routing.navigation_plan(match.command, local_on_learned_miss=False)
         if match.steps is None:
-            return {"command": match.command, "builtin": plan}
-        if plan.get("lookupIntent") != match.intent:
+            result = {"command": match.command, "builtin": plan}
+        elif plan.get("lookupIntent") == match.intent and match.steps:
+            result = {"command": match.command, "intent": match.intent, "steps": match.steps}
+        else:
             return {"conflict": True}
+        if proposed:
+            # Re-resolve after execution. A changed route cannot inherit success.
+            binding = hashlib.sha256(json.dumps([key, result]).encode()).hexdigest()
+            if "verified" in msg:
+                if msg["verified"] == binding:
+                    vocabulary.Vocabulary(store.path, BUILTINS).learn(
+                        phrase, match.command, origin=key[0], application=key[1])
+                return {}
+            if not synonyms.identify(match.command, phrase):
+                return {"declined": True}
+            result["proposal"] = binding
+        return result
     if match.steps is None:
         return {}
     if msg.get("learn"):

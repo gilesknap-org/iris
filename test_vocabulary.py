@@ -99,6 +99,48 @@ class VocabularyTest(unittest.TestCase):
             with closing(sqlite3.connect(self.path)) as db:
                 self.assertEqual(db.execute("SELECT * FROM aliases").fetchall(), [])
 
+    @patch("haiku.interpret", autospec=True)
+    def test_assisted_wording_requires_verified_binding(self, model):
+        request = dict(LIBRARY, command="display catalog", lookupPhrase=True, assist=True)
+        for phrase in ("display meadow", "display catalog then send", "next tab"):
+            self.assertEqual(navigation.request(dict(request, command=phrase)), {})
+        self.assertEqual(navigation.request(dict(request, application="Other")), {})
+        model.assert_not_called()
+        model.return_value = [["match", "open <destination>", ""]]
+        reply = navigation.request(request)
+        self.assertEqual(reply["steps"], DRAWER)
+        self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
+        self.assertEqual(model.call_args.args, (None, ["display <destination>"]))
+        self.assertEqual(set(model.call_args.kwargs), {"prompt", "report"})
+        self.assertFalse(model.call_args.kwargs["report"])
+        for private in ("catalog", "Library", "browse", "library.test"):
+            self.assertNotIn(private, model.call_args.kwargs["prompt"])
+        verified = dict(request, verified=reply["proposal"])
+        navigation.request(dict(LIBRARY, command="open catalog", intent="catalog", save=MENU))
+        navigation.request(verified)
+        self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
+        navigation.request(dict(LIBRARY, command="open catalog", intent="catalog", save=DRAWER))
+        navigation.request(verified)
+        self.assertEqual(navigation.request(request)["steps"], DRAWER)
+        self.assertEqual(navigation.request(dict(request, **GARDEN))["steps"], MENU)
+        model.assert_called_once()
+
+    @patch("haiku.interpret", autospec=True)
+    def test_assistance_stops_on_decline_or_conflict(self, model):
+        request = dict(LIBRARY, command="tab forward", lookupPhrase=True, assist=True)
+        model.side_effect = [
+            [["decline", "", ""]], [["match", "previous tab", ""]],
+            [["match", "next tab", "submit"]], [["click", "next tab", ""]],
+            haiku.HaikuError("offline"),
+        ]
+        for count in range(1, 6):
+            self.assertEqual(navigation.request(request), {"declined": True})
+            self.assertEqual(model.call_count, count)
+            self.assertIsNone(self.store.resolve("tab forward", **LIBRARY))
+        navigation.request(dict(LIBRARY, command="show catalog", intent="catalog", save=MENU))
+        self.assertEqual(navigation.request(dict(request, command="view catalog")), {"conflict": True})
+        self.assertEqual(model.call_count, 5)
+
     def prepare_host(self):
         home = self.path.parent
         for module in (navigation, vocabulary, routing, synonyms, haiku):

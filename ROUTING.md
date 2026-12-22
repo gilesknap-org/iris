@@ -169,15 +169,30 @@ aliases from `~/.local/share/iris/vocabulary.db`, verifies the
 binding and checks the current implementation again. Built-ins use the
 Python navigation plan. Demonstrations require a matching origin and
 application and use Chrome’s document-bound replay checks. Conflicts stop
-locally. A miss keeps the original dispatch decision. Replay never generates wording.
+locally. Replay never generates wording.
 
 After a new demonstration is confirmed and saved, Chrome can request
 wording once in a separate navigation host. Only a generic template such
 as `open <destination>` goes to Haiku. Python restores the destination
 and checks each suggestion against the vocabulary. “Display”, “view”,
 “go to” and “take me to” use the addressed lookup above. The restart
-fixture generates “display files” and “display forecast” this way. Fixed
-tab and scroll aliases still require seeding.
+fixture generates “display files” and “display forecast” this way. It also exercises
+“view forecast” and both tab and scroll directions without seeding.
+
+On an addressed wording miss, Python checks whether the same wording
+could resolve to a direct implementation under the vocabulary conflict
+rules. With no eligible implementation the ordinary dispatch still applies.
+Otherwise Haiku compares the spoken template with one eligible command
+template. It receives no page, destination or raw transcript. Python accepts
+only an exact match reply. A decline or outage ends the attempt.
+
+Chrome rechecks the speech-onset target after the reply. Demonstrations
+use the usual arrival check. For a proposed tab switch Chrome checks the
+selected tab and focused window. A proposed scroll uses instant movement
+so the page can verify direction before returning. Only success on the
+current request triggers a local write. The host compares a fingerprint
+of the scope, wording and resolved implementation before learning. A
+failed write leaves the action completed and never retries it.
 
 Run `python3 -B -m unittest` and `./check --navigation` for direction,
 scope, conflict, restart and model-call checks on disposable data.

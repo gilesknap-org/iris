@@ -171,6 +171,14 @@ def suggest(rows, requests, *, prompt, report):
     with (Path.home() / "wording").open("a") as log:
         print(*requests, file=log)
     assert rows is None and not report
+    if prompt.startswith("Does the spoken"):
+        if requests == ["take me to <destination>"]:
+            return [["match", "open another destination", ""]]
+        command = {"view <destination>": "open <destination>", "tab forward": "next tab",
+                   "tab back": "previous tab", "scroll the page down": "scroll down",
+                   "scroll the page up": "scroll up"}.get(requests[0])
+        assert command and command in prompt
+        return [["match", command, ""]]
     assert "display <destination>" in prompt
     return [["show <destination>", "display <destination>", "open something else"]]
 
@@ -822,7 +830,18 @@ def run(ctx, audio, haiku, keys, navigation=None):
           globalThis.wordingCalls = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
-            if (request.lookupPhrase) phraseLookups++;
+            if (request.lookupPhrase && !request.verified) {
+              phraseLookups++;
+              if (globalThis.moveFocus) {
+                globalThis.moveFocus = false;
+                const reply = await native(host, request);
+                const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+                await chrome.scripting.executeScript({
+                  target: { tabId: tab.id }, func: () => document.querySelector("main").focus(),
+                });
+                return reply;
+              }
+            }
             if (host.endsWith(".navigation") && request.learn) {
               wordingCalls++;
               if (globalThis.holdWording)
@@ -1357,14 +1376,53 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert all(word not in records for word in (
                     "draft", "/demo", "weather notes", "arrowdown", "enter", "password"
                 ))
-            # Seed trusted wording in the disposable profile before restarting.
+            # A rejected identification is terminal, even on the ordinary question path.
+            weather()
+            calls = worker.evaluate("modelCalls")
+            before = wording.read_text()
+            phrase("Iris take me to forecast", "?")
+            assert wording.read_text()[len(before):].splitlines() == ["take me to <destination>"]
+            assert worker.evaluate("modelCalls") == calls and not page.title()
+            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            # A stale route and a scroll at the boundary cannot teach wording.
+            weather()
+            worker.evaluate("globalThis.moveFocus = true")
+            phrase("Iris view forecast", "?")
+            assert not page.title() and "Focus changed" in worker.evaluate("chrome.action.getTitle({})")
+            weather()
+            page.locator("footer").evaluate("el => el.remove()")
+            phrase("Iris view forecast", "?")
+            weather()
+            phrase("Iris scroll the page up", "?")
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute(
+                    "select * from aliases where phrase in ('view forecast', 'scroll the page up', 'take me to forecast')"
+                ).fetchall()
+            before = wording.read_text()
+            calls = worker.evaluate("modelCalls")
+            weather()
+            phrase("Iris view forecast")
+            assert page.title() == "DT"
+            page.evaluate("document.body.style.height='400vh'")
+            phrase("Iris scroll the page down")
+            assert page.evaluate("scrollY > 0")
+            phrase("Iris scroll the page up")
+            assert page.evaluate("scrollY === 0")
+            other = ctx.pages[1]
+            other.goto("https://weather.test/other")
+            page.bring_to_front()
+            phrase("Iris tab forward")
+            assert other.evaluate("document.hasFocus()")
+            phrase("Iris tab back")
+            assert page.evaluate("document.hasFocus()")
+            assert wording.read_text()[len(before):].splitlines() == [
+                "view <destination>", "scroll the page down", "scroll the page up", "tab forward", "tab back"]
+            assert worker.evaluate("modelCalls") == calls
+            # Seed only unrelated legacy conflict fixtures.
             subprocess.run(["/usr/bin/python3", "-B", "-c", """
 import navigation, vocabulary
 scope = dict(origin="https://weather.test", application="Observatory")
 store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
-store.learn("scroll the page down", "scroll down", **scope)
-store.learn("tab forward", "next tab", **scope)
-store.learn("tab back", "previous tab", **scope)
 store.learn("show outlook", "open forecast", **scope)
 store.learn("show archive", "open forecast", **scope)
 navigation.request(dict(scope, application="Sky", command="show archive", intent="archive",
@@ -1402,6 +1460,11 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             page.wait_for_function("scrollY > 0", timeout=3000)
+            phrase("Iris scroll the page up")
+            page.wait_for_function("scrollY === 0", timeout=3000)
+            weather()
+            phrase("Iris view forecast")
+            assert page.title() == "DT"
             other = ctx.pages[1]
             other.goto("https://weather.test/other")
             page.bring_to_front()

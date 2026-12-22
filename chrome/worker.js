@@ -624,13 +624,24 @@ function toggle() {
         let session;
         if (route.lookupPhrase && target.target) {
           context.target = target.target;
+          context.assist = context.addressed && !paused && !sensitive.test(transcript);
           session = await lookupNavigation(phrase, null, context, crypto.randomUUID());
           if (!active()) return superseded();
+          if (session?.route.proposal) {
+            const [frame] = await chrome.scripting.executeScript({
+              target: session.target,
+              func: (id) => globalThis.irisKeys?.valid(id),
+              args: [target.id],
+            });
+            if (!active()) return superseded();
+            if (!frame?.result) throw Error("Focus changed. Repeat the request.");
+          }
         }
         if (session?.route.steps) {
           result = await runNavigation(session, context, active);
         } else if (session?.route.builtin) {
-          const { command, builtin } = session.route;
+          const { command, builtin, proposal } = session.route;
+          context.verify = !!proposal;
           result = await navigate(command, builtin, port, active, log?.entry, context);
         } else if (action === "browser") {
           if (log) log.entry.stage = "browser";
@@ -859,6 +870,12 @@ function toggle() {
           );
         }
         if (!result) return superseded();
+        if (active() && session?.route.proposal) {
+          await chrome.runtime.sendNativeMessage(navigationHost, {
+            ...session.scope, command: phrase, lookupPhrase: true, assist: true,
+            verified: session.route.proposal,
+          }).catch(() => {});
+        }
         if (active() && context.dialogue) offerDialogue(context.dialogue);
         const outcome = result.startsWith("Draft kept")
           ? "cancelled"
@@ -990,13 +1007,18 @@ async function navigate(
     const target = tabs.find((t) => t.index === tab.index + tabOffset);
     if (!target) throw Error("No adjacent tab");
     await chrome.tabs.update(target.id, { active: true });
+    if (context.verify) {
+      const [selected] = await chrome.tabs.query({ lastFocusedWindow: true, active: true });
+      if (selected?.id !== target.id || !(await chrome.windows.get(win.id)).focused)
+        throw Error("Tab changed");
+    }
     return command;
   }
   if (!/^https?:/.test(tab.url || "")) throw Error("Focus a web page first");
   context.target ??= { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  const request = scope ? { scope } : null;
+  const request = context.verify ? { verifyScroll: true } : scope ? { scope } : null;
   function response(result) {
     if (result.answer || result.prompt) context.responseId = id;
     if (result.numbered) context.numbered = true;
@@ -1032,6 +1054,10 @@ async function navigate(
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
+  if (context.verify) {
+    if (!first.result.scrolled) throw Error(first.result.error || "Could not verify scrolling");
+    return response(first.result);
+  }
   const attempted = first.result.outcome === "acted";
   if (first.result.reveal) {
     await new Promise((resolve) => setTimeout(resolve, 300));

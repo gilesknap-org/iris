@@ -84,6 +84,26 @@ def equivalent(command: str, spoken: str) -> bool:
     return any(phrase == option.replace(_SLOT, destination) for option in alternatives)
 
 
+def identify(command: str, spoken: str) -> bool:
+    """Ask once about a locally matched pair. Only generic templates leave Iris."""
+    if not candidate(spoken) or not equivalent(command, spoken):
+        return False
+    request, alternatives, destination = _templates(command)
+    wording = next(option for option in alternatives
+                   if option.replace(_SLOT, destination) == spoken)
+    prompt = (
+        "Does the spoken request mean exactly " + request +
+        f'? Preserve direction, object and destination. Return [["match", "{request}", ""]] '
+        'if certain, otherwise [["decline", "", ""]].'
+    )
+    try:
+        return haiku.interpret(None, [wording], prompt=prompt, report=False) == [
+            ["match", request, ""]
+        ]
+    except haiku.HaikuError:
+        return False
+
+
 def suggest(command: str) -> list[str]:
     """Ask once for wording. Unsupported commands and Haiku failures yield []."""
     templates = _templates(_words(command))
