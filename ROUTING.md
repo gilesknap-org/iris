@@ -222,10 +222,17 @@ rules. This first lookup stays local. An unavailable optional host or no
 eligible implementation leaves ordinary dispatch in place. A learned hit
 needs just this lookup.
 
-For a prospective match, Python returns a fingerprint. Chrome requires a
-speech-onset capture and checks its focus before showing the AI badge,
-logging the Haiku route and requesting identification. A failed focus
-check stops the request. Python rechecks the fingerprint before asking
+For a prospective match, Python returns a fingerprint and flags demonstrated
+routes for local resolution. Chrome checks the speech-onset focus first.
+If the spoken command ordinarily navigates, Chrome tries it on the visible
+page before requesting help with a demonstrated route. For example, “Iris
+view forecast” can activate a visible Forecast tab without calling Haiku
+or saving wording. A blocked control, a choice prompt or a pane activation
+ends the attempt. Only an explicit miss with no action can proceed.
+
+Chrome checks focus again after a local miss, then shows the AI badge,
+logs the Haiku route and requests identification. A failed focus check
+stops the request. Python rechecks the fingerprint before asking
 Haiku to compare the spoken template with one eligible command template.
 Haiku receives no page, destination or raw transcript. Python accepts only
 an exact match reply. Once assistance starts, a decline or outage ends

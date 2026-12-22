@@ -654,6 +654,13 @@ function toggle() {
             };
             await checkFocus();
             if (!active()) return superseded();
+            if (session.route.tryVisible && action === "navigate") {
+              const local = await navigate(command, { visibleOnly: true }, port, active, log?.entry, context);
+              if (!active()) return superseded();
+              if (local !== null) return feedback("OK", local, context, log);
+              await checkFocus();
+              if (!active()) return superseded();
+            }
             if (log) {
               log.entry.route = "Haiku";
               log.entry.stage = "model";
@@ -1077,7 +1084,7 @@ async function clarifyDestination(menu, destination, context, log) {
 
 async function navigate(
   command,
-  { tabOffset, scope, lookupIntent },
+  { tabOffset, scope, lookupIntent, visibleOnly },
   port,
   active = () => listener === port,
   trace,
@@ -1181,6 +1188,11 @@ async function navigate(
     if (teachable || (lookupAttempted && first.result.category === "pane-missing"))
       return invite();
     return response(first.result);
+  }
+  if (visibleOnly) {
+    // Only an untouched page miss can proceed to wording identification.
+    if (!attempted && first.result.outcome === "miss") return null;
+    throw Error("Could not verify navigation. Check the visible destination.");
   }
   if (stored) {
     if (teachable) return invite();

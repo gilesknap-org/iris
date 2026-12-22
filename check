@@ -1504,6 +1504,37 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert worker.evaluate("assistBadge") == "AI"
             assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
             assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            # The demonstrated route is known, but neither phrase has an alias.
+            # Ordinary visible controls still win before wording identification.
+            for words in ("Iris view forecast", "Iris go to forecast"):
+                weather()
+                page.locator("button").first.click()
+                phrase(words)
+                assert page.title() == "DT"
+            keyboard_menu("mousedown")
+            page.evaluate("""() => {
+                document.body.insertAdjacentHTML("beforeend", '<a href="#files" aria-disabled="true">Files</a>');
+                document.querySelector('a').onclick=e=>{e.preventDefault();document.title+='L'};
+            }""")
+            phrase("Iris view files", "?")
+            assert not page.title() and "disabled" in worker.evaluate("chrome.action.getTitle({})")
+            page.locator("a").evaluate("link => link.removeAttribute('aria-disabled')")
+            phrase("Iris view files")
+            assert page.title() == "L"
+            # A disclosure attempted locally cannot lead to another activation.
+            weather()
+            page.evaluate("""() => {
+                const drawer = document.querySelector("button");
+                drawer.setAttribute("aria-description", "Forecast");
+                drawer.onclick = () => { document.title += "X"; };
+            }""")
+            phrase("Iris view forecast", "?")
+            assert page.title() == "X"
+            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            with sqlite3.connect(aliases) as conn:
+                assert not conn.execute(
+                    "select * from aliases where phrase in ('view forecast', 'go to forecast', 'view files')"
+                ).fetchall()
             # A rejected identification is terminal.
             weather()
             calls = worker.evaluate("modelCalls")

@@ -113,7 +113,7 @@ def request(msg):
                         phrase, match.command, origin=key[0], application=key[1])
                 return {}
             if "identify" not in msg:
-                return {"eligible": binding}
+                return {"eligible": binding, "tryVisible": match.steps is not None}
             if msg["identify"] != binding or not synonyms.identify(match.command, phrase):
                 return {"declined": True}
             result["proposal"] = binding
