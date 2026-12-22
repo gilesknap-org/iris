@@ -941,6 +941,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert worker.evaluate("!dialogue && !!learning && modelCalls") == count + 7
             phrase("cancel")
             assert not db.exists()
+            page.set_content("<p>Nothing to open here</p>")
+            phrase("Iris click the special item", "?")
+            assert not worker.evaluate("dialogue")
+            assert "Reveal it manually" in worker.evaluate("chrome.action.getTitle({})")
             print("Clarification passed")
             return
 

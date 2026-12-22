@@ -2380,7 +2380,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       ({ el, row }) =>
         row.expanded === false && viewStrips.has(el.parentNode) && chooser(el),
     );
-    if (reply?.[0] === "ask" && menus.length !== 1 && unchanged(prior)) {
+    if (reply?.[0] === "ask" && keys.length && menus.length !== 1 && unchanged(prior)) {
       const note = reply[2];
       if (sensitive.test(note) || danger.test(note) || danger.test(command))
         return notice("Name a visible destination.", true);

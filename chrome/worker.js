@@ -999,10 +999,13 @@ async function clarifyDestination(menu, destination, context, log) {
   if (!context.active()) return log?.finish("superseded", "New speech");
   if (reply[0] !== "open" && reply[0] !== "clarify") throw Error();
   if (log) {
-    log.entry.stage = "page response";
+    if (!reply[2]?.startsWith("Haiku unavailable"))
+      log.entry.stage = "page response";
     log.entry.proposal = reply[0];
   }
   const result = await inspect(reply);
+  if (log && result.category) log.entry.category = result.category;
+  if (result.numbered) context.numbered = true;
   context.answer = result.answer;
   if (result.prompt || result.answer) context.responseId = id;
   if (result.error) return feedback("?", result.error, context, log, "not completed");
