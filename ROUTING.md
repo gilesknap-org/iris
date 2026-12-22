@@ -162,6 +162,9 @@ before its ordinary page or question path. For example, “Iris display files”
 can replay “open files” and “Iris tab forward” can run “next tab”. Without
 the wake word the existing editor and command rules still apply. Direct
 built-ins and unrelated speech need no extra host request.
+Learned wording requires a focused, inspectable web page with a supported
+application name (up to 32 ASCII letters, digits, spaces or hyphens). On
+blank or restricted tabs use the direct commands “next tab” or “previous tab”.
 
 [synonyms.py](synonyms.py) limits candidates to fixed tab and scroll wording
 and short destinations with the same arguments. The navigation host reads
