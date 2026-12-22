@@ -110,6 +110,7 @@ def browser_command(command):
         return True
     return bool(
         re.match(r"(?:open|click|select|focus|turn on|turn off|switch to|go to|jump to|take me to|expand|toggle) ", command)
-        # Keep compound prose local in an editor. Addressed speech bypasses this boundary.
-        and not re.search(r"\b(and|then|because)\b", command, re.ASCII)
+        # Preserve the bare editor boundary. Addressed requests bypass it.
+        and len(command.split(" ")) <= 10
+        and not re.search(r"\b(and|then|because|explain|implement|fix|write|change)\b", command, re.ASCII)
     )

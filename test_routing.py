@@ -27,6 +27,17 @@ class DispatchTests(unittest.TestCase):
                 expected["lookupIntent"] = "report and explain it"
             self.assertEqual(other, expected)
 
+    def test_editor_prose_boundary_only_applies_without_address(self):
+        for words in ("open an issue to fix the login bug",
+                      "focus on the tests before you fix the code",
+                      "open a discussion about our plans for the summer exhibition next year"):
+            editor = dispatch(words, words, words)[1]
+            self.assertEqual(editor["action"], "dictate")
+            self.assertIn("editable", editor["modes"])
+            addressed = dispatch("Iris " + words, words, words, addressed=True)
+            self.assertTrue(addressed[-1]["lookupPhrase"])
+            self.assertFalse(any(action["action"] == "dictate" for action in addressed))
+
     def test_commands_override_editor(self):
         for words in ("click the available book", "next project", "scroll to bottom"):
             self.assertEqual(dispatch(words, words, words)[1:], [

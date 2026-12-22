@@ -1467,6 +1467,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
                   document.onkeydown = e => { if(e.key === "Enter") sends++ };
                   document.onsubmit = e => { e.preventDefault(); sends++ };
                 }""")
+                before = worker.evaluate("modelCalls")
+                worker.evaluate("chrome.storage.local.set({autoSend:false})")
+                for prose in ("open an issue to fix the login bug", "focus on the tests before you fix the code",
+                              "open a discussion about our plans for the summer exhibition next year"):
+                    phrase(prose)
+                    assert page.locator("textarea").input_value().strip() == prose
+                    assert worker.evaluate("modelCalls") == before
+                    phrase("cancel")
+                worker.evaluate("chrome.storage.local.remove('autoSend')")
                 for prefix in ("", "Iris "):
                     phrase(prefix + "next test", "?")
                     assert "Did you mean dictation?" in page.get_by_role("status").inner_text()
