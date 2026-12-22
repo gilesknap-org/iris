@@ -9,6 +9,8 @@ class DispatchTests(unittest.TestCase):
     def test_extra_wording_needs_explicit_address_and_keeps_fallback(self):
         for phrase, command, fallback in [
             ("bring the forecast into view", "", "question"),
+            ("could you display files", "could you display files", "question"),
+            ("would you bring files into view", "", "question"),
             ("switch to the currently snoozed thread", "switch to the currently snoozed thread", "navigate"),
             ("tab forward", "", "question"),
             ("display files", "", "question"),

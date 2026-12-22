@@ -93,13 +93,15 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(struct.unpack("=I", reply[:4]), (len(reply) - 4,))
         return json.loads(reply[4:])
 
-    def test_direct_and_known_unavailable_phrases_stay_local(self):
+    def test_direct_and_unavailable_phrases_keep_dispatch_without_rebinding(self):
         request = dict(LIBRARY, lookupPhrase=True, checkPhrase=True)
         for command in ("open catalog", "next tab"):
             self.assertEqual(navigation.request(dict(request, command=command)), {})
         self.store.learn("bring the catalog up", "open catalog", **LIBRARY)
         away = dict(request, command="bring the catalog up", application="Other")
-        self.assertEqual(navigation.request(away), {"unavailable": True})
+        self.assertEqual(navigation.request(away), {})
+        self.assertEqual(navigation.request(dict(away, selected="next tab")), {"conflict": True})
+        self.assertEqual(self.store.resolve(away["command"], **LIBRARY).command, "open catalog")
 
     def test_only_verified_available_command_can_be_learned(self):
         request = dict(LIBRARY, command="bring up the catalog", lookupPhrase=True, checkPhrase=True)

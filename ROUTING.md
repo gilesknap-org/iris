@@ -197,8 +197,9 @@ the microphone host and local commands need no extra round trip.
 * A tentative alias can introduce history or a fixed local reply. Chrome
   also checks for a shortcut or a hint in context. Other tentative aliases
   preserve the whole transcript and cannot authorize a general question.
-* Addressed general questions, including unknown verbs, retain the RC7
-  transcript-only path. Chrome still withholds sensitive requests and
+* Recognized general questions send only the original transcript. Unknown
+  verbs and polite requests can share a call with command selection as
+  described below. Chrome still withholds sensitive requests and
   redirects unsupported page references. Addressed “dictate …” and late
   replies remain local misses. Literal “dictate …” without a wake word
   has no command phrase, so even a shortcut or tab request stays text.
@@ -262,7 +263,9 @@ A demonstration still needs a separate “Yes” after review. Saving it makes
 its command available on this origin and application. Iris does not ask for
 alternative phrases. The navigation host checks existing aliases in
 `~/.local/share/iris/vocabulary.db` and resolves the current implementation
-before replay. A conflicting or unavailable binding stops locally.
+before replay. Conflicts stop locally. If a learned phrase has no route
+on this site, ordinary visible controls, page assistance and teaching
+remain available. Iris does not automatically rebind that phrase.
 
 For unfamiliar addressed navigation, Chrome first tries visible controls.
 For example, “Iris view forecast” can open a visible Forecast tab locally.
@@ -270,12 +273,19 @@ For example, “Iris view forecast” can open a visible Forecast tab locally.
 miss before any action can offer commands in the normal page request.
 A blocked target, choice prompt or attempted disclosure ends this search.
 
-[haiku.py](haiku.py) sends the recognized phrase and numbered command names
-in one request. The names include arguments such as the scroll direction
-or the destination of a demonstration available here. The steps and alias
-database stay local. Page navigation uses its existing filtered rows and
-optional screenshot. Other unfamiliar wording such as “tab forward” gets
-no page snapshot. Ordinary questions and dictation retain their own paths.
+For unfamiliar wording such as “tab forward” or “could you display files”,
+[haiku.py](haiku.py) sends the original transcript and numbered command
+names in one request. This preserves signs and decimals when the request
+turns out to be a question. The names include scroll directions and
+destinations available here. This path sends no page snapshot or editor
+contents. Page navigation uses its normalized request, filtered rows and
+optional screenshot. Both paths keep route steps and the alias database
+local. Only the normalized recognized phrase can become an alias.
+
+If focus cannot be verified, as in a focused iframe, ordinary questions
+and page requests can proceed without command names. Iris checks focus
+again before executing a selected command. A protected editor can still
+allow browser commands while blocking dictation and correction records.
 
 Haiku may choose a command ID only when the operation preserves the
 meaning across uses. For example, “tab forward” can mean “next tab”

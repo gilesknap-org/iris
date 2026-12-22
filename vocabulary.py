@@ -212,9 +212,7 @@ class Vocabulary:
     def available(self, phrase, *, origin, application):
         """A disabled route or unavailable known alias is not new wording."""
         routes = _local_routes(origin, application)
-        if phrase in routes or phrase in self.builtins:
-            return None
-        if self._read_alias(phrase):
+        if phrase in routes or phrase in self.builtins or self._read_alias(phrase):
             return []
         return [*self.builtins, *(name for name, route in routes.items() if route)]
 

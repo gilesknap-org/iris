@@ -662,13 +662,10 @@ function toggle() {
           // proposals that require a speech-onset capture.
           const lookupTarget = target.target || { tabId: await focusedWebTabId() };
           if (!active()) return superseded();
-          context.checkPhrase = context.correctable && !!start && !fromStandby && !paused &&
-            context.retainCorrection;
+          context.checkPhrase = !!start && !fromStandby && !paused;
           const optional = { ...context, target: lookupTarget };
           session = await lookupNavigation(phrase, null, optional, crypto.randomUUID());
           if (!active()) return superseded();
-          if (session?.route.unavailable)
-            throw Error("That command is unavailable here. Try a visible destination.");
           if (session) {
             context.originalScope = optional.originalScope;
             if (session.route.steps || session.route.builtin || action === "question" || phrase.startsWith("scroll "))
@@ -677,21 +674,21 @@ function toggle() {
           }
           if (session?.route.commands) {
             const commands = session.route.commands.filter(name => !sensitive.test(name));
-            const checkFocus = async () => {
+            const focusValid = async () => {
               const [frame] = await chrome.scripting.executeScript({
                 target: session.target,
                 func: (id) => globalThis.irisKeys?.valid(id),
                 args: [target.id],
               });
-              if (!frame?.result) throw Error("Focus changed. Repeat the request.");
+              return frame?.result === true;
             };
-            context.assist = { commands, checkFocus, select: async selected => {
+            context.assist = { commands, focusValid, select: async selected => {
               if (!commands.includes(selected)) throw Error("Unknown command");
               const proposal = await chrome.runtime.sendNativeMessage(navigationHost, {
                 ...session.scope, lookupPhrase: true, selected,
               });
               if (!proposal?.proposal) throw Error("Command unavailable. Try the original command.");
-              await checkFocus();
+              if (!await focusValid()) throw Error("Focus changed. Repeat the request.");
               if (!active()) return;
               session.route = proposal;
               session.scope.command = proposal.command;
@@ -813,7 +810,7 @@ function toggle() {
           if (!context.assist && !command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
             throw Error("Try asking “What is on this page?” or “Summarize this page”");
           context.target ??= target.target;
-          if (context.assist) await context.assist.checkFocus();
+          const assist = await context.assist?.focusValid() ? context.assist : null;
           if (!active()) return superseded();
           if (log) {
             log.entry.route = "Haiku";
@@ -822,12 +819,12 @@ function toggle() {
           status("AI", "Asking Haiku", "#5941a8");
           const reply = await chrome.runtime.sendNativeMessage(
             "org.gilesknap.iris.haiku",
-            context.assist ? { command: phrase, commands: context.assist.commands } : { question: transcript },
+            assist ? { command: transcript, commands: assist.commands } : { question: transcript },
           );
           if (!active()) return superseded();
           if (reply?.[0] === "clarify") throw Error(reply[2] || "Please clarify the command.");
-          if (context.assist && reply?.[0] === "command") {
-            result = await context.assist.select(reply[1]);
+          if (assist && reply?.[0] === "command") {
+            result = await assist.select(reply[1]);
           } else {
             if (reply?.[0] !== "answer" || typeof reply[2] !== "string" || !reply[2].trim())
               throw Error("No answer from Haiku. Please try again");
@@ -1207,7 +1204,7 @@ async function navigate(
   }
   // Keep the existing visible destination matcher, preserving the actual
   // request for the model, correction scope and vocabulary.
-  const visible = context.assist ? command.replace(/^take me to /, "go to ") : command;
+  const visible = context.addressed ? command.replace(/^take me to /, "go to ") : command;
   let [first] = await chrome.scripting.executeScript({
     target: context.target,
     func: pageCommand,
@@ -1281,8 +1278,8 @@ async function navigate(
       trace.visibleRows = visibleRows;
     }
   }
-  const assist = observation?.outcome === "miss" && !attempted && context.assist;
-  if (assist) await assist.checkFocus();
+  const assist = observation?.outcome === "miss" && !attempted &&
+    await context.assist?.focusValid() ? context.assist : null;
   if (!active()) return;
   const image = first.result.navigation && visibleRows > 0
     ? await navigationImage(tab, context.target, command, id, request, active).catch(() => undefined)

@@ -109,11 +109,9 @@ def request(msg):
     if not match:
         if extra and not selected and msg.get("checkPhrase"):
             commands = store.available(phrase, origin=key[0], application=key[1])
-            if commands is None:
-                return {}  # Ordinary dispatch owns a direct command.
-            if not commands:
-                return {"unavailable": True}
-            return {"commands": commands}
+            # Existing wording without a local route keeps ordinary dispatch.
+            if commands:
+                return {"commands": commands}
         return {}
     if extra:
         plan = routing.navigation_plan(match.command, local_on_learned_miss=False)
