@@ -130,7 +130,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (!response?.box.isConnected)
       return { text: "Response closed", keepNotice: true };
     if (isScroll(command)) {
-      scrollArea(response.box, command);
+      scrollArea(response.body, command);
       return { text: command, keepNotice: true };
     }
     // A spoken prefix is part of the reply, never a new navigation verb.
@@ -142,13 +142,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     ordinal = true;
     response.close();
   }
-  if (
-    isScroll(command) &&
-    previous?.isConnected &&
-    previous.scrollHeight > previous.clientHeight
-  ) {
-    return scrollPage(previous, true);
-  }
+  const noticeBody = previous?.isConnected && state.noticeBody;
+  if (isScroll(command) && noticeBody && noticeBody.scrollHeight > noticeBody.clientHeight)
+    return scrollPage(noticeBody, true);
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
   if (id !== "route" && !routingReply) previous?.remove();
   const overlays = roots.flatMap((tree) => all(
@@ -2392,7 +2388,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       return {
         dialogue: Date.now() + 20000,
         followup: true,
-        text: note + ' Say “Iris, I mean …” or Cancel within 20 seconds.',
+        text: note + '\nSay “Iris, I mean …” or Cancel within 20 seconds.',
       };
     }
     return blocked(
@@ -2471,17 +2467,34 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
 }
 
 // Inject separately so browser and microphone feedback needs no page scan.
-function showNotice(text, brief, responseId, prompt) {
+function showNotice(text, brief, responseId, prompt, kind = "info") {
   if (document.hidden || !document.hasFocus() || !document.body) return false;
   const state = (globalThis.irisPage ||= {});
   state.notice?.remove();
+  const dialogue = responseId && state.dialogue?.id === responseId;
+  const choice = responseId && state.choice?.id === responseId ? state.choice : null;
+  const waiting = dialogue || choice;
+  const [label, color] = waiting
+    ? [choice || state.dialogue.options ? "Waiting" : "Waiting for your answer", "#ffcf70"]
+    : prompt || kind === "error"
+      ? ["Error", "#ff9191"]
+      : kind === "success"
+        ? ["Success", "#83edb5"]
+        : [responseId ? "Answer" : "Information", "#91ceff"];
+
+  // Only Iris-generated choices and follow-ups end with a control line.
+  // Never infer an action from the wording of an answer or page content.
+  const lines = text.split("\n");
+  const instruction = waiting ? lines.pop() : prompt
+    ? "Say Cancel, then repeat the full request."
+    : responseId ? "Say Cancel to resume dictation." : "";
   const box = document.createElement("div");
   box.popover = "manual";
   box.setAttribute("role", "status");
-  box.style.cssText = `all:initial;display:block;position:fixed;inset:16px 0 auto;
-      margin:0 auto;box-sizing:border-box;width:min(38rem,calc(100vw - 32px));
-      max-height:min(70dvh,calc(100dvh - 32px));overflow:auto;overscroll-behavior:contain;
-      padding:16px 20px;border-radius:12px;background:#241d40;color:white;
+  box.style.cssText = `all:initial;display:flex;flex-direction:column;position:fixed;inset:12px 0 auto;
+      margin:0 auto;box-sizing:border-box;width:min(608px,calc(100vw - 24px));
+      max-height:min(85dvh,calc(100dvh - 24px));overflow:hidden;
+      padding:12px 16px;border-radius:12px;background:#241d40;color:white;
       font:16px/1.5 system-ui;box-shadow:0 4px 24px #0004;white-space:pre-wrap;
       overflow-wrap:anywhere;pointer-events:auto;user-select:text;color-scheme:dark`;
   const close = document.createElement("button");
@@ -2489,13 +2502,35 @@ function showNotice(text, brief, responseId, prompt) {
   close.setAttribute("aria-label", "Dismiss Iris response");
   close.textContent = "×";
   close.style.cssText =
-    "all:unset;float:right;position:sticky;top:0;padding:0 6px;margin-left:10px;background:#241d40;color:white;cursor:pointer;font:22px/1 system-ui";
-  box.append(close, "Iris · " + text);
+    "all:unset;position:absolute;right:10px;top:12px;padding:0 6px;color:white;cursor:pointer;font:22px/1 system-ui";
+  const body = document.createElement("div");
+  body.style.cssText = "all:unset;display:block;overflow:auto;overscroll-behavior:contain;padding-right:28px";
+  const heading = document.createElement("span");
+  heading.style.cssText = `all:unset;color:${color};font-weight:700`;
+  const lead = lines[0].match(/^.{1,72}?(?:[.!?](?=\s)|$)/)?.[0];
+  heading.textContent = label + (lead ? " · " + lead : "");
+  if (lead) lines[0] = lines[0].slice(lead.length).trimStart();
+  body.append(heading);
+  for (const line of lines.filter(Boolean)) {
+    const paragraph = !waiting && line.length > 150
+      ? line.replace(/([.!?]) +(?=[A-Z])/g, "$1\n\n") : line;
+    body.append("\n", paragraph);
+  }
+  box.append(body, close);
+  const hint = document.createElement("div");
+  if (instruction) {
+    hint.style.cssText = "all:unset;display:block;flex:none;margin-top:24px;border-top:1px solid #aaa1c9;padding-top:8px;font-weight:700";
+    hint.textContent = instruction;
+    box.append(hint);
+  }
   document.body.append(box);
   box.showPopover();
   state.notice = box;
+  state.noticeBody = body;
+  if (responseId && !waiting && body.scrollHeight > body.clientHeight)
+    hint.textContent = "Say Scroll down or Scroll up. " + instruction;
   close.onmousedown = (event) => event.preventDefault();
-  if (responseId && state.dialogue?.id === responseId) {
+  if (dialogue) {
     state.dialogue.box = box;
     close.onclick = () => {
       box.remove();
@@ -2522,12 +2557,10 @@ function showNotice(text, brief, responseId, prompt) {
   };
   close.onclick = dismiss;
   if (responseId) {
-    const choice = state.choice?.id === responseId ? state.choice : null;
     delete state.choice;
-    const hint = document.createElement("div");
-    box.insertBefore(hint, close.nextSibling);
     state.response = {
       box,
+      body,
       choice,
       close: dismiss,
       render(word) {
@@ -2536,12 +2569,6 @@ function showNotice(text, brief, responseId, prompt) {
           dismiss();
           return { text: "Response closed", keepNotice: true };
         }
-        hint.textContent = choice
-          ? "Say a number or Back."
-          : prompt
-            ? "Say Back, then repeat the full request."
-            : "Say Scroll down, Scroll up or Back.";
-        box.scrollTop = 0;
         return { text: hint.textContent, keepNotice: true };
       },
     };

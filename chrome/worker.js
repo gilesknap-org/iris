@@ -120,7 +120,7 @@ chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
     sender.tab?.id === pending.target.tabId
   ) {
     interruptSend(reason);
-    feedback("OK", draftFeedback(reason, "countdown"));
+    feedback("OK", draftFeedback(reason, "countdown"), {}, null, "cancelled");
   }
 });
 function interruptSend(reason = "microphone stopped") {
@@ -174,6 +174,7 @@ async function feedback(
         badge === "OK" && !context.answer,
         context.responseId ?? null,
         !!context.responseId && !context.answer,
+        badge !== "OK" ? "error" : context.answer || outcome === "cancelled" ? "info" : "success",
       ],
     });
     if (log && notice?.result) log.entry.display = "toast";
