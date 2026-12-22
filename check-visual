@@ -120,6 +120,8 @@ def run(ctx):
             calls++;
             const {rows, image} = request;
             globalThis.visual = !!image;
+            if (JSON.stringify(rows).includes("fictionalfilteredfilename"))
+                throw Error("Filtered filename exposed");
             if (image) {
                 if (!image.data.startsWith("/9j/") || image.width !== 1280 ||
                     image.height !== 720) throw Error("Unexpected JPEG");
@@ -253,6 +255,78 @@ def run(ctx):
         '<div role="treeitem" onclick="document.title=2">notes/map.md +4 -1</div>')""")
     case("choose map dot md", None, "", False, 0)
     case("select map.md", None, "", False, 0)
+    page.set_content("""<nav aria-label="Downloads">
+        <p><button onclick="document.title='F'">above-the-fold.md</button></p>
+        <p><button onclick="document.title='X'">below-example.md</button></p>
+        <p><button onclick="document.title='A'">example.md</button></p>
+        <p><button onclick="document.title='B'">notes.txt</button></p>
+        <p><button onclick="document.title='C'">sample.py</button></p></nav>""")
+    case("click the file below example.md", "notes.txt", "B", False)
+    case("click the file above sample.py", "notes.txt", "B", False)
+    case("click the file above sample dot p y", "notes.txt", "B", False)
+    case("click the file above sample.py", "example.md", "", False)
+    case("click the file below examples.md", "notes.txt", "", False)
+    case("click below-example.md", None, "X", False, 0)
+    case("open below example dot md", None, "X", False, 0)
+    case("choose above the fold dot md", None, "F", False, 0)
+    case("click sample.py", None, "C", False, 0)
+    case("click samples.py", None, "", False, 0)
+    page.get_by_text("example.md", exact=True).evaluate("""el =>
+        el.parentElement.insertAdjacentHTML("afterend", '<p style="position:relative"><button id="middle" onclick="document.title=1">LICENSE</button></p>')""")
+    middle = page.locator("#middle")
+    for name in ["LICENSE", ".gitignore"]:
+        middle.evaluate("(el, name) => el.textContent = name", name)
+        case("click the file below example.md", "notes.txt", "", False)
+        case("click the file below example.md", name, "1", False)
+    middle.evaluate('el => el.textContent = "fictionalfilteredfilename.md"')
+    case("click the file below example.md", "notes.txt", "", False)
+    middle.evaluate("""el => {
+        el.textContent = "covered.md";
+        el.insertAdjacentHTML("afterend", '<span style="position:absolute;inset:0;background:white"></span>');
+    }""")
+    case("click the file above notes.txt", "example.md", "", False)
+    page.set_content("""<nav>
+        <div><button style="width:220px" onclick="document.title='A'">example.md</button></div>
+        <div><button onclick="document.title='B'">notes.txt</button>
+             <button onclick="document.title='X'">More</button></div></nav>""")
+    case("click the file below example.md", "notes.txt", "B", False)
+    case("click the file below example.md", "More", "", False)
+
+    page.set_content("""<main>
+        <div><a href="/notes" onclick="document.title='N';return false">notes.txt</a>
+             <button onclick="document.title='X'">Copy</button></div>
+        <a style="display:block" href="/sample">sample.py</a></main>""")
+    case("click the file above sample.py", "notes.txt", "N", False)
+    case("click the file above sample.py", "Copy", "", False)
+
+    def check_adjacent_rows():
+        case("click the file below example.md", "notes.txt", "B", False)
+        case("click the file below example.md", "sample.py", "", False)
+        case("click the file above sample.py", "notes.txt", "B", False)
+        case("click the file above sample.py", "example.md", "", False)
+
+    # Touching edges can overlap by a fraction of a CSS pixel at browser zoom.
+    page.set_content("""<style>body { margin:1px } [role=treeitem] { height:22px }</style>
+        <div role="treeitem" onclick="document.title='A'">example.md</div>
+        <div role="treeitem" onclick="document.title='B'">notes.txt</div>
+        <div role="treeitem" onclick="document.title='C'">sample.py</div>""")
+    zoom = worker.evaluate("chrome.tabs.getZoom()")
+    try:
+        worker.evaluate("chrome.tabs.setZoom(1.1)")
+        page.wait_for_function("devicePixelRatio > 1.6")
+        check_adjacent_rows()
+    finally:
+        worker.evaluate("zoom => chrome.tabs.setZoom(zoom)", zoom)
+        page.wait_for_function("devicePixelRatio === 1.5")
+    page.add_style_tag(content="""
+        [role=treeitem] { height:24px; border:1px solid; margin-bottom:-1px }
+    """)
+    check_adjacent_rows()
+    page.set_content("""<nav style="line-height:1">
+        <a href="/example" onclick="document.title='A';return false">example.md</a><br>
+        <a href="/notes" onclick="document.title='B';return false">notes.txt</a><br>
+        <a href="/sample" onclick="document.title='C';return false">sample.py</a></nav>""")
+    check_adjacent_rows()
     page.set_content("""<nav aria-label="Projects">
         <p>Working 12s</p>
         <button onclick="document.title='N'">Next.js, 3 threads</button>
@@ -328,6 +402,10 @@ def run(ctx):
     case("click the missing star", None)
     case("click the map document", "map.md", "1")
     worker.evaluate("globalThis.checkMask = false")
+    case("click the file below map.md", "maps.md", "2")
+    case("click the file below map.md", "map.md")
+    case("click the file below maps.md", None)
+    case("click the file below maps.md", "map.md")
     for verb in ["choose", "select", "open", "click"]:
         case(verb + " mast md", "maps.md")
     page.evaluate("""document.querySelector("nav").insertAdjacentHTML("beforeend",

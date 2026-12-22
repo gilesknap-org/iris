@@ -1825,6 +1825,50 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // and decimal versions still need ordinary page matching.
   const dotted = !target.endsWith(" dot menu") &&
     target.match(/^(.+)(?: dot |\.)([a-z0-9]*[a-z][a-z0-9]*|[a-z](?: [a-z])+)$/);
+  // Join spoken words and internal separators, preserving punctuation
+  // such as the first dot in “atlas.min.js” and leading underscores.
+  const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
+  const spatial = dotted && dotted[1].match(
+    /^(?:on (?:the )?)?(?:file|row|item) (above|below) (.+)$/,
+  );
+  function adjacentFile(candidate) {
+    const anchors = items.filter(({ row, title }) => {
+      const parts = fileParts(title);
+      return row.navigable !== undefined && parts &&
+        parts[2] === dotted[2].replaceAll(" ", "") &&
+        stem(parts[1]) === stem(spatial[2].replaceAll(" dot ", "."));
+    });
+    if (anchors.length !== 1) return false;
+    const [anchor] = anchors;
+    if (candidate.region !== anchor.region) return false;
+    // Shared borders and tight line spacing can overlap adjacent rows.
+    // Limit the overlap by the smaller control to keep row actions together.
+    const above = (a, b) => a.bottom <= b.top + 0.2 * Math.min(a.height, b.height);
+    const [upper, lower] = spatial[1] === "below"
+      ? [anchor.rect, candidate.rect] : [candidate.rect, anchor.rect];
+    const inColumn = (rect) =>
+      rect.left < anchor.rect.right && rect.right > anchor.rect.left;
+    if (!inColumn(candidate.rect) || !above(upper, lower)) return false;
+    // A same-row action is not a file. Accept an extensionless peer only
+    // when it is the sole matching control on its row.
+    if (!fileParts(candidate.title)) {
+      if (candidate.row.role !== anchor.row.role) return false;
+      const competing = items.some((other) =>
+        other !== candidate && other.region === anchor.region &&
+        other.row.navigable !== undefined && inColumn(other.rect) &&
+        !above(other.rect, candidate.rect) && !above(candidate.rect, other.rect) &&
+        (other.row.role === anchor.row.role || fileParts(other.title)));
+      if (competing) return false;
+    }
+    // Check local geometry before label and hit filtering. A covered or
+    // private control still occupies a row between the two files.
+    for (const el of candidates) {
+      if (!el.matches(controls) || !visible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (inColumn(rect) && above(upper, rect) && above(rect, lower)) return false;
+    }
+    return true;
+  }
   const descriptive = target.includes(" about ") || target.startsWith("link to ") ||
     /^(?:thread|project|conversation|chat) (?:with|in|for) /.test(target);
   function dottedPrefix({ title, row }) {
@@ -1838,9 +1882,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const controls = items.filter(({ row }) => row.navigable !== undefined);
     if (target.includes(" dot ") && controls.some(({ title }) => norm(title) === target))
       return; // A literal label such as “polka dot dress”.
-    // Join spoken words and internal separators, preserving punctuation
-    // such as the first dot in “atlas.min.js” and leading underscores.
-    const stem = (name) => name.toLowerCase().replace(/(?<=[\p{L}\p{N}])[ _-](?=[\p{L}\p{N}])/gu, "");
     // Include both readings so “file notes.md” cannot silently choose
     // between file-notes.md and notes.md.
     const literal = dotted[1].replaceAll(" dot ", ".");
@@ -2029,7 +2070,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return missingDestination();
       return activate(key);
     }
-    if (navigate && !dialogue) {
+    // “File below example.md” must not select below-example.md locally.
+    if (navigate && !dialogue && !spatial) {
       const file = namedFile();
       if (file) return file;
       const matches = Object.keys(rows).filter((k) => {
@@ -2246,6 +2288,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         "That target isn't an enabled navigation control. Check its label or confirm the action manually.",
         true,
       );
+    if (spatial) return adjacentFile(entries[key - 1]) ? activate(key) : missingDestination();
     // Recognition can also omit “dot”. Only treat the final word as an
     // extension when it matches the proposed file's suffix. Descriptions,
     // positions and project names remain ordinary contextual navigation.
@@ -2267,6 +2310,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return question("Multiple controls match. Please specify their position.");
   }
   if (verb === "clarify" && !note.startsWith("Haiku unavailable")) {
+    if (spatial) return missingDestination();
     const options = keys.filter((k) =>
       key
         .split(",")
