@@ -203,8 +203,7 @@ async function navigation(id, scope, route) {
   let current, serial = 0;
   const panel = teachingPanel({ scope, route }, {
     live: valid,
-    scan: () => scan()?.filter((item) => destination(item) ||
-      ["pane", "chooser"].includes(item.step[0])),
+    scan,
     async ask(turn, visual) {
       const token = id + ":" + ++serial;
       current = (key) => token === key && visual.active();
@@ -218,12 +217,12 @@ async function navigation(id, scope, route) {
         if (panel.before?.id === token) delete panel.before;
       }
     },
-    close({ reason, save }) {
+    close({ reason, save, intent }) {
       if (save) delete state.failedNavigation;
       delete state.learning;
       state.closedAt = Date.now();
       chrome.runtime.sendMessage({
-        learning: id, closed: state.closedAt, save,
+        learning: id, closed: state.closedAt, save, intent,
         decline: reason === "declined",
         reason: reason === "declined" ? undefined : reason,
       }).catch(() => {});
@@ -282,11 +281,6 @@ async function navigation(id, scope, route) {
     if (e.isTrusted && exposed()) pressed.phase = "pointerdown";
   });
   listen("pointercancel", () => close("Pointer action cancelled"));
-  function activate(item) {
-    if (!item || (!destination(item) && !["pane", "chooser"].includes(item.step[0])))
-      return close();
-    panel.observe(item);
-  }
   listen("keydown", (e) => {
     if (e.key === "Shift" || e.target === host) return;
     if (
@@ -306,34 +300,26 @@ async function navigation(id, scope, route) {
       // A chooser that opens directly on keydown needs a press. Native
       // keyboard clicks below replace this hint before recording continues.
       if (keyboard?.step[0] === "chooser") keyboard.step.push("press");
-      activate(keyboard);
+      panel.observe(keyboard);
     } else if (
       e.isTrusted &&
       /^Arrow/.test(e.key) &&
       e.target.closest("[role=tablist]")
     ) {
       const list = e.target.closest("[role=tablist]");
-      const tab = scan()?.find(
-        (item) =>
-          item.step[0] === "tab" &&
-          destination(item) &&
-          !item.open &&
-          list.contains(item.el),
+      const tabs = scan()?.filter((item) =>
+        item.step[0] === "tab" && !item.open && list.contains(item.el),
       );
-      if (tab)
-        setTimeout(() => {
-          if (
-            signal.aborted ||
-            panel.reviewing ||
-            document.activeElement !== tab.el
-          )
-            return;
-          const selected = candidate(tab.el);
-          if (selected?.open && matches(tab.step, selected.step)) {
-            tab.step.push("focus");
-            activate(tab);
-          }
-        }, 0);
+      setTimeout(() => {
+        if (signal.aborted || panel.reviewing) return;
+        const tab = tabs?.find((item) => document.activeElement === item.el);
+        if (!tab) return;
+        const selected = candidate(tab.el);
+        if (selected?.open && matches(tab.step, selected.step)) {
+          tab.step.push("focus");
+          panel.observe(tab);
+        }
+      }, 0);
     } else if (!/^(Tab|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
       close("Unexpected key");
   });
@@ -352,7 +338,7 @@ async function navigation(id, scope, route) {
     const item = pressed;
     pressed = null;
     if (!item?.el.contains(e.target)) return close();
-    activate(item);
+    panel.observe(item);
   });
   return { invitation };
 }

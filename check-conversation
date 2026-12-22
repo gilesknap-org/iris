@@ -255,7 +255,7 @@ class Conversation(unittest.TestCase):
                     self.assertFalse(page.evaluate("mode => shareTeachingImage(mode, true, false)", value))
 
     def test_interleaved_and_replay(self):
-        page = self.start()
+        page = self.start(intent="maps")
         page.locator("textarea").focus()
         page.evaluate("model = () => new Promise(resolve => window.release = resolve); void 0")
         page.get_by_text("Toggle right panel").click()
@@ -280,9 +280,10 @@ class Conversation(unittest.TestCase):
         page.reload()
         for script in ("page", "navigation"):
             page.add_script_tag(path=CHROME / (script + ".js"))
-        replay = page.evaluate("""steps => navigation(1, {
-          origin: location.origin, application: "", command: "open atlas"
-        }, {intent:"atlas", steps})""", result["save"])
+        self.assertEqual(result["intent"], "atlas")
+        replay = page.evaluate("""({save, intent}) => navigation(1, {
+          origin: location.origin, application: "", command: "open maps"
+        }, {intent, steps:save})""", result)
         self.assertEqual(replay, {"text": "Opened atlas"})
         self.assertEqual(page.title(), "PMA")
 

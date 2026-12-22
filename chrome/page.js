@@ -496,6 +496,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const groupSizes = new Map();
   const members = new Map();
   const items = [];
+  // Only a trusted demonstration can establish a different destination.
+  // Replay and ordinary commands still require the requested label.
+  const observing = id === "route" && !routeSteps;
   const candidates = new Set([
     ...roots.flatMap((tree) => all(tree, controls)).filter((el) => contains(root, el)),
     ...text.keys(),
@@ -612,12 +615,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           row.label = title.slice(0, -2);
       }
       const namedView = groupedDestination || view || menuView;
+      const observedView = observing && title.length <= 150 &&
+        (namedView || role === "tab") && !!norm(row.label);
       const panelButton =
         opening &&
-        panelMatch(namedView ? row.label : title) &&
+        (observedView || panelMatch(namedView ? row.label : title)) &&
         (menuView || el.matches("button,[role=button],[role=tab]")) &&
         !el.matches("[aria-checked],[role=switch]") &&
-        ((namedView && norm(row.label) === target) ||
+        (observedView || (namedView && norm(row.label) === target) ||
           el.matches("[role=tab]") ||
           isPanel(destination) ||
           !!closest(el, "[role=tablist]") ||
@@ -783,7 +788,21 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (routeSteps && items.some(({ kind, row, reason }) =>
       !kind && reason && routeSteps.some(([, , name]) => name === norm(row.label))
     )) return;
-    return items.filter(({ kind }) => kind).map(({ el, kind, row }) => ({
+    // A duplicate destination would be ambiguous on replay, even if its
+    // sibling has another role or would veto the recorded label.
+    const vetoed = new Set();
+    if (observing) {
+      const names = new Set();
+      for (const { kind, row, reason } of items) {
+        const name = norm(row.label);
+        if (!kind && reason) vetoed.add(name);
+        if (kind && !["pane", "chooser"].includes(kind)) {
+          if (names.has(name)) vetoed.add(name);
+          names.add(name);
+        }
+      }
+    }
+    return items.filter(({ kind, row }) => kind && !vetoed.has(norm(row.label))).map(({ el, kind, row }) => ({
       el, step: [kind, row.role, norm(row.label)],
       trigger: viewMenu && norm(label(menuTriggers[0]) || menuTriggers[0].innerText),
       open: row.on === true || (row.selected && row.on !== false &&

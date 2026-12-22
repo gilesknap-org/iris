@@ -1829,6 +1829,40 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert wording.read_text()[len(before):].splitlines() == [
                 "view <destination>", "scroll the page down", "scroll the page up", "tab forward", "tab back"]
             assert worker.evaluate("modelCalls") == calls
+            # A spoken goal can name a different destination. Only save the
+            # demonstrated mapping, without generating equivalent wording.
+            weather("Coast")
+            wording_count = worker.evaluate("wordingCalls")
+            phrase("open weather", "?")
+            popup("I don’t know how to do that yet")
+            page.get_by_text("Show tools drawer").click()
+            phrase("the forecast tab")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.goal") == "open weather"
+            assert ["tab", "tab", "forecast"] in worker.evaluate("lastTurn.controls")
+            page.get_by_role("tab").click()
+            popup("Remember “open weather” as “open forecast”")
+            assert page.title() == "DT" and saved(11)
+            phrase("yes")
+            wait(lambda: saved(12), "differently named destination")
+            with sqlite3.connect(db) as conn:
+                intent, steps = conn.execute(
+                    "select intent, steps from routes where application='Coast' and command='open weather'"
+                ).fetchone()
+                assert intent == "forecast" and json.loads(steps)[-1] == ["tab", "tab", "forecast"]
+            assert worker.evaluate("wordingCalls") == wording_count
+            for label in ("Delete account", "Forecast"):
+                weather("Refuse")
+                phrase("open weather", "?")
+                page.get_by_text("Show tools drawer").click()
+                page.locator("footer").evaluate("""(el, label) => {
+                    const extra = el.firstElementChild.cloneNode(true);
+                    extra.textContent = label;
+                    el.append(extra);
+                }""", label)
+                page.get_by_role("tab").last.click()
+                wait(lambda: worker.evaluate("!learning"), "unsafe or duplicate target rejected")
+                assert saved(12)
             # Seed only unrelated legacy conflict fixtures.
             subprocess.run(["/usr/bin/python3", "-B", "-c", """
 import navigation, vocabulary
@@ -1841,6 +1875,13 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
 """], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
         else:
             before = wording.read_text()
+            weather("Coast")
+            phrase("open weather")
+            assert page.title() == "DT" and worker.evaluate("!learning && !modelCalls && !globalThis.lastTurn")
+            weather("Coast")
+            page.get_by_role("tab", include_hidden=True).evaluate("tab => tab.textContent='Weather'")
+            phrase("open weather", "?")
+            assert page.title() == "D" and worker.evaluate("!learning && !modelCalls")
             # Studio taught two different paths to Files. Shared wording
             # must stop there, but can replay a unique local implementation.
             layout()

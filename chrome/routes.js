@@ -47,20 +47,20 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.reason)
     return feedback("?", interrupted(message.reason), { target: session.target });
   if (!message.save) return status("OK", "Learning stopped. Nothing saved");
-  saveNavigation(session, message.save);
+  saveNavigation(session, message.save, message.intent);
 });
 
-async function saveNavigation(session, steps) {
+async function saveNavigation(session, steps, intent) {
   try {
     const result = await chrome.runtime.sendNativeMessage(navigationHost, {
       ...session.scope,
-      intent: session.intent,
+      intent,
       save: steps,
     });
     if (!result.saved) throw Error();
     status("OK", "Remembered " + session.scope.command);
     // A separate one-shot host keeps optional wording off the save path.
-    if (session.newCommand)
+    if (session.newCommand && intent === session.intent)
       chrome.runtime
         .sendNativeMessage(navigationHost, { ...session.scope, learn: true })
         .catch(() => {});

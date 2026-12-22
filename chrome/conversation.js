@@ -80,7 +80,8 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     const replacing = session.correction !== undefined;
     const question = replacing
       ? "Replace “" + scope.command + "” on this site with “open " + intent + "”?"
-      : "Remember “" + scope.command + "” on this site?";
+      : "Remember “" + scope.command + "”" +
+        (route.intent === intent ? "" : " as “open " + intent + "”") + " on this site?";
     const summary = question + " · " + steps.map((step) => step[2]).join(" → ");
     turns.push({ iris: summary });
     render(summary, true);
