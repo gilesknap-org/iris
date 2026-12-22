@@ -955,6 +955,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 }""")
                 before = worker.evaluate("modelCalls")
                 ask()
+                deadline = worker.evaluate("dialogue.expires")
+                for noise in ("", "um"):
+                    phrase(noise, "ON")
+                    assert worker.evaluate("dialogue?.expires") == deadline
+                assert worker.evaluate("modelCalls") == before + 1
                 phrase("Iris I mean the second")
                 assert page.title() == expected
                 assert worker.evaluate("modelCalls") == before + 2
@@ -962,6 +967,17 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert event["route"] == "Haiku" and event["proposal"] == "open", event
                 assert json.loads(calls.read_text().splitlines()[-1])["requests"] == [
                     {"request": "click the special item", "destination": "the second"}]
+            for noise in ("", "um"):
+                before = worker.evaluate("modelCalls")
+                ask()
+                worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
+                phrase("Iris I mean the second", "AI")
+                wait(lambda: worker.evaluate("!!releaseModel"), "pending destination")
+                phrase(noise, "?")
+                worker.evaluate("holdModel=false; releaseModel()")
+                assert worker.evaluate("!dialogue && modelCalls") == before + 2
+                assert "Repeat the request" in worker.evaluate("chrome.action.getTitle({})")
+                assert page.title() == "B" and page.locator("textarea").input_value() == "fictional draft"
             for words, badge_text in [("cancel", "OK"), ("back", "OK"), ("yes", "?"),
                                       ("dictate private prose", "?"), ("unrelated notes", "?"),
                                       ("Iris respond with a short greeting", "?"),
