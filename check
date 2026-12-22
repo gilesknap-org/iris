@@ -884,7 +884,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
               return ["clarify", "", "Which shelf?"];
             if (request.command === "describe the right hand panel")
               return ["answer", "", "The panel shows a calendar."];
-            if (request.command === "open the available book")
+            if (/^(open|click|go to) the available book$/.test(request.command))
               return ["open", ids[1], ""];
             if (request.command === "open a working thread")
               return ["clarify", ids[0]+","+ids[2], "Which project?"];
@@ -918,6 +918,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             field.evaluate("el => el.remove()")
 
         if navigation in ("correct", "corrected"):
+            unaddressed = ("click the available book", "go to the available book")
+
             def catalog_for_correction():
                 page.goto("https://catalog.test/")
                 page.evaluate("""() => {
@@ -987,6 +989,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("Iris open the available book")
                 assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
                 assert not page.title() and worker.evaluate("modelCalls === 0")
+                for words in unaddressed:
+                    catalog_for_correction()
+                    field.focus()
+                    phrase(words)
+                    assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                    assert not page.title() and worker.evaluate("modelCalls === 0")
+                    assert field.input_value() == "Notes"
                 print("Corrected local replay passed")
                 return
 
@@ -1168,6 +1177,21 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     phrase(reply)
                 assert page.title() == title and field.input_value() == "Notes"
                 assert worker.evaluate("!learning && !dialogue")
+            # Once dispatch selects navigation, a wake word is optional.
+            # The correction and free-form clarification still require Iris.
+            for words in unaddressed:
+                catalog_for_correction()
+                field.focus()
+                before = worker.evaluate("modelCalls")
+                phrase(words)
+                assert page.title() == "B" and worker.evaluate("modelCalls") == before + 1
+                phrase("Iris that was wrong", "?")
+                assert "suggested control" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("Iris I mean loans", "?")
+                page.get_by_text("Loans", exact=True).click()
+                popup(words)
+                phrase("yes")
+                assert field.input_value() == "Notes" and worker.evaluate("modelCalls") == before + 1
             print("Correction passed")
             return
 

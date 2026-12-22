@@ -646,7 +646,7 @@ function toggle() {
         let session;
         // Eligibility follows dispatch so command-shaped dictation never qualifies.
         context.retainCorrection = target.mode !== "blocked";
-        context.correctable = (context.addressed || route.lookupIntent) &&
+        context.correctable = !context.localOnly &&
           !sensitive.test(transcript) && !sensitive.test(phrase) &&
           (route.lookupPhrase || (action === "navigate" && !route.scope &&
             /^(?:click|open|show|switch to|choose|select|view|go to|jump to|take me to) [a-z]+(?: [a-z]+){0,7}$/.test(phrase)));
