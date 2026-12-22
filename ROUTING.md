@@ -22,7 +22,8 @@ route → wake / standby / mic check / literal dictation / ordinary speech
     routing.navigation_plan → adjacent tab / list scope / destination
       eligible saved route → local replay
       page resolution → local result or clean navigation miss
-        haiku.route_navigation → stop / teach / model
+        haiku.route_navigation → stop / model
+        eligible hidden destination → teaching conversation → local review
           haiku.ask_destination → at most one addressed follow-up
 ```
 
@@ -98,8 +99,8 @@ use disposable Chromium profiles, synthetic input and fictional pages.
    With rows, stale replay and local-only restrictions prevent model use.
    Otherwise Chrome sends candidates and, when enabled and eligible, an
    image. It rechecks the active tab, original document and page context
-   before acting, answering or clarifying. A hidden destination or outage
-   can lead to teaching. Only confirmed demonstrations are saved.
+   before acting, answering or clarifying. A hidden destination can lead
+   to teaching. An outage offers retry. Only confirmed demonstrations are saved.
 
 ## RC7 fixture references
 
@@ -128,7 +129,7 @@ question privacy and RC7 access to `~/.local/share/iris/navigation.db`.
 ## Phase 1 change from RC7
 
 [haiku.py](haiku.py) `route_navigation` now decides whether an ordinary
-navigation miss goes to the model, teaching or local feedback. The browser
+navigation miss goes to the model or returns to Chrome for local handling. The browser
 reports a miss only after local resolution has exhausted its candidates.
 It retains the document snapshot even for an empty set of rows. A blocked
 control, an interruption, an uncertain pane change and a click are terminal
@@ -140,7 +141,7 @@ An explicitly addressed miss with no rows now gets one model call before
 clarification or eligible teaching. Chrome supplies the filtered application
 name when available. Empty misses are text-only even with screenshots
 enabled. Chrome rechecks the active tab, document, URL, focus and pane
-before acting on a delayed local teaching or stop decision. An unaddressed
+before acting on a delayed local stop decision. An unaddressed
 empty miss gets a local Python decision without speech, application name
 or image. Both catalog phrasings with
 visible candidates still get one model call and one verified activation.
@@ -172,9 +173,25 @@ normal target checks. No reply authorizes confirmation or saving.
 
 Run `./check --clarification` for the isolated offline Chromium fixture.
 
+## Conversational teaching
+
+Chrome starts [one session](chrome/conversation.js) on an eligible miss or stale
+route. The worker binds speech to that document at onset, bypassing dictation
+and ordinary command routing. Trusted clicks and keyboard activations use
+the local route scanner. Each turn supersedes pending suggestions and image
+consent. [teaching.py](teaching.py) restricts Haiku to a question, a suggested
+control index, a refresh, a visual request or a request for review. Only a
+fresh explicit Yes on a locally summarized route permits a database write.
+Service failure offers retry without opening a separate teaching dialogue.
+
+Teaching images use independent opt-in and the navigation capture masks.
+For On demand, the local Share once button authorizes one request. The worker
+checks the document, turn, preference and Chrome permission around capture.
+A missing image leaves the textual turn usable.
+
 ## Phase 1 active replies
 
-[interaction.py](interaction.py) classifies confirmation and teaching replies,
+[interaction.py](interaction.py) classifies confirmation replies,
 choice and hint cancellation, and draft controls on the speech event. Only
 a complete “yes” counts as consent. Chrome checks that the same prompt
 still owns the reply and enforces its deadline. A host missing this field

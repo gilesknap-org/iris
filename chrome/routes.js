@@ -11,7 +11,9 @@ function finishLearning(session, word, onset) {
       target: session.target,
       func: (id, word, onset) => {
         const popup = globalThis.irisPage?.learning;
-        if (popup?.id === id) popup.answer(word, onset);
+        if (popup?.id !== id) return;
+        if (word === null) popup.interrupt();
+        else popup.answer(word, onset);
       },
       args: [session.id, word, onset],
     })
@@ -58,7 +60,7 @@ async function saveNavigation(session, steps) {
     if (!result.saved) throw Error();
     status("OK", "Remembered " + session.scope.command);
     // A separate one-shot host keeps optional wording off the save path.
-    if (session.newCommand && !session.route.outage)
+    if (session.newCommand)
       chrome.runtime
         .sendNativeMessage(navigationHost, { ...session.scope, learn: true })
         .catch(() => {});
@@ -110,7 +112,7 @@ async function lookupNavigation(command, intent, context, id) {
 
 async function runNavigation(session, context, active) {
   const { target, id, scope, route, intent } = session;
-  await chrome.scripting.executeScript({ target, files: ["page.js"] });
+  await chrome.scripting.executeScript({ target, files: ["page.js", "conversation.js", "teaching-visual.js"] });
   if (!active()) return;
   if (!route.steps) learning = session;
   const [frame] = await chrome.scripting
@@ -134,7 +136,6 @@ async function runNavigation(session, context, active) {
     );
   }
   if (frame?.result?.invitation) {
-    speakLearning(session, false);
     context.keepNotice = true;
     throw Error(frame.result.invitation);
   }
@@ -144,60 +145,39 @@ async function runNavigation(session, context, active) {
   return frame.result.text;
 }
 
-// Never pass a command, page label or preview to a synthesizer. Skip audio
-// when Chrome can't identify a local voice or someone else is speaking.
-let readingUntil = 0,
-  promptEnded = 0;
-async function speakLearning(session, review) {
-  if (session !== learning || Date.now() < readingUntil) return;
-  session.review ||= review;
-  try {
-    const voices = await chrome.tts.getVoices();
-    const voice = voices.find(
-      (v) =>
-        v.remote === false &&
-        v.voiceName &&
-        /^en\b/i.test(v.lang) &&
-        v.eventTypes?.includes("end"),
-    );
-    if (
-      !voice ||
-      (await chrome.tts.isSpeaking()) ||
-      session !== learning ||
-      Date.now() < readingUntil ||
-      session.review !== review
-    )
-      return;
-    const text = review
-      ? "Remember how to open this view on this site?"
-      : "I don’t know how to open this view yet. Show me how.";
-    // Bound the microphone guard even if a voice provider never reports end.
-    readingUntil = Date.now() + 10000;
-    await chrome.tts.speak(text, {
-      voiceName: voice.voiceName,
-      lang: voice.lang,
-      extensionId: voice.extensionId,
-      enqueue: true,
-      requiredEventTypes: ["end"],
-      onEvent(event) {
-        if (["end", "interrupted", "cancelled", "error"].includes(event.type)) {
-          readingUntil = 0;
-          promptEnded = Date.now();
-          if (!review && session.review) speakLearning(session, true);
-        }
-      },
-    });
-  } catch {
-    readingUntil = 0;
-  }
-}
-chrome.runtime.onMessage.addListener(({ reviewLearning }, sender) => {
-  if (
-    learning &&
-    reviewLearning === learning.id &&
-    sender.documentId === learning.target.documentIds[0]
-  ) {
-    learning.review = true;
-    speakLearning(learning, true);
-  }
+// Bind every turn to the same document and the still-current speech/click.
+// A visual request never substitutes for either Chrome or user permission.
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  const session = learning;
+  if (!session || sender.documentId !== session.target.documentIds[0]) return;
+  if (message.teachingMode === session.id)
+    teachingScreenshotMode().then(respond, () => respond("never"));
+  else if (message.teachingTurn === session.id)
+    askTeaching(session, sender.tab, message).then(respond, () => respond(null));
+  else return;
+  return true;
 });
+
+async function askTeaching(session, tab, { token, turn, capture, approved }) {
+  const active = () => learning === session;
+  async function current() {
+    if (!active()) return false;
+    const [frame] = await chrome.scripting.executeScript({
+      target: session.target,
+      func: (token) => globalThis.irisPage?.learning?.current(token),
+      args: [token],
+    });
+    return active() && frame?.result;
+  }
+  if (!await current()) return null;
+  const authorized = async () =>
+    shareTeachingImage(await teachingScreenshotMode(), turn.requestVisual, approved);
+  const image = capture && await navigationImage(
+    tab, session.target, session.scope.command, token, null, active, authorized,
+  ).catch(() => undefined);
+  if (!await current()) return null;
+  return chrome.runtime.sendNativeMessage("org.gilesknap.iris.haiku", {
+    teaching: turn,
+    ...(image && { image }),
+  });
+}

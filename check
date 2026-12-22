@@ -111,7 +111,11 @@ class Fixture:
             print(json.dumps(data), file=calls)
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
-        if isinstance(command, dict):
+        if isinstance(command, dict) and "steps" in command:
+            steps = command["steps"]
+            self.reply = (["review", "", ""] if steps and steps[-1][0] not in ("pane", "chooser")
+                          else ["ask", "", "Which view next?"])
+        elif isinstance(command, dict):
             self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
                           else ["clarify", "", "Which other one?"])
         elif command == "toggle sidebar":
@@ -764,7 +768,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
               </footer>""")
 
         def popup(text):
-            page.locator('[role=alert][aria-label*="' + text + '"]').wait_for(timeout=3000)
+            wait(lambda: worker.evaluate("""async text => {
+                if (!learning) return false;
+                const [frame] = await chrome.scripting.executeScript({
+                  target: learning.target, func: text => {
+                    const host = globalThis.irisPage?.learning?.host;
+                    return host && chrome.dom.openOrClosedShadowRoot(host).textContent.includes(text);
+                  }, args: [text],
+                });
+                return frame?.result;
+            }""", text), text)
 
         def learning_layout(button):
             return worker.evaluate("""async word => {
@@ -785,10 +798,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
 
         def demonstrate(mouse=False):
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             invitation = learning_layout("Cancel")
             assert invitation["fits"] and invitation["message"].startswith("Waiting")
-            assert "say Cancel" in invitation["hint"]
+            assert "Say Cancel" in invitation["hint"]
             page.locator("#toggle").click()
             page.locator("#pick").click()
             if mouse:
@@ -797,7 +810,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 page.get_by_text("Other").focus()
                 page.keyboard.press("ArrowDown")
                 page.keyboard.press("Enter")
-            popup("Remember how")
+            popup("Remember “")
             review = learning_layout("Yes")
             assert review["fits"] and review["message"].startswith("Confirm")
             assert "Say Yes or No within 12 seconds" in review["hint"]
@@ -887,6 +900,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
               return wordingResult;
             }
             if (!host.endsWith(".haiku")) return native(host, request);
+            if (request.teaching) {
+              globalThis.lastTurn = request.teaching;
+              if (globalThis.turnOutage) throw Error("Offline");
+              if (globalThis.visualTest && !lastTurn.followUp) return ["visual", "", ""];
+              if (globalThis.visualTest) {
+                globalThis.shared = !!request.image;
+                return ["ask", "", "Which view next?"];
+              }
+              return native(host, request);
+            }
             modelCalls++;
             if (request.question) return ["answer", "", "Ordinary question"];
             if (globalThis.useHost) {
@@ -912,14 +935,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
             if (request.command === "open the thread waiting for me")
               return ["open", ids[1], ""];
             return ["clarify", "", "Missing destination"];
-          };
-          globalThis.readings = [];
-          globalThis.voices = [{voiceName:"remote", remote:true, lang:"en", eventTypes:["end"]}];
-          chrome.tts.getVoices = async () => voices;
-          chrome.tts.isSpeaking = async () => !!globalThis.busy;
-          chrome.tts.speak = async (text, options) => {
-            readings.push([text, options.voiceName]);
-            globalThis.finishPrompt = () => options.onEvent({type:"end"});
           };
         }""")
         def editor_dispatch(editor):
@@ -1225,7 +1240,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.goto("https://museum.test/")
             page.set_content('<article><input type=password value="fictional-secret"></article>')
             phrase("Iris open the available book", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             requests = [json.loads(line) for line in calls.read_text().splitlines()]
             assert requests == [
                 {"rows": {}, "application": "Library", "requests": ["click the available book"]},
@@ -1253,7 +1268,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             for words in ("Iris click loans", "Iris click my password", "Iris open maps"):
                 phrase(words, "?")
             assert page.title() == "P" and worker.evaluate("modelCalls === 7")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             phrase("cancel")
             assert not db.exists()
 
@@ -1273,21 +1288,36 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert worker.evaluate("routeDecision") == decision
 
             page.set_content('<main tabindex="-1"></main>')
-            pending_route("open files", "teach")
+            pending_route("open files", "stop")
             ctx.pages[1].bring_to_front()
             resume("Tab closed or switched")
             page.bring_to_front()
-            pending_route("open files", "teach")
+            pending_route("open files", "stop")
             page.locator("main").focus()
             resume("Focus changed")
             pending_route("click files", "stop")
             page.evaluate("history.pushState({}, '', '#changed')")
             resume("Address changed")
-            pending_route("open files", "teach")
+            pending_route("open files", "stop")
             page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<div role="dialog">Options</div>')""")
             resume("Active pane changed")
             assert len(calls.read_text().splitlines()) == 2
             worker.evaluate("useHost=false")
+            layout(app="Automatic")
+            page.locator("#toggle").evaluate("""button => {
+                button.setAttribute("aria-controls", "pane");
+                button.setAttribute("aria-description", "Files");
+            }""")
+            phrase("open files", "?")
+            popup("I don’t know how to do that yet")
+            assert page.title() == "P"
+            page.locator("#pick").click()
+            page.locator("#files").click()
+            popup("Remember “")
+            assert page.title() == "PMF"
+            assert worker.evaluate("lastTurn.steps.map(step => step[0])") == ["pane", "chooser", "menu"]
+            phrase("cancel")
+            assert not db.exists()
             layout(app="Upgrade")
             registration = keys.parents[1] / "NativeMessagingHosts/org.gilesknap.iris.navigation.json"
             missing = registration.rename(registration.with_suffix(".missing"))
@@ -1358,9 +1388,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
             pending_request()
             weather("Replacement")
             resume("Original page unavailable")
-            assert not page.title() and not page.locator("[role=alert]").count()
+            assert not page.title() and not page.locator('[role=region][aria-label="Teach Iris"]').count()
             phrase("open forecast", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             page.locator("main").click()
             page.get_by_role("status").filter(has_text="Click did not match").wait_for(timeout=3000)
             assert "repeat the request" in worker.evaluate("chrome.action.getTitle({})")
@@ -1372,40 +1402,86 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open a working thread", "?")
             assert worker.evaluate("modelCalls") == calls + 1
             assert not page.title() and not db.exists()
-            popup("Check CLAUDE_API_KEY")
-            assert "CLAUDE_API_KEY" in worker.evaluate("chrome.action.getTitle({})")
-            phrase("cancel")
+            assert not worker.evaluate("learning")
+            assert "Haiku configuration" in worker.evaluate("chrome.action.getTitle({})")
             worker.evaluate('outage=""')
             layout(app="Learning")
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             calls = worker.evaluate("modelCalls")
-            phrase("Iris respond with a short greeting", "?")
-            wait(lambda: worker.evaluate("!learning"), "dismiss learning without a model request")
+            phrase("Iris respond with a short greeting")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.turns.at(-1).user") == "Iris respond with a short greeting"
             assert worker.evaluate("modelCalls") == calls
-            page.get_by_role("status").filter(has_text="Unexpected speech").wait_for(timeout=3000)
             assert page.locator("textarea").input_value() == "Unsent draft"
-            layout(app="Spoken")
-            worker.evaluate('voices.push({...voices[0], remote:false, voiceName:"local"})')
-            phrase("open files", "?")
-            wait(lambda: worker.evaluate("readings.length === 1"), "spoken invitation")
-            phrase("yes")
-            popup("Show me how")
-            worker.evaluate("finishPrompt()")
-            for button in ["#toggle", "#pick", "#files"]:
-                page.locator(button).click()
-            popup("Remember how")
-            wait(lambda: worker.evaluate("readings.length === 2"), "spoken review")
-            assert worker.evaluate(r"readings.every(([s,v])=>v==='local' && !/files|draft|yes|no\b/i.test(s))")
-            phrase("yes")
-            popup("Remember how")
-            worker.evaluate("finishPrompt();globalThis.busy=true")
-            phrase("no")
-            layout(app="Busy")
-            phrase("open files", "?")
+            worker.evaluate("globalThis.turnOutage = true")
+            phrase("the hidden view")
+            popup("Say Retry or Cancel")
+            worker.evaluate("turnOutage = false")
+            phrase("retry")
+            popup("Which view next?")
             phrase("cancel")
-            assert worker.evaluate("readings.length === 2")
-            worker.evaluate("busy=false;voices.pop()")
+            assert not db.exists()
+            # Exercise the real worker/isolated-world capture path with a blank
+            # synthetic image. A model request cannot grant either permission.
+            worker.evaluate("""async () => {
+                globalThis.visualTest = true;
+                globalThis.allowed = false;
+                captures = 0;
+                chrome.permissions.contains = async () => allowed;
+                const canvas = new OffscreenCanvas(1280, 720);
+                canvas.getContext("2d");
+                const blob = await canvas.convertToBlob();
+                const png = new Uint8Array(await blob.arrayBuffer()).toBase64();
+                chrome.tabs.captureVisibleTab = async () => {
+                  captures++;
+                  if (globalThis.redraw)
+                    await chrome.scripting.executeScript({
+                      target: learning.target, func: () => {
+                        const tab = document.querySelector('[role=tab]');
+                        tab.replaceWith(tab.cloneNode(true));
+                      },
+                    });
+                  if (globalThis.failCapture) throw Error("No capture");
+                  return "data:image/png;base64," + png;
+                };
+                await chrome.storage.local.set({teachingScreenshots:"on-demand"});
+            }""")
+            weather("Visual")
+            phrase("open forecast", "?")
+            phrase("look for the drawer")
+            popup("Which view next?")
+            assert worker.evaluate("!shared && !captures")
+            worker.evaluate("allowed = true")
+            page.get_by_text("Show tools drawer").click()
+            popup("Share once")
+            assert worker.evaluate("lastTurn.steps[0][0] === 'pane' && !captures")
+            page.mouse.click(*learning_layout("Skip")["point"])
+            popup("Which view next?")
+            assert worker.evaluate("!shared && !captures")
+            phrase("try the visible view")
+            popup("Share once")
+            page.mouse.click(*learning_layout("Share once")["point"])
+            popup("Which view next?")
+            assert worker.evaluate("shared && captures === 1")
+            worker.evaluate("globalThis.redraw = true")
+            phrase("look again")
+            popup("Share once")
+            page.mouse.click(*learning_layout("Share once")["point"])
+            popup("Which view next?")
+            assert worker.evaluate("!shared && captures === 2")
+            worker.evaluate("redraw=false; globalThis.failCapture=true; chrome.storage.local.set({teachingScreenshots:'always'})")
+            phrase("which one")
+            popup("Which view next?")
+            assert worker.evaluate("!shared && captures > 2")
+            phrase("cancel")
+            assert not db.exists() and page.title() == "D"
+            worker.evaluate("""() => {
+                visualTest = false;
+                chrome.tabs.captureVisibleTab = capture;
+                chrome.permissions.contains = contains;
+                return chrome.storage.local.remove("teachingScreenshots");
+            }""")
             layout(app="")
             page.locator("meta").first.evaluate("el=>el.remove()")
             phrase("open files")
@@ -1422,7 +1498,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     page.keyboard.press("Enter")
                 else:
                     page.get_by_role("tab").click()
-                popup("Remember how")
+                popup("Remember “")
                 phrase("no")
             layout(app="Keyboard")
             draft = page.locator("textarea")
@@ -1431,7 +1507,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             for key in ["Shift+Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             phrase("no")
             assert draft.input_value() == "Unsent draft"
             layout(app="Decline")
@@ -1445,26 +1521,26 @@ def run(ctx, audio, haiku, keys, navigation=None):
             }""")
             demonstrate(mouse=True)
             page.wait_for_timeout(200)
-            popup("Remember how")
+            popup("Remember “")
             phrase("no")
             layout(app="Decline")
             phrase("open files", "?")
-            assert not page.locator("[role=alert]").count()
+            assert not page.locator('[role=region][aria-label="Teach Iris"]').count()
             layout(app="Timeout")
             demonstrate(mouse=True)
             started = page.evaluate("Date.now()")
             for _ in range(3):
                 page.wait_for_timeout(3500)
                 feed(bytes(1024))
-            page.locator("[role=alert]").wait_for(state="detached", timeout=15000)
-            page.get_by_role("status").filter(has_text="Review timed out").wait_for(timeout=3000)
+            page.locator('[role=region][aria-label="Teach Iris"]').wait_for(state="detached", timeout=15000)
+            page.get_by_role("status").filter(has_text="Teaching timed out").wait_for(timeout=3000)
             page.locator("textarea").focus()
             phrase(f"onset:{started}:press enter")
             assert not keys.exists() and not db.exists()
             layout(app="Cancel")
             phrase("open files", "?")
             phrase("cancel")
-            assert not page.locator("[role=alert]").count()
+            assert not page.locator('[role=region][aria-label="Teach Iris"]').count()
             phrase("open files", "?")
             page.evaluate("""() => {
                 const field = document.createElement('input');
@@ -1482,13 +1558,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             for button in ["#toggle", "#pick", "#files"]:
                 page.locator(button).click()
-            popup("Waiting for the view to open")
-            assert "Say Done to review" in learning_layout("Cancel")["hint"]
-            phrase("done")
-            popup("Remember how")
+            popup("Remember “")
             for sound in ("Mm.", "umm", "Ah!", "Hmm?"):
                 phrase(sound, "ON")
-                popup("Remember how")
+                popup("Remember “")
                 assert worker.evaluate("!!learning")
             phrase("dictate yes", "?")
             assert not db.exists()
@@ -1516,7 +1589,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert worker.evaluate("wordingCalls === 0")
             assert not db.exists() and not wording.exists() and not aliases.exists()
             layout()
-            demonstrate()
+            phrase("open files", "?")
+            page.locator("#toggle").click()
+            phrase("use the menu to add a view")
+            popup("Which view next?")
+            assert worker.evaluate("lastTurn.steps[0][0]") == "pane"
+            assert worker.evaluate("lastTurn.turns.at(-1).user") == "use the menu to add a view"
+            page.locator("#pick").click()
+            page.locator("#files").click()
+            popup("Remember “")
+            assert page.title() == "PMF" and page.locator("textarea").input_value() == "Unsent draft"
             worker.evaluate("globalThis.holdWording = true")
             phrase("yes")
             wait(lambda: worker.evaluate("!!globalThis.releaseWording"), "background wording")
@@ -1534,10 +1616,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert wording.read_text().splitlines() == ["open <destination>"]
             weather()
             phrase("open forecast", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             for key in ["Tab", "Enter", "Tab", "Enter"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             answer_click("Yes")
             wait(lambda: saved(2), "second route")
             generated = learned(2)
@@ -1555,12 +1637,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open files", "?")
             for button in ["#toggle", "#pick", "#files"]:
                 page.locator(button).click()
-            phrase("done")
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: saved(4), "unverified destination")
             wait(lambda: worker.evaluate("wordingCalls === 3"), "wording before outage")
             worker.evaluate('outage="API rate limit reached. Try again shortly."')
+            layout(app="Rate limit")
+            phrase("open files", "?")
+            assert not worker.evaluate("learning")
+            assert "retry" in worker.evaluate("chrome.action.getTitle({})")
+            worker.evaluate('outage=""')
             for count, event in enumerate(["mousedown", "pointerdown"], 5):
                 layout(app=event)
                 press_menu(event)
@@ -1569,16 +1655,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("yes")
                 wait(lambda: saved(count), event)
                 wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "saved offline")
-                assert worker.evaluate("wordingCalls === 3")
+                wait(lambda: worker.evaluate("wordingCalls") == count - 1, "wording after recovery")
             worker.evaluate('outage=""')
             layout("occupied", app="")
             rename_chooser()
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             assert not page.title()
             page.locator("#pick").click()
             page.locator("#files").click()
-            popup("Remember how")
+            popup("Remember “")
             popup("toggle right panel")
             assert page.title() == "MF"
             phrase("yes")
@@ -1587,12 +1673,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 keyboard_menu(event)
                 phrase("open files", "?")
                 phrase("")
-                popup("Show me how")
+                popup("I don’t know how to do that yet")
                 for key in ["Tab", "Enter", "Tab", "Enter", "Tab", "ArrowDown", "Enter"]:
                     page.keyboard.press(key)
-                popup("Remember how")
+                popup("Remember “")
                 phrase("")
-                popup("Remember how")
+                popup("Remember “")
                 page.keyboard.press("Tab")
                 page.keyboard.press("Enter")
                 wait(lambda: saved(count), "keyboard menu and consent")
@@ -1600,7 +1686,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open forecast", "?")
             for key in ["Tab", "Enter", "Tab", "ArrowRight"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             page.keyboard.press("Shift+Tab")
             page.keyboard.press("Enter")
             wait(lambda: worker.evaluate("!learning"), "keyboard decline")
@@ -1610,15 +1696,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("open forecast", "?")
             for key in ["Tab", "Enter", "Tab", "ArrowRight"]:
                 page.keyboard.press(key)
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: saved(10), "focus-selected tab")
             linked_items_open()
             phrase("switch to files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             page.locator("#pick").click()
             page.locator("#files").click()
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: saved(11), "switch from an open pane")
             layout(app="URL")
@@ -1631,7 +1717,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert notice.is_visible() and "repeat the request" in notice.inner_text()
             layout(app="Escape")
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             page.keyboard.press("Escape")
             wait(lambda: worker.evaluate("!learning"), "Escape cancels teaching")
             assert "Learning stopped. Nothing saved" in worker.evaluate("chrome.action.getTitle({})")
@@ -1848,7 +1934,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("Iris show outlook", "?")
             assert "couldn’t verify the next step" in worker.evaluate("chrome.action.getTitle({})")
             phrase("open forecast", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             assert page.title() == "D" and worker.evaluate("modelCalls === 0")
             phrase("cancel")
             weather()
@@ -2011,12 +2097,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("open files", "?")
             assert page.title() == "X" and not worker.evaluate("learning")
             phrase("open files", "?")
-            popup("Show me how")
+            popup("I don’t know how to do that yet")
             assert page.title() == "X" and worker.evaluate("modelCalls === 0")
             page.evaluate("pick.onclick=null")
             for button in ["#pick", "#files"]:
                 page.locator(button).click()
-            popup("Remember how")
+            popup("Remember “")
             phrase("yes")
             wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "press replacement")
             layout()
@@ -2338,6 +2424,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         badge("OK")
         if "listbox" not in worker.evaluate("chrome.action.getTitle({})"):
             raise SystemExit("Expected specific preflight refusal")
+        # Check this before later dictation can evict it from the 200-entry log.
+        assert worker.evaluate("""async () => {
+            await writes;
+            const {events} = await chrome.storage.local.get("events");
+            return events.some(event => event.response.includes("visible listbox"));
+        }"""), "Missing draft diagnostic for visible listbox"
         count = len(page.evaluate("sent"))
         popup.evaluate("el => el.style.display='none'")
         if followup == "send it":
@@ -2889,7 +2981,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     events = options.evaluate(
         "async () => (await chrome.storage.local.get('events')).events"
     )
-    for reason in ["Key expired", "visible listbox", "delivery unknown",
+    for reason in ["Key expired", "delivery unknown",
                    "Countdown stopped. speech detected", "destination changed"]:
         if not any(reason in event["response"] for event in events):
             raise SystemExit(f"Missing draft diagnostic for {reason}")
@@ -4111,7 +4203,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase("open " + name, "?")
     if haiku:
         phrase("open files", "?")
-        page.locator('[role=alert][aria-label*="Show me how"]').wait_for(timeout=2000)
+        page.locator('[role=region][aria-label="Teach Iris"]').wait_for(timeout=2000)
         phrase("cancel")
     for proposal in (["open", "Toggle terminal drawer"], ["open", "Add panel surface"], ["clarify"]):
         result = panel_request("open files", proposal)
@@ -5006,7 +5098,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         if not fits or not content.startswith("Iris · " + topic.title()):
             raise SystemExit(f"Missing or clipped {topic} topic")
         if topic == "navigation" and not all(example in content for example in (
-                "Go back", "Go forward", "Scroll to start", "Scroll to end", "Learning a route", "Done",
+                "Go back", "Go forward", "Scroll to start", "Scroll to end", "Learning a route", "Cancel",
                 "Iris choose atlas dot md", "After an interruption")):
             raise SystemExit("Incomplete navigation help")
         if topic == "hints" and not all(example in content for example in (

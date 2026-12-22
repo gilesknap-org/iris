@@ -14,7 +14,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return;
   const state = (globalThis.irisPage ||= {});
   const modelReply = reply && id !== "guide select";
-  const routingReply = reply?.[0] === "teach" || reply?.[0] === "stop";
+  const routingReply = reply?.[0] === "stop";
   const resuming = reply?.[0] === "resume";
   const prior = resuming ? state.dialogue?.original : state.snapshot;
   if (modelReply && prior?.id !== id)
@@ -919,7 +919,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   }
   if (visual === "inspect") {
     const old = state.snapshot;
-    if (old?.id !== id || !unchanged(old) || visualViewport.scale !== 1) return;
+    const teaching = state.learning;
+    if (visualViewport.scale !== 1) return;
+    if (teaching) {
+      if (!teaching.current(id)) return;
+      // Keep DOM identities in the document. Compare both privacy scans
+      // against the same turn, even across a redraw with identical labels.
+      if (teaching.before?.id === id) {
+        if (!unchanged(teaching.before)) return;
+      } else teaching.before = snapshot;
+    } else if (old?.id !== id || !unchanged(old)) return;
     const masks = [];
     const mask = (el) => {
       // Accessibility exclusions can still paint pixels, even when inert.
@@ -934,6 +943,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       masks.push([0, 0, left, innerHeight], [right, 0, innerWidth - right, innerHeight],
         [0, 0, innerWidth, top], [0, bottom, innerWidth, innerHeight - bottom]);
     }
+    if (teaching) mask(teaching.host);
     for (const el of tainted) mask(el);
     for (const tree of roots) {
       for (const el of all(tree, excluded + ",iframe,object,embed,video")) mask(el);
@@ -1319,8 +1329,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           ["Open second project", "Use first through fifth in a uniform Projects region."],
         ]],
         ["Learning a route", [
-          ["Open Notifications", "If invited, show the steps with the mouse or keyboard."],
-          ["Done", "Finish demonstrating if Iris hasn’t detected the destination."],
+          ["Open Notifications", "When Iris asks, describe the next control or click it. Combine speech and clicks in any order."],
+          ["Cancel", "Stop teaching without saving."],
           ["Yes", "Check the preview before saving. Say No to discard it."],
         ]],
         ["After an interruption", [
@@ -2232,11 +2242,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       }
       if (exact.length === 1) return activate(exact[0]);
       if (exact.length > 1) return askChoice(exact, "ambiguous");
-      if (revealed)
+      if (revealed) {
+        // Let this same request bind the verified opener to its first step.
+        state.reveal = pane;
         return blocked(
           "pane-missing",
           "The pane opened without a matching control. Check its labels and try again.",
         );
+      }
       if (opening && target && !danger.test(command)) {
         // Only use an explicit destination list on a visible disclosure.
         // Hidden descendants never supply labels or authorize a click.

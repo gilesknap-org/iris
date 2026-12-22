@@ -5,6 +5,7 @@ importScripts(
   "history.js",
   "navigation.js",
   "routes.js",
+  "teaching-visual.js",
 );
 // A distinct toolbar symbol when both voice extensions are pinned.
 const icon = new OffscreenCanvas(32, 32);
@@ -296,12 +297,13 @@ function toggle() {
         if (editor) interruptSend("missing recognition");
         replyStart = speechStart ?? Date.now();
         teaching =
-          replyStart <= Math.max(learningClosed, promptEnded, readingUntil)
+          replyStart <= learningClosed
             ? "closed"
             : learning;
         if (teaching) {
           editor = null;
-          return status("MIC", "Listening for a learning reply");
+          if (teaching === learning) finishLearning(teaching, null, replyStart);
+          return status("MIC", "Listening for a teaching reply");
         }
         // Numbered choices pause during speech. Free-form replies have a hard deadline.
         if (dialogue && (speechStart ?? Date.now()) >= dialogue.expires)
@@ -372,8 +374,13 @@ function toggle() {
         const session = teaching;
         teaching = null;
         if (session && session === learning) {
-          if (!interaction.noise)
-            await finishLearning(session, interaction.teach || "", replyStart);
+          // Explicit dictation has no phrase and may already have lost its
+          // prefix. It must never confirm a save or reach the editor.
+          if (!interaction.noise && transcript) {
+            if ((!phrase && !draft) || sensitive.test(transcript))
+              cancelLearning("Reply withheld");
+            else await finishLearning(session, transcript, replyStart);
+          }
           if (session === learning) status("OK", "Learning");
         } else status("OK", "Learning reply ignored");
         return;
@@ -986,10 +993,10 @@ function newTabDestination(transcript) {
 
 // captureVisibleTab addresses a window. Discard even a brief switch away and
 // back, and bind both privacy scans to the document that supplied the rows.
-async function navigationImage(tab, target, command, id, request, active) {
-  const enabled = async () =>
+async function navigationImage(tab, target, command, id, request, active, authorization) {
+  const enabled = authorization || (async () =>
     (await chrome.storage.local.get("screenshots")).screenshots === true &&
-    await chrome.permissions.contains({ origins: ["<all_urls>"] });
+    await chrome.permissions.contains({ origins: ["<all_urls>"] }));
   if (!await enabled()) return;
   let switched = false;
   const activation = (info) => {
@@ -1273,21 +1280,12 @@ async function navigate(
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
   if (last.result.category === "page-interrupted") return response(last.result);
-  if (reply[0] === "teach") return invite();
-  if (reply[0] === "stop") throw Error(reply[2]);
-  if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
-    // Only show fixed recovery guidance, never arbitrary host/model text.
-    if (context.navigationUnavailable) throw Error(navigationSetup);
-    const reason = reply[2];
-    session.route.outage = "Haiku unavailable. " + (
-      reason.includes("CLAUDE_API_KEY") ? "Check CLAUDE_API_KEY in ~/.env." :
-      reason.includes("rate limit") ? "Rate limit reached. Try again shortly." :
-      reason.includes("native host") ? "Check the Iris native host." :
-      "Try again later or use an exact label."
-    );
-    if (declined.has(JSON.stringify(session.scope))) throw Error(session.route.outage);
-    return invite();
+  if (reply[0] === "stop") {
+    if (!includePage && teachable && !attempted) return invite();
+    throw Error(reply[2]);
   }
+  if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable"))
+    throw Error(last.result.error + " Repeat the request to retry.");
   if (teachable && last.result.category === "destination-hidden") return invite();
   return response(last.result);
 }

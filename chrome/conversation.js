@@ -24,16 +24,16 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     return false;
   }
 
-  function interrupt() {
+  function interrupt(received = false) {
     if (reviewAt || !active(revision)) return;
     clearTimeout(pending);
     revision++;
-    waiting?.();
+    waiting?.(received);
   }
 
   function update() {
     reviewAt = undefined;
-    interrupt();
+    interrupt(true);
     if (stopped) return;
     const version = revision;
     // Let the click handler update the view before collecting visible controls.
@@ -153,8 +153,8 @@ function teachingPanel(session, { live, scan, ask, close }) {
   host.popover = "manual";
   host.setAttribute("role", "region");
   host.setAttribute("aria-label", "Teach Iris");
-  host.style.cssText = `all:initial;display:flex;flex-direction:column;position:fixed;inset:12px 0 auto;
-    margin:0 auto;box-sizing:border-box;width:min(608px,calc(100vw - 24px));
+  host.style.cssText = `all:initial;display:flex;flex-direction:column;position:fixed;inset:12px 12px auto auto;
+    margin:0 auto;box-sizing:border-box;width:min(480px,calc(100vw - 24px));
     max-height:calc(100dvh - 24px);overflow:hidden;padding:12px 16px;
     border-radius:12px;background:#241d40;color:white;font:16px/1.5 system-ui;
     box-shadow:0 4px 24px #0004;overflow-wrap:anywhere;color-scheme:dark`;
@@ -190,6 +190,23 @@ function teachingPanel(session, { live, scan, ask, close }) {
     actions.append(element);
   }
 
+  // Keep the top edge clear over route controls. If both sides are busy
+  // (or the viewport is narrow), move below the controls instead.
+  function position() {
+    if (signal.aborted || reviewing) return;
+    host.style.pointerEvents = "none";
+    const controls = scan() || [];
+    host.style.pointerEvents = "auto";
+    const top = controls.map(({ el }) => el.getBoundingClientRect())
+      .filter((rect) => rect.top < host.offsetHeight + 12);
+    const width = host.offsetWidth + 12;
+    host.style.inset = top.every((rect) => rect.right < innerWidth - width)
+      ? "12px 12px auto auto"
+      : top.every((rect) => rect.left > width)
+        ? "12px auto auto 12px"
+        : "auto 12px 12px auto";
+  }
+
   function render(message, review = false, title = "Waiting for your reply") {
     consent?.(false);
     reviewing = review;
@@ -197,6 +214,8 @@ function teachingPanel(session, { live, scan, ask, close }) {
     const duration = review ? 12000 : 30000;
     deadline = Date.now() + duration;
     timer = setTimeout(() => chat.stop("Teaching timed out"), duration);
+    if (review) host.style.inset = "12px 12px auto auto";
+    else requestAnimationFrame(position);
     heading.textContent = review ? "Confirm" : title;
     body.replaceChildren(heading, message);
     body.scrollTop = 0;
@@ -210,7 +229,8 @@ function teachingPanel(session, { live, scan, ask, close }) {
       : "Listening and watching for clicks.") + " Say Cancel to stop.";
   }
 
-  function waiting() {
+  function waiting(received = true) {
+    if (!received && !consent && heading.textContent !== "Capturing screenshot") return;
     render("You can keep talking or clicking.", false, "Listening");
   }
 

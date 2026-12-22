@@ -1,5 +1,5 @@
-// Runs entirely in the originating document's isolated world. Only semantic
-// steps cross the extension boundary, and only after an affirmative reply.
+// DOM identities stay in the originating document's isolated world.
+// Saving observed semantic controls requires explicit confirmation.
 async function navigation(id, scope, route) {
   const state = (globalThis.irisPage ||= {});
   state.notice?.remove();
@@ -190,123 +190,59 @@ async function navigation(id, scope, route) {
     }
   }
 
-  if (!scan() || state.learning) return changed;
-  const steps = route.prefix || [];
-  const abort = new AbortController();
-  const host = document.createElement("div");
-  host.popover = "manual";
-  host.style.cssText =
-    `all:initial;position:fixed;inset:auto auto 12px 12px;margin:0;padding:12px 16px;
-     display:flex;flex-direction:column;box-sizing:border-box;width:min(480px,calc(100vw - 24px));
-     max-height:calc(100dvh - 24px);overflow-wrap:anywhere;
-     background:#241d40;color:white;font:16px/1.5 system-ui;border-radius:12px`;
-  const shadow = host.attachShadow({ mode: "closed" });
-  host.setAttribute("role", "alert");
-  const name = intent[0].toUpperCase() + intent.slice(1);
-  const invitation =
-    (route.outage ? route.outage + " " : "") +
-    "I don’t know how to open " +
-    name +
-    " yet. Show me how.";
-  let reviewAt, timer, deadline;
-  function timeout(ms) {
-    clearTimeout(timer);
-    deadline = Date.now() + ms;
-    timer = setTimeout(() => close(null, reviewAt ? "Review timed out" : "Demonstration timed out"), ms);
+  const revealed = state.reveal;
+  const initial = scan();
+  if (!initial || state.learning) return changed;
+  if (revealed?.id === id) {
+    const opener = initial.find(({ el, step, open }) =>
+      el === revealed.trigger && step[0] === "pane" && open);
+    if (!opener || initial.filter((item) => matches(item.step, opener.step)).length !== 1)
+      return changed;
+    route.prefix = [opener.step];
   }
-  const live = () =>
-    valid() &&
-    Date.now() < deadline &&
-    host.matches(":popover-open") &&
-    host.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  function close(answer, reason = "Control or view did not match") {
-    if (abort.signal.aborted) return;
-    const save = answer === "yes" && reviewAt && live();
-    if (save) delete state.failedNavigation;
-    abort.abort();
-    clearTimeout(timer);
-    host.remove();
-    delete state.learning;
-    state.closedAt = Date.now();
-    chrome.runtime
-      .sendMessage({
-        learning: id,
-        closed: state.closedAt,
-        reason: save || answer === "no" || answer === "cancel" ? undefined : reason,
-        decline: answer === "no",
-        save: save ? steps : undefined,
-      })
-      .catch(() => {});
-  }
-  function render(message, buttons) {
-    host.setAttribute("aria-label", message);
-    const body = document.createElement("div");
-    body.style.cssText = "overflow:auto;overscroll-behavior:contain";
-    const heading = document.createElement("div");
-    heading.style.cssText = "color:#ffcf70;font-weight:700";
-    heading.textContent = reviewAt ? "Confirm" : "Waiting for a demonstration";
-    body.append(heading, message);
-    const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;flex:none;justify-content:end;margin-top:8px";
-    const hint = document.createElement("div");
-    hint.style.cssText = "flex:none;margin-top:24px;border-top:1px solid #aaa1c9;padding-top:8px;font-weight:700";
-    hint.textContent = reviewAt
-      ? "Say Yes or No within 12 seconds."
-      : steps.length && destination({ step: steps.at(-1) })
-        ? "Say Done to review or Cancel to stop."
-        : "Open the view within 20 seconds or say Cancel.";
-    shadow.replaceChildren(body, actions, hint);
-    for (const word of buttons) {
-      const button = document.createElement("button");
-      button.textContent = word;
-      button.style.cssText = "font:inherit;margin-left:12px;padding:5px 14px";
-      button.onclick = (event) => {
-        event.stopPropagation();
-        if (event.isTrusted) close(word.toLowerCase());
-      };
-      actions.append(button);
-    }
-  }
-  function review() {
-    if (!live() || !destination({ step: steps.at(-1) || [] })) return close();
-    reviewAt = Date.now();
-    timeout(12000);
-    chrome.runtime.sendMessage({ reviewLearning: id }).catch(() => {});
-    render(
-      "Remember how to open " +
-        name +
-        " on this site? · " +
-        steps.map((step) => step[2]).join(" → "),
-      ["Yes", "No"],
-    );
-  }
-  function answer(word, onset) {
-    if (onset < started) return close(null, "Speech began before learning");
-    if (!live()) return close(null, "Learning prompt no longer active");
-    if (reviewAt && onset >= reviewAt && ["yes", "no"].includes(word))
-      return close(word);
-    if (!reviewAt && word === "done") return review();
-    if (word === "cancel") return close("cancel");
-    close(null, "Unexpected speech");
-  }
-  const started = Date.now();
-  state.learning = { id, host, close, answer };
-  render(invitation, ["Cancel"]);
-  document.body.append(host);
-  host.showPopover();
-  timeout(20000);
+  let current, serial = 0;
+  const panel = teachingPanel({ scope, route }, {
+    live: valid,
+    scan: () => scan()?.filter((item) => destination(item) ||
+      ["pane", "chooser"].includes(item.step[0])),
+    async ask(turn, visual) {
+      const token = id + ":" + ++serial;
+      current = (key) => token === key && visual.active();
+      const mode = await chrome.runtime.sendMessage({ teachingMode: id }).catch(() => "never");
+      const approved = mode === "on-demand" && turn.requestVisual && await visual.approve();
+      const capture = shareTeachingImage(mode, turn.requestVisual, approved) && await visual.capturing();
+      if (!visual.active()) return;
+      try {
+        return await chrome.runtime.sendMessage({ teachingTurn: id, token, turn, capture, approved });
+      } finally {
+        if (panel.before?.id === token) delete panel.before;
+      }
+    },
+    close({ reason, save }) {
+      if (save) delete state.failedNavigation;
+      delete state.learning;
+      state.closedAt = Date.now();
+      chrome.runtime.sendMessage({
+        learning: id, closed: state.closedAt, save,
+        decline: reason === "declined",
+        reason: reason === "declined" ? undefined : reason,
+      }).catch(() => {});
+    },
+  });
+  panel.id = id;
+  panel.current = (key) => current?.(key);
+  state.learning = panel;
+  const { host, signal, invitation } = panel;
+  const close = (reason = "Control or view did not match") => panel.stop(reason);
   const listen = (event, fn) =>
-    window.addEventListener(event, fn, { capture: true, signal: abort.signal });
+    window.addEventListener(event, fn, { capture: true, signal });
   for (const event of [
     "beforeinput",
     "input",
     "submit",
     "paste",
   ])
-    listen(event, () => close(null, "Editing or form activity"));
-  listen("pagehide", () => close(null, "Page left"));
-  listen("visibilitychange", () => close(null, "Tab visibility changed"));
-  window.addEventListener("blur", () => close(null, "Page lost focus"), { signal: abort.signal });
+    listen(event, () => close("Editing or form activity"));
   // A view can autofocus its search box or restore focus to its trigger
   // after the menu closes. Actual editing and deliberate field clicks cancel.
   listen("focusin", (e) => {
@@ -315,7 +251,7 @@ async function navigation(id, scope, route) {
         "input[type=password],[autocomplete]:not([autocomplete=off i]),iframe",
       )
     )
-      close(null, "Sensitive field or frame focused");
+      close("Sensitive field or frame focused");
   });
   let pressed, keyboard;
   function candidate(el) {
@@ -332,8 +268,9 @@ async function navigation(id, scope, route) {
     if (e.target === host || !e.isTrusted) return;
     // Press may reveal a menu before click. Resolve against the old root,
     // but only commit the step for a click on the same control.
+    panel.interrupt();
     pressed = candidate(e.target);
-    if (reviewAt || !pressed) close(null, reviewAt ? "Clicked outside review" : "Click did not match a navigation control");
+    if (panel.reviewing || !pressed) close(panel.reviewing ? "Clicked outside review" : "Click did not match a navigation control");
   });
   // Capture the first phase that actually exposed a selected or expanded
   // state, before the next event's handlers run. Keep no pointer data.
@@ -344,62 +281,22 @@ async function navigation(id, scope, route) {
   listen("mousedown", (e) => {
     if (e.isTrusted && exposed()) pressed.phase = "pointerdown";
   });
-  listen("pointercancel", () => close(null, "Pointer action cancelled"));
-  async function activate(item) {
-    if (
-      !live() ||
-      !item ||
-      item.open ||
-      reviewAt ||
-      steps.length >= 3 ||
-      (item.step[0] === "menu") !== (steps.at(-1)?.[0] === "chooser") ||
-      (item.trigger && item.trigger !== steps.at(-1)?.[2]) ||
-      (!destination(item) && !["pane", "chooser"].includes(item.step[0])) ||
-      steps.some((step) => step[0] === item.step[0] || destination({ step }))
-    )
+  listen("pointercancel", () => close("Pointer action cancelled"));
+  function activate(item) {
+    if (!item || (!destination(item) && !["pane", "chooser"].includes(item.step[0])))
       return close();
-    steps.push(item.step);
-    if (!destination(item)) return;
-    for (let i = 0; i < 20; i++) {
-      await wait();
-      if (abort.signal.aborted || reviewAt) return;
-      const items = scan();
-      if (!items || !live()) return close();
-      if (arrived(items)) return review();
-    }
-    render("Waiting for the view to open.", ["Cancel"]);
+    panel.observe(item);
   }
   listen("keydown", (e) => {
-    if (e.key === "Shift") return;
-    if (reviewAt && e.isTrusted && e.key === "Tab") {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const [yes, no] = shadow.querySelectorAll("button");
-      const current = shadow.activeElement;
-      (current ? (current === yes ? no : yes) : e.shiftKey ? no : yes).focus();
-      return;
-    }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      return close("cancel");
-    }
-    if (e.target === host) {
-      if (reviewAt) e.stopImmediatePropagation();
-      return;
-    }
-    if (reviewAt && ["Enter", " "].includes(e.key)) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }
+    if (e.key === "Shift" || e.target === host) return;
     if (
-      reviewAt ||
+      panel.reviewing ||
       e.ctrlKey ||
       e.metaKey ||
       e.altKey ||
       (e.key !== "Tab" && e.target.closest("input,textarea,[contenteditable]"))
     )
-      return close(null, "Keyboard activity interrupted learning");
+      return close("Keyboard activity interrupted learning");
     if (["Enter", " "].includes(e.key) && e.isTrusted) {
       keyboard = candidate(
         document.getElementById(
@@ -426,8 +323,8 @@ async function navigation(id, scope, route) {
       if (tab)
         setTimeout(() => {
           if (
-            abort.signal.aborted ||
-            reviewAt ||
+            signal.aborted ||
+            panel.reviewing ||
             document.activeElement !== tab.el
           )
             return;
@@ -438,7 +335,7 @@ async function navigation(id, scope, route) {
           }
         }, 0);
     } else if (!/^(Tab|Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key))
-      close(null, "Unexpected key");
+      close("Unexpected key");
   });
   listen("click", (e) => {
     if (e.target === host || !e.isTrusted) return;

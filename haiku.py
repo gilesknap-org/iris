@@ -183,7 +183,7 @@ def route_navigation(observation, rows):
         return "stop"
     if observation.get("addressed") is True or rows:
         return "haiku"
-    return "teach" if observation.get("teachable") else "stop"
+    return "stop"
 
 
 def ask_destination(observation, key, note):
@@ -206,6 +206,9 @@ def native():
         if route != "haiku":
             return respond([route, "", "No visible controls or readable text."])
     try:
+        if "teaching" in request:
+            from teaching import teaching_reply
+            return respond(teaching_reply(request["teaching"], interpret=interpret, image=request.get("image")))
         if "question" in request:
             (reply,) = interpret(
                 None, [request["question"]], prompt=QUESTION_PROMPT, report=False

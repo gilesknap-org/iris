@@ -77,7 +77,7 @@ def host_failures():
     ]:
         assert send(None, dict(request, observation=observation), calls=0)[0] == "stop"
     empty = dict(request, rows={}, observation=dict(miss, addressed=False, teachable=True))
-    assert send(None, empty, calls=0)[0] == "teach"
+    assert send(None, empty, calls=0)[0] == "stop"
     assert send(message(action), dict(request, observation=miss)) == ["open", "1", ""]
     # The page supplies the refusal for a known but disabled control.
     blocked = dict(request, rows={"1": {"label": "Delete all", "navigable": False}})

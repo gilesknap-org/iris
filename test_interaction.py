@@ -7,9 +7,9 @@ from interaction import interaction
 
 class InteractionTests(unittest.TestCase):
     def test_complete_reply(self):
-        self.assertEqual(interaction("  YES?! ", phrase="yes"), {"confirm": True, "teach": "yes"})
-        self.assertEqual(interaction("No.", phrase="no"), {"confirm": False, "teach": "no"})
-        self.assertEqual(interaction("Done!", phrase="done"), {"teach": "done"})
+        self.assertEqual(interaction("  YES?! ", phrase="yes"), {"confirm": True})
+        self.assertEqual(interaction("No.", phrase="no"), {"confirm": False})
+        self.assertEqual(interaction("Done!", phrase="done"), {})
         for transcript in ("Iris yes", "please yes", "yes, please", "yes…"):
             self.assertEqual(interaction(transcript, phrase="yes"), {})
 
@@ -32,7 +32,7 @@ class InteractionTests(unittest.TestCase):
 
     def test_overlapping_prompts(self):
         self.assertEqual(interaction("Cancel!", draft="cancel"), {
-            "confirm": False, "teach": "cancel", "draft": "erase",
+            "confirm": False, "draft": "erase",
             "cancelChoice": True, "cancelHint": True,
         })
         self.assertEqual(interaction("Back", phrase="back"), {
