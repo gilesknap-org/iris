@@ -3749,7 +3749,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("open map")
         assert "Several matches" in guide()[0]
         phrase("send it")
-        phrase("Iris close popup")
+        phrase("Iris closed popup" if topic == "panes" else "Iris close popup")
         assert guide() and not page.evaluate("window.sent || hits.length")
         page.locator("[role=tab]").first.evaluate("el => el.replaceWith(el.cloneNode(true))")
         phrase("click one")
@@ -3784,7 +3784,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("Iris close popup", "?")
     page.evaluate("document.querySelector('dialog').showModal()")
     page.evaluate("inner.parentElement.hidden=false; inner.focus()")
-    phrase("Iris close popup")
+    phrase("Iris closed pop-up")
     assert page.evaluate("document.activeElement === outer && outer.closest('dialog').open")
     assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris close pop up")
@@ -3801,7 +3801,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.locator("#other:popover-open").count() == 1
     phrase("Iris close popup")
     assert page.evaluate("document.activeElement.value === 'Unsent'")
-    for words, literal in [("showlinks", "showlinks"), ("dictate Iris showlinks", "Iris showlinks")]:
+    for words, literal in [("showlinks", "showlinks"), ("dictate Iris showlinks", "Iris showlinks"),
+                           ("closed popup", "closed popup")]:
         page.locator("textarea").fill("")
         phrase(words, "2s")
         assert page.locator("textarea").input_value() == literal
@@ -3894,7 +3895,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
       document.querySelector('[role=dialog]').hidden=false;
       document.querySelector('input').focus();
     }""")
-    phrase("Iris close popup")
+    phrase("Iris closed pop up")
     assert page.evaluate("places.hidden && document.activeElement.value === 'Partial'")
     assert "Another popup" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris close popup")
@@ -4054,6 +4055,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
+    phrase("Iris closed popup", "?")
     for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:
         phrase("Iris " + words, "?")

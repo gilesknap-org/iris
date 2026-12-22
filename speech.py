@@ -77,6 +77,8 @@ def route(words, awake, transcript):
     command = re.sub(r"^switched to ", "switch to ", command)
     if wake and command == "showlinks":
         command = "show links"
+    if wake and command in ("closed popup", "closed pop up"):
+        command = "close popup"
     # Keep an explicit extension when recognition prints “atlas.md” instead
     # of “atlas dot md”. Ordinary dictation still uses the original transcript.
     if re.match(r"^(choose|select|open|click) ", command):
