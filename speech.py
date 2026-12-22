@@ -13,6 +13,8 @@ from pathlib import Path
 import numpy as np
 import sherpa_onnx as so
 
+from routing import dispatch, local_alias
+
 MODELS = Path.home() / ".cache/iris/models"
 
 
@@ -70,6 +72,18 @@ FIXED_COMMANDS = {
 BLANK_TAB = re.compile(r"(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: please)?")
 
 
+def emit_speech(**event):
+    alias = event.get("aliasPhrase", "")
+    emit(
+        **event,
+        localAlias=local_alias(alias),
+        routes=dispatch(
+            event["transcript"], event.get("phrase", ""), event.get("command", ""),
+            addressed=event.get("addressed", False), alias=alias,
+        ),
+    )
+
+
 def route(transcript, awake):
     words = " ".join(re.findall(r"[\w']+", transcript.lower().replace("’", "'")))
     # Parakeet sometimes joins "Iris off" into one word. Only allow this
@@ -109,7 +123,7 @@ def route(transcript, awake):
     if command in ("mic check", "microphone check"):
         emit(check=True, transcript=transcript)
     elif words.startswith("dictate "):
-        emit(
+        emit_speech(
             unmatched=True,
             transcript=re.sub(r"^dictate[,:]?\s+", "", transcript, flags=re.IGNORECASE),
         )
@@ -124,18 +138,18 @@ def route(transcript, awake):
             return False
         # Chrome alone knows the shortcut and hint grammars. Keep the whole
         # phrase unless the worker recognizes a local control.
-        emit(unmatched=True, transcript=transcript, phrase=words, aliasPhrase=command)
+        emit_speech(unmatched=True, transcript=transcript, phrase=words, aliasPhrase=command)
     elif (
         command == "help"
         or (wake and command in FIXED_COMMANDS)
         or (wake and re.fullmatch(r"(?:give me (?:a |the )?list of|list|choose) .{1,160}", command))
         or COMMAND.fullmatch(command)
     ):
-        emit(
+        emit_speech(
             command=command, transcript=transcript, addressed=bool(wake), phrase=command
         )
     else:
-        emit(
+        emit_speech(
             unmatched=True, transcript=transcript, addressed=bool(wake), phrase=command
         )
     return True

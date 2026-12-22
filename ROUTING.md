@@ -9,7 +9,7 @@ as its rollback point. Manifest `0.6.0.7` at
 and `./check --navigation` passed teaching and replay after restart. Both
 use disposable Chromium profiles, synthetic input and fictional pages.
 
-## Who decides today
+## Who decided at RC7
 
 1. [speech.py](speech.py) `route` normalizes speech and handles wake state.
    It emits a mic check, literal text after “dictate”, a draft control,
@@ -89,8 +89,47 @@ visible candidates still get one model call and one verified activation.
 `./check --navigation` exercises the empty layouts through the native host
 with simulated HTTP. `./check-visual` checks the refusal paths at that boundary.
 
-The worker still owns prompt and draft precedence, tentative wake aliases,
-dictation eligibility, browser and focus commands, general questions,
-unmatched speech, route lookup and replay, list requests, and the choice
-between teaching and feedback after a model reply or outage. Chrome retains
-live privacy, identity and execution checks throughout.
+## Phase 1 ordinary speech dispatch
+
+[`dispatch`](routing.py) now decides what follows active prompts and draft
+controls. [`emit_speech`](speech.py) attaches ordered alternatives to the
+existing recognition event. Chrome matches the first applicable alternative
+once, using the shortcut parser and speech-onset editor mode. Execution
+failure never selects another alternative. No editor data travels back to
+the microphone host and local commands need no extra round trip.
+
+* Python recognizes history, new tabs, popup dismissal, help, hints mode
+  entry, dictation preferences and focus requests. It reserves shortcut
+  priority ahead of questions, dictation and page requests.
+* A tentative alias can introduce history or a fixed local reply. Chrome
+  also checks for a shortcut or a hint in context. Other tentative aliases
+  preserve the whole transcript and cannot authorize a general question.
+* Addressed general questions, including unknown verbs, retain the RC7
+  transcript-only path. Chrome still withholds sensitive requests and
+  redirects unsupported page references. Addressed “dictate …” and late
+  replies remain local misses. Literal “dictate …” without a wake word
+  has no command phrase, so even a shortcut or tab request stays text.
+* Unaddressed prose goes to the dictation handler. For command-shaped
+  speech, Python specifies which editor modes take precedence, including
+  missing and blocked targets that must explain a failure. Short browser
+  commands still win. Python also marks navigation that must stay local
+  when Chrome reports a missing learned editor.
+
+Run `python3 -B -m unittest test_routing` for the decisions. In
+`./check --navigation`, `editor_dispatch` checks insertion, cancellation,
+unmatched feedback and unchanged model and activation counts beside both
+project rows and library cards. `./check --haiku --offline` exercises
+prompt ownership, shortcuts, aliases, privacy and interruptions.
+
+### Remaining Phase 1 decisions in Chrome
+
+The worker still resolves active interactions, including filler and draft
+continuation, confirmations, teaching, choices, hints, responses and help.
+It identifies shortcut chords and hint letters, applies the live privacy
+guards and validates tab destinations. Within navigation it still selects
+adjacent tabs, list scope, route lookup and replay, local page and pane
+resolution, eligibility for non-navigation model requests, and teaching
+versus feedback on stale replay, local results, model replies or outages.
+Only ordinary navigation misses use the earlier Python fallback decision.
+Chrome continues to own live observations, identity and focus checks,
+draft mechanics, execution, verification and feedback.

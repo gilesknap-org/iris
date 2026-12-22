@@ -925,27 +925,3 @@ async function inspectEditor(tab, started) {
     target: { tabId: tab.id, documentIds: [frame.documentId] },
   };
 }
-
-function isBrowserCommand(command) {
-  if (!command) return false;
-  if (
-    /^(?:set focus (?:to|on)|switch \w+ to) |^add .+ (?:panel|pane) to .+ (?:panel|pane)$/.test(
-      command,
-    )
-  )
-    return true;
-  // Other relative navigation is a command when a short noun follows.
-  if (/^(next|previous) [a-z]+$/.test(command)) return true;
-  return (
-    /^scroll (?:up|down|to top|to bottom)$|^(?:the )?(?:first|second|third|fourth|fifth)(?: one)?$/.test(
-      command,
-    ) ||
-    (/^(?:open|click|select|focus|turn on|turn off|switch to|go to|jump to|take me to|expand|toggle) /.test(
-      command,
-    ) &&
-      command.split(" ").length <= 10 &&
-      !/\b(and|then|because|explain|implement|fix|write|change)\b/.test(
-        command,
-      ))
-  );
-}
