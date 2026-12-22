@@ -2090,7 +2090,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     if (operation) {
       const hide = !el.matches("summary") && !documentTarget(el) && closesPane(row.label) && row.expanded === undefined;
       const state = controlState(el, row);
-      const on = hide ? true : state ?? row.selected ?? row.current;
+      const on = hide || controlsOpenPane(el, row, destination)
+        ? true : state ?? row.selected ?? row.current;
       if (chooser(el)) return unavailable("action");
       if (operation !== "toggle" && on === (operation !== "off"))
         return { text: row.label + (on ? " is already open" : " is already closed") };

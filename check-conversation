@@ -119,6 +119,21 @@ class Conversation(unittest.TestCase):
         self.assertIn(["group", "button", "dark mode spec"], steps)
         self.assertFalse(any(step[-1] == "dark mode" for step in steps))
 
+    def test_visible_controlled_pane_stays_open_without_expanded(self):
+        page = self.start("""
+            <button aria-controls="tools" onclick="document.title+='X';tools.hidden=!tools.hidden">
+              Tools
+            </button>
+            <aside id="tools" aria-label="Tools">Visible content</aside>""")
+        result = page.evaluate("""() => {
+          const scan = pageCommand("bring up tools", "probe", null, null, false, null, null, "context");
+          const key = Object.keys(scan.rows).find(k => scan.rows[k].label === "Tools");
+          return pageCommand("bring up tools", "probe", ["open", key, ""]);
+        }""")
+        self.assertEqual(page.title(), "")
+        self.assertTrue(page.locator("aside").is_visible())
+        self.assertIn("already open", result["text"])
+
     def test_unpressed_hide_is_not_a_collapsed_pane(self):
         page = self.start("""
             <button aria-pressed="false" aria-controls="side"
