@@ -69,6 +69,11 @@ def host_failures():
             return json.loads(output[4:])
 
     assert send(message(action)) == ["open", "1", ""]
+    # The page supplies the refusal for a known but disabled control.
+    blocked = dict(request, rows={"1": {"label": "Delete all", "navigable": False}})
+    assert send(message(action), blocked) == ["open", "1", ""]
+    clarification = ["clarify", "", "Which group?"]
+    assert send(message(json.dumps([clarification])), dict(request, choices=True)) == clarification
     for response, reason in [
         ("private", "Invalid API response"),
         ('{"content":{}}', "Invalid API response"),

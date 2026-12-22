@@ -200,7 +200,7 @@ def native():
         if "question" in request:
             allowed = ("answer",)
         elif request.get("choices"):
-            allowed = ("items", "choices")
+            allowed = ("items", "choices", "answer", "clarify")
         else:
             allowed = ("open", "point", "answer", "clarify")
         if verb not in allowed:
@@ -208,7 +208,7 @@ def native():
         if verb in ("open", "point"):
             if note or not key:
                 raise HaikuError("Invalid navigation reply. Try again.")
-            if verb == "open" and not request["rows"].get(key, {}).get("navigable"):
+            if verb == "open" and key not in request["rows"]:
                 raise HaikuError("Invalid navigation target. Try again.")
             if verb == "point" and not request.get("image"):
                 raise HaikuError("Invalid navigation target. Try again.")
