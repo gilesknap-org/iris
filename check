@@ -4174,6 +4174,38 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("the second one")
     assert page.title() == "LR" and page.evaluate("document.activeElement.value") == "Draft"
 
+    # A setting can affect an entire section without selecting a view.
+    page.set_content("""
+      <section id="video" aria-label="Video">Preview</section>
+      <section id="editor" aria-label="Editor">Draft</section>
+      <button aria-pressed="false" aria-controls="video" onclick="document.title+='X'">Mute</button>
+      <button aria-pressed="false" aria-controls="editor" onclick="document.title+='X'">Word wrap</button>
+      <div role="toolbar" aria-label="Views">
+        <button aria-controls="editor" onclick="document.title+='D'">Switch to dark mode</button>
+      </div>
+    """)
+    for title in ("Mute", "Word wrap", "Switch to dark mode"):
+        assert panel_request("open my workspace", ["open", title]).get("error"), title
+        assert not page.title()
+    assert panel_request("switch to dark mode", ["open", "Switch to dark mode"]).get("outcome") == "acted"
+    assert page.title() == "D"
+
+    page.set_content("""
+      <aside hidden id="inspector"></aside>
+      <button aria-controls="inspector" onclick="document.title+='X'">Right inspector</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right side bar</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right panel (Ctrl+B)</button>
+      <button aria-expanded="false" onclick="document.title+='L'">Toggle left panel</button>
+    """)
+    for request, title in [
+        ("open left tools", "Right inspector"),
+        ("toggle left pain", "Toggle right side bar"),
+        ("toggle left pain", "Toggle right panel (Ctrl+B)"),
+    ]:
+        for proposal in (["open", title], ["clarify", title, "Toggle left panel"]):
+            result = panel_request(request, proposal)
+            assert result.get("category") == "destination-hidden" and not page.title(), title
+
     # An explicit disclosure remains navigable inside a views toolbar.
     page.set_content("""
       <div role="toolbar" aria-label="Views">

@@ -622,9 +622,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const toolbar = closest(el, "[role=toolbar]");
       const viewToolbar = toolbar && /\b(panels|panes|views)\b/i.test(label(toolbar));
       const themeLabel = /\b(dark|light) (mode|theme)\b/.test(effect);
+      // A pressed setting can affect a whole region without selecting it.
+      // Require independent view or disclosure evidence for that case.
       const semanticView =
         id !== "route" &&
-        (namedView || role === "tab" || isPanel(destination)) &&
+        (namedView || role === "tab" ||
+          (isPanel(destination) && (!toggle || row.expanded !== undefined))) &&
         !themeLabel;
       const panelButton =
         wantsOpen &&
@@ -728,7 +731,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       row.navigable =
         !!allowed &&
         (!toggle || visibility || preference) &&
-        (!toolbarTheme || preference || panelMatch(row.label)) &&
+        (!toolbarTheme || preference || panelMatch(row.label) ||
+          norm(command) === norm(row.label)) &&
         (!toggle ||
           !/\b(permission|access|security|privacy|admin|camera|microphone|location)\b/i.test(
             context,
@@ -2430,8 +2434,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (chooser(el)) return true;
     // A side can occur anywhere in a pane name. Ordinary titles can
     // also end in “panel” or start with a verb, even on expandable rows.
-    const paneWords = paneControl && panel.test(panelName(name)) &&
-      (visibility || row.expanded !== undefined || isPanel(controlled(el)))
+    const paneLabel = paneControl && panel.test(panelName(name)) &&
+      (visibility || row.expanded !== undefined);
+    const toggleButton = el.matches("button,[role=button]") && /^toggle /.test(name);
+    const paneWords = isPanel(controlled(el)) || paneLabel || toggleButton
       ? name.split(" ") : [];
     const subject = name.replace(
       /^(go to|go|move|scroll|jump|toggle|show|open|hide|expand|collapse) (?:the )?/, "",
