@@ -1080,7 +1080,7 @@ async function clarifyDestination(menu, answer, context, log) {
   const { target, command, id } = menu;
   menu.processing = true;
   const [frame] = await chrome.scripting.executeScript({
-    target, func: pageCommand, args: [command, id, ["resume", "", answer]],
+    target, func: pageCommand, args: [command, id, ["resume", "", answer], menu.request.request],
   });
   if (!context.active() || dialogue !== menu || !frame?.result?.rows) throw Error();
   const turns = [...menu.turns, { question: menu.question, answer }];

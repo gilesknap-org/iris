@@ -139,6 +139,8 @@ class Fixture:
             answer = turns[-1]["answer"]
             if answer in ("the second one", "Iris I mean the second", "right"):
                 self.reply = ["open", ids[1], ""]
+            elif answer == "the recent ones":
+                self.reply = ["choices", ",".join(ids), ""]
             elif answer == "let me demonstrate":
                 self.reply = ["teach", "", ""]
             elif answer == "as prose":
@@ -153,6 +155,8 @@ class Fixture:
             fields = data["requests"][0].get("fields", {})
             self.reply = (["focus", next(k for k in fields if fields[k] == "Catalogue"), ""]
                           if fields else ["page", "", ""])
+        elif command == "list the featured exhibits":
+            self.reply = ["clarify", "", "Which exhibits?"]
         elif command == "next test":
             self.reply = ["clarify", "", "Did you mean dictation?"]
         elif (command == "open files" and ids) or (command == "open the available book" and not ids):
@@ -1375,8 +1379,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.evaluate("document.body.insertAdjacentHTML('beforeend','<p>Working</p>')")
             worker.evaluate("holdModel=false; releaseModel()")
             badge("?")
-            assert "Page changed" in worker.evaluate("chrome.action.getTitle({})")
-            assert not worker.evaluate("dialogue")
+            assert "Which item?" in page.get_by_role("status").inner_text()
+            page.evaluate("document.body.lastElementChild.before(document.createTextNode('Updated'))")
+            phrase("can you elaborate", "?")
+            assert "Tell me more." in page.get_by_role("status").inner_text()
+            phrase("cancel")
+            page.set_content('<a href="/harbour" onclick="document.title+=1;return false">Harbour</a><time>12:01</time>')
+            phrase("Iris list the featured exhibits", "?")
+            assert "Which exhibits?" in page.get_by_role("status").inner_text()
+            page.evaluate("""() => {
+              document.querySelector('time').textContent = '12:02';
+              document.body.insertAdjacentHTML('afterbegin', '<a href="/atlas" onclick="document.title+=2;return false">Atlas</a>');
+            }""")
+            phrase("the recent ones", "?")
+            assert "Atlas" in page.get_by_role("status").inner_text() and not page.title()
+            phrase("one")
+            assert page.title() == "2"
             worker.evaluate("recording = crypto.randomUUID()")
 
             def ask():

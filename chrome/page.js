@@ -974,13 +974,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       if (state.snapshot === snapshot) delete state.snapshot;
     }, 20000);
   }
+  const keys = Object.keys(rows).filter((k) => rows[k].navigable);
   if (resuming || (prior?.followup && modelReply)) {
-    if (!unchanged(prior)) return interrupted("Page changed. Repeat the request.");
+    if (!sameContext(prior)) return interrupted("Page changed. Repeat the request.");
     if (resuming) {
       if (!displayed || sensitive.test(reply[2]))
         return interrupted("Destination unavailable. Repeat the request.");
       delete state.dialogue;
       snapshot.followup = true;
+      if (scope) {
+        const { eligible, choice } = listCandidates();
+        snapshot.options = eligible.map(choice);
+      }
       rememberSnapshot();
       return { rows, fields };
     }
@@ -1150,7 +1155,6 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       return current;
   }
 
-  const keys = Object.keys(rows).filter((k) => rows[k].navigable);
   // The guide and direct questions share the same bounded, local action list.
   const isPane = (row) =>
     panel.test(panelName(row.label)) ||
@@ -1806,7 +1810,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
   if (exactShow || ["answer", "clarify"].includes(reply?.[0])) dialogue = null;
   // Only the worker can initiate a dialogue or deliver a selection. A model
   // response may narrow the candidates, but can never activate one here.
-  if (dialogue) {
+  function listCandidates() {
     const eligible = keys.filter((key) => {
       const row = rows[key];
       const el = entries[Number(key) - 1].el;
@@ -1831,6 +1835,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
           .join(" · "),
       };
     };
+    return { eligible, choice };
+  }
+  if (dialogue) {
+    const { eligible, choice } = listCandidates();
     const currentKey = (option, original) =>
       original.url === location.href && original.root === root && eligible.find((key) => {
         const item = entries[key - 1];
@@ -2436,7 +2444,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         return notice("Choices changed. Name a visible destination again.", true);
       return askChoice(options);
     }
-    if (!unchanged(prior)) return interrupted("Page changed. Repeat the request.");
+    if (!sameContext(prior)) return interrupted("Page changed. Repeat the request.");
     state.dialogue = { id, original: snapshot };
     return {
       dialogue: Date.now() + 20000, followup: true,
