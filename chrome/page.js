@@ -1829,6 +1829,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         if (!members.has(el) ||
             !group?.matches("li,tr,article,[role=listitem],[role=row],[role=article]"))
           return false;
+        // A group enclosing the whole collection isn't one of its rows.
+        if (contains(group, closest(el, collectionAreas + "," + landmarks)))
+          return false;
         if (seenRows.has(group)) return true;
         seenRows.add(group);
         return false;
