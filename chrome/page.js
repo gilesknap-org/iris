@@ -1,6 +1,6 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
-function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual) {
+function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual, wording) {
   const interrupted = (error) => ({ outcome: "interrupted", error, category: "page-interrupted" });
   if (reply && document.hidden)
     return interrupted("Page hidden. Return to the tab and repeat the request.");
@@ -173,10 +173,16 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     category: "pane-changed",
     error: "The pane or focus changed. Name the visible destination again.",
   });
-  const isNavigation = (words) =>
+  const localNavigation = (words) =>
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
       words,
     );
+  // Only an explicitly addressed contextual request can extend navigation
+  // beyond the local grammar. Keep that intent on numbered selections.
+  const contextual = wording === "context" || selectedChoice?.contextual ||
+    (wording && /^(?:can|could|would|will) you /.test(command)) ||
+    ((modelReply || visual === "inspect" || resuming) && prior?.contextual);
+  const isNavigation = (words) => contextual || localNavigation(words);
   const readOnly = dialogue
     ? reply?.[0] === "items" || reply?.[0] === "clarify" ||
       (reply?.[0] === "choices" && !reply[1].trim())
@@ -387,7 +393,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const hintScan = command === "show links" || id === "hint";
   const opening =
     !hintScan &&
-    (!!followup ||
+    (!!followup || contextual ||
       /^(open|show|expand|switch to|view|choose|select|go to) /.test(command));
   const controlled = (el) =>
     el.getRootNode().getElementById(el.getAttribute("aria-controls") || "");
@@ -874,7 +880,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     [...context.values()],
   ]);
   const snapshot = {
-    id,
+    id, contextual,
     signature,
     root,
     url: location.href,
@@ -2201,7 +2207,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       return activate(key);
     }
     // “File below example.md” must not select below-example.md locally.
-    if (navigate && !dialogue && !spatial) {
+    if (localNavigation(command) && !dialogue && !spatial) {
       const file = namedFile();
       if (file) return file;
       const matches = Object.keys(rows).filter((k) => {
@@ -2320,9 +2326,20 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const teachable = opening && !danger.test(command) && root === document.body &&
       !/^(first|second|third|fourth|fifth|next|previous) /.test(target) &&
       !items.some(({ row }) => row.navigable !== undefined && norm(row.label) === target);
-    // Only ordinary navigation can report a clean miss. A second scan
-    // after opening a pane cannot authorize another attempt.
-    const miss = navigate && !dialogue && !revealed;
+    // An unknown request may refer to a visible destination. Decide locally
+    // before allowing any rows or pixels to leave this document.
+    if (wording === "context" && !dialogue && !revealed) {
+      const words = " " + norm(command).replace(/^(?:(?:can|could|would|will) you (?:please )?)?\S+ /, "") + " ";
+      const named = entries.some(({ row }) => {
+        const name = norm(row.label.split(",")[0]);
+        return row.navigable !== undefined && name.length > 2 && words.includes(" " + name + " ");
+      });
+      if (!named && !/\b(?:visible|selected|highlighted|on screen|threads?|panes?|panels?|links?|buttons?|sidebar|menus?|dialogs?)\b/.test(command))
+        return { outcome: "context-free" };
+    }
+    // Only the initial untouched scan may offer a command, including when
+    // the request has no locally recognized navigation verb.
+    const miss = (navigate || wording) && !dialogue && !revealed;
     if (!entries.length && (!miss || danger.test(command)))
       return { ...notice("No visible controls or readable text.", true), teachable };
     rememberSnapshot();
@@ -2336,7 +2353,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ? app
         : undefined;
     return {
-      rows, application, teachable, navigation: navigate || !!dialogue,
+      rows, application, teachable, navigation: navigate || !!miss || !!dialogue,
       ...(miss && { outcome: "miss" }),
     };
   }

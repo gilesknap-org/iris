@@ -118,6 +118,9 @@ class Fixture:
         selected = {
             "display files": "open files", "take me to files": "open files",
             "could you display files": "open files", "would you bring files into view": "open files",
+            "could you open files": "open files", "will you show files": "open files",
+            "go up a page": "scroll up", "jump down a page": "scroll down",
+            "could you scroll up page": "scroll up", "go forward one tab": "next tab",
             "display forecast": "open forecast", "view forecast": "open forecast",
             "bring the forecast into view": "open forecast",
             "tab forward": "next tab", "tab back": "previous tab",
@@ -127,9 +130,13 @@ class Fixture:
         if selected in choices.values():
             key = next(key for key, name in choices.items() if name == selected)
             self.reply = ["command", key, ""]
-        elif command == "switch to the currently snoozed thread":
-            key, = [k for k in ids if "snoozed" in data["rows"][k]["label"].lower()]
+        elif command == "display files" and ids:
+            key, = [k for k in ids if data["rows"][k]["label"] == "Files"]
             self.reply = ["open", key, ""]
+        elif isinstance(command, str) and command.endswith("the currently snoozed thread"):
+            matches = [k for k in ids if "snoozed" in data["rows"][k]["label"].lower()]
+            self.reply = (["open", matches[0], ""] if len(matches) == 1
+                          else ["clarify", ",".join(matches), "Which thread?"])
         elif isinstance(command, dict):
             self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
                           else ["clarify", "", "Which other one?"])
@@ -851,9 +858,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
               }
             }
             if (request.learn) wordingCalls++;
-            if (request.commands && !globalThis.useHost && (
-                !request.rows || ["take me to files", "view forecast", "take me to forecast",
-                  "switch to the currently snoozed thread"].includes(request.command))) {
+            if (host.endsWith(".haiku") && !globalThis.useHost && (
+                (request.commands && !request.rows) || /the currently snoozed thread$/.test(request.command) ||
+                ["take me to files", "view forecast", "take me to forecast", "display files",
+                 "could you open files", "go up a page", "jump down a page", "could you scroll up page",
+                 "go forward one tab"].includes(request.command))) {
               modelCalls++;
               return native(host, request);
             }
@@ -1665,22 +1674,39 @@ def run(ctx, audio, haiku, keys, navigation=None):
             # A changing description is resolved afresh even after a successful action.
             page.goto("https://fiction.test/")
             count = worker.evaluate("modelCalls")
-            for index in (0, 1):
-                page.evaluate("""index => {
-                    document.querySelectorAll("nav [role=button]").forEach((el, i) => {
-                        el.ariaLabel = "Project " + (i + 1) + (i === index ? ", Snoozed" : ", Working");
-                    });
-                }""", index)
-                phrase("Iris switch to the currently snoozed thread")
-                assert page.title() == "12"[:index + 1]
-                assert worker.evaluate("modelCalls") == count + index + 1
-                assert not aliases.exists()
+            for verb in ("switch to", "bring up", "display", "would you switch to"):
+                for index in (0, 1):
+                    page.evaluate("""index => {
+                        document.title = "";
+                        document.querySelectorAll("nav [role=button]").forEach((el, i) => {
+                            el.ariaLabel = "Project " + (i + 1) + (i === index ? ", Snoozed" : ", Working");
+                        });
+                    }""", index)
+                    phrase("Iris " + verb + " the currently snoozed thread")
+                    count += 1
+                    assert page.title() == str(index + 1)
+                    assert worker.evaluate("modelCalls") == count
+                    assert not aliases.exists()
+            page.evaluate("""() => {
+                document.title = "";
+                document.querySelector("nav [role=button]").ariaLabel = "Project 1, Snoozed";
+            }""")
+            phrase("Iris bring up the currently snoozed thread", "?")
+            assert not page.title()
+            phrase("second")
+            count += 1
+            assert page.title() == "2" and not aliases.exists()
+            assert worker.evaluate("modelCalls") == count
+            page.set_content('<nav><a href="#files" onclick="document.title=1">Files</a></nav>')
+            phrase("Iris display files")
+            count += 1
+            assert page.title() == "1" and worker.evaluate("modelCalls") == count
             layout()
             phrase("Iris open files")
-            assert page.title() == "PMF" and worker.evaluate("modelCalls") == count + 2
+            assert page.title() == "PMF" and worker.evaluate("modelCalls") == count
             assert not aliases.exists()
             for words in ("display files", "take me to files", "could you display files",
-                          "would you bring files into view"):
+                          "would you bring files into view", "could you open files", "will you show files"):
                 layout()
                 count = worker.evaluate("modelCalls")
                 phrase("Iris " + words)
@@ -1915,10 +1941,26 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris tab back")
             assert page.evaluate("document.hasFocus()")
             assert worker.evaluate("modelCalls") == calls + 5
+            for _ in range(2):
+                page.evaluate("scrollTo(0, 0)")
+                phrase("Iris jump down a page")
+                page.wait_for_function("scrollY === Math.round(innerHeight * 0.75)", timeout=3000)
+                for words in ("go up a page", "could you scroll up page"):
+                    page.evaluate("scrollTo(0, 200)")
+                    phrase("Iris " + words)
+                    page.wait_for_function("scrollY === 0", timeout=3000)
+                phrase("Iris go forward one tab")
+                assert other.evaluate("document.hasFocus()")
+                phrase("Iris tab back")
+                assert page.evaluate("document.hasFocus()")
+                assert worker.evaluate("modelCalls") == calls + 9
             with sqlite3.connect(aliases) as conn:
                 assert dict(conn.execute("SELECT phrase, command FROM aliases")) == {
                     "display files": "open files", "take me to files": "open files",
                     "could you display files": "open files", "would you bring files into view": "open files",
+                    "could you open files": "open files", "will you show files": "open files",
+                    "go up a page": "scroll up", "jump down a page": "scroll down",
+                    "could you scroll up page": "scroll up", "go forward one tab": "next tab",
                     "display forecast": "open forecast", "bring the forecast into view": "open forecast",
                     "view forecast": "open forecast", "scroll the page down": "scroll down",
                     "scroll up page": "scroll up", "tab forward": "next tab", "tab back": "previous tab",
@@ -2223,6 +2265,8 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             for words in ("show files", "take me to files"):
                 phrase("Iris " + words)
             assert page.title() == "FF" and worker.evaluate("modelCalls === 0")
+            phrase("Iris display files")
+            assert page.title() == "FFF" and worker.evaluate("modelCalls === 1")
             page.locator("a").evaluate("el => el.remove()")
             phrase("Iris show files", "?")
             popup("Show me how")
@@ -5631,13 +5675,16 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         assert page.evaluate("actions") == []
         assert page.locator("textarea").input_value() == "Private draft"
         assert page.evaluate("document.activeElement.tagName") == "TEXTAREA"
-    # Stub both routes to observe the decision before page capture or API use.
+    # Let the local context probe inspect the page. A verb alone matching a
+    # visible label must not send page data with an unrelated calculation.
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<a href="#math">Multiply</a>')""")
     worker.evaluate("""() => {
         const execute = chrome.scripting.executeScript;
         const send = chrome.runtime.sendNativeMessage;
         globalThis.calls = [];
         chrome.scripting.executeScript = opts => {
-            if (opts.func !== pageCommand || opts.args[1] === "response") return execute(opts);
+            if (opts.func !== pageCommand || opts.args[1] === "response" || opts.args[7] === "context")
+                return execute(opts);
             calls.push("page");
             return Promise.resolve([{result:{text:"Page request"}}]);
         };

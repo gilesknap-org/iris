@@ -65,11 +65,12 @@ def wording_lookup(route, command, phrase):
     """Keep prompt controls, direct commands, lists and known questions separate."""
     if len(phrase) > 160 or route.get("scope") or route.get("tabOffset"):
         return False
+    polite = re.match(r"(?:can|could|would|will) you (?:please )?(.+)", phrase)
+    if polite and re.match(r"(?:explain|tell|describe|summari[sz]e|respond|answer|read) ", polite[1]):
+        return False
     if route["action"] == "question":
-        # Unrecognized verbs share the question fallback, with no page context.
-        polite = re.match(r"(?:can|could|would) you (?:please )?(.+)", phrase)
         if polite:
-            return not re.match(r"(?:explain|tell|describe|summari[sz]e|respond|answer) ", polite[1])
+            return True
         return not command and not re.match(r"(respond|why|when|can|could|would|should|will|explain) ", phrase)
     if route["action"] != "navigate" or command in (
         "scroll up", "scroll down", "scroll to top", "scroll to bottom"

@@ -15,7 +15,9 @@ route → wake / standby / mic check / literal dictation / ordinary speech
       unfamiliar navigation → try visible page first
         local result, block or attempted action → stop
         untouched miss → one Haiku call with page and available commands
-      other unfamiliar wording → one Haiku call with available commands
+      unknown verb → local check for visible labels or page references
+        contextual → ordinary page request with available commands
+        otherwise → original transcript with available commands
         stable command → verify execution → save actual phrase locally
         page reply → ordinary page checks, no alias
     general question → haiku.native (transcript only)
@@ -273,14 +275,27 @@ For example, “Iris view forecast” can open a visible Forecast tab locally.
 miss before any action can offer commands in the normal page request.
 A blocked target, choice prompt or attempted disclosure ends this search.
 
-For unfamiliar wording such as “tab forward” or “could you display files”,
-[haiku.py](haiku.py) sends the original transcript and numbered command
-names in one request. This preserves signs and decimals when the request
-turns out to be a question. The names include scroll directions and
-destinations available here. This path sends no page snapshot or editor
-contents. Page navigation uses its normalized request, filtered rows and
-optional screenshot. Both paths keep route steps and the alias database
-local. Only the normalized recognized phrase can become an alias.
+An initial scan can report an untouched miss even when the local grammar
+does not recognize the verb. “Could you open files”, “go forward one tab”
+and “jump down a page” can then select an available command. A scan after
+a disclosure or during a dialogue cannot grant that permission.
+
+For unknown verbs and polite requests on the question path, Chrome checks
+locally for a visible control name in the request or a reference such as
+“currently snoozed thread”. For example, “display files” can open a visible
+Files link on a site without a learned route. Contextual navigation uses
+the normalized phrase, filtered rows and optional screenshot. Chrome
+retains the opening intent while validating replies and numbered choices.
+A matching label can be coincidental, and an indirect reference without a
+recognizable cue can miss page context.
+
+Without such a cue, [haiku.py](haiku.py) sends the original transcript
+without page rows, pixels or editor contents. This preserves signs and
+decimals in questions. Either path can include numbered command names
+with their arguments, such as scroll directions and available destinations.
+Recognized general questions still use the transcript alone. Route steps
+and the alias database stay local. Only the normalized recognized phrase
+can become an alias.
 
 If focus cannot be verified, as in a focused iframe, ordinary questions
 and page requests can proceed without command names. Iris checks focus

@@ -812,25 +812,31 @@ function toggle() {
           context.target ??= target.target;
           const assist = await context.assist?.focusValid() ? context.assist : null;
           if (!active()) return superseded();
-          if (log) {
-            log.entry.route = "Haiku";
-            log.entry.stage = "model";
-          }
-          status("AI", "Asking Haiku", "#5941a8");
-          const reply = await chrome.runtime.sendNativeMessage(
-            "org.gilesknap.iris.haiku",
-            assist ? { command: transcript, commands: assist.commands } : { question: transcript },
-          );
+          result = action === "question" && session && (assist || !context.assist)
+            ? await navigate(phrase, { contextual: true }, port, active, log?.entry, context)
+            : null;
           if (!active()) return superseded();
-          if (reply?.[0] === "clarify") throw Error(reply[2] || "Please clarify the command.");
-          if (assist && reply?.[0] === "command") {
-            result = await assist.select(reply[1]);
-          } else {
-            if (reply?.[0] !== "answer" || typeof reply[2] !== "string" || !reply[2].trim())
-              throw Error("No answer from Haiku. Please try again");
-            context.answer = true;
-            context.responseId = crypto.randomUUID();
-            return feedback("OK", reply[2].trim().slice(0, 500), context, log);
+          if (result === null) {
+            if (log) {
+              log.entry.route = "Haiku";
+              log.entry.stage = "model";
+            }
+            status("AI", "Asking Haiku", "#5941a8");
+            const reply = await chrome.runtime.sendNativeMessage(
+              "org.gilesknap.iris.haiku",
+              assist ? { command: transcript, commands: assist.commands } : { question: transcript },
+            );
+            if (!active()) return superseded();
+            if (reply?.[0] === "clarify") throw Error(reply[2] || "Please clarify the command.");
+            if (assist && reply?.[0] === "command") {
+              result = await assist.select(reply[1]);
+            } else {
+              if (reply?.[0] !== "answer" || typeof reply[2] !== "string" || !reply[2].trim())
+                throw Error("No answer from Haiku. Please try again");
+              context.answer = true;
+              context.responseId = crypto.randomUUID();
+              return feedback("OK", reply[2].trim().slice(0, 500), context, log);
+            }
           }
         } else if (action === "dictate") {
           context.target = target.target;
@@ -1123,7 +1129,7 @@ async function clarifyDestination(menu, destination, context, log) {
 
 async function navigate(
   command,
-  { tabOffset, scope, lookupIntent },
+  { tabOffset, scope, lookupIntent, lookupPhrase, contextual },
   port,
   active = () => listener === port,
   trace,
@@ -1208,10 +1214,11 @@ async function navigate(
   let [first] = await chrome.scripting.executeScript({
     target: context.target,
     func: pageCommand,
-    args: [visible, id, null, request],
+    args: [visible, id, null, request, false, null, false, contextual ? "context" : !!lookupPhrase],
   });
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
+  if (contextual && first.result.outcome === "context-free") return null;
   if (first.documentId && optional?.target.documentIds?.[0] === first.documentId)
     context.originalScope = optional.originalScope;
   if (context.lookupDocument && context.lookupDocument !== first.documentId) {
