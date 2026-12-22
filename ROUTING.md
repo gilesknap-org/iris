@@ -1,4 +1,4 @@
-# Speech routing in 0.7.0-rc.1
+# Speech routing in 0.7.0-rc.2
 
 Start at [speech.py](speech.py) `route` and `emit_speech`. Python sends
 reply controls and ordered alternatives with recognition. Chrome uses the
@@ -6,7 +6,7 @@ prompt and editor captured at speech onset to select one applicable action.
 A failed action never selects the next alternative.
 
 ```text
-route → wake / standby / mic check / literal dictation / ordinary speech
+route → wake (including standalone “Iris on”) / standby / mic check / literal dictation / ordinary speech
   interaction.interaction → controls for the active prompt or draft
   routing.dispatch → ordinary alternatives when the turn is free
     browser controls, shortcuts, focus and editor preferences
