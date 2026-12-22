@@ -1198,6 +1198,16 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
             assert not page.title() and not worker.evaluate("learning")
             weather()
+            page.evaluate("""() => {
+                document.querySelector("button").onclick = () => { document.title += "D"; };
+            }""")
+            phrase("Iris show outlook", "?")
+            assert "couldn’t verify the next step" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("open forecast", "?")
+            popup("Show me how")
+            assert page.title() == "D" and worker.evaluate("modelCalls === 0")
+            phrase("cancel")
+            weather()
             phrase("Iris show archive", "?")
             assert "Conflicting navigation" in worker.evaluate("chrome.action.getTitle({})")
             assert not page.title() and not worker.evaluate("learning")
