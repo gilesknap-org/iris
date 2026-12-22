@@ -66,3 +66,31 @@ and feedback in Chrome. Distinguish a clean miss from a block, interruption
 or uncertain action, including a pane already opened. A generic error is
 insufficient evidence to retry. Preserve prompt ownership, dictation,
 question privacy and RC7 access to `~/.local/share/iris/navigation.db`.
+
+## Phase 1 change from RC7
+
+[haiku.py](haiku.py) `route_navigation` now decides whether an ordinary
+navigation miss goes to the model, teaching or local feedback. The browser
+reports a miss only after local resolution has exhausted its candidates.
+It retains the document snapshot even for an empty set of rows. A blocked
+control, an interruption, an uncertain pane change and a click are terminal
+for fallback. Chrome stops these outcomes before the native routing call.
+Python checks the outcome and attempt flag defensively. Successful local
+commands need no new host call.
+
+An explicitly addressed miss with no rows now gets one model call before
+clarification or eligible teaching. Chrome supplies the filtered application
+name when available. Empty misses are text-only even with screenshots
+enabled. Chrome rechecks the active tab, document, URL, focus and pane
+before acting on a delayed local teaching or stop decision. An unaddressed
+empty miss gets a local Python decision without speech, application name
+or image. Both catalog phrasings with
+visible candidates still get one model call and one verified activation.
+`./check --navigation` exercises the empty layouts through the native host
+with simulated HTTP. `./check-visual` checks the refusal paths at that boundary.
+
+The worker still owns prompt and draft precedence, tentative wake aliases,
+dictation eligibility, browser and focus commands, general questions,
+unmatched speech, route lookup and replay, list requests, and the choice
+between teaching and feedback after a model reply or outage. Chrome retains
+live privacy, identity and execution checks throughout.

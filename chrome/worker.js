@@ -640,6 +640,7 @@ function toggle() {
           ));
       const context = {
         active,
+        addressed: !!addressed && !aliasPhrase,
         localOnly: target.learnedMiss && !addressed && !isBrowserCommand(command),
       };
       try {
@@ -1098,6 +1099,7 @@ async function navigate(
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
+  const attempted = first.result.outcome === "acted";
   if (first.result.reveal) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     if (!active()) return;
@@ -1132,27 +1134,39 @@ async function navigate(
   }
   if (context.localOnly)
     throw Error("Focus the intended editor or say Iris before a page request");
-  if (trace) {
-    trace.route = "Haiku";
-    trace.stage = "model";
-    trace.visibleRows = Object.keys(first.result.rows).length;
+  const observation = first.result.navigation && !request && {
+    outcome: first.result.outcome,
+    attempted,
+    addressed: context.addressed,
+    teachable: !!teachable,
+  };
+  const visibleRows = Object.keys(first.result.rows).length;
+  // With no candidates and no explicit wake word, send only local
+  // routing metadata. Never capture pixels or include speech in that case.
+  const includePage = visibleRows > 0 || context.addressed;
+  if (includePage) {
+    status("AI", "Asking Haiku about the visible page", "#5941a8");
+    if (trace) {
+      trace.route = "Haiku";
+      trace.stage = "model";
+      trace.visibleRows = visibleRows;
+    }
   }
-  status("AI", "Asking Haiku about the visible page", "#5941a8");
-  const image = first.result.navigation
+  const image = first.result.navigation && visibleRows > 0
     ? await navigationImage(tab, context.target, command, id, request, active).catch(() => undefined)
     : undefined;
   if (!active()) return;
   let reply = await chrome.runtime.sendNativeMessage(
     "org.gilesknap.iris.haiku",
     {
-      command,
+      ...(includePage && { command, application: first.result.application }),
+      ...(observation && { observation }),
       choices: !!request,
       rows: first.result.rows,
       ...(image && { image }),
-      application: first.result.application,
     },
   ).catch((error) => {
-    if (!teachable) throw error;
+    if (!teachable && !observation) throw error;
     return ["clarify", "", "Haiku unavailable. Check the Iris native host."];
   });
   if (!active()) return;
@@ -1180,6 +1194,8 @@ async function navigate(
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
   if (last.result.category === "page-interrupted") return response(last.result);
+  if (reply[0] === "teach") return invite();
+  if (reply[0] === "stop") throw Error(reply[2]);
   if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
     // Only show fixed recovery guidance, never arbitrary host/model text.
     if (context.navigationUnavailable) throw Error(navigationSetup);

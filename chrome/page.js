@@ -1,7 +1,7 @@
 // Chrome serializes this function into the focused document's isolated world.
 // Keep DOM identities, destinations and the full validation record in that world.
 function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual) {
-  const interrupted = (error) => ({ error, category: "page-interrupted" });
+  const interrupted = (error) => ({ outcome: "interrupted", error, category: "page-interrupted" });
   if (reply && document.hidden)
     return interrupted("Page hidden. Return to the tab and repeat the request.");
   if (reply && !document.hasFocus())
@@ -14,6 +14,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return;
   const state = (globalThis.irisPage ||= {});
   const modelReply = reply && id !== "guide select";
+  const routingReply = reply?.[0] === "teach" || reply?.[0] === "stop";
   const prior = state.snapshot;
   if (modelReply && prior?.id !== id)
     return interrupted("Page request expired or was replaced. Repeat the request.");
@@ -90,6 +91,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   }
   const isScroll = (word) => /^scroll (up|down|to top|to bottom)$/.test(word);
   if (state.guide && command !== "guide refresh" && id !== "guide select") {
+    if (routingReply) return interrupted("Help opened. Repeat the request after closing it.");
     state.guide.render(command);
     return { text: "Help", keepNotice: true };
   }
@@ -142,7 +144,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return { text: command, keepNotice: true };
   }
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
-  if (id !== "route") previous?.remove();
+  if (id !== "route" && !routingReply) previous?.remove();
   const overlays = roots.flatMap((tree) => all(
     tree,
     "dialog[open],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[aria-modal=true],:popover-open",
@@ -159,12 +161,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     overlays.findLast((el) => contains(el, focus)) ||
     overlays.at(-1) ||
     document.body;
-  const blocked = (category, error) => ({ category, error });
-  const changed = () =>
-    blocked(
-      "pane-changed",
-      "The pane or focus changed. Name the visible destination again.",
-    );
+  const blocked = (category, error) => ({ outcome: "blocked", category, error });
+  const changed = () => ({
+    outcome: "uncertain",
+    category: "pane-changed",
+    error: "The pane or focus changed. Name the visible destination again.",
+  });
   const isNavigation = (words) =>
     /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
       words,
@@ -185,6 +187,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (prior.root !== root)
       return interrupted("Active pane changed. Check the page and repeat the request.");
   }
+  // A local routing reply needs only the original page context checks.
+  // Do not rerun command resolution or disturb a pending pane or choice.
+  if (routingReply) return { outcome: "validated" };
   const pane = state.reveal;
   delete state.reveal;
   if (
@@ -226,7 +231,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],pre,code,kbd,samp,script,style,[autocomplete],form:has(input[type=password])";
   const clean = (s) => s?.replace(/\s+/g, " ").trim() || "";
   const norm = (s) => clean(s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " "));
-  if (sensitive.test(command)) return { error: "Sensitive request withheld" };
+  if (sensitive.test(command)) return { outcome: "blocked", error: "Sensitive request withheld" };
   const controls =
     "a[href],button,summary,[role=link],[role=button],[role=tab],[role=treeitem],[role=menuitem],[role=option],[role=switch]";
   const groups =
@@ -2089,6 +2094,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (id === "guide select") reply.close();
     el.click();
     return {
+      outcome: "acted",
       text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
@@ -2261,7 +2267,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             container: controlled(trigger),
           };
           trigger.click();
-          return { reveal: true };
+          return { outcome: "acted", reveal: true };
         }
       }
       const numbered = target.match(
@@ -2287,7 +2293,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const teachable = opening && !danger.test(command) && root === document.body &&
       !/^(first|second|third|fourth|fifth|next|previous) /.test(target) &&
       !items.some(({ row }) => row.navigable !== undefined && norm(row.label) === target);
-    if (!entries.length)
+    // Only ordinary navigation can report a clean miss. A second scan
+    // after opening a pane cannot authorize another attempt.
+    const miss = navigate && !dialogue && !revealed;
+    if (!entries.length && (!miss || danger.test(command)))
       return { ...notice("No visible controls or readable text.", true), teachable };
     state.snapshot = snapshot;
     setTimeout(() => {
@@ -2302,7 +2311,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       app && /^[a-z][a-z -]{0,30}$/i.test(app) && !sensitive.test(app)
         ? app
         : undefined;
-    return { rows, application, teachable, navigation: navigate || !!dialogue };
+    return {
+      rows, application, teachable, navigation: navigate || !!dialogue,
+      ...(miss && { outcome: "miss" }),
+    };
   }
   const [verb, originalKey, note] = reply;
   let key = originalKey;

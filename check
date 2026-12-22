@@ -102,11 +102,13 @@ class Fixture:
     def request(self, method, path, body, headers):
         content = json.loads(body)["messages"][0]["content"]
         data = json.loads(content)
+        with open(__file__ + ".calls", "a") as calls:
+            print(json.dumps(data), file=calls)
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
         if command == "open a working thread":
             self.reply = ["clarify", ids[0]+","+ids[2], "Which project?"]
-        elif command in ("open the available book", "open the thread waiting for me"):
+        elif ids and command in ("open the available book", "open the thread waiting for me"):
             self.reply = ["open", ids[1], ""]
         elif "short greeting" in command or "capital of France" in command:
             self.reply = ["answer", "", "Paris" if "France" in command else "Hello"]
@@ -794,6 +796,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
           chrome.runtime.sendNativeMessage = async (host, request) => {
             if (!host.endsWith(".haiku")) return native(host, request);
             modelCalls++;
+            if (globalThis.useHost) {
+              globalThis.lastRequest = request;
+              const reply = await native(host, request);
+              globalThis.routeDecision = reply[0];
+              if (globalThis.holdModel)
+                await new Promise(resolve => { globalThis.releaseModel = resolve; });
+              return reply;
+            }
             if (globalThis.holdModel)
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
@@ -860,14 +870,91 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris open the available book")
             assert page.title() == "B" and not worker.evaluate("learning")
             assert worker.evaluate("modelCalls === 4")
-            # The same addressed destination on an empty page has no rows to send.
-            page.set_content("<main></main>")
+            # Exercise Python routing with only HTTP simulated. RC7 stopped
+            # or invited teaching immediately on the two empty layouts.
+            calls = keys.with_name("offline.py.calls")
+            worker.evaluate("""() => {
+                globalThis.useHost = true;
+                globalThis.capture = chrome.tabs.captureVisibleTab;
+                globalThis.contains = chrome.permissions.contains;
+                globalThis.captures = 0;
+                chrome.permissions.contains = async () => true;
+                chrome.tabs.captureVisibleTab = async () => { captures++; throw Error("Unexpected capture"); };
+                globalThis.titles = [];
+                const set = chrome.action.setTitle;
+                chrome.action.setTitle = args => { titles.push(args.title); return set(args); };
+                return chrome.storage.local.set({screenshots:true});
+            }""")
+            page.set_content('<meta name="application-name" content="Library"><main></main>')
             phrase("Iris click the available book", "?")
-            assert "No visible controls or readable text" in worker.evaluate("chrome.action.getTitle({})")
+            assert "can’t locate" in worker.evaluate("chrome.action.getTitle({})")
+            assert len(calls.read_text().splitlines()) == 1
+            page.goto("https://museum.test/")
+            page.set_content('<article><input type=password value="fictional-secret"></article>')
             phrase("Iris open the available book", "?")
             popup("Show me how")
-            assert worker.evaluate("modelCalls === 4") and not db.exists()
+            requests = [json.loads(line) for line in calls.read_text().splitlines()]
+            assert requests == [
+                {"rows": {}, "application": "Library", "requests": ["click the available book"]},
+                {"rows": {}, "requests": ["open the available book"]},
+            ], requests
+            assert worker.evaluate("modelCalls === 6 && !titles.some(t=>t.includes('No visible'))")
+            assert worker.evaluate("captures === 0 && !lastRequest.image")
+            worker.evaluate("""() => {
+                chrome.tabs.captureVisibleTab = capture;
+                chrome.permissions.contains = contains;
+                return chrome.storage.local.remove("screenshots");
+            }""")
+            assert not db.exists()
             phrase("cancel")
+            phrase("click the available book", "?")
+            assert "No visible controls" in worker.evaluate("chrome.action.getTitle({})")
+            assert len(calls.read_text().splitlines()) == 2
+            assert worker.evaluate("!lastRequest.command && !lastRequest.application && !lastRequest.image")
+            page.set_content("""
+              <button disabled onclick="document.title+='X'">Loans</button>
+              <button aria-expanded="false" aria-controls="shelf" aria-description="Maps"
+                onclick="this.ariaExpanded=true;shelf.hidden=false;document.title+='P'">Library panel</button>
+              <aside id="shelf" hidden><button role="tab">Posters</button></aside>
+            """)
+            for words in ("Iris click loans", "Iris click my password", "Iris open maps"):
+                phrase(words, "?")
+            assert page.title() == "P" and worker.evaluate("modelCalls === 7")
+            popup("Show me how")
+            phrase("cancel")
+            assert not db.exists()
+
+            def resume(reason):
+                worker.evaluate("holdModel=false; releaseModel()")
+                badge("?")
+                title = worker.evaluate("chrome.action.getTitle({})")
+                assert reason in title, title
+                assert not worker.evaluate("learning") and not db.exists()
+
+            # Delay real Python decisions until the original page loses
+            # focus. Neither teaching nor local feedback may use stale state.
+            def pending_route(words, decision):
+                worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
+                feed((b"IRIS-FIXTURE " + words.encode()).ljust(1024, bytes(1)))
+                wait(lambda: worker.evaluate("!!releaseModel"), "pending routing decision")
+                assert worker.evaluate("routeDecision") == decision
+
+            page.set_content('<main tabindex="-1"></main>')
+            pending_route("open files", "teach")
+            ctx.pages[1].bring_to_front()
+            resume("Tab closed or switched")
+            page.bring_to_front()
+            pending_route("open files", "teach")
+            page.locator("main").focus()
+            resume("Focus changed")
+            pending_route("click files", "stop")
+            page.evaluate("history.pushState({}, '', '#changed')")
+            resume("Address changed")
+            pending_route("open files", "teach")
+            page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<div role="dialog">Options</div>')""")
+            resume("Active pane changed")
+            assert len(calls.read_text().splitlines()) == 2
+            worker.evaluate("useHost=false")
             layout(app="Upgrade")
             registration = keys.parents[1] / "NativeMessagingHosts/org.gilesknap.iris.navigation.json"
             missing = registration.rename(registration.with_suffix(".missing"))
@@ -880,13 +967,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
                 phrase(words, "AI")
                 wait(lambda: worker.evaluate("!!releaseModel"), "pending model response")
-
-            def resume(reason):
-                worker.evaluate("holdModel=false; releaseModel()")
-                badge("?")
-                title = worker.evaluate("chrome.action.getTitle({})")
-                assert reason in title, title
-                assert not worker.evaluate("learning") and not db.exists()
 
             pending_request()
             ctx.pages[1].bring_to_front()
@@ -4863,7 +4943,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         profile = Path(tmp) / "profile"
-        audio = hosts(profile, args.haiku, args.offline)
+        audio = hosts(profile, args.haiku or args.navigation, args.offline or args.navigation)
         try:
             for phase in (["teach", "restart"] if args.navigation else [None]):
                 ctx = pw.chromium.launch_persistent_context(
