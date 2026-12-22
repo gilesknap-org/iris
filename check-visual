@@ -181,6 +181,19 @@ def run(ctx):
         '<div role="treeitem" onclick="document.title=2">notes/map.md +4 -1</div>')""")
     case("choose map dot md", None, "", False, 0)
     case("select map.md", None, "", False, 0)
+    page.set_content("""<nav aria-label="Downloads">
+        <p><button onclick="document.title='X'">below-example.md</button></p>
+        <p><button onclick="document.title='A'">example.md</button></p>
+        <p><button onclick="document.title='B'">notes.txt</button></p>
+        <p><button onclick="document.title='C'">sample.py</button></p></nav>""")
+    case("click the file below example.md", "notes.txt", "B", False)
+    case("click the file above sample.py", "notes.txt", "B", False)
+    case("click the file above sample dot p y", "notes.txt", "B", False)
+    case("click the file above sample.py", "example.md", "", False)
+    case("click the file below examples.md", "notes.txt", "", False)
+    case("click below-example.md", None, "X", False, 0)
+    case("click sample.py", None, "C", False, 0)
+    case("click samples.py", None, "", False, 0)
     page.set_content("""<nav aria-label="Projects">
         <p>Working 12s</p>
         <button onclick="document.title='N'">Next.js, 3 threads</button>
@@ -256,6 +269,10 @@ def run(ctx):
     case("click the missing star", None)
     case("click the map document", "map.md", "1")
     worker.evaluate("globalThis.checkMask = false")
+    case("click the file below map.md", "maps.md", "2")
+    case("click the file below map.md", "map.md")
+    case("click the file below maps.md", None)
+    case("click the file below maps.md", "map.md")
     for verb in ["choose", "select", "open", "click"]:
         case(verb + " mast md", "maps.md")
     page.evaluate("""document.querySelector("nav").insertAdjacentHTML("beforeend",
