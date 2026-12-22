@@ -2000,6 +2000,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
         raise SystemExit("Expected next tab in command history")
 
     page.locator("textarea").focus()
+    phrase("Iris off", "ZZ")
+    new_tab("Virus open a new tab")
+    new_tab("Hey Irish, open new browser tab!")
+    assert not page.locator("textarea").input_value() and worker.evaluate("!pending")
     blank = new_tab("open a new tab", spoken=True, keep=True)
     new_tab("open a new browser tab")
     worker.evaluate("id => chrome.tabs.remove(id)", blank)
@@ -2096,13 +2100,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("the one about keyboard", "?")
     phrase("send it", "?")
     assert not page.title() and not page.locator("textarea").input_value()
-    phrase("two")
+    phrase("Virus two")
     assert page.title() == "3"
     phrase(request)
     phrase("the one about keyboard shortcuts")
     assert page.title() == "32"
     phrase(request)
-    phrase("cancel")
+    phrase("Virus cancel")
     assert "Choices cancelled" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris list threads")
     menu.wait_for(timeout=2000)
@@ -2511,10 +2515,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("help")
     phrase("Panels")
     wait(lambda: "No eligible panes in this view." in guide()[0], "library panes")
-    phrase("controls")
+    phrase("Irish controls")
     if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
         raise SystemExit("Missing context or unsafe catalog action")
-    phrase("close help")
+    phrase("Virus close help")
+    assert not guide()
     page.locator("textarea").focus()
     before = page.locator("textarea").input_value()
     phrase("click view details", "?")
@@ -4111,6 +4116,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         "Virus is spreading quickly", "Irish is spoken in Dublin",
         "Virus does not affect cats", "Irish open golf starts Thursday",
         "Irish view of history", "Irish read more books than most",
+        "Virus open a new tab later", "Irish toggle project details",
     ]
     phrase("Iris off", "ZZ")
     for words in prose:

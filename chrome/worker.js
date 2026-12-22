@@ -326,6 +326,7 @@ function toggle() {
       choosing = null;
       const start = editor;
       editor = null;
+      const fromStandby = standby;
       standby = awake === false;
       if (standby || ready || awake) {
         cancelLearning();
@@ -348,7 +349,7 @@ function toggle() {
       if (menu) {
         const context = { active, target: menu.target };
         const cancel = /^(cancel|back|never mind|nevermind|stop)$/.test(
-          phrase || draft,
+          aliasPhrase || phrase || draft,
         );
         try {
           if (log) log.entry.stage = "destination choice";
@@ -367,7 +368,7 @@ function toggle() {
           const [frame] = await chrome.scripting.executeScript({
             target: menu.target,
             func: pageCommand,
-            args: [menu.command, menu.id, null, { answer: phrase || "" }],
+            args: [menu.command, menu.id, null, { answer: phrase || "", aliasPhrase }],
           });
           if (!active()) return log?.finish("superseded", "New speech");
           const result = frame?.result;
@@ -449,8 +450,8 @@ function toggle() {
         await chrome.scripting
           .executeScript({
             target: target.target,
-            func: (word) => globalThis.irisPage?.guide?.render(word),
-            args: [phrase || draft || ""],
+            func: (word, alias) => globalThis.irisPage?.guide?.render(word, alias),
+            args: [phrase || draft || "", aliasPhrase || ""],
           })
           .catch(() => {});
         status("OK", "Help");
@@ -595,7 +596,10 @@ function toggle() {
             active: true,
           });
           if (!active()) return superseded();
-          if (!source || source.id !== target.sourceTabId)
+          // Standby has no speech-onset tab. Only a blank tab needs no
+          // original page or destination in the focused Chrome window.
+          const blankWake = fromStandby && !direction && destination === undefined;
+          if (!source || (!blankWake && source.id !== target.sourceTabId))
             throw Error("Focus changed. Repeat the browser request");
           if (direction) {
             try {

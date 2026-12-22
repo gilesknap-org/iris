@@ -2,7 +2,7 @@
 
 Iris Voice is a standalone Chrome extension. Click the toolbar icon to listen. Say “Iris stop” or “Iris off” for standby, then click or say “Hey Iris” to wake. Click while awake to release the microphone.
 
-Speech recognition can also hear “Iris” as “IRS”, “Virus”, “Hirus”, “Irish”, “Iris’s” or “Aris”. Each wakes Iris on its own or with “Hey” and works before commands such as “show links” and “help”. These alternatives wake on fixed commands only. While listening, Chrome also recognizes local controls such as “Virus wait”, “Virus press Escape” and hint codes. Use “Iris” or “IRS” for requests with a variable target or question, so speech such as “Irish open golf starts Thursday” stays local. Say “dictate Irish music is popular” to force literal text.
+Speech recognition can also hear “Iris” as “IRS”, “Virus”, “Hirus”, “Irish”, “Iris’s” or “Aris”. Each wakes Iris on its own or with “Hey” and works before commands such as “show links” and “help”. The new aliases wake on fixed commands such as “Virus open a new tab”. While listening, Chrome also recognizes local controls such as “Virus wait”, “Virus press Escape” and hint codes. In a destination list, say “Virus two” or “Virus cancel”. In Help, try “Irish controls” or “Virus close help”. Use “Iris” or “IRS” for requests with a variable target or question, so speech such as “Irish open golf starts Thursday” stays local. Say “dictate Irish music is popular” to force literal text.
 
 Say “Scroll up” or “Scroll down” to move part of a screen. Say “Scroll to start” or “Scroll to end” to jump within the same page or pane without changing the focused editor or its draft. “Go to the top”, “Jump to the very end of the page” and “Scroll all the way down” also work locally. Say the command on its own.
 

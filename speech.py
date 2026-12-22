@@ -67,6 +67,9 @@ FIXED_COMMANDS = {
 }
 
 
+BLANK_TAB = re.compile(r"(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: please)?")
+
+
 def route(transcript, awake):
     words = " ".join(re.findall(r"[\w']+", transcript.lower().replace("’", "'")))
     # Parakeet sometimes joins "Iris off" into one word. Only allow this
@@ -110,7 +113,10 @@ def route(transcript, awake):
         )
     elif words in ("wait", "hold on", "cancel", "cancel all", "send it", "cancel send"):
         emit(draft=words, transcript=transcript)
-    elif wake and wake[1] not in ("iris", "irs") and command not in FIXED_COMMANDS:
+    elif (
+        wake and wake[1] not in ("iris", "irs")
+        and command not in FIXED_COMMANDS and not BLANK_TAB.fullmatch(command)
+    ):
         if not awake:
             emit(awake=False)
             return False
