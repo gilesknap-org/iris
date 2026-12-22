@@ -450,7 +450,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   const collection = scope && norm(scope)
     .replace(/ and let me choose a number(?: to select one of them)?$/, "")
     .replace(/ (?:in|on|from) (?:the )?(?:left |right )?(?:hand )?(?:pane|panel|sidebar)$/, "");
-  const navigationAction = /^(open|view|show|go to|toggle|details|more info)\b/i;
+  const rowAction = /^(?:(?:open|view|show|read|go to|toggle)(?: (?:details|more|more info|item|record))?|details|more info)$/i;
   const groupSizes = new Map();
   const members = new Set();
   const items = [];
@@ -624,7 +624,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
             "summary,[role=tab],[role=treeitem],[aria-expanded],[aria-controls],[aria-current]",
           ) ||
           !!closest(el, "nav,[role=navigation],[role=tablist]") ||
-          navigationAction.test(title);
+          /^(open|view|show|go to|toggle|details|more info)\b/i.test(title);
       const checkDescription = link
         ? paneControl
         : groupedDestination ||
@@ -775,7 +775,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // share a section. A named destination needn't track a separate status.
   for (const item of entries) {
     const words = context.get(item.group);
-    if (words && item.row.navigable && navigationAction.test(item.title))
+    if (words && item.row.navigable && rowAction.test(item.title))
       item.rowText = JSON.stringify(words.filter((word) =>
         word !== item.heading && !/^\d+(?:\.\d+)?\s*(?:ms|s|sec|mins?)$/i.test(word)));
   }

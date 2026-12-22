@@ -2386,6 +2386,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
     recent = f"<nav><section><h2>Recent</h2>{named}"
     peer = '<button id="peer">Planning notes</button>'
     updates.extend([
+        (recent.replace("Build orchestration", "Open Build orchestration") +
+         '<span id="statusText">Working</span></section></nav>', "statusText.textContent='Ready'"),
         (recent + "</section></nav>",
          f"document.querySelector('section').insertAdjacentHTML('beforeend', '{peer}')"),
         (recent + peer + "</section></nav>", "peer.remove()"),
