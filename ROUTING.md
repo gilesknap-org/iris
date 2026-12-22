@@ -155,7 +155,7 @@ Only ordinary navigation misses use the earlier Python fallback decision.
 Chrome continues to own live observations, identity and focus checks,
 draft mechanics, execution, verification and feedback.
 
-### Phase 2 seeded wording
+### Shared wording and confirmed demonstrations
 
 After shortcuts, explicitly addressed speech can try an exact local alias
 before its ordinary page or question path. For example, “Iris display files”
@@ -165,12 +165,19 @@ built-ins and unrelated speech need no extra host request.
 
 [synonyms.py](synonyms.py) limits candidates to fixed tab and scroll wording
 and short destinations with the same arguments. The navigation host reads
-pre-seeded aliases from `~/.local/share/iris/vocabulary.db`, verifies the
+aliases from `~/.local/share/iris/vocabulary.db`, verifies the
 binding and checks the current implementation again. Built-ins use the
 Python navigation plan. Demonstrations require a matching origin and
 application and use Chrome’s document-bound replay checks. Conflicts stop
-locally. A miss keeps the original dispatch decision. This path neither
-generates wording nor writes aliases.
+locally. A miss keeps the original dispatch decision. Replay never generates wording.
+
+After a new demonstration is confirmed and saved, Chrome can request
+wording once in a separate navigation host. Only a generic template such
+as `open <destination>` goes to Haiku. Python restores the destination
+and checks each suggestion against the vocabulary. “Display”, “view”,
+“go to” and “take me to” use the addressed lookup above. The restart
+fixture generates “display files” and “display forecast” this way. Fixed
+tab and scroll aliases still require seeding.
 
 Run `python3 -B -m unittest` and `./check --navigation` for direction,
 scope, conflict, restart and model-call checks on disposable data.

@@ -14,6 +14,7 @@ BUILTINS = {
     "next tab": "tab.next", "previous tab": "tab.previous",
     "scroll up": "scroll.up", "scroll down": "scroll.down",
 }
+NAVIGATION_VERBS = ("open ", "show ", "switch to ")
 
 SCHEMA = """
 CREATE TABLE routes (
@@ -52,6 +53,18 @@ def build():
     temp.replace(vocabulary.PACK)
 
 
+def learn_wording(origin, application, command):
+    phrases = synonyms.suggest(command)
+    if not phrases:
+        return
+    store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), BUILTINS)
+    for phrase in phrases:
+        try:
+            store.learn(phrase, command, origin=origin, application=application)
+        except vocabulary.Conflict:
+            continue
+
+
 def request(msg):
     key = msg["origin"], msg["application"], msg["command"]
     if "save" in msg:
@@ -84,6 +97,10 @@ def request(msg):
         if plan.get("lookupIntent") != match.intent:
             return {"conflict": True}
     if match.steps is None:
+        return {}
+    if msg.get("learn"):
+        if match.command == msg["command"] and match.command.startswith(NAVIGATION_VERBS):
+            learn_wording(*key)
         return {}
     result = {"intent": match.intent, "steps": match.steps}
     if match.command != msg["command"]:

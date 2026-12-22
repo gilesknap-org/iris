@@ -158,7 +158,26 @@ haiku.native()
     # Exercise upgrade registration without changing the installed checkout.
     cache = profile / ".cache/iris"
     (cache / "speech/bin").mkdir(parents=True)
-    (cache / "speech/bin/python").symlink_to("/usr/bin/python3")
+    # Always intercept the navigation host's independent wording call, even
+    # when the page model is enabled or the developer has real credentials.
+    python = cache / "speech/bin/python"
+    python.write_text("""#!/usr/bin/python3
+import runpy, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+import haiku
+
+def suggest(rows, requests, *, prompt, report):
+    with (Path.home() / "wording").open("a") as log:
+        print(*requests, file=log)
+    assert rows is None and not report
+    assert "display <destination>" in prompt
+    return [["show <destination>", "display <destination>", "open something else"]]
+
+haiku.interpret = suggest
+runpy.run_path(sys.argv[1], run_name="__main__")
+""")
+    python.chmod(0o700)
     (cache / "models").mkdir()
     (cache / "models/tokens.txt").touch()
     subprocess.run([ROOT / "install"], env=dict(os.environ, HOME=str(profile)), check=True)
@@ -664,6 +683,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
 
     if navigation:
         db = keys.parents[1] / ".local/share/iris/navigation.db"
+        wording = keys.parents[1] / "wording"
+        aliases = db.with_name("vocabulary.db")
         worker.evaluate("toggle()")
         feed(bytes(4096))
         badge("ON")
@@ -798,9 +819,17 @@ def run(ctx, audio, haiku, keys, navigation=None):
         worker.evaluate("""() => {
           globalThis.modelCalls = 0;
           globalThis.phraseLookups = 0;
+          globalThis.wordingCalls = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
             if (request.lookupPhrase) phraseLookups++;
+            if (host.endsWith(".navigation") && request.learn) {
+              wordingCalls++;
+              if (globalThis.holdWording)
+                await new Promise(resolve => { globalThis.releaseWording = resolve; });
+              globalThis.wordingResult = native(host, request);
+              return wordingResult;
+            }
             if (!host.endsWith(".haiku")) return native(host, request);
             modelCalls++;
             if (request.question) return ["answer", "", "Ordinary question"];
@@ -1190,10 +1219,33 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.locator("textarea").focus()
             phrase("finish:yes")
             assert page.locator("textarea").input_value() == "Unsent draft" and not db.exists()
+            assert worker.evaluate("wordingCalls === 0")
+            assert not wording.exists() and not aliases.exists()
+            layout(app="Save failure")
+            demonstrate()
+            missing = registration.rename(registration.with_suffix(".missing"))
+            phrase("yes", "?")
+            assert "Could not save" in worker.evaluate("chrome.action.getTitle({})")
+            missing.rename(registration)
+            assert worker.evaluate("wordingCalls === 0")
+            assert not db.exists() and not wording.exists() and not aliases.exists()
             layout()
             demonstrate()
+            worker.evaluate("globalThis.holdWording = true")
             phrase("yes")
-            wait(lambda: saved(1), "personal route")
+            wait(lambda: worker.evaluate("!!globalThis.releaseWording"), "background wording")
+            assert saved(1) and "Remembered" in worker.evaluate("chrome.action.getTitle({})")
+            assert not aliases.exists()
+            worker.evaluate("holdWording = false; releaseWording()")
+
+            def learned(count):
+                wait(lambda: worker.evaluate("wordingCalls") == count, "wording request")
+                worker.evaluate("wordingResult")
+                with sqlite3.connect(aliases) as conn:
+                    return dict(conn.execute("select phrase, command from aliases"))
+
+            assert learned(1) == {"show files": "open files", "display files": "open files"}
+            assert wording.read_text().splitlines() == ["open <destination>"]
             weather()
             phrase("open forecast", "?")
             popup("Show me how")
@@ -1202,11 +1254,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             answer_click("Yes")
             wait(lambda: saved(2), "second route")
+            generated = learned(2)
+            assert generated["show forecast"] == generated["display forecast"] == "open forecast"
             # A stale shipped route can be taught over while still installed.
             layout(app="T3 Code", label="Show tools drawer")
             demonstrate(mouse=True)
             phrase("yes")
             wait(lambda: saved(3), "personal override")
+            assert worker.evaluate("wordingCalls === 2")
+            assert wording.read_text().splitlines() == ["open <destination>"] * 2
 
             layout(app="Done")
             uncertain()
@@ -1217,6 +1273,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             phrase("yes")
             wait(lambda: saved(4), "unverified destination")
+            wait(lambda: worker.evaluate("wordingCalls === 3"), "wording before outage")
             worker.evaluate('outage="API rate limit reached. Try again shortly."')
             for count, event in enumerate(["mousedown", "pointerdown"], 5):
                 layout(app=event)
@@ -1225,6 +1282,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert page.title() == "PMF"
                 phrase("yes")
                 wait(lambda: saved(count), event)
+                wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "saved offline")
+                assert worker.evaluate("wordingCalls === 3")
             worker.evaluate('outage=""')
             layout("occupied", app="")
             rename_chooser()
@@ -1303,8 +1362,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
 import navigation, vocabulary
 scope = dict(origin="https://weather.test", application="Observatory")
 store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
-store.learn("display files", "open files", origin="http://127.0.0.1:3773", application="T3 Code")
-store.learn("display forecast", "open forecast", **scope)
 store.learn("scroll the page down", "scroll down", **scope)
 store.learn("tab forward", "next tab", **scope)
 store.learn("tab back", "previous tab", **scope)
@@ -1314,6 +1371,21 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
                         save=[["tab", "tab", "archive"]]))
 """], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
         else:
+            before = wording.read_text()
+            # Studio taught two different paths to Files. Shared wording
+            # must stop there, but can replay a unique local implementation.
+            layout()
+            phrase("Iris show files", "?")
+            assert "Conflicting navigation" in worker.evaluate("chrome.action.getTitle({})")
+            assert not page.title()
+            keyboard_menu("mousedown")
+            phrase("Iris show files")
+            assert page.title() == "PMF"
+            weather()
+            phrase("Iris show forecast")
+            assert page.title() == "DT" and worker.evaluate("modelCalls === 0")
+            assert worker.evaluate("wordingCalls === 0")
+            assert wording.read_text() == before
             weather()
             page.evaluate("document.body.appendChild(document.createElement('textarea')).focus()")
             field = page.locator("textarea")
@@ -1553,6 +1625,8 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
         worker.evaluate("toggle()")
         badge("")
+        if navigation == "restart":
+            assert worker.evaluate("wordingCalls === 0") and wording.read_text() == before
         print("Navigation passed", navigation)
         return
 

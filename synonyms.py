@@ -10,7 +10,7 @@ import re
 import haiku
 
 
-_PROMPT = """Suggest three short equivalent spoken commands for the single request.
+_PROMPT = """Suggest up to three short equivalent spoken commands for the single request.
 Keep the exact action, direction and object. Copy <destination> literally if
 present. Do not add steps, permissions or conditions. Return one JSON array
 containing one array of three strings. Use empty strings for missing ideas."""
