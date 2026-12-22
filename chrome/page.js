@@ -376,7 +376,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
   const request = (selectedChoice?.command || command).replace(
     /^(?:(?:can|could|would|will) you )?(?:please )?/, "",
   );
-  const unsupportedClose = closesPane(request) || /^(?:dismiss |turn .+ off$)/.test(request);
+  const unsupportedClose = closesPane(request) ||
+    /^(?:dismiss |minimi[sz]e |shut |turn .+ off$|put .+ away$)/.test(request);
   const stateRequest = /^(toggle|turn on|turn off) /.test(request);
   // A recorded label is already normalized. Its leading article may be
   // part of the name, even though spoken requests allow an optional one.
@@ -2166,8 +2167,15 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     // Recheck the action on the live control, including numbered choices.
     const action = documentTarget(el) ? "" : norm(row.label);
     const on = controlState(el, row);
-    if (wantsOpen && closesPane(action) && on !== false)
-      return { text: "That pane is already open" };
+    // An unpressed “Hide” button does not mean the pane is collapsed.
+    // Only a disclosure reports the pane's state independently of its label.
+    if (closesPane(action)) {
+      const disclosure = el.matches('details > summary,[aria-expanded="true"],[aria-expanded="false"]');
+      if (wantsOpen && !(disclosure && on === false))
+        return { text: "That pane is already open" };
+      if (!disclosure && /^turn (on|off) /.test(request))
+        return notice("Current state unknown. Check the control first.", true);
+    }
     const toggleLabel = /^toggle( |$)/.test(action);
     if (stateRequest && (!paneControl ||
         (on === undefined && !toggleLabel &&

@@ -119,10 +119,33 @@ class Conversation(unittest.TestCase):
         self.assertIn(["group", "button", "dark mode spec"], steps)
         self.assertFalse(any(step[-1] == "dark mode" for step in steps))
 
+    def test_unpressed_hide_is_not_a_collapsed_pane(self):
+        page = self.start("""
+            <button aria-pressed="false" aria-controls="side"
+                onclick="document.title+='X';side.hidden=!side.hidden;this.ariaPressed=side.hidden">
+              Hide sidebar
+            </button>
+            <aside id="side" aria-label="Sidebar">Visible content</aside>""")
+        for words in ("open sidebar", "show sidebar", "bring up the sidebar"):
+            result = page.evaluate("""words => {
+              if (!words.startsWith("bring")) return pageCommand(words, "probe");
+              const first = pageCommand(words, "probe", null, null, false, null, null, "context");
+              const key = Object.keys(first.rows).find(k => first.rows[k].label === "Hide sidebar");
+              return pageCommand(words, "probe", ["open", key, ""]);
+            }""", words)
+            self.assertEqual(page.title(), "", words)
+            self.assertTrue(page.locator("aside").is_visible())
+            self.assertIn("already open", result["text"])
+        for words in ("turn on sidebar", "turn off sidebar"):
+            result = page.evaluate('words => pageCommand(words, "probe")', words)
+            self.assertIn("unknown", result["error"])
+            self.assertEqual(page.title(), "")
+
     def test_contextual_close_never_opens_a_sidebar(self):
         for expanded in ("false", "true"):
             page = self.start(f"""<button aria-expanded="{expanded}" onclick="document.title+='X'">Sidebar</button>""")
-            for words in ("turn the sidebar off", "dismiss the sidebar"):
+            for words in ("turn the sidebar off", "dismiss the sidebar", "minimize the sidebar",
+                          "minimise the sidebar", "shut the sidebar", "put the sidebar away"):
                 result = page.evaluate("""words => {
                   const first = pageCommand(words, "probe", null, null, false, null, null, "context");
                   const key = Object.keys(first.rows).find(k => first.rows[k].label === "Sidebar");
