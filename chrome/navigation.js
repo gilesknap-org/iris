@@ -26,7 +26,8 @@ async function navigation(id, scope, route) {
         !el.closest("[inert],[hidden],[aria-hidden=true]") &&
         el.getClientRects().length,
     );
-  const scan = (verifyingDestination = false) => {
+  const scan = () => {
+    // Distinguish a changed document from pageCommand's temporary veto (undefined).
     if (!valid()) return null;
     const items = pageCommand("open " + intent, "route", null, null, false, route.steps);
     // Only reuse the previous route's unique open pane for controls in
@@ -40,9 +41,7 @@ async function navigation(id, scope, route) {
           if (pane.region?.contains(item.el)) item.opener = route.opener;
       }
     }
-    // A redraw can temporarily disable the destination and veto a scan.
-    // Only the final, read-only wait can treat that as no evidence yet.
-    return verifyingDestination ? items ?? [] : items;
+    return items;
   };
   const destination = ({ step: [kind, , name] }) =>
     !["pane", "chooser"].includes(kind) && name === intent;
@@ -180,14 +179,18 @@ async function navigation(id, scope, route) {
               ? "I couldn’t verify that " + intent + " opened. Check the view."
               : "I couldn’t verify the next step. Check the pane before trying again.",
         };
+        // A redraw can interrupt replay or temporarily veto a scan. From
+        // then on only observe arrival, even if more steps become available.
+        let readOnly = false;
         for (let attempt = 0; attempt < 16; attempt++) {
           await wait();
-          const after = scan(last === steps.length - 1);
-          if (!after || abort.signal.aborted) return unverified;
-          if (arrived(after)) return success("Opened " + intent);
-          if (after.some((candidate) => index(candidate) > last)) break;
+          const after = scan();
+          if (after === null) return unverified;
+          if (after && arrived(after)) return success("Opened " + intent);
+          if (!after || abort.signal.aborted) readOnly = true;
+          if (!readOnly && after.some((candidate) => index(candidate) > last)) break;
           if (attempt === 15) {
-            if (last < steps.length - 1) {
+            if (!readOnly && last < steps.length - 1) {
               state.failedNavigation = { key, index: last };
               if (!route.correction) unverified.error += " Repeat the request to describe or click the intended control.";
             }

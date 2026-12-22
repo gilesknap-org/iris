@@ -1895,6 +1895,53 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.locator("meta").first.evaluate("el=>el.remove()")
             phrase("open files")
             assert page.title() == "PMF" and not db.exists()
+            # Switch twice in the same document with focus outside and inside
+            # the composer. The menu offers whichever view is currently closed.
+            layout("open", app="")
+            phrase("Iris dictate here")
+            page.evaluate("""() => {
+                const view = strip.lastElementChild;
+                view.textContent = "Linked Items";
+                strip.firstElementChild.ariaLabel = "Close Linked Items";
+                files.onclick = () => {
+                    [view.textContent, files.textContent] = [files.textContent, view.textContent];
+                    strip.firstElementChild.ariaLabel = "Close " + view.textContent;
+                    showView();
+                    view.dispatchEvent(new Event("input", {bubbles: true}));
+                };
+                document.activeElement.blur();
+            }""")
+            for mode in ("preferred", "editable"):
+                if mode == "editable":
+                    page.locator("textarea").focus()
+                assert worker.evaluate("captureEditor()")["mode"] == mode
+                before = page.title()
+                phrase("open linked items")
+                assert page.title() == before
+                phrase("open files")
+                assert page.title() == before + "MF"
+                assert worker.evaluate("captureEditor()")["mode"] == mode
+                phrase("open linked items")
+                assert page.title() == before + "MFMF"
+                assert page.locator("#strip button").last.inner_text() == "Linked Items"
+
+            # A blocked chooser refuses before acting. A disabled destination
+            # after selection leaves a visible change that Iris cannot verify.
+            page.evaluate("pick.disabled = true")
+            before = page.title()
+            phrase("open files", "?")
+            assert "Navigation changed" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == before
+            page.evaluate("""() => {
+                pick.disabled = false;
+                files.addEventListener("click", () => strip.lastElementChild.disabled = true);
+            }""")
+            phrase("open files", "?")
+            assert "couldn’t verify that files opened" in worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == before + "MF"
+            assert page.locator("#strip button").last.inner_text() == "Files"
+            assert page.locator("textarea").input_value() == "Unsent draft"
+            phrase("Iris clear dictation target")
             weather("Observatory")
             phrase("open forecast")
             assert page.title() == "DT" and not db.exists()
@@ -2719,12 +2766,37 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
                 page.evaluate("""() => {
                     files.addEventListener("click", () => {
                         const view = strip.lastElementChild;
+                        view.dispatchEvent(new Event("input", {bubbles: true}));
                         view.disabled = true;
                         setTimeout(() => view.disabled = false, 250);
                     });
                 }""")
                 phrase(command)
                 assert page.title() == expected
+            # Reopening a pane can restore the destination during redraw.
+            # Neither its chooser nor the already active view should be clicked.
+            layout()
+            page.evaluate("""() => {
+                strip.hidden = false;
+                const view = strip.lastElementChild;
+                view.disabled = true;
+                toggle.addEventListener("click", () => setTimeout(() => view.disabled = false, 250));
+            }""")
+            phrase("open files")
+            assert page.title() == "P"
+            for selected in (True, False):
+                weather()
+                page.evaluate("""selected => {
+                    const tab = tools.firstElementChild;
+                    tab.ariaSelected = selected;
+                    document.querySelector("button").addEventListener("click", () => {
+                        tools.dispatchEvent(new Event("input", {bubbles: true}));
+                        tab.disabled = true;
+                        setTimeout(() => tab.disabled = false, 250);
+                    });
+                }""", selected)
+                phrase("open forecast", "OK" if selected else "?")
+                assert page.title() == "D"
             weather()
             page.evaluate("""() => {
                 const tab = tools.firstElementChild;
