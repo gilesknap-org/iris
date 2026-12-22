@@ -94,7 +94,8 @@ base branch and test suite. The letters below stand for full commit SHAs.
    issue, or a break in commonly used behaviour.
 
    If findings still block after round three, reassess before patching
-   again. Prefer a simpler design or removing checks this branch added.
+   again. Prefer a simpler design or removing safeguards this branch added
+   (never its tests).
    Never drop anything the issue asks for without the owner’s approval. If
    you think scope should be cut, ask in the lead thread and carry on with
    the full scope without waiting for the answer.
@@ -112,15 +113,16 @@ base branch and test suite. The letters below stand for full commit SHAs.
    decision pending until Giles explicitly answers. Never time out, assume
    a default, extend automatically or hand off as complete.
 
-   Otherwise message orchestration only when the PR is ready, or when you
-   are blocked or need a decision. Do not send progress updates.
+   Throughout the cycle, message orchestration only when the PR is ready to
+   hand over, or when you are blocked or need a decision. Do not send
+   progress updates.
 
 5. Confirm checks passed on reviewed C and the branch still points there.
    Never publish a secret even in an intermediate commit. Clean the
    outgoing history and repeat review if needed. For publication, send the original
    writer a narrow instruction via `t3_thread_send`. Include the exact
    branch, C, base `main`, title and body covering purpose, “Closes #42”,
-   checks, review fixes, gaps and limits. Require the writer to repeat
+   checks, review fixes, gaps, limits and “Not handled”. Require the writer to repeat
    step 3’s checkout checks and stop on any mismatch. If T3 itself has
    GitHub write access, call `pull_request_create` in that writer thread
    with title, body and base. It pushes the calling thread’s branch and
