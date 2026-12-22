@@ -4290,6 +4290,25 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase("the first one")
         assert page.title() == "AA", title
 
+    # A tab names its document even when it identifies a tabpanel.
+    page.set_content("""
+      <div role="tablist">
+        <button role="tab" aria-controls="fix" onclick="document.title+='F'">Fix left rail</button>
+        <button role="tab" aria-controls="steps" onclick="document.title+='N'">Next steps</button>
+      </div>
+      <div role="tabpanel" id="fix" hidden></div>
+      <div role="tabpanel" id="steps" hidden></div>
+    """)
+    titles = ["Fix left rail", "Next steps"]
+    for request, title, choice in [
+        ("open the tab on the right", titles[0], "the first one"),
+        ("open the previous document", titles[1], "the second one"),
+    ]:
+        assert panel_request(request, ["open", title]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", *titles]).get("numbered")
+        phrase(choice)
+    assert page.title() == "FFNN"
+
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
     page.set_content("""
@@ -4734,6 +4753,44 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             assert "Focus changed" in result["error"] and page.locator("textarea").input_value() == "Draft"
             return
         assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    # A clock outside the controls changes the snapshot while the target stays put.
+    clock = '<p id="clock">10:01</p>'
+    advance = "document.getElementById('clock').textContent='10:02'"
+    for attrs, panes in [
+        ('role="tab"', ''),
+        ('aria-controls="shelf"', '<section id="shelf" aria-label="Library">Books</section>'),
+    ]:
+        page.set_content(clock + f"""
+          <button {attrs} onclick="document.title+='X'">Files</button>
+          <button {attrs} onclick="document.title+='F'">Folders</button>
+        """ + panes)
+        assert panel_request("open my documents", ["clarify", "Files", "Folders"]).get("numbered")
+        page.evaluate(advance)
+        phrase("the second one")
+        assert page.title() == "F", attrs
+
+    # A numbered view choice still needs the original snapshot.
+    page.set_content(clock + """
+      <aside aria-label="Library panel">
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='X'">Files</button>
+          <button onclick="document.title+='X'">Folders</button>
+        </div>
+      </aside>
+    """)
+    assert panel_request("open my documents", ["clarify", "Files", "Folders"]).get("numbered")
+    page.evaluate(advance)
+    phrase("the second one", "?")
+    assert not page.title()
+
+    for command, button in [
+        ("open wind", '<button role="tab" id="dest" onclick="document.title+=1">Wind map</button>'),
+        ("open folders", '<button aria-controls="map" id="dest" onclick="document.title+=1">Folders map</button>'
+                         '<section id="map" aria-label="Library">Books</section>'),
+    ]:
+        live_request(clock + button, command, advance, "1", proposal=0)
+        live_request(clock + button, command, "dest.replaceWith(dest.cloneNode(true))", "", proposal=0)
 
     row = """<nav><ul><li><span id="nameTag">Harbour</span><span id="age">12s</span>
         <button onclick="document.title+=1">Open</button></li></ul></nav>"""

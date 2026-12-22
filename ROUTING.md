@@ -148,7 +148,9 @@ menu can establish a destination for an opening request. This evidence
 does not authorize arbitrary switches or teaching a route. A direction
 in an ordinary title can describe its subject. Chrome compares directions
 across the name of a pane control or explicit toggle button, including
-when a control identifies its pane through `aria-controls`. Otherwise it compares
+when a control identifies its pane through `aria-controls`. A tab can
+identify its content this way without making its title directional.
+For ordinary titles Chrome compares
 standalone directions and matching units such as “next month” and
 “previous month”. An expandable item can still have an ordinary title.
 A toolbar name alone cannot distinguish a view selector from a setting.
@@ -157,8 +159,14 @@ theme button still needs an explicit name even when it controls another
 element. A pressed button that controls a region may change a setting.
 A semantic choice needs separate evidence such as a tab role, a paired
 close button or explicit disclosure state. Exact names still work.
-Iris checks directions without interpreting negation. Mixed directions across turns or in a
-single reply such as “right, not left” can block both choices.
+Iris checks directions without interpreting negation. Mixed directions
+across turns or in a single reply such as “right, not left” can block
+both choices.
+
+An unrelated clock update can leave an ordinary tab or button eligible.
+Chrome still checks the original element, destination and context, plus
+the displayed choice for numbered replies. Pane toggles and views that
+depend on the extra view evidence keep the stricter regional checks.
 
 Some commands retain stricter matching. Changing a theme preference
 requires its name because it changes a setting. A plain filename identifies

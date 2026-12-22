@@ -622,13 +622,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       const toolbar = closest(el, "[role=toolbar]");
       const viewToolbar = toolbar && /\b(panels|panes|views)\b/i.test(label(toolbar));
       const themeLabel = /\b(dark|light) (mode|theme)\b/.test(effect);
-      // A pressed setting can affect a whole region without selecting it.
-      // Require independent view or disclosure evidence for that case.
+      // Ordinary tabs and aria-controls buttons already qualify below.
+      // Marking them as pane toggles would require an unchanged region
+      // even when a separate clock ticks. Pressed settings need independent
+      // evidence of a view or disclosure, beyond aria-controls alone.
       const semanticView =
-        id !== "route" &&
-        (namedView || role === "tab" ||
-          (isPanel(destination) && (!toggle || row.expanded !== undefined))) &&
-        !themeLabel;
+        id !== "route" && !themeLabel &&
+        (namedView || (toggle && (role === "tab" ||
+          (isPanel(destination) && row.expanded !== undefined))));
       const panelButton =
         wantsOpen &&
         (semanticView || panelMatch(namedView ? row.label : title)) &&
@@ -2437,8 +2438,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     const paneLabel = paneControl && panel.test(panelName(name)) &&
       (visibility || row.expanded !== undefined);
     const toggleButton = el.matches("button,[role=button]") && /^toggle /.test(name);
-    const paneWords = isPanel(controlled(el)) || paneLabel || toggleButton
-      ? name.split(" ") : [];
+    // A tab's relationship to its content says nothing about the title.
+    const controlsPane = !el.matches("[role=tab]") && isPanel(controlled(el));
+    const paneWords = controlsPane || paneLabel || toggleButton ? name.split(" ") : [];
     const subject = name.replace(
       /^(go to|go|move|scroll|jump|toggle|show|open|hide|expand|collapse) (?:the )?/, "",
     );
