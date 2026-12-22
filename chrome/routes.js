@@ -100,13 +100,12 @@ async function lookupNavigation(command, intent, context, id) {
   const route = await chrome.runtime
     .sendNativeMessage(navigationHost, intent ? scope : { ...scope, lookupPhrase: true, checkPhrase: context.checkPhrase })
     .catch(() => null);
-  if (!intent && !route) return;
   if (route?.conflict)
     throw Error("Conflicting navigation commands. Try a different phrase.");
   // Share the failed-step guard across equivalent wording in this document.
   if (route?.command) scope.command = route.command;
   if (route) return { id, scope, target, intent, route, newCommand: !route.steps };
-  context.navigationUnavailable = true;
+  if (intent) context.navigationUnavailable = true;
 }
 
 async function runNavigation(session, context, active) {
