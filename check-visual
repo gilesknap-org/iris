@@ -16,6 +16,7 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 import haiku
+from routing import navigation_plan
 
 
 def host_request():
@@ -191,14 +192,15 @@ def run(ctx):
 
     def case(command, proposal, expected="", image=True, count=1):
         page.evaluate("document.title = ''")
+        route = navigation_plan(command, local_on_learned_miss=False)
         start = time.monotonic()
-        result = worker.evaluate("""async ([command, answer]) => {
+        result = worker.evaluate("""async ([command, route, answer]) => {
             globalThis.proposal = answer;
             calls = 0;
             visual = false;
-            const message = await navigate(command, null, () => true).catch(e => e.message);
+            const message = await navigate(command, route, null, () => true).catch(e => e.message);
             return [message, calls, visual];
-        }""", [command, proposal])
+        }""", [command, route, proposal])
         elapsed = (time.monotonic() - start) * 1000
         if command.startswith("list "):
             assert "1. North\n2. South" in result[0], result
