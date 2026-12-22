@@ -484,7 +484,8 @@ function toggle() {
       if (
         aliasPhrase &&
         (parseKey(aliasPhrase) ||
-          hintLetters(aliasPhrase) ||
+          ((target.mode === "hints" || aliasPhrase.startsWith("click ")) &&
+            hintLetters(aliasPhrase)) ||
           historyDirection.test(aliasPhrase) ||
           localReply.test(aliasPhrase))
       ) {

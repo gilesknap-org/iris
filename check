@@ -1435,7 +1435,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         ("delta lima", "textarea:not([readonly])"),
     ]:
         phrase("Iris showlinks" if code == "delta sierra" else "Iris show links")
-        phrase(code if code == "delta sierra" else "Virus click " + code)
+        phrase(("Irish " if code == "delta sierra" else "Virus click ") + code)
         if not page.locator(selector).evaluate("el => el === document.activeElement"):
             raise SystemExit("Wrong editor hint target")
     assert worker.evaluate("restoreHints(); hintCalls") == 0
@@ -4773,6 +4773,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.locator("textarea").evaluate('el => { el.value = ""; el.focus() }')
     prose = [
         "Irish music is popular", "Virus protection is important",
+        "Irish golf hotel", "Virus delta foxtrot",
         "Virus is spreading quickly", "Irish is spoken in Dublin",
         "Virus does not affect cats", "Irish open golf starts Thursday",
         "Irish view of history", "Irish read more books than most",
