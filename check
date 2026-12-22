@@ -142,9 +142,11 @@ class Fixture:
             self.reply = (["open", matches[0], ""] if len(matches) == 1
                           else ["clarify", ",".join(matches), "Which thread?"])
         elif isinstance(command, dict):
-            self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
+            self.reply = (["open", ids[1], ""] if command["destination"] in ("the second", "left", "right", "right not left")
                           else ["clarify", "", "Which other one?"])
-        elif command == "toggle sidebar":
+        elif command in ("toggle right pain", "toggle my auxiliary workspace", "open the weather instruments"):
+            self.reply = ["open", ids[-1], ""]
+        elif command in ("toggle sidebar", "toggle my workspace"):
             self.reply = ["clarify", "", "Which sidebar?"]
         elif command in ("click the special item", "open the special item"):
             self.reply = ["clarify", "", "Which item?"]
@@ -950,7 +952,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
-            if (/^(?:could you (?:open|toggle|turn off|turn on)|hide|collapse) the ((left )?sidebar|filters)$/.test(request.command)) {
+            if (/^(?:bring up|could you (?:open|toggle|turn off|turn on)|hide|collapse) the ((left )?sidebar|filters)$/.test(request.command)) {
               globalThis.panelRequest = request.command;
               return ["open", ids[0], ""];
             }
@@ -1313,6 +1315,31 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris toggle sidebar", "?")
             assert "toggle left sidebar" in worker.evaluate("chrome.action.getTitle({})")
             assert worker.evaluate("!dialogue && modelCalls === 1") and not page.title()
+
+            # The model proposes the same right control after each answer.
+            for side, expected in [("left", "?"), ("right not left", "?"), ("right", "OK")]:
+                phrase("Iris toggle my workspace", "?")
+                assert worker.evaluate("dialogue?.followup")
+                phrase("Iris I mean " + side, expected)
+                assert page.title() == ("R" if side == "right" else "")
+
+            for layout, request, exact in [
+                ('<button aria-pressed="false" onclick="document.title+=\'R\'">Toggle right panel</button>',
+                 "toggle right pain", "toggle right panel"),
+                ('<nav><button aria-expanded="false" onclick="document.title+=\'R\'">Toggle tools drawer</button></nav>',
+                 "toggle my auxiliary workspace", "toggle tools drawer"),
+                ('<header><button aria-pressed="false" onclick="document.title+=\'R\'">Toggle tools drawer</button></header>',
+                 "open the weather instruments", "open tools drawer"),
+            ]:
+                page.set_content("<textarea>fictional draft</textarea>" + layout)
+                page.locator("textarea").focus()
+                before = worker.evaluate("modelCalls")
+                phrase("Iris " + exact)
+                assert page.title() == "R" and worker.evaluate("modelCalls") == before
+                phrase("Iris " + request)
+                assert page.title() == "RR" and worker.evaluate("modelCalls") == before + 1
+                assert page.evaluate("document.activeElement.value") == "fictional draft"
+                assert "fictional draft" not in calls.read_text() and not db.exists()
 
             page.goto("https://catalog.test/")
             worker.evaluate("globalThis.holdModel=true; globalThis.releaseModel=null")
@@ -2119,6 +2146,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                         ("hide", "?", ""), ("collapse", "?", ""),
                         ("could you turn off", "OK", "S" if state == "true" else ""),
                         ("could you toggle", "OK", "S"),
+                        ("bring up", "OK", "S" if state == "false" else ""),
                     ):
                         page.set_content(f"""<title></title><button {attr}="{state}"
                             onclick="document.title+='S'">Toggle sidebar</button>""")
@@ -2163,15 +2191,17 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 for verb in ("hide", "collapse", "could you turn off", "could you toggle"):
                     phrase("Iris " + verb + " the sidebar", "?")
                     assert not page.title()
-            page.set_content("""<title></title>
-              <button aria-expanded="false" onclick="document.title+='X'">Toggle sidebar</button>
-              <button aria-expanded="true" onclick="document.title+='Y'">Toggle sidebar</button>""")
-            phrase("Iris could you turn off the sidebar", "?")
-            phrase("first")
-            assert not page.title()
-            phrase("Iris could you turn off the sidebar", "?")
-            phrase("second")
-            assert page.title() == "Y" and not aliases.exists()
+            # A number identifies the target, preserving the initial action.
+            for label in ("Toggle sidebar", "Sidebar"):
+                for request, clicks in (("bring up", "X"), ("could you turn off", "Y"),
+                                        ("could you turn on", "X"), ("could you toggle", "XY")):
+                    page.set_content(f"""<title></title>
+                      <button aria-expanded="false" onclick="document.title+='X'">{label}</button>
+                      <button aria-expanded="true" onclick="document.title+='Y'">{label}</button>""")
+                    for choice in ("first", "second"):
+                        phrase(f"Iris {request} the sidebar", "?")
+                        phrase(choice)
+                    assert page.title() == clicks and not aliases.exists(), (label, request)
             # A changing description is resolved afresh even after a successful action.
             page.goto("https://fiction.test/")
             count = worker.evaluate("modelCalls")
@@ -4959,8 +4989,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
           });
           return result;
         }""", [command, proposal])
-    for proposal in (["open", "Toggle right panel"], ["clarify"]):
-        result = panel_request("open files", proposal)
+    for command, proposal in [("open left pane", ["open", "Toggle right panel"]),
+                              ("open files", ["clarify"])]:
+        result = panel_request(command, proposal)
         if (result.get("category") != "destination-hidden" or
                 "right panel" in result["error"].lower() or page.title()):
             raise SystemExit("Expected guidance without opening an unknown pane")
@@ -4968,13 +4999,14 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     guidance = panel_request("click files")
     if "open files" not in guidance.get("error", "") or page.title() != "P":
         raise SystemExit("Expected open-by-name guidance without a click")
+    assert panel_request("jump to the documents", ["open", "Files"]).get("outcome") == "acted"
     for name in ("files", "linked items", "side chat"):
         phrase("open " + name)
     for name in ("news", "history", "sync", "orders", "billing", "notes"):
         phrase("open " + name, "?")
     if "rows" not in panel_request("open room"):
         raise SystemExit("Stripped a real part of a button label")
-    if page.title() != "PFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
+    if page.title() != "PFFLS" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Grouped pane navigation changed the wrong control or editor")
 
     # Existing views use paired close and pressed-state buttons. A popup
@@ -5016,7 +5048,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase("open files", "?")
         page.locator('[role=region][aria-label="Teach Iris"]').wait_for(timeout=2000)
         phrase("cancel")
-    for proposal in (["open", "Toggle terminal drawer"], ["open", "Add panel surface"], ["clarify"]):
+    for proposal in (["open", "Add panel surface"], ["clarify"]):
         result = panel_request("open files", proposal)
         if (result.get("category") != "destination-hidden" or
                 "Add panel surface" not in result["error"] or "drawer" in result["error"].lower()):
@@ -5049,7 +5081,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     }""")
     phrase("open delete notes", "?")
     phrase("open extras", "?")
-    phrase("open files")
+    assert panel_request("open my documents", ["open", "Files"]).get("outcome") == "acted"
     phrase("open files")
     if page.title() != "LSF":
         raise SystemExit("Failed to select the visible view in its related menu")
@@ -5069,11 +5101,14 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='X'">Toggle tools drawer</button>
     """)
     page.locator("main").focus()
-    phrase("open wind")
+    assert panel_request("open the breeze chart", ["open", "Wind"]).get("outcome") == "acted"
+    assert "already open" in panel_request("take me to the breeze chart", ["open", "Wind"])["text"]
+    for unsafe in ("Clouds", "Delete station"):
+        assert panel_request("open the sky chart", ["open", unsafe]).get("error")
     phrase("open wind")
     phrase("open clouds", "?")
     phrase("open delete station", "?")
-    result = panel_request("open forecast", ["open", "Toggle tools drawer"])
+    result = panel_request("open forecast", ["clarify"])
     if ("drawer" in result["error"].lower() or page.title() != "W" or
             page.locator("main").inner_text() != "Observations"):
         raise SystemExit("Unrelated pane layout or unknown destination failed")
@@ -5121,18 +5156,17 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='R';this.ariaPressed=true">Toggle right sidebar</button>
     """)
     page.locator("textarea").focus()
-    result = panel_request("open terminal", ["open", "Toggle terminal drawer"])
+    result = panel_request("open terminal", ["clarify"])
     if result.get("category") != "name-required" or "open terminal drawer" not in result["error"]:
         raise SystemExit("Missing exact drawer guidance")
     for verb in ("open", "toggle", "click"):
-        for proposal in (["clarify", "Toggle left sidebar", "Toggle right sidebar"],
-                         ["open", "Toggle right sidebar"]):
+        for proposal in (["clarify"], ["open", "Toggle right sidebar"]):
             result = panel_request(verb + " sidebar", proposal)
             if result.get("category") != "ambiguous" or page.title() or not all(
                 f"“{verb} {side} sidebar”" in result["error"] for side in ("left", "right")
             ):
                 raise SystemExit(f"Expected exact {verb} sidebar choices without activation")
-    result = panel_request("open files", ["open", "Toggle terminal drawer"])
+    result = panel_request("open files", ["clarify"])
     if "drawer" in result.get("error", "") or page.title():
         raise SystemExit("Suggested or activated an unrelated drawer")
     phrase("open terminal drawer")
@@ -5141,6 +5175,291 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         phrase(verb + " right sidebar")
     if page.title() != "TXRXRXR" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("Explicit pane commands did not select the requested controls")
+
+    page.set_content("""
+      <textarea>Draft</textarea>
+      <button aria-pressed="false" onclick="document.title+='L'">Toggle left panel</button>
+      <button aria-expanded="false" onclick="document.title+='R'">Toggle right panel</button>
+      <button disabled onclick="document.title+='X'">Toggle top panel</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle payment panel</button>
+      <button onclick="document.title+='X'">Delete panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Show bottom panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle left rail</button>
+      <button aria-pressed="false" onclick="document.title+='X'">Toggle main left panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle primary left sidebar</button>
+      <button onclick="document.title+='X'">Navigation left sidebar</button>
+      <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='X'">Word wrap</button>
+        <button aria-pressed="false" onclick="document.title+='X'">Switch to dark mode</button>
+        <button aria-pressed="false" aria-controls="preview" onclick="document.title+='X'">Switch to light theme</button>
+        <aside id="preview" hidden></aside>
+        <button aria-pressed="false" onclick="document.title+='X'">Dark mode</button>
+      </div>
+    """)
+    page.locator("textarea").focus()
+    for request, label in [
+        ("toggle right pain", "Toggle left panel"),
+        ("toggle left workspace", "Toggle right panel"),
+        ("toggle my workspace", "Toggle top panel"),
+        ("toggle my workspace", "Toggle payment panel"),
+        ("open my workspace", "Delete panel"),
+        ("open my workspace", "Dark mode"),
+        ("open my workspace", "Switch to dark mode"),
+        ("open my workspace", "Switch to light theme"),
+        ("open my workspace", "Word wrap"),
+        ("open right rail", "Toggle left rail"),
+        ("turn off my workspace", "Show bottom panel"),
+        ("open and delete my workspace", "Toggle right panel"),
+    ]:
+        assert panel_request(request, ["open", label]).get("error"), (request, label)
+        assert not page.title()
+    for label in ("Toggle main left panel", "Toggle primary left sidebar", "Navigation left sidebar"):
+        for proposal in (["open", label], ["clarify", label, "Toggle right panel"]):
+            result = panel_request("toggle right pain", proposal)
+            assert result.get("category") == "destination-hidden" and not page.title(), label
+    page.locator('[role="toolbar"] button').evaluate_all(
+        "buttons => buttons.forEach(button => button.removeAttribute('aria-pressed'))"
+    )
+    for label in ("Word wrap", "Switch to dark mode", "Switch to light theme"):
+        assert panel_request("open my workspace", ["open", label]).get("error"), label
+        assert not page.title()
+    assert panel_request("take me to my workspace", ["open", "Toggle left panel"]).get("outcome") == "acted"
+    choices = ["clarify", "Toggle left panel", "Toggle right panel"]
+    assert panel_request("toggle my workspace", choices).get("numbered")
+    phrase("the second one")
+    assert page.title() == "LR" and page.evaluate("document.activeElement.value") == "Draft"
+
+    # A setting can affect an entire section without selecting a view.
+    page.set_content("""
+      <section id="video" aria-label="Video">Preview</section>
+      <section id="editor" aria-label="Editor">Draft</section>
+      <button aria-pressed="false" aria-controls="video" onclick="document.title+='X'">Mute</button>
+      <button aria-pressed="false" aria-controls="editor" onclick="document.title+='X'">Word wrap</button>
+      <div role="toolbar" aria-label="Views">
+        <button aria-controls="editor" onclick="document.title+='D'">Switch to dark mode</button>
+      </div>
+    """)
+    for title in ("Mute", "Word wrap", "Switch to dark mode"):
+        assert panel_request("open my workspace", ["open", title]).get("error"), title
+        assert not page.title()
+    assert panel_request("switch to dark mode", ["open", "Switch to dark mode"]).get("outcome") == "acted"
+    assert page.title() == "D"
+
+    page.set_content("""
+      <aside hidden id="inspector"></aside>
+      <button aria-controls="inspector" onclick="document.title+='X'">Right inspector</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right side bar</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right panel (Ctrl+B)</button>
+      <button aria-expanded="false" onclick="document.title+='L'">Toggle left panel</button>
+    """)
+    for request, title in [
+        ("open left tools", "Right inspector"),
+        ("toggle left pain", "Toggle right side bar"),
+        ("toggle left pain", "Toggle right panel (Ctrl+B)"),
+    ]:
+        for proposal in (["open", title], ["clarify", title, "Toggle left panel"]):
+            result = panel_request(request, proposal)
+            assert result.get("category") == "destination-hidden" and not page.title(), title
+
+    # An explicit disclosure remains navigable inside a views toolbar.
+    page.set_content("""
+      <div role="toolbar" aria-label="Views">
+        <button aria-expanded="false" onclick="document.title+='E'">Explorer</button>
+        <button aria-expanded="false" onclick="document.title+='N'">Notifications</button>
+        <button aria-expanded="false" onclick="document.title+='S'">Security</button>
+      </div>
+    """)
+    for request in ("open the file tree", "take me to explorer"):
+        assert panel_request(request, ["open", "Explorer"]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", "Explorer", "Notifications"]).get("numbered")
+        phrase("the first one")
+    for label in ("notifications", "security"):
+        assert panel_request("open " + label).get("outcome") == "acted"
+    assert page.title() == "EEEENS"
+
+    # A toolbar does not revoke independent navigation evidence.
+    page.set_content("""
+      <div role="toolbar" aria-label="Views">
+        <button onclick="document.title+='T'">Show timeline</button>
+        <button aria-current="false" onclick="document.title+='M'">Map</button>
+        <button onclick="document.title+='N'">Show notifications</button>
+        <button role="tab" onclick="document.title+='S'">Security</button>
+      </div>
+    """)
+    assert panel_request("open the history chart", ["open", "Show timeline"]).get("outcome") == "acted"
+    assert panel_request("open the atlas", ["open", "Map"]).get("outcome") == "acted"
+    page.locator("[aria-current]").evaluate("el => el.ariaCurrent = 'page'")
+    assert "already open" in panel_request("open the atlas", ["open", "Map"])["text"]
+    for label in ("notifications", "security"):
+        assert panel_request("open " + label).get("outcome") == "acted"
+    assert page.title() == "TMNS"
+    page.set_content("""
+      <nav><div role="toolbar" aria-label="Views">
+        <button onclick="document.title+='M'">Map</button>
+      </div></nav>
+    """)
+    assert panel_request("open the atlas", ["open", "Map"]).get("outcome") == "acted"
+    assert page.title() == "M"
+
+    # A word in a thread title does not contradict its position in the list.
+    page.set_content("""
+      <nav>
+        <a href="#one" onclick="event.preventDefault();document.title+='B'">Fix bottom toolbar overlap</a>
+        <a href="#two" onclick="event.preventDefault();document.title+='P'">Restore previous tab</a>
+        <a href="#prev" onclick="event.preventDefault();document.title+='X'">Previous page</a>
+        <button onclick="document.title+='X'">Previous month</button>
+      </nav>
+    """)
+    for titles in (["Fix bottom toolbar overlap", "Restore previous tab"],
+                   ["Fix bottom panel", "Restore previous sidebar"]):
+        for link, title in zip(page.locator("nav a").all(), titles):
+            link.evaluate("(el, title) => el.textContent = title", title)
+        for position, title in zip(("top", "next"), titles):
+            request = "open the " + position + " thread"
+            assert panel_request(request, ["open", title]).get("outcome") == "acted"
+            assert panel_request(request, ["clarify", *titles]).get("numbered")
+            phrase("the first one" if position == "top" else "the second one")
+    for unit in ("page", "month"):
+        assert panel_request("open the next " + unit, ["open", "Previous " + unit]).get("error")
+    assert panel_request("open the next page please", ["open", "Previous page"]).get("error")
+    assert page.title() == "BBPPBBPP"
+
+    for request, title, tag, attrs in [
+        ("open the top thread", "Bottom toolbar overlap", "a", 'href="#thread"'),
+        ("open the top thread", "Move bottom toolbar up", "a", 'href="#move"'),
+        ("open the top thread", "Show bottom toolbar on mobile", "a", 'href="#mobile"'),
+        ("open the previous thread", "Show next steps after signup", "a", 'href="#signup"'),
+        ("open the previous project", "Next.js migration", "a", 'href="#project"'),
+        ("open the thread on the left", "Right to work", "a", 'href="#work"'),
+        ("expand the top section", "Fix bottom toolbar overlap", "button", 'aria-expanded="false"'),
+        ("open the top item", "Restore bottom tab", "button", 'role="treeitem" aria-expanded="false"'),
+    ]:
+        page.set_content(f"""
+          <nav>
+            <{tag} {attrs} onclick="event.preventDefault();document.title+='A'">{title}</{tag}>
+            <button style="display:block" onclick="document.title+='X'">Other</button>
+          </nav>
+        """)
+        assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+        assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+        phrase("the first one")
+        assert page.title() == "AA", title
+
+    # Accordion headings describe content, even when their answers are regions.
+    for request, title in [
+        ("expand the top question", "What is the bottom line?"),
+        ("expand the section on the left", "Your right to a refund"),
+        ("expand the next section", "Previous employment"),
+    ]:
+        page.set_content(f"""
+          <button aria-expanded="false" aria-controls="answer" onclick="document.title+='A'">{title}</button>
+          <div role="region" aria-label="{title}" id="answer" hidden>Answer</div>
+          <button aria-expanded="false" onclick="document.title+='X'">Other</button>
+        """)
+        assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+        assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+        phrase("the first one")
+        assert page.title() == "AA", title
+
+    page.set_content("""
+      <button onclick="document.title+='T'">Show transcript</button>
+      <button onclick="document.title+='C'">Show captions</button>
+      <button onclick="document.title+='X'">Toggle subtitles</button>
+      <button aria-expanded="true" onclick="document.title+='X'">Toggle notes</button>
+    """)
+    for request, title, choice in [
+        ("turn on the transcript", "Show transcript", "the first one"),
+        ("turn on the subtitles", "Show captions", "the second one"),
+    ]:
+        assert panel_request(request, ["open", title]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", "Show transcript", "Show captions"]).get("numbered")
+        phrase(choice)
+    for action in ("turn on", "turn off"):
+        assert "unknown" in panel_request(action + " the text", ["open", "Toggle subtitles"])["error"]
+    assert "already on" in panel_request("turn on my annotations", ["open", "Toggle notes"])["text"]
+    assert panel_request("turn off the subtitles", ["open", "Show captions"]).get("error")
+    assert panel_request("turn on the text", ["clarify", "Show captions", "Toggle subtitles"]).get("numbered")
+    phrase("the second one", "?")
+    assert page.title() == "TTCC"
+
+    page.set_content("""
+      <button aria-pressed="false" onclick="this.ariaPressed=this.ariaPressed!=='true';document.title+='R'">
+        Toggle right sidebar</button>
+    """)
+    for state in ("on", "off"):
+        request = "turn " + state + " the right workspace"
+        assert panel_request(request, ["open", "Toggle right sidebar"]).get("outcome") == "acted"
+        assert "already " + state in panel_request(request, ["open", "Toggle right sidebar"])["text"]
+    assert page.title() == "RR"
+
+    page.set_content("""
+      <div role="toolbar" aria-label="Views"><div role="tablist">
+        <button role="tab" onclick="document.title+='D'">Dark mode spec</button>
+        <button role="tab" onclick="document.title+='X'">Plan</button>
+      </div></div>
+    """)
+    assert panel_request("open first tab", ["open", "Dark mode spec"]).get("outcome") == "acted"
+    assert panel_request("open first tab", ["clarify", "Dark mode spec", "Plan"]).get("numbered")
+    phrase("the first one")
+    assert page.title() == "DD"
+
+    # A tab names its document even when it identifies a tabpanel.
+    page.set_content("""
+      <div role="tablist">
+        <button role="tab" aria-controls="fix" onclick="document.title+='F'">Fix left rail</button>
+        <button role="tab" aria-controls="steps" onclick="document.title+='N'">Next steps</button>
+      </div>
+      <div role="tabpanel" id="fix" hidden></div>
+      <div role="tabpanel" id="steps" hidden></div>
+    """)
+    titles = ["Fix left rail", "Next steps"]
+    for request, title, choice in [
+        ("open the tab on the right", titles[0], "the first one"),
+        ("open the previous document", titles[1], "the second one"),
+    ]:
+        assert panel_request(request, ["open", title]).get("outcome") == "acted"
+        assert panel_request(request, ["clarify", *titles]).get("numbered")
+        phrase(choice)
+    assert page.title() == "FFNN"
+
+    # Document titles can start with verbs that would reverse a disclosure.
+    for tag, attrs in [("a", 'href="/documents/42"'),
+                       ("button", 'role="tab"'),
+                       ("button", 'role="tab" aria-controls="article"')]:
+        for request, title in [
+            ("take me to the latest thread", "Hide completed todos"),
+            ("jump to the first document", "Collapse long messages"),
+            ("open the top thread", "Toggle sidebar with a key"),
+            ("open the top thread", "Turn off the lights"),
+        ]:
+            page.set_content(f"""
+              <nav>
+                <{tag} {attrs} onclick="event.preventDefault();document.title+='D'">{title}</{tag}>
+                <a style="display:block" href="/documents/43" onclick="document.title+='X'">Other</a>
+              </nav>
+              <div role="tabpanel" id="article" hidden>Article</div>
+            """)
+            assert panel_request(request, ["open", title]).get("outcome") == "acted", title
+            assert panel_request(request, ["clarify", title, "Other"]).get("numbered"), title
+            phrase("the first one")
+            assert page.title() == "DD", (attrs, title)
+
+    # Neither a query nor a fragment demonstrates a different document.
+    # Even a different path cannot override disclosure semantics.
+    for attrs in ('href="?comments=0"', 'href="#comments"', 'href="/comments" role="button"',
+                  'href="/comments" aria-expanded="true"', 'href="/comments" aria-controls="comments"'):
+        page.set_content(f"""
+          <nav>
+            <a {attrs} onclick="event.preventDefault();document.title+='X'">Hide comments</a>
+            <a style="display:block" href="/other">Other</a>
+          </nav>
+          <aside id="comments">Comments</aside>
+        """)
+        request = "take me to the discussion"
+        assert "already open" in panel_request(request, ["open", "Hide comments"])["text"]
+        assert panel_request(request, ["clarify", "Hide comments", "Other"]).get("numbered")
+        phrase("the first one")
+        assert not page.title(), attrs
 
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
@@ -5176,10 +5495,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     snapshot = panel_request("open hidden canary")["rows"]
     if "canary" in str(snapshot).lower() or "Close" in str(snapshot):
         raise SystemExit("Hidden or offscreen link references reached the model")
+    # Only the grouped destination has view evidence. Hint mode below
+    # offers only the ordinary anchors, in the original order.
     if [row["label"] for row in snapshot.values() if row.get("navigable")] != [
-        "Read more", "View details"
+        "Links", "Read more", "View details"
     ]:
-        raise SystemExit("Incorrect eligibility for links with partial labels")
+        raise SystemExit("Incorrect eligibility for views or links with partial labels")
     phrase("open read more")
     phrase("open view details")
     phrase("Iris show links")
@@ -5420,7 +5741,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-expanded="true" onclick="document.title+='X'">Files</button>
       <button aria-expanded="false" onclick="document.title+='F'">Folders</button>
       <button aria-expanded="false" onclick="document.title+='X'">Files</button>
-      <button aria-expanded="false" onclick="document.title+='X'">Toggle tools panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle right tools panel</button>
     """)
     page.locator("textarea").focus()
     documents = ["clarify", "Files", "Folders"]
@@ -5432,7 +5753,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     phrase("the second one")
     panel_request("open delete documents", documents)
     phrase("the second one", "?")
-    panel_request("open documents", ["clarify", "Files", "Toggle tools panel"])
+    panel_request("open left documents", ["clarify", "Files", "Toggle right tools panel"])
     phrase("the second one", "?")
     if page.title() != "F" or not page.evaluate("document.activeElement.value === 'Draft'"):
         raise SystemExit("An ordinal lost the original opening request or its safeguards")
@@ -5584,6 +5905,44 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             assert "Focus changed" in result["error"] and page.locator("textarea").input_value() == "Draft"
             return
         assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    # A clock outside the controls changes the snapshot while the target stays put.
+    clock = '<p id="clock">10:01</p>'
+    advance = "document.getElementById('clock').textContent='10:02'"
+    for attrs, panes in [
+        ('role="tab"', ''),
+        ('aria-controls="shelf"', '<section id="shelf" aria-label="Library">Books</section>'),
+    ]:
+        page.set_content(clock + f"""
+          <button {attrs} onclick="document.title+='X'">Files</button>
+          <button {attrs} onclick="document.title+='F'">Folders</button>
+        """ + panes)
+        assert panel_request("open my documents", ["clarify", "Files", "Folders"]).get("numbered")
+        page.evaluate(advance)
+        phrase("the second one")
+        assert page.title() == "F", attrs
+
+    # A numbered view choice still needs the original snapshot.
+    page.set_content(clock + """
+      <aside aria-label="Library panel">
+        <div role="group" aria-label="Open a view">
+          <button onclick="document.title+='X'">Files</button>
+          <button onclick="document.title+='X'">Folders</button>
+        </div>
+      </aside>
+    """)
+    assert panel_request("open my documents", ["clarify", "Files", "Folders"]).get("numbered")
+    page.evaluate(advance)
+    phrase("the second one", "?")
+    assert not page.title()
+
+    for command, button in [
+        ("open wind", '<button role="tab" id="dest" onclick="document.title+=1">Wind map</button>'),
+        ("open folders", '<button aria-controls="map" id="dest" onclick="document.title+=1">Folders map</button>'
+                         '<section id="map" aria-label="Library">Books</section>'),
+    ]:
+        live_request(clock + button, command, advance, "1", proposal=0)
+        live_request(clock + button, command, "dest.replaceWith(dest.cloneNode(true))", "", proposal=0)
 
     row = """<nav><ul><li><span id="nameTag">Harbour</span><span id="age">12s</span>
         <button onclick="document.title+=1">Open</button></li></ul></nav>"""

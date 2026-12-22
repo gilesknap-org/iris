@@ -140,6 +140,57 @@ for fallback. Chrome stops these outcomes before the native routing call.
 Python checks the outcome and attempt flag defensively. Successful local
 commands need no new host call.
 
+On a local miss, Haiku can select an eligible navigation control even when
+the words differ entirely from its label. Chrome checks the live target,
+explicit direction and action conflicts, and pane state. Numbered replies
+keep the original action. Haiku must clarify a missing destination rather
+than guess what a closed pane contains. Chrome cannot distinguish every
+mistaken choice of an eligible pane from a paraphrase. A single activation
+does not teach an alias. Saved wording still requires separate validation.
+A paired close button, a labelled group of views or an identified view
+menu can establish a destination for an opening request. This evidence
+does not authorize arbitrary switches or teaching a route. A direction
+in an ordinary title can describe its subject. Chrome compares directions
+across the name of a pane control or explicit toggle button. Controls
+that identify an aside or a named pane can supply that evidence. Tabs
+and accordion headings can identify their content through `aria-controls`
+without making the title directional. For ordinary titles Chrome compares
+standalone directions and matching units such as “next month” and
+“previous month”.
+
+A verb at the start of a document title can describe its subject. Iris
+recognizes ordinary same-origin links to a different path and tabs that
+stand alone or identify a tab panel. A query or fragment alone gives no
+such assurance. Links with disclosure state or ambiguous relationships
+keep the action checks, so a title like “Hide completed todos” can still
+require an explicit click on pages that use only query or hash routing.
+
+A one-way action such as “Show captions” can satisfy a request to turn
+captions on without reporting its current state. A toggle needs known
+state to turn something on or off. An explicit toggle request still
+reverses either state. In a toolbar, a theme setting needs an explicit
+name. A document tab can mention the theme in its title. A pressed button
+that controls a region may change a setting. A semantic choice needs
+separate evidence such as a tab role, a paired close button or explicit
+disclosure state. Exact names still work.
+
+Iris checks directions without interpreting negation. Mixed directions
+across turns or in a single reply such as “right, not left” can block
+both choices.
+
+An unrelated clock update can leave an ordinary tab or button eligible.
+Chrome still checks the original element, destination and context, plus
+the displayed choice for numbered replies. Pane toggles and views that
+depend on the extra view evidence keep the stricter regional checks.
+
+Some commands retain stricter matching. Changing a theme preference
+requires its name because it changes a setting. A plain filename identifies
+a specific resource, so a similar stem or different extension can select
+the wrong file. An external link requires its label because it leaves the
+current origin. Recording and replay keep the demonstrated names because
+a saved route can act repeatedly without asking the model again.
+Run `./check --clarification` for simulated native replies and local matches.
+
 An explicitly addressed miss with no rows now gets one model call before
 clarification or eligible teaching. Chrome supplies the filtered application
 name when available. Empty misses are text-only even with screenshots
