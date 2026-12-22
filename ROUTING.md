@@ -170,7 +170,14 @@ A wake command from standby has no speech-onset capture. For known wording,
 Chrome uses the focused active web tab and pins replay to the document observed
 at lookup. This leaves `target.id` absent, so actions requiring an onset
 capture can skip new proposals. A missed onset while already listening does
-not get a replacement target.
+not get a replacement target. From standby, a blank or restricted tab or
+an unfocused window stops the request with “Focus a web page first”.
+Before replay Chrome rechecks the active tab in both listening modes.
+
+Wording must preserve the destination exactly. If another site uses
+“open the forecast” where a phrase was learned for “open forecast”,
+the extra article can cause a conflict. Use the original command for
+that site.
 
 [synonyms.py](synonyms.py) limits candidates to fixed tab and scroll wording
 and short destinations with the same arguments. The navigation host reads

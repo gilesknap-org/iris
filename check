@@ -1421,14 +1421,16 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("Hey Iris display forecast")
             assert page.title() == "DT" and worker.evaluate("modelCalls === 0")
 
-            # Pause after the real lookup. A standby wake has no editor
-            # capture, but replay must still be bound to this document.
-            for change in ("tab", "document"):
+            # Bind replay to the same tab and document even when a
+            # standby wake has no capture from the start of speech.
+            for standby, change in ((True, "tab"), (True, "document"), (False, "tab")):
                 weather()
-                phrase("Iris off", "ZZ")
+                if standby:
+                    phrase("Iris off", "ZZ")
                 worker.evaluate("globalThis.holdPhrase=true; globalThis.releasePhrase=null")
-                feed(b"IRIS-FIXTURE Hey Iris display forecast".ljust(1024, bytes(1)))
-                wait(lambda: worker.evaluate("!!releasePhrase"), "standby phrase lookup")
+                wake = b"Hey Iris" if standby else b"Iris"
+                feed((b"IRIS-FIXTURE " + wake + b" display forecast").ljust(1024, bytes(1)))
+                wait(lambda: worker.evaluate("!!releasePhrase"), "learned phrase lookup")
                 if change == "tab":
                     other.bring_to_front()
                     wait(lambda: worker.evaluate("""async () => {

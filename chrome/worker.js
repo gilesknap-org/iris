@@ -632,7 +632,7 @@ function toggle() {
           if (!active()) return superseded();
         }
         if (session?.route.steps) {
-          if (standbyWake && await focusedWebTabId() !== session.target.tabId)
+          if (await focusedWebTabId() !== session.target.tabId)
             throw Error("Tab changed");
           if (!active()) return superseded();
           result = await runNavigation(session, context, active);
