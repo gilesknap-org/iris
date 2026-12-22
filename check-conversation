@@ -149,10 +149,11 @@ class Conversation(unittest.TestCase):
                 result = page.evaluate("""words => {
                   const first = pageCommand(words, "probe", null, null, false, null, null, "context");
                   const key = Object.keys(first.rows).find(k => first.rows[k].label === "Sidebar");
-                  return pageCommand(words, "probe", ["open", key, ""]);
+                  return pageCommand(words, "probe", ["off", key, ""]);
                 }""", words)
-                self.assertIn("turn off", result["error"])
-                self.assertEqual(page.title(), "")
+                self.assertIn("text", result)
+                self.assertEqual(page.title(), "X" if expanded == "true" else "")
+                page.evaluate("document.title = ''")
 
     def test_panel_review_and_cleanup(self):
         page = self.start(DRAWER, "forecast", panel=True)

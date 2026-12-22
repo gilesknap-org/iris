@@ -251,10 +251,7 @@ function editorAction(
             .trim() === focusName,
       ),
     );
-    if (matches.length !== 1)
-      return matches.length
-        ? "Several fields match. Say a unique field label"
-        : "No visible field matches. Say the field label";
+    if (matches.length !== 1) return { unresolved: true };
     el = matches[0];
   } else if (reuse) {
     const matches = matchesDefault();

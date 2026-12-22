@@ -103,6 +103,16 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(navigation.request(dict(away, selected="next tab")), {"conflict": True})
         self.assertEqual(self.store.resolve(away["command"], **LIBRARY).command, "open catalog")
 
+    def test_unfamiliar_demonstration_is_exact_and_local(self):
+        words = "bring release 2 into the foreground for review"
+        request = dict(LIBRARY, command=words)
+        navigation.request(dict(request, intent="catalog", save=MENU))
+        for options in (dict(lookupPhrase=True, checkPhrase=True), dict(correctionOnly=True)):
+            self.assertEqual(navigation.request(dict(request, **options)),
+                             dict(intent="catalog", steps=MENU))
+        self.assertNotIn(words, navigation.request(dict(LIBRARY, command="browse", lookupPhrase=True, checkPhrase=True))["commands"])
+        self.assertEqual(navigation.request(dict(GARDEN, command=words, lookupPhrase=True)), {})
+
     def test_only_verified_available_command_can_be_learned(self):
         request = dict(LIBRARY, command="bring up the catalog", lookupPhrase=True, checkPhrase=True)
         self.assertIn("open catalog", navigation.request(request)["commands"])

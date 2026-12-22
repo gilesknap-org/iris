@@ -70,29 +70,19 @@ def host_failures():
             return json.loads(output[4:])
 
     assert send(message(action)) == ["open", "1", ""]
-    miss = {"outcome": "miss", "attempted": False, "addressed": True}
-    for observation in [
-        {}, dict(miss, attempted=True),
-        *(dict(miss, outcome=name) for name in ("blocked", "interrupted", "uncertain", "acted")),
-    ]:
-        assert send(None, dict(request, observation=observation), calls=0)[0] == "stop"
-    empty = dict(request, rows={}, observation=dict(miss, addressed=False, teachable=True))
-    assert send(None, empty, calls=0)[0] == "stop"
-    assert send(message(action), dict(request, observation=miss)) == ["open", "1", ""]
     # The page supplies the refusal for a known but disabled control.
     blocked = dict(request, rows={"1": {"label": "Delete all", "navigable": False}})
     assert send(message(action), blocked) == ["open", "1", ""]
     clarification = ["clarify", "", "Which group?"]
     assert send(message(json.dumps([clarification])), dict(request, choices=True)) == clarification
-    addressed = dict(request, observation=dict(miss, teachable=False))
-    assert send(message(json.dumps([clarification])), addressed) == ["ask", "", "Which group?"]
-    for reply in (["clarify", "1,2", "Which group?"], ["clarify", "", "No match"],
-                  ["clarify", "", "Do you approve?"]):
-        assert send(message(json.dumps([reply])), addressed) == reply
-    followup = dict(request, destination="the first")
+    for reply in (["clarify", "1", "Which group?"], ["clarify", "", "No match"],
+                  ["clarify", "", "Did you mean prose?"], ["dictate", "", ""],
+                  ["teach", "", ""], ["off", "1", ""], ["toggle", "1", ""]):
+        for turns in ([], [{"question": "More?", "answer": "the second one"}]):
+            assert send(message(json.dumps([reply])), dict(request, turns=turns)) == reply
     for verb in ("ask", "yes", "approve", "send", "teach", "point", "answer"):
-        reply = send(message(json.dumps([[verb, "1", ""]])), followup)
-        assert reply[0] == "clarify" and "Invalid model reply" in reply[2]
+        reply = send(message(json.dumps([[verb, "1", ""]])))
+        assert reply[0] == "error" and "Invalid model reply" in reply[2]
     for response, reason in [
         ("private", "Invalid API response"),
         ('{"content":{}}', "Invalid API response"),
@@ -105,9 +95,10 @@ def host_failures():
         (message('[["open","1","private"]]'), "Invalid navigation reply"),
     ]:
         reply = send(response)
-        assert reply == ["clarify", "", f"Haiku unavailable. {reason}. Try again."]
+        assert reply[0] == "error" and "private" not in reply[2]
+        assert ("Haiku unavailable" in reply[2]) == (reason == "Invalid API response")
     failure = send(None, dict(request, image={"data": "private"}), calls=0)
-    assert failure == ["clarify", "", "Haiku unavailable. Check the Iris native host."]
+    assert failure == ["error", "", "Haiku unavailable. Check the Iris native host."]
     return send(message(action, "max_tokens"))
 
 
@@ -137,6 +128,7 @@ def run(ctx):
             if (host.endsWith(".navigation")) return null;
             if (!host.endsWith(".haiku")) throw Error("Unexpected host");
             calls++;
+            if (!request.rows) return ["clarify", "", "Missing"];
             const {rows, image} = request;
             globalThis.visual = !!image;
             if (JSON.stringify(rows).includes("fictionalfilteredfilename"))
@@ -218,7 +210,7 @@ def run(ctx):
         elif not expected:
             assert result[0].startswith((
                 "Page changed.", "Which one?", "Please name one visible file", "Please say the exact filename",
-                "I can’t locate", "Multiple controls match", "That target isn't",
+                "That control is unavailable", "Invalid point", "Multiple controls match", "That target isn't",
                 "That control is disabled", "The pane or focus changed", "Missing",
             )), (command, result)
         assert result[1:] == [count, image] and page.title() == expected, (command, result, page.title())
@@ -277,7 +269,7 @@ def run(ctx):
     case("select read me dot md", None, "R", False, 0)
     case("select readme dot m d", None, "R", False, 0)
     for request in ["page dot js", "draft.md", "maps dot md", "maps.md", "map dot txt", "atlas dot m d x"]:
-        case("click " + request, None, "", False, 0)
+        case("click " + request, None, "", False)
     page.evaluate("""document.body.insertAdjacentHTML("beforeend",
         '<div role="treeitem" onclick="document.title=2">notes/map.md +4 -1</div>')""")
     case("choose map dot md", None, "", False, 0)
@@ -291,33 +283,33 @@ def run(ctx):
     case("click the file below example.md", "notes.txt", "B", False)
     case("click the file above sample.py", "notes.txt", "B", False)
     case("click the file above sample dot p y", "notes.txt", "B", False)
-    case("click the file above sample.py", "example.md", "", False)
-    case("click the file below examples.md", "notes.txt", "", False)
+    case("click the file above sample.py", None, "", False)
+    case("click the file below examples.md", None, "", False)
     case("click below-example.md", None, "X", False, 0)
     case("open below example dot md", None, "X", False, 0)
     case("choose above the fold dot md", None, "F", False, 0)
     case("click sample.py", None, "C", False, 0)
-    case("click samples.py", None, "", False, 0)
+    case("click samples.py", None, "", False)
     page.get_by_text("example.md", exact=True).evaluate("""el =>
         el.parentElement.insertAdjacentHTML("afterend", '<p style="position:relative"><button id="middle" onclick="document.title=1">LICENSE</button></p>')""")
     middle = page.locator("#middle")
     for name in ["LICENSE", ".gitignore"]:
         middle.evaluate("(el, name) => el.textContent = name", name)
-        case("click the file below example.md", "notes.txt", "", False)
+        case("click the file below example.md", None, "", False)
         case("click the file below example.md", name, "1", False)
     middle.evaluate('el => el.textContent = "fictionalfilteredfilename.md"')
-    case("click the file below example.md", "notes.txt", "", False)
+    case("click the file below example.md", None, "", False)
     middle.evaluate("""el => {
         el.textContent = "covered.md";
         el.insertAdjacentHTML("afterend", '<span style="position:absolute;inset:0;background:white"></span>');
     }""")
-    case("click the file above notes.txt", "example.md", "", False)
+    case("click the file above notes.txt", None, "", False)
     page.set_content("""<nav>
         <div><button style="width:220px" onclick="document.title='A'">example.md</button></div>
         <div><button onclick="document.title='B'">notes.txt</button>
              <button onclick="document.title='X'">More</button></div></nav>""")
     case("click the file below example.md", "notes.txt", "B", False)
-    case("click the file below example.md", "More", "", False)
+    case("click the file below example.md", None, "", False)
 
     page.set_content("""<main>
         <div><a href="/notes" onclick="document.title='N';return false">notes.txt</a>
@@ -333,15 +325,15 @@ def run(ctx):
         <button onclick="document.title='X'">Compare notes.txt</button>
         <div><button style="width:250px">sample.py</button></div></nav>""")
     for direction in ("below example.md", "above sample.py"):
-        case("click the file " + direction, "Copy notes.txt", "", False)
-        case("click the file " + direction, "Compare notes.txt", "", False)
+        case("click the file " + direction, None, "", False)
+        case("open the comparison view", "Compare notes.txt", "X", False)
         case("click the file " + direction, "notes.txt", "N", False)
 
     def check_adjacent_rows():
         case("click the file below example.md", "notes.txt", "B", False)
-        case("click the file below example.md", "sample.py", "", False)
+        case("click the file below example.md", None, "", False)
         case("click the file above sample.py", "notes.txt", "B", False)
-        case("click the file above sample.py", "example.md", "", False)
+        case("click the file above sample.py", None, "", False)
 
     # Touching edges can overlap by a fraction of a CSS pixel at browser zoom.
     page.set_content("""<style>body { margin:1px } [role=treeitem] { height:22px }</style>
@@ -378,13 +370,13 @@ def run(ctx):
     case("open the thread with the bug in page.js", "Fix bug in page.js", "B", False)
     for request in ["click on atlas.md", "open the file atlas.md", "open file atlas dot md"]:
         case(request, None, "A", False, 0)
-    case("open file mast.md", None, "", False, 0)
+    case("open file mast.md", None, "", False)
     case("open node.js", "Node.js migration", "M", False)
     case("open thread about page.js", "Fix bug in page.js", "B", False)
-    case("open next.js", "Node.js migration", "", False)
+    case("open the migration project", "Node.js migration", "M", False)
     case("select atlas.md", None, "A", False, 0)
     case("select atlas dot md", None, "A", False, 0)
-    case("select mast.md", None, "", False, 0)
+    case("select mast.md", None, "", False)
     page.locator("[role=treeitem]").first.evaluate("el => el.ariaLabel='atlas.md M'")
     case("select atlas.md", None, "A", False, 0)
     page.evaluate("""document.body.insertAdjacentHTML("beforeend",
@@ -432,7 +424,7 @@ def run(ctx):
     worker.evaluate("() => { chrome.permissions.contains = contains }")
     case("choose map dot md", None, "1", False, 0)
     case("select maps dot md", None, "2", False, 0)
-    case("choose mast dot md", None, "", False, 0)
+    case("choose mast dot md", None)
     case("click the compass icon", "Compass", "C")
     worker.evaluate("globalThis.tick = true")
     case("click the left diamond", "Atlas", "A")
@@ -441,11 +433,11 @@ def run(ctx):
     case("click the map document", "map.md", "1")
     worker.evaluate("globalThis.checkMask = false")
     case("click the file below map.md", "maps.md", "2")
-    case("click the file below map.md", "map.md")
+    case("open the shorter filename", "map.md", "1")
     case("click the file below maps.md", None)
-    case("click the file below maps.md", "map.md")
+    case("click the file above maps.md", "map.md", "1")
     for verb in ["choose", "select", "open", "click"]:
-        case(verb + " mast md", "maps.md")
+        case(verb + " mast md", None)
     page.evaluate("""document.querySelector("nav").insertAdjacentHTML("beforeend",
         '<button onclick="document.title=5">Version 2.0</button>')""")
     case("select the latest version", "Version 2.0", "5")

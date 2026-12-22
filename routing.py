@@ -44,45 +44,28 @@ def dispatch(transcript, phrase="", command="", *, addressed=False, alias=""):
     if phrase:
         plan.append({"action": "shortcut", "whenShortcut": True})
 
+    # Explicit address admits unfamiliar wording without a second command
+    # grammar. Literal speech and standalone prompt controls remain local.
+    if addressed and not alias and phrase and not command and not (
+        re.match(r"dictate\b", phrase) or LOCAL_REPLY.fullmatch(phrase)
+    ):
+        command = phrase
     browser = browser_command(command)
     focus = re.fullmatch(r"(?:set focus (?:to|on)|focus(?: on)?) (?:the )?(.+)", command)
     if focus and (addressed or browser):
         plan.append({"action": "focus", "label": focus[1]})
-    elif addressed and not alias and phrase and general_question(command, phrase):
-        plan.append({"action": "question"})
     elif not command:
         plan.append({"action": "dictate" if transcript and not addressed else "unmatched"})
     else:
         if not addressed and not browser:
             plan.append({"action": "dictate", "modes": DICTATION_MODES})
         plan.append(navigation_plan(command, local_on_learned_miss=not addressed and not browser))
-    if addressed and not alias and phrase and wording_lookup(plan[-1], command, phrase):
-        plan[-1]["lookupPhrase"] = True
+    route = plan[-1]
+    if (addressed and not alias and phrase and route["action"] in ("navigate", "focus")
+            and not route.get("scope") and not route.get("tabOffset")
+            and command not in ("scroll up", "scroll down", "scroll to top", "scroll to bottom")):
+        route["lookupPhrase"] = True
     return plan
-
-
-def wording_lookup(route, command, phrase):
-    """Keep prompt controls, direct commands, lists and known questions separate."""
-    if len(phrase) > 160 or route.get("scope") or route.get("tabOffset"):
-        return False
-    polite = re.match(r"(?:can|could|would|will) you (?:please )?(.+)", phrase)
-    if polite and re.match(r"(?:explain|tell|describe|summari[sz]e|respond|answer|read) ", polite[1]):
-        return False
-    if route["action"] == "question":
-        # Arithmetic and language questions can contain control names.
-        # Explicit page requests (including adding panels) route separately.
-        if re.match(r"(?:add|compare|translate) ", polite[1] if polite else phrase):
-            return False
-        if polite:
-            return True
-        return not command and not re.match(r"(respond|why|when|can|could|would|should|will|explain) ", phrase)
-    if route["action"] != "navigate" or command in (
-        "scroll up", "scroll down", "scroll to top", "scroll to bottom"
-    ):
-        return False
-    return not re.match(
-        r"(which|what|where|who|how|is|are|do|does|tell|read|describe|summari[sz]e) ", command
-    )
 
 
 def navigation_plan(command, *, local_on_learned_miss):
@@ -93,8 +76,7 @@ def navigation_plan(command, *, local_on_learned_miss):
     elif scope := list_scope(command):
         plan["scope"] = scope
     elif command != "show links":
-        # Only short destinations can use or teach a demonstrated route.
-        destination = re.fullmatch(r"(?:open|show|switch to) (?:the )?([a-z]+(?: [a-z]+){0,3})", command)
+        destination = re.fullmatch(r"(?:open|show|switch to) (?:the )?(.+)", command)
         if destination:
             plan["lookupIntent"] = destination[1]
     return plan
@@ -128,37 +110,6 @@ def browser_command(command):
         return True
     return bool(
         re.match(r"(?:open|click|select|focus|turn on|turn off|switch to|go to|jump to|take me to|expand|toggle) ", command)
-        and len(command.split(" ")) <= 10
-        and not re.search(r"\b(and|then|because|explain|implement|fix|write|change)\b", command, re.ASCII)
+        # Keep compound prose local in an editor. Addressed speech bypasses this boundary.
+        and not re.search(r"\b(and|then|because)\b", command, re.ASCII)
     )
-
-
-def general_question(command, phrase):
-    if not command:
-        return not re.match(r"dictate\b", phrase, re.ASCII) and not LOCAL_REPLY.fullmatch(phrase)
-    request = re.sub(r"^(can|could) you (please )?", "", command)
-    # Explicit page references take priority over general questions.
-    if re.search(
-        r"^(describe|summari[sz]e) (page|screen|site|website)$|"
-        r"\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$|"
-        r"\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b|"
-        r"\b(^(?:is|are) there|which|what(?! is | are )|this|the|my|current|these|those|any|how many|"
-        r"^describe|^summari[sz]e) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|"
-        r"threads?|menus?|dialogs?|sidebar|fields?|search box)\b",
-        request, re.ASCII,
-    ) or re.search(
-        r"\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|"
-        r"what am i looking at|what can i click|what's visible|is visible$|are visible$)\b",
-        command, re.ASCII,
-    ):
-        return False
-    if re.match(r"find (me )?(a |an )?(synonym|antonym|rhyme|word|translation) (for|of|that) ", request):
-        return True
-    if re.match(r"(describe|summari[sz]e) ", request):
-        return not re.match(r"(describe|summari[sz]e) (the|my|visible|open|current|all|unread) ", request)
-    if request != command:
-        return not re.match(
-            r"(open|show|list|switch|click|select|choose|find|read|scroll|focus|set focus|go|navigate|"
-            r"take|jump|expand|toggle|view|turn on|turn off|add|give me (a |the )?list) ", request,
-        )
-    return bool(re.match(r"(which|what|what's|where|where's|who|how|is|are|do|does|tell) ", command))

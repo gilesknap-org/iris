@@ -28,16 +28,6 @@ class InteractionTests(unittest.TestCase):
         self.assertEqual(interaction("", phrase=""), {"noise": True})
         self.assertEqual(interaction("...", phrase=""), {})
 
-    def test_destination_requires_short_explicit_answer(self):
-        words = "i mean the third"
-        self.assertEqual(interaction("Iris " + words, phrase=words, addressed=True),
-                         {"destination": "the third"})
-        self.assertEqual(interaction(words, phrase=words), {})
-        self.assertEqual(interaction("Irish " + words, phrase="irish " + words, aliasPhrase=words), {})
-        for answer in ("yes", "send it", "word " * 11, "x" * 81):
-            phrase = "i mean " + answer
-            self.assertEqual(interaction("Iris " + phrase, phrase=phrase, addressed=True), {})
-
     def test_overlapping_prompts(self):
         self.assertEqual(interaction("Cancel!", draft="cancel"), {
             "confirm": False, "draft": "erase",

@@ -11,6 +11,7 @@ import vocabulary
 
 BUILTINS = {
     "next tab": "tab.next", "previous tab": "tab.previous",
+    "scroll to top": "scroll.top", "scroll to bottom": "scroll.bottom",
     "scroll up": "scroll.up", "scroll down": "scroll.down",
 }
 
@@ -103,16 +104,24 @@ def request(msg):
             saved = correction(db, key)
             if saved:
                 return saved
-    if msg.get("correctionOnly"):
-        return {}
+    # Unknown wording can have a site-specific demonstration even without
+    # a destination command. Keep normal conflict checks on alias lookup.
+    correction_only = msg.get("correctionOnly")
     selected = msg.get("selected")
     try:
         if extra and selected:
             match = store.prospective(phrase, selected, origin=key[0], application=key[1])
         else:
             match = store.resolve(phrase, origin=key[0], application=key[1], alias_only=extra)
+            if (extra and not match and not routing.navigation_plan(
+                    phrase, local_on_learned_miss=False).get("lookupIntent")):
+                direct = store.resolve(phrase, origin=key[0], application=key[1])
+                if direct and direct.demonstrated and direct.command == phrase:
+                    match = direct
     except vocabulary.Conflict:
         return {"conflict": True}
+    if correction_only and not (match and match.command == phrase and match.demonstrated):
+        return {}
     if not match:
         if extra and not selected and msg.get("checkPhrase"):
             commands = store.available(phrase, origin=key[0], application=key[1])
