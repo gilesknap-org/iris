@@ -6,6 +6,25 @@ from routing import dispatch
 
 
 class DispatchTests(unittest.TestCase):
+    def test_extra_wording_needs_explicit_address_and_keeps_fallback(self):
+        for phrase, command, fallback in [
+            ("tab forward", "", "question"),
+            ("display files", "", "question"),
+            ("view forecast", "view forecast", "navigate"),
+            ("scroll up the page", "scroll up the page", "navigate"),
+            ("switch to the previous tab", "switch to the previous tab", "navigate"),
+        ]:
+            shortcut, route = dispatch("Iris " + phrase, phrase, command, addressed=True)
+            self.assertTrue(shortcut["whenShortcut"])
+            self.assertTrue(route["lookupPhrase"])
+            self.assertEqual(route["action"], fallback)
+            for plan in (dispatch(phrase, phrase, command), dispatch(phrase),
+                         dispatch("Irish " + phrase, "irish " + phrase, alias=phrase)):
+                self.assertFalse(any("lookupPhrase" in step for step in plan))
+        for phrase in ("next tab", "scroll down", "what is gravity", "display send",
+                       "display files then submit", "go to the bottom", "show links"):
+            self.assertNotIn("lookupPhrase", dispatch(phrase, phrase, phrase, addressed=True)[-1])
+
     def test_editor_observations(self):
         for words in ("describe the current page", "open the report and explain it"):
             shortcut, editor, other = dispatch(words, words, words)

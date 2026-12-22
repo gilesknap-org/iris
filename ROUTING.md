@@ -175,3 +175,78 @@ replay, local results, model replies or outages.
 Only ordinary navigation misses use the earlier Python fallback decision.
 Chrome continues to own live observations, identity and focus checks,
 draft mechanics, execution, verification and feedback.
+
+### Shared wording and confirmed demonstrations
+
+After shortcuts, explicitly addressed speech can try an exact local alias
+before its ordinary page or question path. For example, “Iris display files”
+can replay “open files” and “Iris tab forward” can run “next tab”. Without
+the wake word the existing editor and command rules still apply. Direct
+built-ins and unrelated speech need no extra host request.
+Learned wording requires a focused, inspectable web page with a supported
+application name (up to 32 ASCII letters, digits, spaces or hyphens). On
+blank or restricted tabs use the direct commands “next tab” or “previous tab”.
+
+A wake command from standby has no speech-onset capture. For known wording,
+Chrome uses the focused active web tab and pins replay to the document observed
+at lookup. This leaves `target.id` absent, so actions requiring an onset
+capture can skip new proposals. A missed onset while already listening does
+not get a replacement target. From standby, a blank or restricted tab or
+an unfocused window stops the request with “Focus a web page first”.
+Before replay Chrome rechecks the active tab in both listening modes.
+
+Wording must preserve the destination exactly. If another site uses
+“open the forecast” where a phrase was learned for “open forecast”,
+the extra article can cause a conflict. Use the original command for
+that site.
+
+[synonyms.py](synonyms.py) limits candidates to fixed tab and scroll wording
+and short destinations with the same arguments. The navigation host reads
+aliases from `~/.local/share/iris/vocabulary.db`, verifies the
+binding and checks the current implementation again. Built-ins use the
+Python navigation plan. Demonstrations require a matching origin and
+application and use Chrome’s document-bound replay checks. Conflicts stop
+locally. Replay never generates wording.
+
+After a new demonstration is confirmed and saved, Chrome can request
+wording once in a separate navigation host. Only a generic template such
+as `open <destination>` goes to Haiku. Python restores the destination
+and checks each suggestion against the vocabulary. “Display”, “view”,
+“go to” and “take me to” use the addressed lookup above. The restart
+fixture generates “display files” and “display forecast” this way. It also exercises
+“view forecast” and both tab and scroll directions without seeding.
+
+On an addressed wording miss, Python checks whether the same wording
+could resolve to a direct implementation under the vocabulary conflict
+rules. This first lookup stays local. An unavailable optional host or no
+eligible implementation leaves ordinary dispatch in place. A learned hit
+needs just this lookup.
+
+For a prospective match, Python returns a fingerprint and flags demonstrated
+routes for local resolution. Chrome checks the speech-onset focus first.
+If the spoken command ordinarily navigates, Chrome tries it on the visible
+page before requesting help with a demonstrated route. For example, “Iris
+view forecast” can activate a visible Forecast tab without calling Haiku
+or saving wording. “Take me to” uses the “go to” matcher for this local
+check. If taught paths disagree, even new wording can stop before the
+visible check. Use the exact taught command in that case. A blocked control, a choice prompt or a pane activation
+ends the attempt. Only an explicit miss with no action can proceed.
+
+Chrome checks focus again after a local miss, then shows the AI badge,
+logs the Haiku route and requests identification. A failed focus check
+stops the request. Python rechecks the fingerprint before asking
+Haiku to compare the spoken template with one eligible command template.
+Haiku receives no page, destination or raw transcript. Python accepts only
+an exact match reply. Once assistance starts, a decline or outage ends
+the attempt without another model call.
+
+Chrome rechecks the speech-onset target after the reply. Demonstrations
+use the usual arrival check. For a proposed tab switch Chrome checks the
+selected tab and focused window. A proposed scroll uses instant movement
+so the page can verify direction before returning. Only success on the
+current request triggers a local write. The host compares a fingerprint
+of the scope, wording and resolved implementation before learning. A
+failed write leaves the action completed and never retries it.
+
+Run `python3 -B -m unittest` and `./check --navigation` for direction,
+scope, conflict, restart and model-call checks on disposable data.

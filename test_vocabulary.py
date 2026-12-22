@@ -13,6 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import haiku
+import routing
+import synonyms
 import navigation
 import vocabulary
 from vocabulary import Conflict, Match, Vocabulary
@@ -72,12 +74,14 @@ class VocabularyTest(unittest.TestCase):
         prompt = model.call_args.kwargs["prompt"]
         self.assertNotIn("reading room", prompt)
         self.assertIn("switch to <destination>", prompt)
-        self.assertNotIn("view <destination>", prompt)
+        for verb in ("view", "display", "go to", "take me to"):
+            self.assertIn(verb + " <destination>", prompt)
         alias = dict(LIBRARY, command="switch to reading room")
         self.assertEqual(navigation.request(alias),
                          dict(intent="reading room", steps=DRAWER, command=route["command"]))
-        for phrase in ("show reading room", "view reading room"):
-            self.assertEqual(navigation.request(dict(LIBRARY, command=phrase)), {})
+        self.assertEqual(navigation.request(dict(LIBRARY, command="show reading room")), {})
+        broad = dict(LIBRARY, command="view reading room", lookupPhrase=True)
+        self.assertEqual(navigation.request(broad), navigation.request(alias))
         self.assertEqual(navigation.request(dict(GARDEN, command=alias["command"])), {})
         navigation.request(dict(alias, learn=True))
         model.assert_called_once()
@@ -95,12 +99,108 @@ class VocabularyTest(unittest.TestCase):
             with closing(sqlite3.connect(self.path)) as db:
                 self.assertEqual(db.execute("SELECT * FROM aliases").fetchall(), [])
 
-    def test_native_route_replay(self):
+    @patch("haiku.interpret", autospec=True)
+    def test_assisted_wording_requires_verified_binding(self, model):
+        request = dict(LIBRARY, command="display catalog", lookupPhrase=True, checkPhrase=True)
+        for phrase in ("display meadow", "display catalog then send", "next tab"):
+            self.assertEqual(navigation.request(dict(request, command=phrase)), {})
+        self.assertEqual(navigation.request(dict(request, application="Other")), {})
+        model.assert_not_called()
+        model.return_value = [["match", "open <destination>", ""]]
+        for spoken, visible in (("view catalog", "view catalog"), ("take me to catalog", "go to catalog")):
+            self.assertEqual(navigation.request(dict(request, command=spoken))["visibleCommand"], visible)
+        binding = navigation.request(request)["eligible"]
+        self.assertEqual(navigation.request(dict(request, identify="stale")), {"declined": True})
+        model.assert_not_called()
+        reply = navigation.request(dict(request, identify=binding))
+        self.assertEqual(reply["proposal"], binding)
+        self.assertEqual(reply["steps"], DRAWER)
+        self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
+        self.assertEqual(model.call_args.args, (None, ["display <destination>"]))
+        self.assertEqual(set(model.call_args.kwargs), {"prompt", "report"})
+        self.assertFalse(model.call_args.kwargs["report"])
+        for private in ("catalog", "Library", "browse", "library.test"):
+            self.assertNotIn(private, model.call_args.kwargs["prompt"])
+        verified = dict(request, verified=reply["proposal"])
+        navigation.request(dict(LIBRARY, command="open catalog", intent="catalog", save=MENU))
+        navigation.request(verified)
+        self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
+        navigation.request(dict(LIBRARY, command="open catalog", intent="catalog", save=DRAWER))
+        navigation.request(verified)
+        self.assertEqual(navigation.request(request)["steps"], DRAWER)
+        self.assertEqual(navigation.request(dict(request, **GARDEN))["steps"], MENU)
+        model.assert_called_once()
+
+    @patch("haiku.interpret", autospec=True)
+    def test_assistance_stops_on_decline_or_conflict(self, model):
+        request = dict(LIBRARY, command="tab forward", lookupPhrase=True, checkPhrase=True)
+        model.side_effect = [
+            [["decline", "", ""]], [["match", "previous tab", ""]],
+            [["match", "next tab", "submit"]], [["click", "next tab", ""]],
+            haiku.HaikuError("offline"),
+        ]
+        candidate = navigation.request(request)
+        self.assertIsNone(candidate["visibleCommand"])
+        request["identify"] = candidate["eligible"]
+        model.assert_not_called()
+        for count in range(1, 6):
+            self.assertEqual(navigation.request(request), {"declined": True})
+            self.assertEqual(model.call_count, count)
+            self.assertIsNone(self.store.resolve("tab forward", **LIBRARY))
+        navigation.request(dict(LIBRARY, command="show catalog", intent="catalog", save=MENU))
+        self.assertEqual(navigation.request(dict(request, command="view catalog")), {"conflict": True})
+        self.assertEqual(model.call_count, 5)
+
+    def prepare_host(self):
         home = self.path.parent
-        for module in (navigation, vocabulary):
+        for module in (navigation, vocabulary, routing, synonyms, haiku):
             shutil.copy(module.__file__, home)
         shutil.copy(vocabulary.PACK, home / "knowledge.db")
         data = home / ".local/share/iris"
+        return data
+
+    def test_native_extra_phrases(self):
+        data = self.prepare_host()
+        store = Vocabulary(self.path, navigation.BUILTINS)
+        for phrase, command in [
+            ("tab forward", "next tab"), ("tab back", "previous tab"),
+            ("scroll the page up", "scroll up"), ("scroll down the page", "scroll down"),
+            ("display catalog", "open catalog"), ("display orders", "open catalog"),
+            ("go to the next tab", "previous tab"),
+        ]:
+            store.learn(phrase, command, **LIBRARY)
+        data.mkdir(parents=True)
+        aliases = data / "vocabulary.db"
+        shutil.copy(self.path, aliases)
+
+        def lookup(phrase, scope=LIBRARY):
+            return self.native(scope, phrase, lookupPhrase=True)
+
+        for phrase, command, offset in [
+            ("tab forward", "next tab", 1), ("tab back", "previous tab", -1),
+            ("scroll the page up", "scroll up", None), ("scroll down the page", "scroll down", None),
+        ]:
+            result = lookup(phrase, GARDEN)
+            self.assertEqual(result["command"], command)
+            self.assertEqual(result["builtin"].get("tabOffset"), offset)
+        self.assertEqual(lookup("display catalog"), dict(command="open catalog", intent="catalog", steps=MENU))
+        self.assertEqual(lookup("display catalog", dict(LIBRARY, application="Other")), {})
+        other = dict(GARDEN, application="Shop")
+        self.native(other, "show catalog", intent="catalog", save=DRAWER)
+        self.assertEqual(lookup("display catalog", other),
+                         dict(command="show catalog", intent="catalog", steps=DRAWER))
+        self.assertEqual(lookup("view catalog"), {})
+        for phrase in ("display orders", "go to the next tab"):
+            self.assertEqual(lookup(phrase), {"conflict": True})
+        with closing(sqlite3.connect(aliases)) as db, db:
+            db.execute("UPDATE aliases SET builtin=0 WHERE phrase='tab forward'")
+            db.execute("UPDATE aliases SET intent='scroll.up' WHERE phrase='scroll down the page'")
+        self.native(LIBRARY, "display catalog", intent="orders", save=DRAWER)
+        for phrase in ("tab forward", "scroll down the page", "display catalog"):
+            self.assertEqual(lookup(phrase), {"conflict": True})
+
+    def test_native_route_replay(self):
+        data = self.prepare_host()
         aliases = data / "vocabulary.db"
         self.assertEqual(self.native(LIBRARY, "open catalog"),
                          dict(intent="catalog", steps=MENU))

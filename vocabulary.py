@@ -135,9 +135,7 @@ class Vocabulary:
                 raise Conflict("Phrase unavailable or has another meaning")
             if existing or phrase in self.builtins:
                 return
-            for _, intent, _, enabled, _ in _routes("command=?", (phrase,)):
-                if not enabled or (intent, False) != meaning:
-                    raise Conflict("Phrase already names a route")
+            self._check_route_conflicts(phrase, meaning)
             db.execute("INSERT OR IGNORE INTO aliases VALUES (?, ?, ?, ?)",
                        (phrase, *binding))
             if self._alias(db, phrase)[1:] != meaning:
@@ -149,22 +147,60 @@ class Vocabulary:
             "SELECT command, intent, builtin FROM aliases WHERE phrase=?", (phrase,)
         ).fetchone()
 
-    def resolve(self, phrase, *, origin, application):
-        """Return a current local implementation, or None if unavailable."""
+    @staticmethod
+    def _check_route_conflicts(phrase, meaning):
+        for _, intent, _, enabled, _ in _routes("command=?", (phrase,)):
+            if not enabled or (intent, False) != meaning:
+                raise Conflict("Phrase already names a route")
+
+    def _read_alias(self, phrase):
+        if not self.path.exists():
+            return None
+        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True,
+                                     timeout=0)) as db:
+            if db.execute("PRAGMA user_version").fetchone()[0] not in (0, 1):
+                raise ValueError("Unsupported vocabulary database")
+            self._check_columns(db)
+            return self._alias(db, phrase)
+
+    def resolve(self, phrase, *, origin, application, validate_alias=None):
+        """Return a local implementation. With a validator, require a seeded alias."""
         phrase = _words(phrase)
-        alias = None
         try:
-            with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True,
-                                         timeout=0)) as db:
-                if db.execute("PRAGMA user_version").fetchone()[0] not in (0, 1):
-                    raise ValueError("Unsupported vocabulary database")
-                self._check_columns(db)
-                alias = self._alias(db, phrase)
+            alias = self._read_alias(phrase)
         except (sqlite3.Error, ValueError):
             # Native replay can still use exact routes without the optional store.
             if not self.read_only:
                 raise
-        return self._resolve(phrase, alias, _local_routes(origin, application))
+            alias = None
+        routes = _local_routes(origin, application)
+        if validate_alias:
+            if not alias:
+                return None
+            command, intent, builtin = alias
+            target = self._direct(command, routes)
+            if not validate_alias(command, phrase) or (target and target.meaning != (intent, builtin)):
+                raise Conflict("Invalid alias binding")
+            # Other sites can implement the same destination under another
+            # verb. Fixed commands must still exist with their original kind.
+            if builtin and not target:
+                raise Conflict("Missing built-in")
+        return self._resolve(phrase, alias, routes)
+
+    def prospective(self, phrase, *, origin, application, equivalent):
+        """Resolve a possible new binding under the same rules as replay."""
+        if self._read_alias(phrase):
+            return None
+        routes = _local_routes(origin, application)
+        if phrase in routes or phrase in self.builtins:
+            raise Conflict("Phrase already reserved")
+        for command in (*self.builtins, *routes):
+            if equivalent(command, phrase):
+                target = self._direct(command, routes)
+                if target:
+                    self._check_route_conflicts(phrase, target.meaning)
+                    return self._resolve(phrase, (command, *target.meaning), routes)
+        return None
 
     def _resolve(self, phrase, alias, routes):
         direct = self._direct(phrase, routes)

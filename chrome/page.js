@@ -90,6 +90,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       });
     }
   }
+  function scrollPage(el, keepNotice = false) {
+    const before = el.scrollTop;
+    scrollArea(el, command, 0.75, dialogue?.verifyScroll ? "instant" : "smooth");
+    const scrolled = command === "scroll down" ? el.scrollTop > before : el.scrollTop < before;
+    return { text: command, keepNotice, scrolled };
+  }
   const isScroll = (word) => /^scroll (up|down|to top|to bottom)$/.test(word);
   if (state.guide && command !== "guide refresh" && id !== "guide select") {
     if (routingReply) return interrupted("Help opened. Repeat the request after closing it.");
@@ -141,8 +147,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     previous?.isConnected &&
     previous.scrollHeight > previous.clientHeight
   ) {
-    scrollArea(previous, command, 0.75, "smooth");
-    return { text: command, keepNotice: true };
+    return scrollPage(previous, true);
   }
   const displayed = previous?.isConnected && previous === state.dialogue?.box;
   if (id !== "route" && !routingReply) previous?.remove();
@@ -223,8 +228,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       panes.sort((a, b) => area(b) - area(a))[0] ||
       (root === document.body && document.scrollingElement);
     if (!pane) return { error: "No scrollable area" };
-    scrollArea(pane, command, 0.75, "smooth");
-    return { text: command };
+    return scrollPage(pane);
   }
 
   // Filter before clipping. Never inspect field values, code blocks or URLs for model context.

@@ -66,6 +66,14 @@ def _templates(command):
     return request, alternatives, destination
 
 
+def candidate(phrase: str) -> bool:
+    """Recognize possible extra wording without reading storage or calling Haiku."""
+    if any(phrase in options for options in _FIXED.values()):
+        return True
+    match = re.fullmatch(r"(?:go to|take me to|view|display) (.+)", phrase)
+    return bool(match and equivalent("open " + match[1], phrase))
+
+
 def equivalent(command: str, spoken: str) -> bool:
     """After verified success, check the normalized speech phrase, not the raw transcript."""
     templates = _templates(_words(command))
@@ -76,16 +84,32 @@ def equivalent(command: str, spoken: str) -> bool:
     return any(phrase == option.replace(_SLOT, destination) for option in alternatives)
 
 
-def suggest(command: str, *, prefixes=()) -> list[str]:
+def identify(command: str, spoken: str) -> bool:
+    """Ask once about a locally matched pair. Only generic templates leave Iris."""
+    if not candidate(spoken) or not equivalent(command, spoken):
+        return False
+    request, alternatives, destination = _templates(command)
+    wording = next(option for option in alternatives
+                   if option.replace(_SLOT, destination) == spoken)
+    prompt = (
+        "Does the spoken request mean exactly " + request +
+        f'? Preserve direction, object and destination. Return [["match", "{request}", ""]] '
+        'if certain, otherwise [["decline", "", ""]].'
+    )
+    try:
+        return haiku.interpret(None, [wording], prompt=prompt, report=False) == [
+            ["match", request, ""]
+        ]
+    except haiku.HaikuError:
+        return False
+
+
+def suggest(command: str) -> list[str]:
     """Ask once for wording. Unsupported commands and Haiku failures yield []."""
     templates = _templates(_words(command))
     if not templates:
         return []
     request, alternatives, destination = templates
-    if prefixes:
-        alternatives = tuple(idea for idea in alternatives if idea.startswith(prefixes))
-        if not alternatives:
-            return []
     try:
         prompt = _PROMPT + "\nChoose the most natural alternatives from " + ", ".join(alternatives)
         [ideas] = haiku.interpret(None, [request], prompt=prompt, report=False)

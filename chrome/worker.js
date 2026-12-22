@@ -632,7 +632,64 @@ function toggle() {
         if (!route) throw Error("Restart the microphone and repeat the request");
         context.localOnly = target.learnedMiss && route.localOnLearnedMiss;
         const { action, direction } = route;
-        if (action === "browser") {
+        const standbyWake = fromStandby && !start;
+        let session;
+        if (route.lookupPhrase && (target.target || standbyWake)) {
+          // Standby can replay known wording. Leave target.id absent for
+          // proposals that require a speech-onset capture.
+          context.target = target.target || { tabId: await focusedWebTabId() };
+          if (!active()) return superseded();
+          context.checkPhrase =
+            context.addressed && !!start && !fromStandby && !paused && !sensitive.test(transcript);
+          session = await lookupNavigation(phrase, null, context, crypto.randomUUID());
+          if (!active()) return superseded();
+          if (session?.route.eligible) {
+            const checkFocus = async () => {
+              const [frame] = await chrome.scripting.executeScript({
+                target: session.target,
+                func: (id) => globalThis.irisKeys?.valid(id),
+                args: [target.id],
+              });
+              if (!frame?.result) throw Error("Focus changed. Repeat the request.");
+            };
+            await checkFocus();
+            if (!active()) return superseded();
+            const { visibleCommand } = session.route;
+            if (visibleCommand && action === "navigate") {
+              const local = await navigate(visibleCommand, { visibleOnly: true }, port, active, log?.entry, context);
+              if (!active()) return superseded();
+              if (local !== null) return feedback("OK", local, context, log);
+              await checkFocus();
+              if (!active()) return superseded();
+            }
+            if (log) {
+              log.entry.route = "Haiku";
+              log.entry.stage = "model";
+            }
+            status("AI", "Asking Haiku", "#5941a8");
+            const identify = session.route.eligible;
+            const proposal = await chrome.runtime.sendNativeMessage(navigationHost, {
+              ...session.scope, lookupPhrase: true, checkPhrase: true, identify,
+            }).catch(() => null);
+            if (!active()) return superseded();
+            if (proposal?.proposal !== identify)
+              throw Error("Couldn’t verify that wording. Try the original command.");
+            await checkFocus();
+            if (!active()) return superseded();
+            session.route = proposal;
+            session.scope.command = proposal.command;
+          }
+        }
+        if (session?.route.steps) {
+          if (await focusedWebTabId() !== session.target.tabId)
+            throw Error("Tab changed");
+          if (!active()) return superseded();
+          result = await runNavigation(session, context, active);
+        } else if (session?.route.builtin) {
+          const { command, builtin, proposal } = session.route;
+          context.verify = !!proposal;
+          result = await navigate(command, builtin, port, active, log?.entry, context);
+        } else if (action === "browser") {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
           if (destination === null)
@@ -859,6 +916,12 @@ function toggle() {
           );
         }
         if (!result) return superseded();
+        if (active() && session?.route.proposal) {
+          await chrome.runtime.sendNativeMessage(navigationHost, {
+            ...session.scope, command: phrase, lookupPhrase: true, checkPhrase: true,
+            verified: session.route.proposal,
+          }).catch(() => {});
+        }
         if (active() && context.dialogue) {
           offerDialogue(context.dialogue);
           if (context.dialogue.followup)
@@ -968,6 +1031,14 @@ function mapPoint(reply, image) {
   return ["clarify", "", "Please name a visible control."];
 }
 
+async function focusedWebTabId() {
+  const win = await chrome.windows.getLastFocused({ populate: true });
+  const tab = win.tabs.find((tab) => tab.active);
+  if (!win.focused || !/^https?:/.test(tab?.url || ""))
+    throw Error("Focus a web page first");
+  return tab.id;
+}
+
 async function clarifyDestination(menu, destination, context, log) {
   const { target, command, id } = menu;
   async function inspect(reply) {
@@ -1014,7 +1085,7 @@ async function clarifyDestination(menu, destination, context, log) {
 
 async function navigate(
   command,
-  { tabOffset, scope, lookupIntent },
+  { tabOffset, scope, lookupIntent, visibleOnly },
   port,
   active = () => listener === port,
   trace,
@@ -1026,17 +1097,30 @@ async function navigate(
   const tabs = await chrome.tabs.query({ windowId: win.id });
   const tab = tabs.find((t) => t.active);
   if (!tab || !active()) throw Error("Window changed");
+  if (context.target) {
+    if (context.target.tabId !== tab.id) throw Error("Tab changed");
+    const [frame] = await chrome.scripting.executeScript({
+      target: context.target,
+      func: () => document.hasFocus(),
+    });
+    if (!active() || !frame?.result) throw Error("Focus changed");
+  }
   if (tabOffset) {
     const target = tabs.find((t) => t.index === tab.index + tabOffset);
     if (!target) throw Error("No adjacent tab");
     await chrome.tabs.update(target.id, { active: true });
+    if (context.verify) {
+      const [selected] = await chrome.tabs.query({ lastFocusedWindow: true, active: true });
+      if (selected?.id !== target.id || !(await chrome.windows.get(win.id)).focused)
+        throw Error("Tab changed");
+    }
     return command;
   }
   if (!/^https?:/.test(tab.url || "")) throw Error("Focus a web page first");
-  context.target = { tabId: tab.id };
+  context.target ??= { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  const request = scope ? { scope } : null;
+  const request = context.verify ? { verifyScroll: true } : scope ? { scope } : null;
   function response(result) {
     if (result.answer || result.prompt || result.followup) context.responseId = id;
     if (result.numbered) context.numbered = true;
@@ -1073,6 +1157,10 @@ async function navigate(
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
   context.target.documentIds = [first.documentId];
+  if (context.verify) {
+    if (!first.result.scrolled) throw Error(first.result.error || "Could not verify scrolling");
+    return response(first.result);
+  }
   const attempted = first.result.outcome === "acted";
   if (first.result.reveal) {
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -1101,6 +1189,11 @@ async function navigate(
     if (teachable || (lookupAttempted && first.result.category === "pane-missing"))
       return invite();
     return response(first.result);
+  }
+  if (visibleOnly) {
+    // Only an untouched page miss can proceed to wording identification.
+    if (!attempted && first.result.outcome === "miss") return null;
+    throw Error("Could not verify navigation. Check the visible destination.");
   }
   if (stored) {
     if (teachable) return invite();
