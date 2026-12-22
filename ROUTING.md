@@ -142,3 +142,22 @@ versus feedback on stale replay, local results, model replies or outages.
 Only ordinary navigation misses use the earlier Python fallback decision.
 Chrome continues to own live observations, identity and focus checks,
 draft mechanics, execution, verification and feedback.
+
+## Phase 4 destination clarification
+
+After an addressed navigation miss, Python can turn a short “Which …?”,
+“What …?” or “Where …?” without candidate IDs into a 20-second prompt.
+Direct teaching and numbered choices keep their existing paths. Say
+“Iris, I mean the second” to narrow the request, or Cancel or Back to
+stop. The prefix distinguishes an answer from unrelated speech. A late
+addressed answer stays local. While the prompt owns speech, other words
+close it without dictation or a model call.
+
+Chrome checks the original tab, document, focus, pane and visible controls
+before sending the original command, a short answer and filtered rows,
+and again before acting. The deadline includes the second model call.
+No screenshot is sent on that turn. Python permits only an existing open
+proposal or a terminal clarification. Chrome applies the original command's
+normal target checks. No reply authorizes confirmation or saving.
+
+Run `./check --clarification` for the isolated offline Chromium fixture.

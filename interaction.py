@@ -27,6 +27,11 @@ def interaction(transcript, *, phrase=None, draft="", aliasPhrase="", addressed=
         controls["noise"] = True
 
     word = aliasPhrase or phrase or draft
+    if addressed and not aliasPhrase and word.startswith("i mean "):
+        answer = word.removeprefix("i mean ")
+        if (len(answer) <= 80 and len(answer.split()) <= 10
+                and answer not in DRAFT_ACTIONS and answer not in ("yes", "no", "back", "done")):
+            controls["destination"] = answer
     if word in ("cancel", "back", "never mind", "nevermind", "stop"):
         controls["cancelChoice"] = True
     if word in ("back", "cancel", "escape"):
