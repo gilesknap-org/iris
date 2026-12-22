@@ -120,6 +120,8 @@ def request(msg):
             if commands:
                 return {"commands": commands}
         return {}
+    if extra and not selected and match.command == phrase and match.demonstrated:
+        return {"intent": match.intent, "steps": match.steps}
     if extra:
         plan = routing.navigation_plan(match.command, local_on_learned_miss=False)
         if match.steps is None:

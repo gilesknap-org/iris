@@ -25,7 +25,7 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     return false;
   }
 
-  let interruptedConsent = false, lastTab;
+  let interruptedConsent = false, lastTab, chooser;
 
   function interrupt(received = false) {
     if (reviewAt || !active(revision)) return;
@@ -59,6 +59,13 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
   function observe(item) {
     if (!active(revision)) return;
     if (reviewAt || !item || item.open) return stop("Control or view did not match");
+    // A click on the consent panel may have dismissed the page menu.
+    // Reopening its verified trigger restores the same step, never a second one.
+    const last = steps.at(-1);
+    if (last?.[0] === "chooser" && chooser && item.el === chooser.el &&
+        chooser.controls === item.el.getAttribute("aria-controls") &&
+        last.slice(0, 3).every((value, i) => value === item.step[i]))
+      return update(200);
     // Only substitute an alternative in the same live tab list. Retain both
     // clicks in the conversation, but never replay the rejected selection.
     const list = lastTab?.closest('[role="tablist"]');
@@ -68,6 +75,8 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     if (!next(item.step, item.trigger))
       return stop("Control or view did not match");
     lastTab = item.step[0] === "tab" ? item.el : undefined;
+    if (item.step[0] === "chooser")
+      chooser = { el: item.el, controls: item.el.getAttribute("aria-controls") };
     steps.push(item.step);
     turns.push({ clicked: item.step.slice(0, 3) });
     // Let the newly opened view mount. Another click supersedes this wait.

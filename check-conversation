@@ -134,6 +134,30 @@ class Conversation(unittest.TestCase):
         page.wait_for_function("panelRoot.textContent.includes('Share once')")
         return page
 
+    def test_reopen_only_same_chooser(self):
+        for change in ("same", "replaced", "retargeted"):
+            page = self.start(panel=True)
+            page.get_by_text("Toggle right panel").click()
+            page.locator("#pick").click()
+            page.evaluate("""change => {
+              choices.hidden = true;
+              pick.ariaExpanded = false;
+              if (change === "replaced") pick.replaceWith(pick.cloneNode(true));
+              if (change === "retargeted") pick.setAttribute("aria-controls", "elsewhere");
+              model = () => ["review"];
+            }""", change)
+            page.locator("#pick").click()
+            if change == "same":
+                page.get_by_role("menuitem").click()
+                page.wait_for_function("chat.reviewing")
+                self.assertEqual(page.evaluate("results"), [])
+                page.evaluate("say('yes')")
+                self.assertEqual(page.evaluate("results[0].save.map(step => step[0])"),
+                                 ["pane", "chooser", "menu"])
+            else:
+                self.assertEqual(page.evaluate("results"), [{"reason": "Control or view did not match"}])
+            page.close()
+
     def test_trusted_one_shot_image_consent(self):
         page = self.visual_prompt()
         page.evaluate("panelRoot.querySelector('button:last-child').click()")

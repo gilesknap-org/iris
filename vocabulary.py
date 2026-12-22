@@ -26,6 +26,13 @@ class Match:
 
     binding: str = field(default="", compare=False)
 
+    personal: bool = field(default=False, compare=False)
+
+    @property
+    def demonstrated(self):
+        return (self.personal and bool(self.steps) and isinstance(self.steps[-1], list)
+                and self.steps[-1][2:3] == [self.intent])
+
     @property
     def meaning(self):
         return self.intent, self.steps is None
@@ -114,11 +121,11 @@ class Vocabulary:
                 raise Conflict("Both a built-in and a route match")
             return Match(self.builtins[command], command)
         if route:
-            intent, encoded, _ = route
+            intent, encoded, personal = route
             steps = json.loads(encoded)
             if not isinstance(steps, list):
                 raise ValueError("Invalid route steps")
-            return Match(intent, command, steps)
+            return Match(intent, command, steps, personal=personal)
         return None
 
     def learn(self, phrase, command, *, origin, application):
@@ -227,12 +234,15 @@ class Vocabulary:
         command, intent, builtin = alias
         target = self._direct(command, routes)
         disabled = not target and command in routes
+        # The user explicitly taught this exact phrase here. It owns no
+        # shared binding, even if the same words mean something elsewhere.
+        if (direct and direct.demonstrated and not builtin and command not in self.builtins
+                and self.wording_route and self.wording_route(command, intent)):
+            return direct
         # A personal repair can now lead to a differently named view. Keep
         # that route exact-only. The alias still names its original intent.
-        if (target and not builtin and target.steps and routes[command][2]
-                and self.wording_route and self.wording_route(command, intent)
-                and target.intent != intent and isinstance(target.steps[-1], list)
-                and target.steps[-1][2:3] == [target.intent]):
+        if (target and not builtin and target.demonstrated and target.intent != intent
+                and self.wording_route and self.wording_route(command, intent)):
             if direct and direct.meaning != alias[1:]:
                 raise Conflict("Learned phrase conflicts with a direct command")
             target = None

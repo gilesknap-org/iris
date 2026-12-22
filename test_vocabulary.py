@@ -161,11 +161,18 @@ class VocabularyTest(unittest.TestCase):
             self.assertEqual(navigation.request(request),
                              dict(original, command="show catalog", steps=MENU))
 
-        # An incompatible direct command at the alias itself remains a conflict.
+        # A confirmed local route for the exact phrase supersedes the shared alias.
         navigation.request(dict(LIBRARY, command="display catalog", intent="collection", save=replacement))
         for extra in (True, False):
             self.assertEqual(navigation.request(dict(LIBRARY, **alias, lookupPhrase=extra)),
-                             {"conflict": True})
+                             dict(intent="collection", steps=replacement))
+            self.assertEqual(navigation.request(dict(GARDEN, **alias, lookupPhrase=extra)),
+                             dict(original, steps=MENU))
+        other = dict(GARDEN, application="Greenhouse")
+        navigation.request(dict(other, **alias, intent="collection", save=replacement))
+        for extra in (True, False):
+            self.assertEqual(navigation.request(dict(other, **alias, lookupPhrase=extra)),
+                             dict(intent="collection", steps=replacement))
         self.assertEqual(self.store._read_alias("display catalog"), ("open catalog", "catalog", 0))
 
     def prepare_host(self):

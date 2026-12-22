@@ -766,6 +766,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
                   onclick="this.ariaSelected=true;document.title+='T'">Forecast</button>
               </footer>""")
 
+        def local_alias():
+            weather("Local wording")
+            page.evaluate("""() => {
+                // Unaddressed “show” is dictation when an editor is available.
+                document.querySelector("main").remove();
+                document.querySelector("button").focus();
+                tools.insertAdjacentHTML("beforeend", `<button role="tab" aria-selected="false"
+                  onclick="this.ariaSelected=true;document.title+='R'">Radar</button>`);
+            }""")
+
         def popup(text):
             wait(lambda: worker.evaluate("""async text => {
                 if (!learning) return false;
@@ -1809,6 +1819,32 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert worker.evaluate("!shared && captures > 2")
             phrase("cancel")
             assert not db.exists() and page.title() == "D"
+            worker.evaluate("failCapture=false; chrome.storage.local.set({teachingScreenshots:'on-demand'})")
+            for choice in ("Share once", "Skip"):
+                layout(app="Consent " + choice)
+                page.evaluate("""() => {
+                    document.addEventListener("pointerdown", e => {
+                        if (!choices.hidden && !choices.contains(e.target)) {
+                            choices.hidden = true;
+                            pick.ariaExpanded = false;
+                        }
+                    }, true);
+                }""")
+                worker.evaluate("visualTest = true")
+                phrase("open files", "?")
+                page.locator("#toggle").click()
+                page.locator("#pick").click()
+                popup("Share once")
+                page.mouse.click(*learning_layout(choice)["point"])
+                popup("Which view next?")
+                assert page.locator("#choices").is_hidden()
+                worker.evaluate("visualTest = false")
+                page.locator("#pick").click()
+                page.locator("#files").click()
+                popup("Remember “")
+                assert worker.evaluate("lastTurn.steps.map(step => step[0])") == ["pane", "chooser", "menu"]
+                assert page.title() == "PMMF" and not db.exists()
+                phrase("cancel")
             worker.evaluate("""() => {
                 visualTest = false;
                 chrome.tabs.captureVisibleTab = capture;
@@ -2401,7 +2437,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember “open maps” as “open the wire”")
             phrase("yes")
             wait(lambda: saved(13), "destination with a leading article")
-            # Seed only unrelated legacy conflict fixtures.
+            # Seed shared wording and an inconsistent legacy route for conflict protection.
             subprocess.run(["/usr/bin/python3", "-B", "-c", """
 import navigation, vocabulary
 scope = dict(origin="https://weather.test", application="Observatory")
@@ -2411,8 +2447,34 @@ store.learn("show forecast", "open forecast", **scope)
 store.learn("show outlook", "open forecast", **scope)
 store.learn("show archive", "open forecast", **scope)
 navigation.request(dict(scope, application="Sky", command="show archive", intent="archive",
-                        save=[["tab", "tab", "archive"]]))
+                        save=[["tab", "tab", "inconsistent label"]]))
 """], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
+            local_alias()
+            phrase("Iris show files", "?")
+            popup("I don’t know how")
+            page.get_by_text("Show tools drawer").click()
+            page.get_by_text("Forecast", exact=True).click()
+            popup("Remember “show files” as “open forecast”")
+            phrase("yes")
+            with sqlite3.connect(db) as conn:
+                assert conn.execute("SELECT intent FROM routes WHERE application='Local wording' "
+                                    "AND command='show files'").fetchone() == ("forecast",)
+            for words in ("show files", "Iris show files"):
+                local_alias()
+                phrase(words)
+                assert page.title() == "DT"
+            phrase("Iris that was wrong", "?")
+            popup("I understood “show files” as “open forecast”")
+            page.evaluate("""() => {
+                tools.hidden = true;
+                document.querySelector("button").ariaExpanded = false;
+            }""")
+            page.get_by_text("Show tools drawer").click()
+            page.get_by_text("Radar", exact=True).click()
+            popup("Replace “show files” on this site with “open radar”?")
+            phrase("yes")
+            with sqlite3.connect(aliases) as conn:
+                assert conn.execute("SELECT command FROM aliases WHERE phrase='show files'").fetchone() == ("open files",)
         else:
             weather("Broadcast")
             page.get_by_role("tab", include_hidden=True).evaluate("tab => tab.textContent='The Wire'")
@@ -2421,6 +2483,13 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             weather("Coast")
             phrase("open weather")
             assert page.title() == "DT" and worker.evaluate("!learning && !modelCalls && !globalThis.lastTurn")
+            phrase("Iris that was wrong", "?")
+            popup("I understood “open weather” as “open forecast”")
+            phrase("cancel")
+            for words in ("Iris show files", "show files"):
+                local_alias()
+                phrase(words)
+                assert page.title() == "DR" and worker.evaluate("!learning && !modelCalls")
             weather("Coast")
             page.get_by_role("tab", include_hidden=True).evaluate("tab => tab.textContent='Weather'")
             phrase("open weather", "?")

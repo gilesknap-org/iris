@@ -157,7 +157,7 @@ async function runNavigation(session, context, active) {
   if (learning === session) cancelLearning();
   if (!frame?.result?.text)
     throw Error(frame?.result?.error || "Navigation interrupted");
-  interpretation(context, route);
+  interpretation(context, route, intent);
   return frame.result.text;
 }
 
@@ -200,10 +200,11 @@ async function askTeaching(session, tab, { token, turn, capture, approved }) {
 
 // One turn in worker memory. Never retain a page snapshot, model reply,
 // transcript, route steps or editor data for correction.
-function interpretation(context, route) {
+function interpretation(context, route, requested) {
   const scope = context.originalScope;
   if (!scope) return;
-  const understood = route.correction ? "open " + route.intent : route.command;
+  const different = route.steps && !route.command && route.intent !== requested;
+  const understood = route.correction || different ? "open " + route.intent : route.command;
   if (!understood || sensitive.test(understood)) return;
   context.interpretation = {
     scope, understood, binding: route.binding, correction: route.correction,

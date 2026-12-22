@@ -298,7 +298,10 @@ A confirmed demonstration saves only the original command and observed
 route. A command mapped to a differently named destination is exact-only.
 If “open files” is repaired to open Documents, “display files” keeps its
 original Files meaning. It can use another matching local Files route.
-Without one, ordinary navigation continues. Other sites keep their own routes.
+Without one, ordinary navigation continues. If you then explicitly teach
+“display files” on this site, the confirmed local route takes precedence
+for that exact phrase. Correcting it leaves the shared alias intact.
+Other sites keep their own routes.
 The restart fixture learns “display files”, “display forecast”, “view forecast”
 and both tab and scroll directions on first successful use.
 
