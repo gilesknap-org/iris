@@ -151,9 +151,9 @@ anywhere in a verified pane control’s name. For other controls it compares
 standalone directions and matching units such as “next month” and
 “previous month”. An expandable item can still have an ordinary title.
 A toolbar name alone cannot distinguish a view selector from a setting.
-Plain disclosures with explicit expansion state remain eligible. Other
-view evidence includes a labelled group, a paired close button, a tab
-role or a controlled pane. Iris checks directions
+Controls in a toolbar follow the ordinary navigation rules. A toolbar
+theme button still needs an explicit name even when it controls another
+element. Iris checks directions
 without interpreting negation. Mixed directions across turns or in a
 single reply such as “right, not left” can block both choices.
 

@@ -4190,6 +4190,30 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         assert panel_request("open " + label).get("outcome") == "acted"
     assert page.title() == "EEEENS"
 
+    # A toolbar does not revoke independent navigation evidence.
+    page.set_content("""
+      <div role="toolbar" aria-label="Views">
+        <button onclick="document.title+='T'">Show timeline</button>
+        <button aria-current="false" onclick="document.title+='M'">Map</button>
+        <button onclick="document.title+='N'">Show notifications</button>
+        <button role="tab" onclick="document.title+='S'">Security</button>
+      </div>
+    """)
+    assert panel_request("open the history chart", ["open", "Show timeline"]).get("outcome") == "acted"
+    assert panel_request("open the atlas", ["open", "Map"]).get("outcome") == "acted"
+    page.locator("[aria-current]").evaluate("el => el.ariaCurrent = 'page'")
+    assert "already open" in panel_request("open the atlas", ["open", "Map"])["text"]
+    for label in ("notifications", "security"):
+        assert panel_request("open " + label).get("outcome") == "acted"
+    assert page.title() == "TMNS"
+    page.set_content("""
+      <nav><div role="toolbar" aria-label="Views">
+        <button onclick="document.title+='M'">Map</button>
+      </div></nav>
+    """)
+    assert panel_request("open the atlas", ["open", "Map"]).get("outcome") == "acted"
+    assert page.title() == "M"
+
     # A word in a thread title does not contradict its position in the list.
     page.set_content("""
       <nav>
@@ -4210,6 +4234,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("the first one" if position == "top" else "the second one")
     for unit in ("page", "month"):
         assert panel_request("open the next " + unit, ["open", "Previous " + unit]).get("error")
+    assert panel_request("open the next page please", ["open", "Previous page"]).get("error")
     assert page.title() == "BBPPBBPP"
 
     for request, title, tag, attrs in [

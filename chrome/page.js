@@ -621,10 +621,11 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       // The container alone only supports an exact request.
       const toolbar = closest(el, "[role=toolbar]");
       const viewToolbar = toolbar && /\b(panels|panes|views)\b/i.test(label(toolbar));
+      const themeLabel = /\b(dark|light) (mode|theme)\b/.test(effect);
       const semanticView =
         id !== "route" &&
         (namedView || role === "tab" || isPanel(destination)) &&
-        !/\b(dark|light) (mode|theme)\b/.test(effect);
+        !themeLabel;
       const panelButton =
         wantsOpen &&
         (semanticView || panelMatch(namedView ? row.label : title)) &&
@@ -721,13 +722,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         )
       )
         reason = "action";
-      // A plain disclosure supplies its own navigation evidence. Other
-      // toolbar buttons need more than navigation ancestry or aria-controls.
-      const toolbarButton = wantsOpen && viewToolbar &&
-        row.expanded === undefined && el.matches("button,[role=button]");
+      // A theme button can also have aria-controls. Keep the name
+      // requirement for that setting without restricting other navigation.
+      const toolbarTheme = toolbar && themeLabel && el.matches("button,[role=button]");
       row.navigable =
         !!allowed &&
-        (!(toggle || toolbarButton) || visibility || preference) &&
+        (!toggle || visibility || preference) &&
+        (!toolbarTheme || preference || panelMatch(row.label)) &&
         (!toggle ||
           !/\b(permission|access|security|privacy|admin|camera|microphone|location)\b/i.test(
             context,
@@ -2442,7 +2443,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       if (!requested.includes(wanted)) return false;
       if (paneWords.includes(offered)) return true;
       return direction === offered &&
-        (!unit.length || request.endsWith(" " + wanted + " " + unit.join(" ")));
+        (!unit.length || ` ${request} `.includes(` ${wanted} ${unit.join(" ")} `));
     }
     if (directions.some(([a, b]) => contradicts(a, b) || contradicts(b, a))) return true;
     if (/^turn (on|off) /.test(command) && row.on === undefined) return true;
