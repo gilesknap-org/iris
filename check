@@ -941,9 +941,18 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("Iris display forecast")
                 assert page.title() == "DR" and field.input_value() == "Unsent draft"
                 assert worker.evaluate("modelCalls === 0 && wordingCalls === 0")
+                phrase("", "?")
                 phrase("Iris that was wrong", "?")
                 phrase("cancel")
                 assert "saved route is unchanged" in worker.evaluate("chrome.action.getTitle({})")
+                worker.evaluate("recording = crypto.randomUUID()")
+                phrase("Iris I mean radar", "?")
+                assert worker.evaluate("""async () => {
+                    recording = null;
+                    await writes;
+                    const {events = []} = await chrome.storage.local.get("events");
+                    return !events.some(event => event.heard?.toLowerCase().includes("i mean radar"));
+                }""")
                 assert field.input_value() == "Unsent draft" and page.title() == "DR"
                 # A failed intermediate step keeps the reviewed mapping available
                 # for explicit reteaching without retrying the ineffective click.

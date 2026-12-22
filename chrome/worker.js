@@ -366,7 +366,7 @@ function toggle() {
         return status("ON", "Listening");
       }
       const previous = recent;
-      recent = null;
+      if (!interaction?.noise) recent = null;
       if ((teaching || learning) && awake === undefined && !ready) {
         const session = teaching;
         teaching = null;
@@ -409,7 +409,9 @@ function toggle() {
         return status("ON", result + ". " + help);
       }
       // Keep both the correction request and its replies out of diagnostics.
-      const log = interaction.correct || menu?.correction ? null : logEntry(transcript, command);
+      // An “I mean” reply can arrive after the prompt has closed.
+      const privateReply = interaction.correct || menu?.correction || (!menu && interaction.destination);
+      const log = privateReply ? null : logEntry(transcript, command);
       if (menu) {
         const context = { active, target: menu.target };
         const cancelled = menu.correction?.correction
