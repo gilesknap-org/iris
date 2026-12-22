@@ -376,10 +376,12 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       .replace(/^(left|right) side panel$/, "$1 panel");
   const panel = /^(?:(?:[a-z0-9]+) ){0,3}(?:panel|sidebar|drawer)$/;
   const theme = /^(?:dark|light) (?:mode|theme)$/;
-  // Keep the spoken request for assistance and binding. Only match the
-  // destination against the inner request.
-  const requestTarget = command.replace(/^(?:can|could|would|will) you (?:please )?/, "");
-  let target = requestTarget.replace(
+  // A number chooses the control. The original request determines its action.
+  const request = (selectedChoice?.command || command).replace(
+    /^(?:(?:can|could|would|will) you )?(?:please )?/, "",
+  );
+  const stateRequest = /^(toggle|turn on|turn off) /.test(request);
+  let target = request.replace(
     /^(?:open|show|switch(?: \w+)? to|go to|click|view|choose|select|toggle|expand|turn on|turn off) (?:the )?/,
     "",
   );
@@ -396,7 +398,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
   const hintScan = command === "show links" || id === "hint";
   const opening =
     !hintScan &&
-    (!!followup || contextual ||
+    (!!followup || (contextual && !stateRequest && !closesPane(request) && !request.startsWith("click ")) ||
       /^(open|show|expand|switch to|view|choose|select|go to) /.test(command));
   const controlled = (el) =>
     el.getRootNode().getElementById(el.getAttribute("aria-controls") || "");
@@ -664,7 +666,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         toggle &&
         theme.test(effect) &&
         effect === target &&
-        /^(turn on|turn off|toggle|switch to) /.test(command);
+        /^(turn on|turn off|toggle|switch to) /.test(request);
       const link = closest(el, "a");
       paneControl = link
         ? disclosureLink(el, title, destination)
@@ -883,7 +885,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     [...context.values()],
   ]);
   const snapshot = {
-    id, contextual,
+    id, contextual, command,
     signature,
     root,
     url: location.href,
@@ -2082,9 +2084,17 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     const { paneControl } = entries[key - 1];
     // Matching strips action verbs. Recheck the action on the chosen
     // control, including ordinary links and model or ordinal choices.
+    if (closesPane(request))
+      return notice("To close a pane, say turn off followed by its exact name.", true);
+    const toggleLabel = /^toggle( |$)/.test(norm(row.label));
+    if (
+      stateRequest &&
+      (!paneControl ||
+        (!toggleLabel && (norm(row.label) !== target || row.on === undefined)))
+    )
+      return notice("Name a matching toggle or change the control manually.", true);
     if (opening && closesPane(row.label))
       return { text: "That pane is already open" };
-    const toggleLabel = /^toggle( |$)/.test(norm(row.label));
     if (
       opening &&
       (paneControl || toggleLabel) &&
@@ -2108,22 +2118,23 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         "I can’t tell whether this pane is open. Check it before saying toggle.",
       );
     if (
+      stateRequest ||
       el.matches("[aria-pressed],[role=switch],[aria-checked]") ||
       (paneControl && panel.test(panelName(row.label)) && row.on !== undefined)
     ) {
       if (
-        (!navigate && !followup) ||
+        !isNavigation(request) ||
         !panelMatch(row.label) ||
-        (!opening && !/^(toggle|turn on|turn off|click) /.test(command))
+        (!opening && !stateRequest && !request.startsWith("click "))
       )
         return notice("Name the exact panel or preference to toggle.", true);
-      if (!/^(toggle|click) /.test(command)) {
+      if (!/^(toggle|click) /.test(request)) {
         if (row.on === undefined)
           return notice(
             "Current state unknown. Check the control first.",
             true,
           );
-        if (row.on === !command.startsWith("turn off "))
+        if (row.on === !request.startsWith("turn off "))
           return { text: row.label + " is already " + (row.on ? "on" : "off") };
       }
     }

@@ -290,7 +290,11 @@ the normalized phrase, filtered rows and optional screenshot. Chrome
 retains the opening intent while validating replies and numbered choices.
 A matching label can be coincidental, and an indirect reference without a
 recognizable cue can miss page context. When matching a panel, Iris strips
-polite prefixes such as “could you” from the target alone. Other wording
+polite prefixes such as “could you” for matching and state checks. Numbered
+replies retain the original action. “Turn off” requires a known state and
+leaves a closed pane alone. “Toggle” reverses the state of a matching
+control. Unsupported “hide” and “collapse” requests decline a suggested
+click. Other wording
 such as “bring up the sidebar” can still fail the panel name check.
 
 Without such a cue, [haiku.py](haiku.py) sends the original transcript

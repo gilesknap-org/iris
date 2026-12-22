@@ -881,7 +881,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
-            if (/^could you open the (left )?sidebar$/.test(request.command)) {
+            if (/^(?:could you (?:open|toggle|turn off)|hide|collapse) the (left )?sidebar$/.test(request.command)) {
               globalThis.panelRequest = request.command;
               return ["open", ids[0], ""];
             }
@@ -1696,6 +1696,37 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("Iris " + request, expected)
                 assert worker.evaluate("panelRequest") == request
                 assert page.title() == ("S" if expected == "OK" else "") and not aliases.exists()
+            for attr in ("aria-pressed", "aria-expanded"):
+                for state in ("false", "true"):
+                    for verb, expected, clicks in (
+                        ("hide", "?", ""), ("collapse", "?", ""),
+                        ("could you turn off", "OK", "S" if state == "true" else ""),
+                        ("could you toggle", "OK", "S"),
+                    ):
+                        page.set_content(f"""<title></title><button {attr}="{state}"
+                            onclick="document.title+='S'">Toggle sidebar</button>""")
+                        request = verb + " the sidebar"
+                        worker.evaluate("globalThis.panelRequest = null")
+                        phrase("Iris " + request, expected)
+                        assert worker.evaluate("panelRequest") == request
+                        assert page.title() == clicks and not aliases.exists(), (attr, state, request)
+            for control in ('<a href="#sidebar">Sidebar</a>', '<button>Open sidebar</button>'):
+                page.set_content('<title></title>' + control)
+                page.evaluate("""() => {
+                    document.querySelector("a,button").onclick = () => document.title+='X';
+                }""")
+                for verb in ("hide", "collapse", "could you turn off", "could you toggle"):
+                    phrase("Iris " + verb + " the sidebar", "?")
+                    assert not page.title()
+            page.set_content("""<title></title>
+              <button aria-expanded="false" onclick="document.title+='X'">Toggle sidebar</button>
+              <button aria-expanded="true" onclick="document.title+='Y'">Toggle sidebar</button>""")
+            phrase("Iris could you turn off the sidebar", "?")
+            phrase("first")
+            assert not page.title()
+            phrase("Iris could you turn off the sidebar", "?")
+            phrase("second")
+            assert page.title() == "Y" and not aliases.exists()
             # A changing description is resolved afresh even after a successful action.
             page.goto("https://fiction.test/")
             count = worker.evaluate("modelCalls")
