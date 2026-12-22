@@ -89,6 +89,21 @@ class VocabularyTest(unittest.TestCase):
             with self.assertRaises(Conflict):
                 changed.resolve("tab forward", **LIBRARY)
 
+    def test_site_specific_route_does_not_disable_shared_words_elsewhere(self):
+        self.store.learn("browse catalog", "open catalog", **LIBRARY)
+        self.store.learn(" Browse Catalog ", "open catalog", **LIBRARY)
+        other = dict(GARDEN, application="Shop")
+        navigation.request(dict(other, command="browse catalog", intent="stock", save=MENU))
+        self.assertEqual(self.store.resolve("browse catalog", **other),
+                         Match("stock", "browse catalog", MENU))
+        self.assertEqual(self.store.resolve("browse catalog", **LIBRARY).steps, DRAWER)
+        self.assertEqual(self.store.resolve("browse catalog", **GARDEN).steps, MENU)
+        navigation.request(dict(LIBRARY, command="browse catalog", intent="stock", save=MENU))
+        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+            db.execute("UPDATE routes SET enabled=0 WHERE command='browse catalog'")
+        self.assertIsNone(self.store.resolve("browse catalog", **LIBRARY))
+        self.assertEqual(self.store.resolve("browse catalog", **GARDEN).steps, MENU)
+
     def test_route_conflicts(self):
         self.store.learn("browse catalog", "open catalog", **LIBRARY)
         navigation.request(dict(GARDEN, command="open catalog", intent="orders", save=MENU))
