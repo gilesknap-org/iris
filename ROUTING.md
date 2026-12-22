@@ -166,6 +166,12 @@ Learned wording requires a focused, inspectable web page with a supported
 application name (up to 32 ASCII letters, digits, spaces or hyphens). On
 blank or restricted tabs use the direct commands “next tab” or “previous tab”.
 
+A wake command from standby has no speech-onset capture. For known wording,
+Chrome uses the focused active web tab and pins replay to the document observed
+at lookup. This leaves `target.id` absent, so actions requiring an onset
+capture can skip new proposals. A missed onset while already listening does
+not get a replacement target.
+
 [synonyms.py](synonyms.py) limits candidates to fixed tab and scroll wording
 and short destinations with the same arguments. The navigation host reads
 aliases from `~/.local/share/iris/vocabulary.db`, verifies the

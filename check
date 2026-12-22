@@ -822,7 +822,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
           globalThis.wordingCalls = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
-            if (request.lookupPhrase) phraseLookups++;
+            if (request.lookupPhrase) {
+              phraseLookups++;
+              if (globalThis.holdPhrase) {
+                const result = await native(host, request);
+                await new Promise(resolve => { globalThis.releasePhrase = resolve; });
+                return result;
+              }
+            }
             if (host.endsWith(".navigation") && request.learn) {
               wordingCalls++;
               if (globalThis.holdWording)
@@ -1409,6 +1416,31 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             assert other.evaluate("document.hasFocus()")
             phrase("Iris tab back")
             assert page.evaluate("document.hasFocus()")
+            weather()
+            phrase("Iris off", "ZZ")
+            phrase("Hey Iris display forecast")
+            assert page.title() == "DT" and worker.evaluate("modelCalls === 0")
+
+            # Pause after the real lookup. A standby wake has no editor
+            # capture, but replay must still be bound to this document.
+            for change in ("tab", "document"):
+                weather()
+                phrase("Iris off", "ZZ")
+                worker.evaluate("globalThis.holdPhrase=true; globalThis.releasePhrase=null")
+                feed(b"IRIS-FIXTURE Hey Iris display forecast".ljust(1024, bytes(1)))
+                wait(lambda: worker.evaluate("!!releasePhrase"), "standby phrase lookup")
+                if change == "tab":
+                    other.bring_to_front()
+                    wait(lambda: worker.evaluate("""async () => {
+                        const [tab] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
+                        return tab.url.endsWith("/other");
+                    }"""), "active tab changed")
+                else:
+                    weather()
+                worker.evaluate("holdPhrase=false; releasePhrase()")
+                badge("?")
+                assert not page.title() and worker.evaluate("modelCalls === 0")
+                page.bring_to_front()
             layout(app="T3 Code")
             phrase("Iris display files", "?")
             assert "open files" in worker.evaluate("chrome.action.getTitle({})")

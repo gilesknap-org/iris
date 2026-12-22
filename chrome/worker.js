@@ -621,13 +621,20 @@ function toggle() {
         if (!route) throw Error("Restart the microphone and repeat the request");
         context.localOnly = target.learnedMiss && route.localOnLearnedMiss;
         const { action, direction } = route;
+        const standbyWake = fromStandby && !start;
         let session;
-        if (route.lookupPhrase && target.target) {
-          context.target = target.target;
+        if (route.lookupPhrase && (target.target || standbyWake)) {
+          // Standby can replay known wording. Leave target.id absent for
+          // proposals that require a speech-onset capture.
+          context.target = target.target || { tabId: await focusedWebTabId() };
+          if (!active()) return superseded();
           session = await lookupNavigation(phrase, null, context, crypto.randomUUID());
           if (!active()) return superseded();
         }
         if (session?.route.steps) {
+          if (standbyWake && await focusedWebTabId() !== session.target.tabId)
+            throw Error("Tab changed");
+          if (!active()) return superseded();
           result = await runNavigation(session, context, active);
         } else if (session?.route.builtin) {
           const { command, builtin } = session.route;
@@ -962,6 +969,14 @@ function mapPoint(reply, image) {
       return ["point", [x / image.sx, y / image.sy], ""];
   }
   return ["clarify", "", "Please name a visible control."];
+}
+
+async function focusedWebTabId() {
+  const win = await chrome.windows.getLastFocused({ populate: true });
+  const tab = win.tabs.find((tab) => tab.active);
+  if (!win.focused || !/^https?:/.test(tab?.url || ""))
+    throw Error("Focus a web page first");
+  return tab.id;
 }
 
 async function navigate(
