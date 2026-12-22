@@ -1398,7 +1398,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         return small[Math.floor(n / 100)] + " hundred" + (n % 100 ? " " + spokenNumber(n % 100) : "");
       if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? " " + small[n % 10] : "");
     }
-    function render(word) {
+    function render(phrase, alias) {
+      let word = alias || phrase;
       if (["close help", "escape", "cancel"].includes(word)) return close();
       if (isScroll(word)) return scrollArea(body, word, 0.8);
       if (word === "show controls" || word === "show panes") word = word.slice(5);
@@ -1408,7 +1409,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       );
       if (word === "back" && !inTopic) return close();
       if (!topic && word !== "back" && word !== "help") {
-        if (select) return select(norm(word));
+        // Topic aliases must not turn prose into a page label.
+        if (select) return select(norm(phrase));
         head.textContent = "Iris · Say a topic, Back or Close help";
         return;
       }
@@ -1676,7 +1678,8 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         );
       const { options, original } = menu;
       const words = norm(dialogue.answer).replace(/^switch to /, "");
-      const index = choiceIndex(words);
+      // Only strip a recognition alias for a numbered reply, never a label.
+      const index = choiceIndex(dialogue.aliasPhrase?.replace(/^switch to /, "") || words);
       const topic = words.replace(
         /^(?:the )?one (?:about|with|called|for) /,
         "",

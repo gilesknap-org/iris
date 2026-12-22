@@ -44,7 +44,6 @@ def hosts(profile, haiku, offline=False):
     source = profile / "audio"
     source.mkdir()
     (source / "listen.py").write_text("""
-import re
 import sys
 from types import SimpleNamespace
 sys.path.insert(0, sys.argv[1])
@@ -73,18 +72,18 @@ class FixtureDevice:
         pass
 evdev.UInput = FixtureDevice
 def blocks(pipe):
+    awake = True
     for block in speech.microphone(SimpleNamespace(stdout=pipe)):
         if block and block.startswith(b"IRIS-FIXTURE "):
             phrase=block[13:].rstrip(bytes(1)).decode()
             if phrase.startswith("onset:"):
                 _, started, phrase = phrase.split(":", 2)
                 speech.emit(speaking=True, speechStart=int(started))
-            elif not phrase.startswith("finish:"):
+            elif awake and not phrase.startswith("finish:"):
                 speech.emit(speaking=True)
             if phrase != "begin:":
                 phrase = phrase.removeprefix("finish:")
-                words = " ".join(re.findall(r"[\\w']+", phrase.lower()))
-                speech.route(words, True, phrase)
+                awake = speech.route(phrase, awake)
         else:
             yield block
 with open(sys.argv[2], "rb", buffering=0) as pipe:
@@ -206,7 +205,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         if not keys.exists():
             return
         names = {"LEFTCTRL":"Control", "LEFTALT":"Alt", "LEFTSHIFT":"Shift",
-                 "ENTER":"Enter", "TAB":"Tab"}
+                 "ENTER":"Enter", "TAB":"Tab", "ESC":"Escape"}
         for chord in keys.read_text().splitlines()[delivered:]:
             page.keyboard.press("+".join(names.get(k, k.lower()) for k in chord.split("+")))
             delivered += 1
@@ -1300,12 +1299,22 @@ def run(ctx, audio, haiku, keys, navigation=None):
         };
         globalThis.restoreHints = () => { chrome.runtime.sendNativeMessage = send };
     }""")
+    page.locator("textarea:not([readonly])").focus()
+    for name in ["Iris", "IRS", "Virus", "Hirus", "Irish", "Iris's", "Iris’s", "Aris"]:
+        phrase("Iris off", "ZZ")
+        phrase(f"Hey, {name.upper()}!", "ON")
+        phrase("Iris off", "ZZ")
+        phrase(f"{name}, show links.")
+        assert worker.evaluate("captureEditor()")["mode"] == "hints"
+        phrase("back")
+    assert page.evaluate("edits") == []
+    page.locator("form button").focus()
     for code, selector in [
         ("delta sierra", "[contenteditable]"),
         ("delta lima", "textarea:not([readonly])"),
     ]:
         phrase("Iris showlinks" if code == "delta sierra" else "Iris show links")
-        phrase(code if code == "delta sierra" else "click " + code)
+        phrase(code if code == "delta sierra" else "Virus click " + code)
         if not page.locator(selector).evaluate("el => el === document.activeElement"):
             raise SystemExit("Wrong editor hint target")
     assert worker.evaluate("restoreHints(); hintCalls") == 0
@@ -1450,7 +1459,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
     badge("OK")
     if len(page.evaluate("sent")) != 4:
         raise SystemExit("Equivalent caret after render blocked Enter")
-    for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on"):
+    for hold in ("Wait", "Cancel send", "Hold on.", "Iris, wait", "Iris, cancel send", "Iris, hold on",
+                 "Virus wait", "Irish hold on", "Hirus cancel send"):
         rich.fill("")
         phrase("fictional opening", "2s")
         phrase(hold)
@@ -1946,7 +1956,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
         window.onkeydown=e=>{e.preventDefault();if(e.isTrusted)keys.push(e.code)};
     }""")
     for words in ["Control C","Shift X","Control X","Control V","Control Z","Alt X",
-                  "Control plus Shift P","Shift Tab","Tab","press Tab","Enter"]:
+                  "Control plus Shift P","Shift Tab","Tab","press Tab","Enter","Virus press escape"]:
         phrase(words)
     phrase("Control Alt Delete","?")
     phrase("Control W")
@@ -1954,7 +1964,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     if page.evaluate("keys") != [
         "ControlLeft", "KeyC", "ShiftLeft", "KeyX", "ControlLeft", "KeyX",
         "ControlLeft", "KeyV", "ControlLeft", "KeyZ", "AltLeft", "KeyX",
-        "ControlLeft", "ShiftLeft", "KeyP", "ShiftLeft", "Tab", "Tab", "Tab", "Enter",
+        "ControlLeft", "ShiftLeft", "KeyP", "ShiftLeft", "Tab", "Tab", "Tab", "Enter", "Escape",
     ]:
         raise SystemExit(f"Missing, duplicate or unsafe key: {page.evaluate('keys')}")
     page.evaluate("window.onkeydown=null")
@@ -2050,6 +2060,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
         raise SystemExit("Expected next tab in command history")
 
     page.locator("textarea").focus()
+    phrase("Iris off", "ZZ")
+    new_tab("Virus open a new tab")
+    new_tab("Hey Irish, open new browser tab!")
+    assert not page.locator("textarea").input_value() and worker.evaluate("!pending")
     blank = new_tab("open a new tab", spoken=True, keep=True)
     new_tab("open a new browser tab")
     worker.evaluate("id => chrome.tabs.remove(id)", blank)
@@ -2146,13 +2160,13 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("the one about keyboard", "?")
     phrase("send it", "?")
     assert not page.title() and not page.locator("textarea").input_value()
-    phrase("two")
+    phrase("Virus two")
     assert page.title() == "3"
     phrase(request)
     phrase("the one about keyboard shortcuts")
     assert page.title() == "32"
     phrase(request)
-    phrase("cancel")
+    phrase("Virus cancel")
     assert "Choices cancelled" in worker.evaluate("chrome.action.getTitle({})")
     phrase("Iris list threads")
     menu.wait_for(timeout=2000)
@@ -2653,10 +2667,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
     phrase("help")
     phrase("Panels")
     wait(lambda: "No eligible panes in this view." in guide()[0], "library panes")
-    phrase("controls")
+    phrase("Irish controls")
     if "Hidden Garden" not in guide()[0] or "Delete account" in guide()[0]:
         raise SystemExit("Missing context or unsafe catalog action")
-    phrase("close help")
+    phrase("Virus close help")
+    assert not guide()
     page.locator("textarea").focus()
     before = page.locator("textarea").input_value()
     phrase("click view details", "?")
@@ -3523,6 +3538,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     for words, url in [("go back", first), ("Iris forward", second),
                        ("Iris back", first), ("go forward", second),
                        ("back", first), ("forward", second),
+                       ("Virus back", first), ("Hirus forward", second),
                        ("Iris go back", first), ("Iris go forward", second)]:
         if history.url == first:
             history.evaluate("document.body.append(document.createElement('textarea'))")
@@ -4177,9 +4193,9 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert page.title() == "1"
 
     # Only the utterance may leave the worker, even with a focused draft.
-    for url, question, expected in [
-        ("http://127.0.0.1:3773/fictional", "Iris, respond with a short greeting", "Hello"),
-        ("https://catalog.test/", "Iris, what is the capital of France?", "Paris"),
+    for url, name, question, expected in [
+        ("http://127.0.0.1:3773/fictional", "Virus", "Iris, respond with a short greeting", "Hello"),
+        ("https://catalog.test/", "Irish", "Iris, what is the capital of France?", "Paris"),
     ]:
         page.goto(url)
         page.evaluate("""() => {
@@ -4208,7 +4224,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 chrome.scripting.executeScript = execute;
             };
         }""", [haiku, expected])
-        phrase("help")
+        phrase(f"Hey, {name}, help!")
+        assert guide()
         phrase(question)
         assert guide() and all(item == "page scan" for item in worker.evaluate("requests"))
         phrase("close help")
@@ -4287,9 +4304,26 @@ def run(ctx, audio, haiku, keys, navigation=None):
         phrase("Iris " + words)
         assert worker.evaluate("calls.splice(0)") == [{"question": "Iris " + words}], words
         phrase("back")
-    worker.evaluate("restore()")
     assert page.evaluate("actions") == []
     assert page.locator("textarea").input_value() == "Private draft"
+    page.locator("textarea").evaluate('el => { el.value = ""; el.focus() }')
+    prose = [
+        "Irish music is popular", "Virus protection is important",
+        "Virus is spreading quickly", "Irish is spoken in Dublin",
+        "Virus does not affect cats", "Irish open golf starts Thursday",
+        "Irish view of history", "Irish read more books than most",
+        "Virus open a new tab later", "Irish toggle project details",
+    ]
+    phrase("Iris off", "ZZ")
+    for words in prose:
+        phrase(words, "ZZ")
+    phrase("Hirus", "ON")
+    for words in [*prose, "I heard Hirus show links", "dictate Iris’s show links"]:
+        phrase(words, "2s")
+        assert page.locator("textarea").input_value() == words.removeprefix("dictate ")
+        phrase("cancel")
+    assert worker.evaluate("calls") == []
+    worker.evaluate("restore()")
     worker.evaluate("toggle()")
     badge("")
     print("Passed all three checks", "with Haiku" if haiku else "locally")
