@@ -5,10 +5,9 @@ import sqlite3
 import struct
 import sys
 from contextlib import closing
-from pathlib import Path
 
-PACK = Path(__file__).with_name("knowledge.db")
-PERSONAL = Path.home() / ".local/share/iris/navigation.db"
+import vocabulary
+
 SCHEMA = """
 CREATE TABLE routes (
     origin TEXT NOT NULL, application TEXT NOT NULL, command TEXT NOT NULL,
@@ -26,7 +25,7 @@ def write(db, origin, application, command, intent, steps):
 
 def build():
     # Recreate from scratch for deterministic page allocation.
-    temp = PACK.with_suffix(".tmp")
+    temp = vocabulary.PACK.with_suffix(".tmp")
     temp.unlink(missing_ok=True)
     with closing(sqlite3.connect(temp)) as db, db:
         db.executescript(SCHEMA)
@@ -43,35 +42,33 @@ def build():
             ["tab", "tab", "forecast"],
         ])
     temp.chmod(0o444)
-    temp.replace(PACK)
+    temp.replace(vocabulary.PACK)
 
 
 def request(msg):
     key = msg["origin"], msg["application"], msg["command"]
     if "save" in msg:
-        PERSONAL.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with closing(sqlite3.connect(PERSONAL)) as db, db:
+        vocabulary.PERSONAL.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with closing(sqlite3.connect(vocabulary.PERSONAL)) as db, db:
             if db.execute("PRAGMA user_version").fetchone()[0] == 0:
                 db.executescript(SCHEMA)
             if db.execute("PRAGMA user_version").fetchone()[0] != 1:
                 raise ValueError("Unsupported navigation database")
             write(db, *key, msg["intent"], msg["save"])
         return {"saved": True}
-    for path in (PERSONAL, PACK):
-        if not path.exists():
-            continue
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-            if db.execute("PRAGMA user_version").fetchone()[0] != 1:
-                raise ValueError("Unsupported navigation database")
-            row = db.execute(
-                "SELECT intent, steps, enabled FROM routes "
-                "WHERE origin=? AND application=? AND command=?", key
-            ).fetchone()
-            if row:
-                if not row[2]:
-                    break
-                return {"intent": row[0], "steps": json.loads(row[1])}
-    return {}
+    store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"),
+                                  {}, read_only=True)
+    try:
+        match = store.resolve(msg["command"], origin=msg["origin"],
+                              application=msg["application"])
+    except vocabulary.Conflict:
+        return {"conflict": True}
+    if not match or match.steps is None:
+        return {}
+    result = {"intent": match.intent, "steps": match.steps}
+    if match.command != msg["command"]:
+        result["command"] = match.command
+    return result
 
 
 if __name__ == "__main__":
