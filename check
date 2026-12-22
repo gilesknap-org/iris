@@ -1295,7 +1295,41 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 assert all(word not in records for word in (
                     "draft", "/demo", "weather notes", "arrowdown", "enter", "password"
                 ))
+            # Seed trusted wording in the disposable profile before restarting.
+            subprocess.run(["/usr/bin/python3", "-B", "-c", """
+import navigation, vocabulary
+scope = dict(origin="https://weather.test", application="Observatory")
+store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), {})
+store.learn("show outlook", "open forecast", **scope)
+store.learn("show archive", "open forecast", **scope)
+navigation.request(dict(scope, application="Sky", command="show archive", intent="archive",
+                        save=[["tab", "tab", "archive"]]))
+"""], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
         else:
+            weather()
+            phrase("Iris show outlook")
+            title = worker.evaluate("chrome.action.getTitle({})")
+            assert page.title() == "DT" and "forecast" in title, (page.title(), title)
+            weather()
+            page.evaluate("document.querySelector('button').textContent='Show sidebar'")
+            phrase("Iris show outlook", "?")
+            assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
+            assert not page.title() and not worker.evaluate("learning")
+            weather()
+            page.evaluate("""() => {
+                document.querySelector("button").onclick = () => { document.title += "D"; };
+            }""")
+            phrase("Iris show outlook", "?")
+            assert "couldn’t verify the next step" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("open forecast", "?")
+            popup("Show me how")
+            assert page.title() == "D" and worker.evaluate("modelCalls === 0")
+            phrase("cancel")
+            weather()
+            phrase("Iris show archive", "?")
+            assert "Conflicting navigation" in worker.evaluate("chrome.action.getTitle({})")
+            assert not page.title() and not worker.evaluate("learning")
+            assert worker.evaluate("modelCalls === 0")
             for event in ["mousedown", "pointerdown"]:
                 keyboard_menu(event)
                 phrase("open files")

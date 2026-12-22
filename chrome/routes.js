@@ -95,6 +95,10 @@ async function lookupNavigation(command, intent, context, id) {
   const route = await chrome.runtime
     .sendNativeMessage(navigationHost, scope)
     .catch(() => null);
+  if (route?.conflict)
+    throw Error("Conflicting navigation commands. Try a different phrase.");
+  // Share the failed-step guard across equivalent wording in this document.
+  if (route?.command) scope.command = route.command;
   if (route) return { id, scope, target, intent, route };
   context.navigationUnavailable = true;
 }
@@ -112,6 +116,9 @@ async function runNavigation(session, context, active) {
     })
     .catch(() => []);
   if (frame?.result?.stale && active()) {
+    // Never retry the spoken alias as a visible target or save a repair under it.
+    if (route.command)
+      throw Error("Navigation changed. Try “" + route.command + "” to repair it.");
     if (!frame.result.prefix) return null;
     if (declined.has(JSON.stringify(scope)))
       throw Error("Navigation changed. Open the view manually.");
