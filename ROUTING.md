@@ -12,11 +12,12 @@ route → wake / standby / mic check / literal dictation / ordinary speech
     browser controls, shortcuts, focus and editor preferences
     eligible addressed wording → navigation.request → Vocabulary.resolve
       known → local built-in or site route
-      prospective demonstrated route for navigation → try visible page first
+      unfamiliar navigation → try visible page first
         local result, block or attempted action → stop
-        untouched miss → synonyms.identify → verify replay before learning
-      prospective tab or scroll → synonyms.identify → verify before learning
-      clean miss → ordinary alternative
+        untouched miss → one Haiku call with page and available commands
+      other unfamiliar wording → one Haiku call with available commands
+        stable command → verify execution → save actual phrase locally
+        page reply → ordinary page checks, no alias
     general question → haiku.native (transcript only)
     dictation or local miss
     routing.navigation_plan → adjacent tab / list scope / destination
@@ -27,8 +28,8 @@ route → wake / standby / mic check / literal dictation / ordinary speech
 ```
 
 [interaction.py](interaction.py) classifies replies. [routing.py](routing.py)
-plans dispatch. [navigation.py](navigation.py), [vocabulary.py](vocabulary.py)
-and [synonyms.py](synonyms.py) bind wording to implementations.
+plans dispatch. [navigation.py](navigation.py) and [vocabulary.py](vocabulary.py)
+bind wording to implementations.
 [haiku.py](haiku.py) limits model replies. [worker.js](chrome/worker.js)
 owns prompt lifetimes, shortcut and hint matching, privacy checks, teaching
 and feedback. [routes.js](chrome/routes.js) and [page.js](chrome/page.js)
@@ -47,7 +48,7 @@ Search [check](check) for the phrases.
 | Navigation, available book | One call and one activation with or without “Iris”. Empty Library and museum pages each get one text-only call when addressed, up from zero at RC7. |
 | Clarification, “click the special item” | One initial call on each layout. Silence or “um” while waiting preserves expiry. During the second call either interrupts without a click or extra call. “Iris I mean the second” adds one and opens the second item. Changed focus prevents the second call. |
 | Navigation, visible controls | “Iris view forecast” opens the visible tab locally. “Iris view files” stops at a disabled link and opens it when enabled. Zero model calls or aliases saved. |
-| Navigation, wording | Two new demonstrations produce two template requests. “View forecast”, two scroll directions and two tab directions use five identification calls in the successful sequence. Replaying learned wording after restart adds zero. |
+| Navigation, wording | Saving a demonstration generates no wording. “View forecast”, two scroll directions and two tab directions each use one call on first success. Replay after restart or from standby adds zero. |
 
 [check-visual](check-visual) timed 32 simulated combined requests per run.
 Phase 0 (RC7) measured 65 ms median and 90 ms nearest-rank p95. 0.7.0-rc.1
@@ -257,61 +258,44 @@ not get a replacement target. From standby, a blank or restricted tab or
 an unfocused window stops the request with “Focus a web page first”.
 Before replay Chrome rechecks the active tab in both listening modes.
 
-Wording must preserve the destination exactly. If another site uses
-“open the forecast” where a phrase was learned for “open forecast”,
-the extra article can cause a conflict. Use the original command for
-that site.
+A demonstration still needs a separate “Yes” after review. Saving it makes
+its command available on this origin and application. Iris does not ask for
+alternative phrases. The navigation host checks existing aliases in
+`~/.local/share/iris/vocabulary.db` and resolves the current implementation
+before replay. A conflicting or unavailable binding stops locally.
 
-[synonyms.py](synonyms.py) limits candidates to fixed tab and scroll wording
-and short destinations with the same arguments. The navigation host reads
-aliases from `~/.local/share/iris/vocabulary.db`, verifies the
-binding and checks the current implementation again. Built-ins use the
-Python navigation plan. Demonstrations require a matching origin and
-application and use Chrome’s document-bound replay checks. Conflicts stop
-locally. Replay never generates wording.
+For unfamiliar addressed navigation, Chrome first tries visible controls.
+For example, “Iris view forecast” can open a visible Forecast tab locally.
+“Take me to” uses the “go to” matcher for this attempt. Only an explicit
+miss before any action can offer commands in the normal page request.
+A blocked target, choice prompt or attempted disclosure ends this search.
 
-After a new demonstration is confirmed and saved, Chrome can request
-wording once in a separate navigation host. Only a generic template such
-as `open <destination>` goes to Haiku. Python restores the destination
-and checks each suggestion against the vocabulary. “Display”, “view”,
-“go to” and “take me to” use the addressed lookup above. The restart
-fixture generates “display files” and “display forecast” this way. It also exercises
-“view forecast” and both tab and scroll directions without seeding.
+[haiku.py](haiku.py) sends the recognized phrase and numbered command names
+in one request. The names include arguments such as the scroll direction
+or the destination of a demonstration available here. The steps and alias
+database stay local. Page navigation uses its existing filtered rows and
+optional screenshot. Other unfamiliar wording such as “tab forward” gets
+no page snapshot. Ordinary questions and dictation retain their own paths.
 
-On an addressed wording miss, Python checks whether the same wording
-could resolve to a direct implementation under the vocabulary conflict
-rules. This first lookup stays local. An unavailable optional host or no
-eligible implementation leaves ordinary dispatch in place. A learned hit
-needs just this lookup.
+Haiku may choose a command ID only when the operation preserves the
+meaning across uses. For example, “tab forward” can mean “next tab”
+regardless of the current tab. “Switch to the currently snoozed thread”
+can select different visible controls each time. That reply goes through
+the usual page checks and creates no alias. Neither coordinates nor page
+labels from the reply can become vocabulary. An unresolved request can
+lead to clarification or an invitation to demonstrate a destination.
 
-For a prospective match, Python returns a fingerprint and flags demonstrated
-routes for local resolution. Chrome checks the speech-onset focus first.
-If the spoken command ordinarily navigates, Chrome tries it on the visible
-page before requesting help with a demonstrated route. For example, “Iris
-view forecast” can activate a visible Forecast tab without calling Haiku
-or saving wording. “Take me to” uses the “go to” matcher for this local
-check. If taught paths disagree, even new wording can stop before the
-visible check. Use the exact taught command in that case. A blocked control, a choice prompt or a pane activation
-ends the attempt. Only an explicit miss with no action can proceed.
-
-Chrome checks focus again after a local miss, then shows the AI badge,
-logs the Haiku route and requests identification. A failed focus check
-stops the request. Python rechecks the fingerprint before asking
-Haiku to compare the spoken template with one eligible command template.
-Haiku receives no page, destination or raw transcript. Python accepts only
-an exact match reply. Once assistance starts, a decline or outage ends
-the attempt without another model call.
-
-Chrome rechecks the speech-onset target after the reply. Demonstrations
-use the usual arrival check. For a proposed tab switch Chrome checks the
-selected tab and focused window. A proposed scroll uses instant movement
-so the page can verify direction before returning. Only success on the
-current request triggers a local write. The host compares a fingerprint
-of the scope, wording and resolved implementation before learning. A
-failed write leaves the action completed and never retries it.
+Chrome checks focus before asking and before running a selected command.
+The native host resolves the command under normal conflict rules. Chrome
+checks arrival for demonstrations, the selected tab and window for tab
+switches, and actual movement in the requested direction for scrolling.
+After success the host rechecks a fingerprint of the scope, phrase and
+implementation, then saves the recognized phrase automatically. A failed
+write never retries the action. There is no second model call to check
+the wording and no confirmation for this alias.
 
 Run `python3 -B -m unittest` and `./check --navigation` for direction,
-scope, conflict, restart and model-call checks on disposable data.
+scope, changing status, conflict, restart and call counts on disposable data.
 
 ## Correcting a navigation command
 

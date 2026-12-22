@@ -14,7 +14,6 @@ from unittest.mock import patch
 
 import haiku
 import routing
-import synonyms
 import navigation
 import vocabulary
 from vocabulary import Conflict, Match, Vocabulary
@@ -68,7 +67,8 @@ class VocabularyTest(unittest.TestCase):
 
     def test_correct_newly_verified_builtin(self):
         request = dict(LIBRARY, command="tab forward", lookupPhrase=True, checkPhrase=True)
-        token = navigation.request(request)["eligible"]
+        request["selected"] = "next tab"
+        token = navigation.request(request)["proposal"]
         binding = navigation.request(dict(request, verified=token))["binding"]
         self.assertTrue(navigation.request(dict(request, removeBinding=binding))["removed"])
         self.assertIsNone(self.store.resolve("tab forward", **LIBRARY))
@@ -93,101 +93,35 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(struct.unpack("=I", reply[:4]), (len(reply) - 4,))
         return json.loads(reply[4:])
 
-    @patch("haiku.interpret", autospec=True)
-    def test_learn_saved_wording(self, model):
-        route = dict(LIBRARY, command="open reading room")
-        navigation.request(dict(route, learn=True))
-        navigation.request(dict(route, intent="reading room", save=DRAWER))
-        navigation.request(dict(GARDEN, command="show reading room", intent="stock", save=MENU))
-        model.assert_not_called()
-        model.return_value = [["show <destination>", "switch to <destination>", "view <destination>"]]
-        navigation.request(dict(route, learn=True))
-        model.assert_called_once()
-        self.assertEqual(model.call_args.args, (None, ["open <destination>"]))
-        self.assertEqual(set(model.call_args.kwargs), {"prompt", "report"})
-        prompt = model.call_args.kwargs["prompt"]
-        self.assertNotIn("reading room", prompt)
-        self.assertIn("switch to <destination>", prompt)
-        for verb in ("view", "display", "go to", "take me to"):
-            self.assertIn(verb + " <destination>", prompt)
-        alias = dict(LIBRARY, command="switch to reading room")
-        self.assertEqual(navigation.request(alias),
-                         dict(intent="reading room", steps=DRAWER, command=route["command"]))
-        self.assertEqual(navigation.request(dict(LIBRARY, command="show reading room")), {})
-        broad = dict(LIBRARY, command="view reading room", lookupPhrase=True)
-        self.assertEqual(navigation.request(broad), navigation.request(alias))
-        self.assertEqual(navigation.request(dict(GARDEN, command=alias["command"])), {})
-        navigation.request(dict(alias, learn=True))
-        model.assert_called_once()
+    def test_direct_and_known_unavailable_phrases_stay_local(self):
+        request = dict(LIBRARY, lookupPhrase=True, checkPhrase=True)
+        for command in ("open catalog", "next tab"):
+            self.assertEqual(navigation.request(dict(request, command=command)), {})
+        self.store.learn("bring the catalog up", "open catalog", **LIBRARY)
+        away = dict(request, command="bring the catalog up", application="Other")
+        self.assertEqual(navigation.request(away), {"unavailable": True})
 
-    @patch("haiku.interpret", autospec=True)
-    def test_wording_failure_preserves_exact_route(self, model):
-        route = dict(LIBRARY, command="open orchard")
-        navigation.request(dict(route, intent="orchard", save=MENU))
-        model.side_effect = [haiku.HaikuError("offline"),
-                             [["show orchard", "open elsewhere", "show <destination> then send"]]]
-        for attempt in (1, 2):
-            navigation.request(dict(route, learn=True))
-            self.assertEqual(navigation.request(route), dict(intent="orchard", steps=MENU))
-            self.assertEqual(model.call_count, attempt)
-            with closing(sqlite3.connect(self.path)) as db:
-                self.assertEqual(db.execute("SELECT * FROM aliases").fetchall(), [])
-
-    @patch("haiku.interpret", autospec=True)
-    def test_assisted_wording_requires_verified_binding(self, model):
-        request = dict(LIBRARY, command="display catalog", lookupPhrase=True, checkPhrase=True)
-        for phrase in ("display meadow", "display catalog then send", "next tab"):
-            self.assertEqual(navigation.request(dict(request, command=phrase)), {})
-        self.assertEqual(navigation.request(dict(request, application="Other")), {})
-        model.assert_not_called()
-        model.return_value = [["match", "open <destination>", ""]]
-        for spoken, visible in (("view catalog", "view catalog"), ("take me to catalog", "go to catalog")):
-            self.assertEqual(navigation.request(dict(request, command=spoken))["visibleCommand"], visible)
-        binding = navigation.request(request)["eligible"]
-        self.assertEqual(navigation.request(dict(request, identify="stale")), {"declined": True})
-        model.assert_not_called()
-        reply = navigation.request(dict(request, identify=binding))
-        self.assertEqual(reply["proposal"], binding)
-        self.assertEqual(reply["steps"], DRAWER)
-        self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
-        self.assertEqual(model.call_args.args, (None, ["display <destination>"]))
-        self.assertEqual(set(model.call_args.kwargs), {"prompt", "report"})
-        self.assertFalse(model.call_args.kwargs["report"])
-        for private in ("catalog", "Library", "browse", "library.test"):
-            self.assertNotIn(private, model.call_args.kwargs["prompt"])
-        verified = dict(request, verified=reply["proposal"])
+    def test_only_verified_available_command_can_be_learned(self):
+        request = dict(LIBRARY, command="bring up the catalog", lookupPhrase=True, checkPhrase=True)
+        self.assertIn("open catalog", navigation.request(request)["commands"])
+        self.assertEqual(navigation.request(dict(request, selected="open orders")), {})
+        request["selected"] = "open catalog"
+        result = navigation.request(request)
+        self.assertEqual(result["steps"], DRAWER)
+        self.assertEqual(navigation.request(dict(request, verified="wrong")), {})
+        self.assertIsNone(self.store.resolve(request["command"], **LIBRARY))
         navigation.request(dict(LIBRARY, command="open catalog", intent="catalog", save=MENU))
-        navigation.request(verified)
-        self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
-        navigation.request(dict(LIBRARY, command="open catalog", intent="catalog", save=DRAWER))
-        navigation.request(verified)
-        self.assertEqual(navigation.request(request)["steps"], DRAWER)
-        self.assertEqual(navigation.request(dict(request, **GARDEN))["steps"], MENU)
-        model.assert_called_once()
-
-    @patch("haiku.interpret", autospec=True)
-    def test_assistance_stops_on_decline_or_conflict(self, model):
-        request = dict(LIBRARY, command="tab forward", lookupPhrase=True, checkPhrase=True)
-        model.side_effect = [
-            [["decline", "", ""]], [["match", "previous tab", ""]],
-            [["match", "next tab", "submit"]], [["click", "next tab", ""]],
-            haiku.HaikuError("offline"),
-        ]
-        candidate = navigation.request(request)
-        self.assertIsNone(candidate["visibleCommand"])
-        request["identify"] = candidate["eligible"]
-        model.assert_not_called()
-        for count in range(1, 6):
-            self.assertEqual(navigation.request(request), {"declined": True})
-            self.assertEqual(model.call_count, count)
-            self.assertIsNone(self.store.resolve("tab forward", **LIBRARY))
-        navigation.request(dict(LIBRARY, command="show catalog", intent="catalog", save=MENU))
-        self.assertEqual(navigation.request(dict(request, command="view catalog")), {"conflict": True})
-        self.assertEqual(model.call_count, 5)
+        self.assertEqual(navigation.request(dict(request, verified=result["proposal"])), {})
+        self.assertIsNone(self.store.resolve(request["command"], **LIBRARY))
+        new = navigation.request(request)
+        saved = navigation.request(dict(request, verified=new["proposal"]))
+        match = self.store.resolve(request["command"], **LIBRARY)
+        self.assertEqual(match.binding, saved["binding"])
+        self.assertEqual(match.steps, MENU)
 
     def prepare_host(self):
         home = self.path.parent
-        for module in (navigation, vocabulary, routing, synonyms, haiku):
+        for module in (navigation, vocabulary, routing, haiku):
             shutil.copy(module.__file__, home)
         shutil.copy(vocabulary.PACK, home / "knowledge.db")
         data = home / ".local/share/iris"
@@ -224,8 +158,9 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(lookup("display catalog", other),
                          dict(command="show catalog", intent="catalog", steps=DRAWER))
         self.assertEqual(lookup("view catalog"), {})
-        for phrase in ("display orders", "go to the next tab"):
-            self.assertEqual(lookup(phrase), {"conflict": True})
+        # Stored aliases use their actual bindings without a wording gate.
+        self.assertEqual(lookup("display orders")["command"], "open catalog")
+        self.assertEqual(lookup("go to the next tab")["command"], "previous tab")
         with closing(sqlite3.connect(aliases)) as db, db:
             db.execute("UPDATE aliases SET builtin=0 WHERE phrase='tab forward'")
             db.execute("UPDATE aliases SET intent='scroll.up' WHERE phrase='scroll down the page'")

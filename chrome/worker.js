@@ -657,16 +657,26 @@ function toggle() {
           (route.lookupPhrase || (action === "navigate" && !route.scope &&
             /^(?:click|open|show|switch to|choose|select|view|go to|jump to|take me to) [a-z]+(?: [a-z]+){0,7}$/.test(phrase)));
         context.correctionOnly = context.correctable && !route.lookupPhrase && !route.lookupIntent;
-        if (route.lookupPhrase && (target.target || standbyWake)) {
+        if (route.lookupPhrase && context.correctable && (target.target || standbyWake)) {
           // Standby can replay known wording. Leave target.id absent for
           // proposals that require a speech-onset capture.
-          context.target = target.target || { tabId: await focusedWebTabId() };
+          const lookupTarget = target.target || { tabId: await focusedWebTabId() };
           if (!active()) return superseded();
-          context.checkPhrase =
-            context.addressed && !!start && !fromStandby && !paused && !sensitive.test(transcript);
-          session = await lookupNavigation(phrase, null, context, crypto.randomUUID());
+          context.checkPhrase = context.correctable && !!start && !fromStandby && !paused &&
+            context.retainCorrection;
+          const optional = { ...context, target: lookupTarget };
+          session = await lookupNavigation(phrase, null, optional, crypto.randomUUID());
           if (!active()) return superseded();
-          if (session?.route.eligible) {
+          if (session?.route.unavailable)
+            throw Error("That command is unavailable here. Try a visible destination.");
+          if (session) {
+            context.originalScope = optional.originalScope;
+            if (session.route.steps || session.route.builtin || action === "question" || phrase.startsWith("scroll "))
+              context.target = session.target;
+            else context.lookupDocument = session.target.documentIds[0];
+          }
+          if (session?.route.commands) {
+            const commands = session.route.commands.filter(name => !sensitive.test(name));
             const checkFocus = async () => {
               const [frame] = await chrome.scripting.executeScript({
                 target: session.target,
@@ -675,47 +685,39 @@ function toggle() {
               });
               if (!frame?.result) throw Error("Focus changed. Repeat the request.");
             };
-            await checkFocus();
-            if (!active()) return superseded();
-            const { visibleCommand } = session.route;
-            if (visibleCommand && action === "navigate") {
-              const local = await navigate(visibleCommand, { visibleOnly: true }, port, active, log?.entry, context);
-              if (!active()) return superseded();
-              if (local !== null) return feedback("OK", local, context, log);
+            context.assist = { commands, checkFocus, select: async selected => {
+              if (!commands.includes(selected)) throw Error("Unknown command");
+              const proposal = await chrome.runtime.sendNativeMessage(navigationHost, {
+                ...session.scope, lookupPhrase: true, selected,
+              });
+              if (!proposal?.proposal) throw Error("Command unavailable. Try the original command.");
               await checkFocus();
-              if (!active()) return superseded();
-            }
-            if (log) {
-              log.entry.route = "Haiku";
-              log.entry.stage = "model";
-            }
-            status("AI", "Asking Haiku", "#5941a8");
-            const identify = session.route.eligible;
-            const proposal = await chrome.runtime.sendNativeMessage(navigationHost, {
-              ...session.scope, lookupPhrase: true, checkPhrase: true, identify,
-            }).catch(() => null);
-            if (!active()) return superseded();
-            if (proposal?.proposal !== identify)
-              throw Error("Couldn’t verify that wording. Try the original command.");
-            await checkFocus();
-            if (!active()) return superseded();
-            session.route = proposal;
-            session.scope.command = proposal.command;
+              if (!active()) return;
+              session.route = proposal;
+              session.scope.command = proposal.command;
+              delete context.assist;
+              return execute();
+            }};
           }
         }
-        if (session?.route.steps) {
-          if (await focusedWebTabId() !== session.target.tabId)
-            throw Error("Tab changed");
-          if (!active()) return superseded();
-          result = await runNavigation(session, context, active);
-        } else if (session?.route.builtin) {
+        async function execute() {
+          if (session.route.steps) {
+            if (await focusedWebTabId() !== session.target.tabId) throw Error("Tab changed");
+            if (!active()) return;
+            return runNavigation(session, context, active);
+          }
           const { command, builtin, proposal } = session.route;
           context.verify = !!proposal;
+          let completed;
           try {
-            result = await navigate(command, builtin, port, active, log?.entry, context);
+            completed = await navigate(command, builtin, port, active, log?.entry, context);
+            return completed;
           } finally {
-            if (result || session.route.binding) interpretation(context, session.route);
+            if (completed || session.route.binding) interpretation(context, session.route);
           }
+        }
+        if (session?.route.steps || session?.route.builtin) {
+          result = await execute();
         } else if (action === "browser") {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
@@ -805,12 +807,14 @@ function toggle() {
           if (frame?.result !== true)
             throw Error(frame?.result || "Focus changed");
           result = "Focused " + route.label;
-        } else if (action === "question") {
+        } else if (action === "question" || (context.assist && phrase.startsWith("scroll "))) {
           if (sensitive.test(transcript) || sensitive.test(phrase))
             throw Error("Sensitive request withheld");
-          if (!command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
+          if (!context.assist && !command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
             throw Error("Try asking “What is on this page?” or “Summarize this page”");
-          context.target = target.target;
+          context.target ??= target.target;
+          if (context.assist) await context.assist.checkFocus();
+          if (!active()) return superseded();
           if (log) {
             log.entry.route = "Haiku";
             log.entry.stage = "model";
@@ -818,19 +822,19 @@ function toggle() {
           status("AI", "Asking Haiku", "#5941a8");
           const reply = await chrome.runtime.sendNativeMessage(
             "org.gilesknap.iris.haiku",
-            { question: transcript },
+            context.assist ? { command: phrase, commands: context.assist.commands } : { question: transcript },
           );
           if (!active()) return superseded();
-          if (reply?.[0] === "clarify") throw Error(reply[2]);
-          if (
-            reply?.[0] !== "answer" ||
-            typeof reply[2] !== "string" ||
-            !reply[2].trim()
-          )
-            throw Error("No answer from Haiku. Please try again");
-          context.answer = true;
-          context.responseId = crypto.randomUUID();
-          return feedback("OK", reply[2].trim().slice(0, 500), context, log);
+          if (reply?.[0] === "clarify") throw Error(reply[2] || "Please clarify the command.");
+          if (context.assist && reply?.[0] === "command") {
+            result = await context.assist.select(reply[1]);
+          } else {
+            if (reply?.[0] !== "answer" || typeof reply[2] !== "string" || !reply[2].trim())
+              throw Error("No answer from Haiku. Please try again");
+            context.answer = true;
+            context.responseId = crypto.randomUUID();
+            return feedback("OK", reply[2].trim().slice(0, 500), context, log);
+          }
         } else if (action === "dictate") {
           context.target = target.target;
           if (log) {
@@ -945,7 +949,7 @@ function toggle() {
         if (!result) return superseded();
         if (active() && session?.route.proposal) {
           const saved = await chrome.runtime.sendNativeMessage(navigationHost, {
-            ...session.scope, command: phrase, lookupPhrase: true, checkPhrase: true,
+            ...session.scope, command: phrase, lookupPhrase: true, selected: session.route.command,
             verified: session.route.proposal,
           }).catch(() => {});
           if (context.interpretation) context.interpretation.binding = saved?.binding;
@@ -1122,7 +1126,7 @@ async function clarifyDestination(menu, destination, context, log) {
 
 async function navigate(
   command,
-  { tabOffset, scope, lookupIntent, visibleOnly },
+  { tabOffset, scope, lookupIntent },
   port,
   active = () => listener === port,
   trace,
@@ -1201,15 +1205,22 @@ async function navigate(
     // resolution (including links), never a model call on replay.
     session.route = {};
   }
+  // Keep the existing visible destination matcher, preserving the actual
+  // request for the model, correction scope and vocabulary.
+  const visible = context.assist ? command.replace(/^take me to /, "go to ") : command;
   let [first] = await chrome.scripting.executeScript({
     target: context.target,
     func: pageCommand,
-    args: [command, id, null, request],
+    args: [visible, id, null, request],
   });
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
   if (first.documentId && optional?.target.documentIds?.[0] === first.documentId)
     context.originalScope = optional.originalScope;
+  if (context.lookupDocument && context.lookupDocument !== first.documentId) {
+    delete context.assist;
+    if (!session) delete context.originalScope;
+  }
   context.target.documentIds = [first.documentId];
   if (context.verify) {
     if (!first.result.scrolled) throw Error(first.result.error || "Could not verify scrolling");
@@ -1223,7 +1234,7 @@ async function navigate(
     [first] = await chrome.scripting.executeScript({
       target: context.target,
       func: pageCommand,
-      args: [command, id, null, null, true],
+      args: [visible, id, null, null, true],
     });
     if (!first?.result || !active())
       throw Error("Pane changed. Please repeat the request");
@@ -1244,11 +1255,8 @@ async function navigate(
       return invite();
     return response(first.result);
   }
-  if (visibleOnly) {
-    // Only an untouched page miss can proceed to wording identification.
-    if (!attempted && first.result.outcome === "miss") return null;
+  if (context.assist && attempted && !teachable)
     throw Error("Could not verify navigation. Check the visible destination.");
-  }
   if (stored) {
     if (teachable) return invite();
     throw Error("Navigation changed. Check the visible destination.");
@@ -1273,6 +1281,9 @@ async function navigate(
       trace.visibleRows = visibleRows;
     }
   }
+  const assist = observation?.outcome === "miss" && !attempted && context.assist;
+  if (assist) await assist.checkFocus();
+  if (!active()) return;
   const image = first.result.navigation && visibleRows > 0
     ? await navigationImage(tab, context.target, command, id, request, active).catch(() => undefined)
     : undefined;
@@ -1282,6 +1293,7 @@ async function navigate(
     {
       ...(includePage && { command, application: first.result.application }),
       ...(observation && { observation }),
+      ...(assist && { commands: assist.commands }),
       choices: !!request,
       rows: first.result.rows,
       ...(image && { image }),
@@ -1308,13 +1320,16 @@ async function navigate(
   const [last] = await chrome.scripting.executeScript({
     target: { tabId: tab.id, documentIds: [first.documentId] },
     func: pageCommand,
-    args: [command, id, reply, request, false, null, !!image],
+    // Validate the original page without activating a control for a command selection.
+    args: [command, id, reply[0] === "command" ? ["stop", "", ""] : reply, request, false, null, !!image],
   }).catch(() => []);
   if (!last?.result)
     throw Error("Original page unavailable. Check the tab and repeat the request.");
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
   if (last.result.category === "page-interrupted") return response(last.result);
+  if (assist && reply[0] === "command" && last.result.outcome === "validated")
+    return assist.select(reply[1]);
   if (reply[0] === "teach") return invite();
   if (reply[0] === "stop") throw Error(reply[2]);
   if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {

@@ -111,7 +111,25 @@ class Fixture:
             print(json.dumps(data), file=calls)
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
-        if isinstance(command, dict):
+        choices = {}
+        if isinstance(command, dict) and "commands" in command:
+            choices = command["commands"]
+            command = command["request"]
+        selected = {
+            "display files": "open files", "take me to files": "open files",
+            "display forecast": "open forecast", "view forecast": "open forecast",
+            "bring the forecast into view": "open forecast",
+            "tab forward": "next tab", "tab back": "previous tab",
+            "scroll the page down": "scroll down", "scroll up page": "scroll up",
+            "scroll the page up": "scroll up",
+        }.get(command) if choices else None
+        if selected in choices.values():
+            key = next(key for key, name in choices.items() if name == selected)
+            self.reply = ["command", key, ""]
+        elif command == "switch to the currently snoozed thread":
+            key, = [k for k in ids if "snoozed" in data["rows"][k]["label"].lower()]
+            self.reply = ["open", key, ""]
+        elif isinstance(command, dict):
             self.reply = (["open", ids[1], ""] if command["destination"] == "the second"
                           else ["clarify", "", "Which other one?"])
         elif command == "toggle sidebar":
@@ -165,34 +183,8 @@ haiku.native()
     # Exercise upgrade registration without changing the installed checkout.
     cache = profile / ".cache/iris"
     (cache / "speech/bin").mkdir(parents=True)
-    # Always intercept the navigation host's independent wording call, even
-    # when the page model is enabled or the developer has real credentials.
     python = cache / "speech/bin/python"
-    python.write_text("""#!/usr/bin/python3
-import runpy, sys
-from pathlib import Path
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
-import haiku
-
-def suggest(rows, requests, *, prompt, report):
-    with (Path.home() / "wording").open("a") as log:
-        print(*requests, file=log)
-    assert rows is None and not report
-    if prompt.startswith("Does the spoken"):
-        if requests == ["take me to <destination>"]:
-            return [["match", "open another destination", ""]]
-        command = {"view <destination>": "open <destination>", "tab forward": "next tab",
-                   "tab back": "previous tab", "scroll the page down": "scroll down",
-                   "scroll the page up": "scroll up"}.get(requests[0])
-        assert command and command in prompt
-        return [["match", command, ""]]
-    assert "display <destination>" in prompt
-    return [["show <destination>", "display <destination>", "open something else"]]
-
-haiku.interpret = suggest
-runpy.run_path(sys.argv[1], run_name="__main__")
-""")
-    python.chmod(0o700)
+    python.symlink_to("/usr/bin/python3")
     (cache / "models").mkdir()
     (cache / "models/tokens.txt").touch()
     subprocess.run([ROOT / "install"], env=dict(os.environ, HOME=str(profile)), check=True)
@@ -698,7 +690,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
 
     if navigation:
         db = keys.parents[1] / ".local/share/iris/navigation.db"
-        wording = keys.parents[1] / "wording"
         aliases = db.with_name("vocabulary.db")
         worker.evaluate("toggle()")
         feed(bytes(4096))
@@ -837,7 +828,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
           globalThis.wordingCalls = 0;
           const native = chrome.runtime.sendNativeMessage;
           chrome.runtime.sendNativeMessage = async (host, request) => {
-            if (request.identify) {
+            if (request.commands && !globalThis.useHost) {
               globalThis.assistBadge = await chrome.action.getBadgeText({});
               if (globalThis.failIdentify) throw Error("Host disconnected");
               if (globalThis.moveFocus) {
@@ -850,7 +841,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 return reply;
               }
             }
-            if (request.lookupPhrase && !request.verified && !request.identify) {
+            if (request.lookupPhrase && !request.selected) {
               phraseLookups++;
               if (globalThis.holdPhrase) {
                 const result = await native(host, request);
@@ -858,12 +849,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 return result;
               }
             }
-            if (host.endsWith(".navigation") && request.learn) {
-              wordingCalls++;
-              if (globalThis.holdWording)
-                await new Promise(resolve => { globalThis.releaseWording = resolve; });
-              globalThis.wordingResult = native(host, request);
-              return wordingResult;
+            if (request.learn) wordingCalls++;
+            if (request.commands && !globalThis.useHost && (
+                !request.rows || ["take me to files", "view forecast", "take me to forecast",
+                  "switch to the currently snoozed thread"].includes(request.command))) {
+              modelCalls++;
+              return native(host, request);
             }
             if (!host.endsWith(".haiku")) return native(host, request);
             modelCalls++;
@@ -1016,15 +1007,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.get_by_text("Forecast", exact=True).click()
             popup("Remember how")
             phrase("yes")
-            wait(lambda: worker.evaluate("wordingCalls === 1"), "initial paraphrases")
-            worker.evaluate("wordingResult")
+            assert not aliases.exists()
             page.evaluate("""() => {
                 document.title = ""; tools.hidden = true;
                 document.querySelector("button").ariaExpanded = false;
                 tools.firstElementChild.ariaSelected = false;
             }""")
             field.focus()
-            phrase("draft fragment", "2s")
+            field.fill("draft fragment")
             draft = field.input_value()
             phrase("Iris display forecast")
             assert page.title() == "DT"
@@ -1032,7 +1022,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "open forecast" in worker.evaluate("chrome.action.getTitle({})")
             assert page.title() == "DT"
             with sqlite3.connect(aliases) as conn:
-                assert dict(conn.execute("SELECT phrase, command FROM aliases")) == {"show forecast": "open forecast"}
+                assert not conn.execute("SELECT * FROM aliases").fetchall()
+                conn.execute("INSERT INTO aliases VALUES ('show forecast','open forecast','forecast',0)")
             # The user restores the original starting view before demonstrating.
             page.evaluate("""() => {
                 tools.hidden = true;
@@ -1047,7 +1038,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("yes")
             assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
             assert field.input_value() == draft and not keys.exists()
-            assert worker.evaluate("wordingCalls === 1")
+            assert worker.evaluate("wordingCalls === 0")
             with sqlite3.connect(db) as conn:
                 assert conn.execute("SELECT command FROM routes").fetchall() == [("open forecast",)]
                 assert "draft" not in str(conn.execute("SELECT * FROM corrections").fetchall())
@@ -1128,7 +1119,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             worker.evaluate("""() => {
                 const native = chrome.runtime.sendNativeMessage;
                 chrome.runtime.sendNativeMessage = async (host, request) => {
-                    if (request.correctionOnly) {
+                    if (request.lookupPhrase) {
                         const reply = await native(host, request);
                         await new Promise(resolve => { globalThis.resumeLookup = resolve; });
                         return reply;
@@ -1379,6 +1370,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("Iris open the available book", "?")
             popup("Show me how")
             requests = [json.loads(line) for line in calls.read_text().splitlines()]
+            for data in requests:
+                command, = data["requests"]
+                if isinstance(command, str):
+                    continue
+                assert set(command["commands"].values()) == {"next tab", "previous tab", "scroll up", "scroll down"}
+                data["requests"] = [command["request"]]
             assert requests == [
                 {"rows": {}, "application": "Library", "requests": ["click the available book"]},
                 {"rows": {}, "requests": ["open the available book"]},
@@ -1650,7 +1647,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("finish:yes")
             assert page.locator("textarea").input_value() == "Unsent draft" and not db.exists()
             assert worker.evaluate("wordingCalls === 0")
-            assert not wording.exists() and not aliases.exists()
+            assert not aliases.exists()
             layout(app="Save failure")
             demonstrate()
             missing = registration.rename(registration.with_suffix(".missing"))
@@ -1658,24 +1655,36 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "Could not save" in worker.evaluate("chrome.action.getTitle({})")
             missing.rename(registration)
             assert worker.evaluate("wordingCalls === 0")
-            assert not db.exists() and not wording.exists() and not aliases.exists()
+            assert not db.exists() and not aliases.exists()
             layout()
             demonstrate()
-            worker.evaluate("globalThis.holdWording = true")
             phrase("yes")
-            wait(lambda: worker.evaluate("!!globalThis.releaseWording"), "background wording")
-            assert saved(1) and "Remembered" in worker.evaluate("chrome.action.getTitle({})")
+            wait(lambda: saved(1), "confirmed demonstration")
             assert not aliases.exists()
-            worker.evaluate("holdWording = false; releaseWording()")
-
-            def learned(count):
-                wait(lambda: worker.evaluate("wordingCalls") == count, "wording request")
-                worker.evaluate("wordingResult")
+            # A changing description is resolved afresh even after a successful action.
+            page.goto("https://fiction.test/")
+            count = worker.evaluate("modelCalls")
+            for index in (0, 1):
+                page.evaluate("""index => {
+                    document.querySelectorAll("nav [role=button]").forEach((el, i) => {
+                        el.ariaLabel = "Project " + (i + 1) + (i === index ? ", Snoozed" : ", Working");
+                    });
+                }""", index)
+                phrase("Iris switch to the currently snoozed thread")
+                assert page.title() == "12"[:index + 1]
+                assert worker.evaluate("modelCalls") == count + index + 1
+                assert not aliases.exists()
+            layout()
+            phrase("Iris open files")
+            assert page.title() == "PMF" and worker.evaluate("modelCalls") == count + 2
+            assert not aliases.exists()
+            for words in ("display files", "take me to files"):
+                layout()
+                count = worker.evaluate("modelCalls")
+                phrase("Iris " + words)
+                assert page.title() == "PMF" and worker.evaluate("modelCalls") == count + 1
                 with sqlite3.connect(aliases) as conn:
-                    return dict(conn.execute("select phrase, command from aliases"))
-
-            assert learned(1) == {"show files": "open files", "display files": "open files"}
-            assert wording.read_text().splitlines() == ["open <destination>"]
+                    assert conn.execute("SELECT command FROM aliases WHERE phrase=?", (words,)).fetchone() == ("open files",)
             weather()
             phrase("open forecast", "?")
             popup("Show me how")
@@ -1684,15 +1693,19 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             answer_click("Yes")
             wait(lambda: saved(2), "second route")
-            generated = learned(2)
-            assert generated["show forecast"] == generated["display forecast"] == "open forecast"
+            for words in ("display forecast", "bring the forecast into view"):
+                weather()
+                count = worker.evaluate("modelCalls")
+                phrase("Iris " + words)
+                assert page.title() == "DT" and worker.evaluate("modelCalls") == count + 1
+                with sqlite3.connect(aliases) as conn:
+                    assert conn.execute("SELECT command FROM aliases WHERE phrase=?", (words,)).fetchone() == ("open forecast",)
             # A stale shipped route can be taught over while still installed.
             layout(app="T3 Code", label="Show tools drawer")
             demonstrate(mouse=True)
             phrase("yes")
             wait(lambda: saved(3), "personal override")
-            assert worker.evaluate("wordingCalls === 2")
-            assert wording.read_text().splitlines() == ["open <destination>"] * 2
+            assert worker.evaluate("wordingCalls === 0")
 
             layout(app="Done")
             uncertain()
@@ -1703,7 +1716,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember how")
             phrase("yes")
             wait(lambda: saved(4), "unverified destination")
-            wait(lambda: worker.evaluate("wordingCalls === 3"), "wording before outage")
             worker.evaluate('outage="API rate limit reached. Try again shortly."')
             for count, event in enumerate(["mousedown", "pointerdown"], 5):
                 layout(app=event)
@@ -1713,7 +1725,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("yes")
                 wait(lambda: saved(count), event)
                 wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "saved offline")
-                assert worker.evaluate("wordingCalls === 3")
+                assert worker.evaluate("wordingCalls === 0")
             worker.evaluate('outage=""')
             layout("occupied", app="")
             rename_chooser()
@@ -1789,7 +1801,6 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 ))
             # An optional host outage before assistance preserves ordinary dispatch.
             weather()
-            before = wording.read_text()
             missing = registration.rename(registration.with_suffix(".missing"))
             phrase("Iris tab forward")
             assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
@@ -1799,15 +1810,14 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.evaluate("document.body.appendChild(document.createElement('iframe')).focus()")
             phrase("Iris tab forward", "?")
             assert "Focus changed" in worker.evaluate("chrome.action.getTitle({})")
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            assert worker.evaluate("modelCalls") == calls
             # Once assistance starts, a disconnect cannot retry as a question.
             weather()
             worker.evaluate("globalThis.failIdentify = true")
             phrase("Iris tab forward", "?")
             worker.evaluate("failIdentify = false")
             assert worker.evaluate("assistBadge") == "AI"
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
-            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("modelCalls") == calls
             # The demonstrated route is known, but none of these phrases has an alias.
             # Ordinary visible controls still win before wording identification.
             for words in ("Iris view forecast", "Iris go to forecast", "Iris take me to forecast"):
@@ -1834,7 +1844,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             }""")
             phrase("Iris view forecast", "?")
             assert page.title() == "X"
-            assert worker.evaluate("modelCalls") == calls and wording.read_text() == before
+            assert worker.evaluate("modelCalls") == calls
             with sqlite3.connect(aliases) as conn:
                 assert not conn.execute(
                     "select * from aliases where phrase in ('view forecast', 'go to forecast', 'take me to forecast', 'view files')"
@@ -1842,11 +1852,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             # A rejected identification is terminal.
             weather()
             calls = worker.evaluate("modelCalls")
-            before = wording.read_text()
             phrase("Iris take me to forecast", "?")
-            assert wording.read_text()[len(before):].splitlines() == ["take me to <destination>"]
-            assert worker.evaluate("modelCalls") == calls and not page.title()
-            assert "original command" in worker.evaluate("chrome.action.getTitle({})")
+            assert worker.evaluate("modelCalls") == calls + 1 and not page.title()
             # A stale route and a scroll at the boundary cannot teach wording.
             weather()
             worker.evaluate("globalThis.moveFocus = true")
@@ -1856,12 +1863,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.locator("footer").evaluate("el => el.remove()")
             phrase("Iris view forecast", "?")
             weather()
-            phrase("Iris scroll the page up", "?")
+            phrase("Iris scroll up page", "?")
             with sqlite3.connect(aliases) as conn:
                 assert not conn.execute(
-                    "select * from aliases where phrase in ('view forecast', 'scroll the page up', 'take me to forecast')"
+                    "select * from aliases where phrase in ('view forecast', 'scroll up page', 'take me to forecast')"
                 ).fetchall()
-            before = wording.read_text()
             calls = worker.evaluate("modelCalls")
             weather()
             worker.evaluate("recording = crypto.randomUUID()")
@@ -1875,7 +1881,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             assert page.evaluate("scrollY > 0")
-            phrase("Iris scroll the page up")
+            phrase("Iris scroll up page")
             assert page.evaluate("scrollY === 0")
             other = ctx.pages[1]
             other.goto("https://weather.test/other")
@@ -1884,21 +1890,27 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert other.evaluate("document.hasFocus()")
             phrase("Iris tab back")
             assert page.evaluate("document.hasFocus()")
-            assert wording.read_text()[len(before):].splitlines() == [
-                "view <destination>", "scroll the page down", "scroll the page up", "tab forward", "tab back"]
-            assert worker.evaluate("modelCalls") == calls
+            assert worker.evaluate("modelCalls") == calls + 5
+            with sqlite3.connect(aliases) as conn:
+                assert dict(conn.execute("SELECT phrase, command FROM aliases")) == {
+                    "display files": "open files", "take me to files": "open files",
+                    "display forecast": "open forecast", "bring the forecast into view": "open forecast",
+                    "view forecast": "open forecast", "scroll the page down": "scroll down",
+                    "scroll up page": "scroll up", "tab forward": "next tab", "tab back": "previous tab",
+                }
             # Seed only unrelated legacy conflict fixtures.
             subprocess.run(["/usr/bin/python3", "-B", "-c", """
 import navigation, vocabulary
 scope = dict(origin="https://weather.test", application="Observatory")
 store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
+store.learn("show files", "open files", origin="http://127.0.0.1:3773", application="mousedown")
+store.learn("show forecast", "open forecast", **scope)
 store.learn("show outlook", "open forecast", **scope)
 store.learn("show archive", "open forecast", **scope)
 navigation.request(dict(scope, application="Sky", command="show archive", intent="archive",
                         save=[["tab", "tab", "archive"]]))
 """], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
         else:
-            before = wording.read_text()
             # Studio taught two different paths to Files. Shared wording
             # must stop there, but can replay a unique local implementation.
             layout()
@@ -1912,24 +1924,24 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("Iris show forecast")
             assert page.title() == "DT" and worker.evaluate("modelCalls === 0")
             assert worker.evaluate("wordingCalls === 0")
-            assert wording.read_text() == before
             weather()
             page.evaluate("document.body.appendChild(document.createElement('textarea')).focus()")
             field = page.locator("textarea")
+            lookups = worker.evaluate("phraseLookups")
             for words in ("display forecast", "dictate Iris display forecast", "Irish display forecast"):
                 phrase(words, "2s")
                 assert field.input_value() == words.removeprefix("dictate ")
                 phrase("cancel")
                 assert field.input_value() == "" and not page.title()
             phrase("private draft", "2s")
-            assert worker.evaluate("phraseLookups === 0")
+            assert worker.evaluate("phraseLookups") == lookups
             phrase("Iris display forecast")
             assert page.title() == "DT" and field.input_value() == "private draft"
-            assert worker.evaluate("phraseLookups === 1 && !pending")
+            assert worker.evaluate("phraseLookups") == lookups + 1 and not worker.evaluate("pending")
             page.evaluate("document.body.style.height='400vh'")
             phrase("Iris scroll the page down")
             page.wait_for_function("scrollY > 0", timeout=3000)
-            phrase("Iris scroll the page up")
+            phrase("Iris scroll up page")
             page.wait_for_function("scrollY === 0", timeout=3000)
             weather()
             phrase("Iris view forecast")
@@ -2179,13 +2191,13 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             phrase("open forecast")
             assert page.title() == "DT" and page.locator("main").inner_text() == "Weather notes"
             weather("Unrelated")
-            phrase("Iris display forecast")
-            assert not page.title() and worker.evaluate("modelCalls === 1")
-            assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris display forecast", "?")
+            assert not page.title() and worker.evaluate("modelCalls === 0")
+            assert "unavailable here" in worker.evaluate("chrome.action.getTitle({})")
         worker.evaluate("toggle()")
         badge("")
         if navigation == "restart":
-            assert worker.evaluate("wordingCalls === 0") and wording.read_text() == before
+            assert worker.evaluate("wordingCalls === 0")
         print("Navigation passed", navigation)
         return
 
@@ -3252,7 +3264,8 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     def clarification(request, ids, note):
         worker.evaluate("""reply => {
             const original = chrome.runtime.sendNativeMessage;
-            chrome.runtime.sendNativeMessage = async () => {
+            chrome.runtime.sendNativeMessage = async (host, request) => {
+                if (!host.endsWith(".haiku")) return original(host, request);
                 chrome.runtime.sendNativeMessage = original;
                 return reply;
             };
@@ -5594,6 +5607,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             return Promise.resolve([{result:{text:"Page request"}}]);
         };
         chrome.runtime.sendNativeMessage = async (host, data) => {
+            if (host.endsWith(".navigation")) {
+                if (data.command === "fetch the blue folder") return {commands:["next tab"]};
+                return {};
+            }
             calls.push(data);
             return ["answer", "", "General reply"];
         };
@@ -5602,10 +5619,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
-    # An unknown addressed verb goes straight to general Q&A, even in an editor.
+    # An unknown addressed verb can resolve or answer without sharing the editor.
     unknown = "Iris fetch the blue folder"
     phrase(unknown)
-    assert worker.evaluate("calls.splice(0)") == [{"question": unknown}]
+    assert worker.evaluate("calls.splice(0)") == [{"command": "fetch the blue folder", "commands": ["next tab"]}]
     phrase("back")
     phrase("Iris closed popup", "?")
     for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",

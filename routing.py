@@ -2,7 +2,6 @@
 
 import re
 
-import synonyms
 
 LOCAL_REPLY = re.compile(
     r"wait|hold on|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|"
@@ -57,10 +56,25 @@ def dispatch(transcript, phrase="", command="", *, addressed=False, alias=""):
         if not addressed and not browser:
             plan.append({"action": "dictate", "modes": DICTATION_MODES})
         plan.append(navigation_plan(command, local_on_learned_miss=not addressed and not browser))
-    # Keep the ordinary decision as the fallback on a clean vocabulary miss.
-    if addressed and not alias and synonyms.candidate(phrase):
+    if addressed and not alias and phrase and wording_lookup(plan[-1], command, phrase):
         plan[-1]["lookupPhrase"] = True
     return plan
+
+
+def wording_lookup(route, command, phrase):
+    """Keep prompt controls, direct commands, lists and known questions separate."""
+    if len(phrase) > 160 or route.get("scope") or route.get("tabOffset"):
+        return False
+    if route["action"] == "question":
+        # Unrecognized verbs share the question fallback, with no page context.
+        return not command and not re.match(r"(respond|why|when|can|could|would|should|will|explain) ", phrase)
+    if route["action"] != "navigate" or command in (
+        "scroll up", "scroll down", "scroll to top", "scroll to bottom"
+    ):
+        return False
+    return not re.match(
+        r"(which|what|where|who|how|is|are|do|does|tell|read|describe|summari[sz]e) ", command
+    )
 
 
 def navigation_plan(command, *, local_on_learned_miss):

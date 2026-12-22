@@ -1,22 +1,18 @@
 """One request per Chrome native messaging connection. No browsing history."""
-import hashlib
 import json
 import os
-import re
 import sqlite3
 import struct
 import sys
 from contextlib import closing
 
 import routing
-import synonyms
 import vocabulary
 
 BUILTINS = {
     "next tab": "tab.next", "previous tab": "tab.previous",
     "scroll up": "scroll.up", "scroll down": "scroll.down",
 }
-NAVIGATION_VERBS = ("open ", "show ", "switch to ")
 
 SCHEMA = """
 CREATE TABLE routes (
@@ -55,20 +51,8 @@ def build():
     temp.replace(vocabulary.PACK)
 
 
-def learn_wording(origin, application, command):
-    phrases = synonyms.suggest(command)
-    if not phrases:
-        return
-    store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), BUILTINS)
-    for phrase in phrases:
-        try:
-            store.learn(phrase, command, origin=origin, application=application)
-        except vocabulary.Conflict:
-            continue
-
-
 # A correction is a site-specific demonstration for the original wording.
-# Keep it out of semantic alias resolution and automatic synonym generation.
+# Keep it out of semantic alias resolution.
 def correction(db, key):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='corrections'").fetchone():
         return {}
@@ -114,22 +98,24 @@ def request(msg):
                 return saved
     if msg.get("correctionOnly"):
         return {}
-    proposed = False
+    selected = msg.get("selected")
     try:
-        match = store.resolve(phrase, origin=msg["origin"], application=msg["application"],
-                              validate_alias=synonyms.equivalent if extra else None)
-        if not match and extra and msg.get("checkPhrase") and synonyms.candidate(phrase):
-            match = store.prospective(phrase, origin=key[0], application=key[1],
-                                      equivalent=synonyms.equivalent)
-            proposed = True
+        if extra and selected:
+            match = store.prospective(phrase, selected, origin=key[0], application=key[1])
+        else:
+            match = store.resolve(phrase, origin=key[0], application=key[1], alias_only=extra)
     except vocabulary.Conflict:
         return {"conflict": True}
     if not match:
+        if extra and not selected and msg.get("checkPhrase"):
+            commands = store.available(phrase, origin=key[0], application=key[1])
+            if commands is None:
+                return {}  # Ordinary dispatch owns a direct command.
+            if not commands:
+                return {"unavailable": True}
+            return {"commands": commands}
         return {}
     if extra:
-        # A personal repair or another site can supply different wording.
-        if not synonyms.equivalent(match.command, phrase):
-            return {"conflict": True}
         plan = routing.navigation_plan(match.command, local_on_learned_miss=False)
         if match.steps is None:
             result = {"command": match.command, "builtin": plan}
@@ -137,33 +123,20 @@ def request(msg):
             result = {"command": match.command, "intent": match.intent, "steps": match.steps}
         else:
             return {"conflict": True}
-        if proposed:
-            # Re-resolve after execution. A changed route cannot inherit success.
-            binding = hashlib.sha256(json.dumps([key, result]).encode()).hexdigest()
+        if selected:
+            token = vocabulary.fingerprint(key, [result])
             if "verified" in msg:
-                if msg["verified"] == binding:
-                    vocabulary.Vocabulary(store.path, BUILTINS).learn(
-                        phrase, match.command, origin=key[0], application=key[1])
-                    return {"binding": vocabulary.fingerprint(
-                        phrase, (match.command, match.intent, int(match.steps is None)))}
-                return {}
-            if "identify" not in msg:
-                # Use the page resolver's existing destination grammar only
-                # for this local attempt. Keep the spoken phrase for learning.
-                visible = re.sub(r"^take me to ", "go to ", phrase) if match.steps else None
-                return {"eligible": binding, "visibleCommand": visible}
-            if msg["identify"] != binding or not synonyms.identify(match.command, phrase):
-                return {"declined": True}
-            result["proposal"] = binding
-            # Only the verified write can establish a new binding.
+                if msg["verified"] != token:
+                    return {}
+                vocabulary.Vocabulary(store.path, BUILTINS).learn(
+                    phrase, match.command, origin=key[0], application=key[1])
+                return {"binding": vocabulary.fingerprint(
+                    phrase, (match.command, match.intent, int(match.steps is None)))}
+            result["proposal"] = token
         elif msg.get("correctable"):
             result["binding"] = match.binding
         return result
     if match.steps is None:
-        return {}
-    if msg.get("learn"):
-        if match.command == msg["command"] and match.command.startswith(NAVIGATION_VERBS):
-            learn_wording(*key)
         return {}
     result = {"intent": match.intent, "steps": match.steps}
     if match.command != msg["command"]:

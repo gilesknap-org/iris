@@ -170,8 +170,8 @@ class Vocabulary:
             self._check_columns(db)
             return self._alias(db, phrase)
 
-    def resolve(self, phrase, *, origin, application, validate_alias=None):
-        """Return a local implementation. With a validator, require a seeded alias."""
+    def resolve(self, phrase, *, origin, application, alias_only=False):
+        """Return a local implementation. Optionally require a stored alias."""
         phrase = _words(phrase)
         try:
             alias = self._read_alias(phrase)
@@ -181,12 +181,12 @@ class Vocabulary:
                 raise
             alias = None
         routes = _local_routes(origin, application)
-        if validate_alias:
+        if alias_only:
             if not alias:
                 return None
             command, intent, builtin = alias
             target = self._direct(command, routes)
-            if not validate_alias(command, phrase) or (target and target.meaning != (intent, builtin)):
+            if target and target.meaning != (intent, builtin):
                 raise Conflict("Invalid alias binding")
             # Other sites can implement the same destination under another
             # verb. Fixed commands must still exist with their original kind.
@@ -209,20 +209,24 @@ class Vocabulary:
             db.execute("DELETE FROM aliases WHERE phrase=?", (phrase,))
             return True
 
-    def prospective(self, phrase, *, origin, application, equivalent):
-        """Resolve a possible new binding under the same rules as replay."""
-        if self._read_alias(phrase):
-            return None
+    def available(self, phrase, *, origin, application):
+        """A disabled route or unavailable known alias is not new wording."""
         routes = _local_routes(origin, application)
         if phrase in routes or phrase in self.builtins:
+            return None
+        if self._read_alias(phrase):
+            return []
+        return [*self.builtins, *(name for name, route in routes.items() if route)]
+
+    def prospective(self, phrase, command, *, origin, application):
+        """Apply replay conflict rules before executing a selected command."""
+        routes = _local_routes(origin, application)
+        if self._read_alias(phrase) or phrase in routes or phrase in self.builtins:
             raise Conflict("Phrase already reserved")
-        for command in (*self.builtins, *routes):
-            if equivalent(command, phrase):
-                target = self._direct(command, routes)
-                if target:
-                    self._check_route_conflicts(phrase, target.meaning)
-                    return self._resolve(phrase, (command, *target.meaning), routes)
-        return None
+        target = self._direct(command, routes)
+        if target:
+            self._check_route_conflicts(phrase, target.meaning)
+            return self._resolve(phrase, (command, *target.meaning), routes)
 
     def _resolve(self, phrase, alias, routes):
         direct = self._direct(phrase, routes)
