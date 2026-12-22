@@ -1,7 +1,11 @@
 """Run with python3 -B -m unittest test_vocabulary. Synthetic databases only."""
 
+import json
 import shutil
 import sqlite3
+import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import closing
@@ -9,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import navigation
+import vocabulary
 from vocabulary import Conflict, Match, Vocabulary
 
 LIBRARY = dict(origin="https://library.test", application="Library")
@@ -23,13 +28,13 @@ class VocabularyTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        paths = patch.multiple(navigation, PERSONAL=root / "personal.db",
+        paths = patch.multiple(vocabulary, PERSONAL=root / "personal.db",
                                PACK=root / "pack.db")
         paths.start()
         self.addCleanup(paths.stop)
         for name, path, rows in [
-            ("personal", navigation.PERSONAL, [(LIBRARY, DRAWER)]),
-            ("pack", navigation.PACK, [(LIBRARY, MENU), (GARDEN, MENU)]),
+            ("personal", vocabulary.PERSONAL, [(LIBRARY, DRAWER)]),
+            ("pack", vocabulary.PACK, [(LIBRARY, MENU), (GARDEN, MENU)]),
         ]:
             original = root / (name + ".rc7")
             with closing(sqlite3.connect(original)) as db, db:
@@ -40,6 +45,52 @@ class VocabularyTest(unittest.TestCase):
             shutil.copyfile(original, path)
         self.path = root / "vocabulary.db"
         self.store = Vocabulary(self.path, BUILTINS)
+
+    def native(self, scope, command, **fields):
+        home = self.path.parent
+        data = json.dumps(dict(scope, command=command, **fields)).encode()
+        reply = subprocess.check_output(
+            [sys.executable, "-B", home / "navigation.py"], env={"HOME": str(home)},
+            input=struct.pack("=I", len(data)) + data,
+        )
+        self.assertEqual(struct.unpack("=I", reply[:4]), (len(reply) - 4,))
+        return json.loads(reply[4:])
+
+    def test_native_route_replay(self):
+        home = self.path.parent
+        for module in (navigation, vocabulary):
+            shutil.copy(module.__file__, home)
+        shutil.copy(vocabulary.PACK, home / "knowledge.db")
+        data = home / ".local/share/iris"
+        aliases = data / "vocabulary.db"
+        self.assertEqual(self.native(LIBRARY, "open catalog"),
+                         dict(intent="catalog", steps=MENU))
+        self.assertFalse(data.exists())
+        self.assertEqual(self.native(LIBRARY, "open catalog", intent="catalog", save=DRAWER),
+                         {"saved": True})
+        self.assertFalse(aliases.exists())
+        self.store.learn("switch to inventory", "open catalog", **LIBRARY)
+        shutil.copy(self.path, aliases)
+        for scope, steps in [(LIBRARY, DRAWER), (GARDEN, MENU)]:
+            self.assertEqual(self.native(scope, "switch to inventory"),
+                             dict(command="open catalog", intent="catalog", steps=steps))
+        for scope in [dict(LIBRARY, application=""), dict(GARDEN, origin=LIBRARY["origin"])]:
+            self.assertEqual(self.native(scope, "switch to inventory"), {})
+        self.native(GARDEN, "switch to inventory", intent="inventory", save=DRAWER)
+        self.assertEqual(self.native(GARDEN, "switch to inventory"), {"conflict": True})
+        with closing(sqlite3.connect(data / "navigation.db")) as db, db:
+            db.execute("UPDATE routes SET enabled=0 WHERE command='open catalog'")
+        for command in ["open catalog", "switch to inventory"]:
+            self.assertEqual(self.native(LIBRARY, command), {})
+        aliases.write_bytes(b"unreadable store")
+        self.assertEqual(self.native(GARDEN, "open catalog"), dict(intent="catalog", steps=MENU))
+        self.assertEqual(self.native(GARDEN, "switch to inventory"),
+                         dict(intent="inventory", steps=DRAWER))
+        self.assertEqual(aliases.read_bytes(), b"unreadable store")
+        aliases.unlink()
+        self.assertEqual(self.native(GARDEN, "switch to inventory"),
+                         dict(intent="inventory", steps=DRAWER))
+        self.assertFalse(aliases.exists())
 
     def test_restart_and_rc7_rollback(self):
         self.store.learn(" Browse   Catalog ", "open catalog", **LIBRARY)
@@ -57,7 +108,7 @@ class VocabularyTest(unittest.TestCase):
             self.assertIsNone(restarted.resolve("browse catalog", **scope))
 
         self.path.unlink()
-        for path in (navigation.PERSONAL, navigation.PACK):
+        for path in (vocabulary.PERSONAL, vocabulary.PACK):
             self.assertEqual(path.read_bytes(), path.with_suffix(".rc7").read_bytes())
         self.assertEqual(navigation.request(dict(LIBRARY, command="open catalog")),
                          dict(intent="catalog", steps=DRAWER))
@@ -66,7 +117,7 @@ class VocabularyTest(unittest.TestCase):
         self.store.learn("browse catalog", "open catalog", **LIBRARY)
         navigation.request(dict(LIBRARY, command="open catalog", intent="catalog", save=MENU))
         self.assertEqual(self.store.resolve("browse catalog", **LIBRARY).steps, MENU)
-        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+        with closing(sqlite3.connect(vocabulary.PERSONAL)) as db, db:
             db.execute("UPDATE routes SET enabled=0")
         self.assertIsNone(self.store.resolve("browse catalog", **LIBRARY))
         with self.assertRaises(Conflict):
@@ -99,7 +150,7 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(self.store.resolve("browse catalog", **LIBRARY).steps, DRAWER)
         self.assertEqual(self.store.resolve("browse catalog", **GARDEN).steps, MENU)
         navigation.request(dict(LIBRARY, command="browse catalog", intent="stock", save=MENU))
-        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+        with closing(sqlite3.connect(vocabulary.PERSONAL)) as db, db:
             db.execute("UPDATE routes SET enabled=0 WHERE command='browse catalog'")
         self.assertIsNone(self.store.resolve("browse catalog", **LIBRARY))
         self.assertEqual(self.store.resolve("browse catalog", **GARDEN).steps, MENU)
@@ -137,7 +188,7 @@ class VocabularyTest(unittest.TestCase):
             changed.resolve("browse catalog", **dict(LIBRARY, application=""))
 
     def test_shared_intent_with_different_local_commands(self):
-        with closing(sqlite3.connect(navigation.PACK)) as db, db:
+        with closing(sqlite3.connect(vocabulary.PACK)) as db, db:
             db.execute("UPDATE routes SET command='show catalog' WHERE origin=?",
                        (GARDEN["origin"],))
         self.store.learn("display catalog", "open catalog", **LIBRARY)
@@ -151,12 +202,12 @@ class VocabularyTest(unittest.TestCase):
             self.assertIsNone(restarted.resolve("display catalog", **scope))
 
         navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=DRAWER))
-        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+        with closing(sqlite3.connect(vocabulary.PERSONAL)) as db, db:
             db.execute("UPDATE routes SET enabled=0 WHERE command='show catalog'")
         self.assertIsNone(restarted.resolve("display catalog", **GARDEN))
 
     def test_personal_repair_overrides_other_pack_wording(self):
-        with closing(sqlite3.connect(navigation.PACK)) as db, db:
+        with closing(sqlite3.connect(vocabulary.PACK)) as db, db:
             navigation.write(db, GARDEN["origin"], GARDEN["application"],
                              "show catalog", "catalog", MENU)
         self.store.learn("display catalog", "open catalog", **GARDEN)
@@ -176,7 +227,7 @@ class VocabularyTest(unittest.TestCase):
     def test_disabled_route_and_retired_builtin(self):
         self.store.learn("tab forward", "next tab", **LIBRARY)
         navigation.request(dict(GARDEN, command="next tab", intent="catalog", save=DRAWER))
-        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+        with closing(sqlite3.connect(vocabulary.PERSONAL)) as db, db:
             db.execute("UPDATE routes SET enabled=0 WHERE command='next tab'")
         self.assertEqual(self.store.resolve("tab forward", **GARDEN),
                          Match("tab.next", "next tab"))
@@ -202,7 +253,7 @@ class VocabularyTest(unittest.TestCase):
 
     def test_disabled_original_blocks_other_wording(self):
         self.store.learn("display catalog", "open catalog", **LIBRARY)
-        with closing(sqlite3.connect(navigation.PERSONAL)) as db, db:
+        with closing(sqlite3.connect(vocabulary.PERSONAL)) as db, db:
             db.execute("UPDATE routes SET enabled=0")
         navigation.request(dict(LIBRARY, command="show catalog", intent="catalog", save=DRAWER))
         self.assertIsNone(self.store.resolve("display catalog", **LIBRARY))
@@ -246,7 +297,7 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(other.read_bytes(), before)
 
     def test_no_in_place_migration(self):
-        for path in (navigation.PERSONAL, navigation.PACK):
+        for path in (vocabulary.PERSONAL, vocabulary.PACK):
             with self.assertRaises(ValueError):
                 Vocabulary(path, BUILTINS)
 
