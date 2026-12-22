@@ -97,6 +97,7 @@ function teachingConversation(session, { live, scan, ask, render, close }) {
           steps: steps.map((step) => step.slice(0, 3)),
           controls: choices.map(({ step }) => step.slice(0, 3)),
           requestVisual,
+          followUp: pass > 0,
         });
         if (!active(version)) return;
         if (!Array.isArray(reply)) break;

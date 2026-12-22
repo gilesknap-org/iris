@@ -100,3 +100,29 @@ $("screenshots").onchange = async () => {
   $("permission").textContent = requested && !granted ? "Permission denied. Screenshots remain off." : "";
   await render();
 };
+
+const teachingMode = $("teachingScreenshots");
+async function showTeachingMode() {
+  teachingMode.value = await teachingScreenshotMode();
+}
+teachingMode.onchange = async () => {
+  const mode = teachingMode.value;
+  teachingMode.disabled = true;
+  try {
+    const denied = mode !== "never" &&
+      !await chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false);
+    await chrome.storage.local.set({ teachingScreenshots: denied ? "never" : mode });
+    $("teachingPermission").textContent = denied
+      ? "Permission denied. Teaching screenshots remain off."
+      : "";
+  } finally {
+    teachingMode.disabled = false;
+    await showTeachingMode();
+  }
+};
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.teachingScreenshots) showTeachingMode();
+});
+chrome.permissions.onRemoved.addListener(showTeachingMode);
+chrome.permissions.onAdded.addListener(showTeachingMode);
+showTeachingMode();

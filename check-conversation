@@ -1,6 +1,9 @@
 #!/usr/bin/env -S uv run --isolated --no-project --with playwright==1.66.1 python
 """Exercise conversation turns and route replay in disposable Chromium."""
 
+import os
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -77,6 +80,60 @@ class Conversation(unittest.TestCase):
           }, true);
         }""", [intent, correction])
         return page
+
+    def test_teaching_screenshot_preferences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            extension = shutil.copytree(CHROME, Path(tmp) / "extension")
+            with self.pw.chromium.launch_persistent_context(
+                Path(tmp) / "profile", channel="chromium", headless=True,
+                env=dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/config"),
+                args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}",
+                      "--disable-background-networking"],
+            ) as ctx:
+                worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+                page = ctx.new_page()
+                page.goto(worker.evaluate('chrome.runtime.getURL("diagnostics.html")'))
+                page.evaluate("""() => {
+                  window.allowed = false;
+                  window.requests = [];
+                  chrome.permissions.request = async access => {
+                    requests.push(access);
+                    return allowed;
+                  };
+                  chrome.permissions.contains = async () => allowed;
+                }""")
+                mode = page.locator("#teachingScreenshots")
+                self.assertEqual(mode.input_value(), "never")
+
+                def choose(value, expected):
+                    mode.select_option(value)
+                    page.wait_for_function("""async expected =>
+                      !teachingMode.disabled && teachingMode.value === expected &&
+                      (await chrome.storage.local.get("teachingScreenshots")).teachingScreenshots === expected
+                    """, arg=expected, timeout=3000)
+
+                choose("always", "never")
+                self.assertIn("denied", page.locator("#teachingPermission").inner_text())
+                page.evaluate("allowed = true")
+                page.locator("#screenshots").check()
+                page.wait_for_function("async () => (await chrome.storage.local.get('screenshots')).screenshots === true")
+                self.assertEqual(page.evaluate("teachingScreenshotMode()"), "never")
+                choose("on-demand", "on-demand")
+                for requested in (False, True):
+                    for approved in (False, True):
+                        shared = page.evaluate("""async ([requested, approved]) =>
+                          shareTeachingImage(await teachingScreenshotMode(), requested, approved)
+                        """, [requested, approved])
+                        self.assertEqual(shared, requested and approved)
+                choose("always", "always")
+                self.assertTrue(page.evaluate("async () => shareTeachingImage(await teachingScreenshotMode())"))
+                page.evaluate("allowed = false")
+                self.assertEqual(page.evaluate("teachingScreenshotMode()"), "never")
+                choose("never", "never")
+                self.assertEqual(page.evaluate("requests"), [{"origins": ["<all_urls>"]}] * 4)
+                self.assertTrue(page.evaluate("async () => (await chrome.storage.local.get('screenshots')).screenshots"))
+                for value in (True, "on-demand", "unknown", None):
+                    self.assertFalse(page.evaluate("mode => shareTeachingImage(mode, true, false)", value))
 
     def test_interleaved_and_replay(self):
         page = self.start()
