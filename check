@@ -954,9 +954,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
                   field.focus();
                 }""")
                 before = worker.evaluate("modelCalls")
+                phrase("Iris off", "ZZ")
+                for wake in ("Iris on", "Iris, ON!"):
+                    phrase(wake, "ON")
+                    assert worker.evaluate("captureEditor()")["mode"] == "editable"
+                    assert worker.evaluate("modelCalls") == before
+                    phrase("mic check")
                 ask()
                 deadline = worker.evaluate("dialogue.expires")
-                for noise in ("", "um"):
+                for noise in ("", "um", "Iris on"):
                     phrase(noise, "ON")
                     assert worker.evaluate("dialogue?.expires") == deadline
                 assert worker.evaluate("modelCalls") == before + 1
@@ -4881,6 +4887,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             raise SystemExit(f"Expected two rows of three cards at {width}×{height}, got {rows}")
     page.mouse.click(*guide("Aliases"))
     wait(lambda: "Iris · Aliases" in guide()[0], "clickable aliases")
+    assert "Iris on" in guide()[0]
     phrase("back")
     page.set_viewport_size({"width": 1280, "height": 720})
     if "/" in guide()[0] or "Library" in guide()[0] or "Iris show visible controls" in guide()[0] or guide()[0].count("Iris show controls") != 1:
@@ -5315,10 +5322,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         };
     }""")
     # An unknown addressed verb goes straight to general Q&A, even in an editor.
-    unknown = "Iris fetch the blue folder"
-    phrase(unknown)
-    assert worker.evaluate("calls.splice(0)") == [{"question": unknown}]
-    phrase("back")
+    for unknown in ("Iris fetch the blue folder", "Iris on what day does spring begin"):
+        phrase(unknown)
+        assert worker.evaluate("calls.splice(0)") == [{"question": unknown}]
+        phrase("back")
     phrase("Iris closed popup", "?")
     for words in ["wait", "hold on", "cancel", "cancel all", "cancel send", "send it", "two",
                   "dictate my private notes"]:

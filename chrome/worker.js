@@ -352,7 +352,9 @@ function toggle() {
         return log?.finish("cancelled", "Draft kept. " + (reason || paused.stopped));
       }
       const menu = choosing || dialogue;
-      if (filler || (interaction?.noise && menu?.followup) ||
+      // Reasserting listening must leave a pending reply available.
+      const keepPrompt = interaction?.wakeAlias && (menu || learning || confirmation);
+      if (keepPrompt || filler || (interaction?.noise && menu?.followup) ||
           (!interaction && awake === undefined && !ready)) {
         // Restore any paused choice deadline.
         if (choosing && choosing === dialogue && !choosing.followup) offerDialogue(choosing);
