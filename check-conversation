@@ -99,6 +99,16 @@ class Conversation(unittest.TestCase):
         }""", label)
         page.mouse.click(x, y)
 
+    def test_theme_words_in_paired_view_title(self):
+        page = self.start(PANEL.replace("Atlas", "Dark mode spec"))
+        page.evaluate("""() => {
+          pane.hidden = strip.hidden = false;
+          pane.insertAdjacentHTML("beforeend", '<button aria-pressed="false">Dark mode</button>');
+        }""")
+        steps = page.evaluate('pageCommand("open atlas", "route").map(item => item.step)')
+        self.assertIn(["view", "button", "dark mode spec"], steps)
+        self.assertFalse(any(step[-1] == "dark mode" for step in steps))
+
     def test_panel_review_and_cleanup(self):
         page = self.start(DRAWER, "forecast", panel=True)
         self.assertEqual(page.evaluate("chat.host.getBoundingClientRect().top"), 12)

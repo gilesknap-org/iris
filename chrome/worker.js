@@ -357,11 +357,11 @@ function toggle() {
         return log?.finish("cancelled", "Draft kept. " + (reason || paused.stopped));
       }
       const menu = choosing || dialogue;
-      if (teaching && teaching === learning && interaction && (filler || interaction.noise)) {
+      if (teaching && teaching === learning && interaction && (filler || interaction.noise || interaction.wakeAlias)) {
         const session = teaching;
         teaching = null;
         await finishLearning(session, "", replyStart);
-        if (session === learning) status(filler ? "ON" : "OK", "Learning");
+        if (session === learning) status(interaction.noise ? "OK" : "ON", "Learning");
         return;
       }
       // Reasserting listening must leave a pending reply available.

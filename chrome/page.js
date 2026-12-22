@@ -654,7 +654,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       // evidence of a view or disclosure, beyond aria-controls alone.
       const viewToggle = toggle && (role === "tab" ||
         (isPanel(destination) && row.expanded !== undefined));
-      const semanticView = !themeLabel &&
+      const semanticView = (!themeLabel || (observing && view)) &&
         (observedView || (id !== "route" && (namedView || viewToggle)));
       const panelButton =
         wantsOpen &&
@@ -2219,7 +2219,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     el.click();
     return {
       outcome: "acted",
-      text: (row.on === undefined ? "Opened " : "Toggled ") + row.label,
+      text: (on === undefined ? "Opened " : "Toggled ") + row.label,
     };
   }
   function askChoice(matches, category) {
@@ -2550,11 +2550,9 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
         (!unit.length || ` ${request} `.includes(` ${wanted} ${unit.join(" ")} `));
     }
     if (directions.some(([a, b]) => contradicts(a, b) || contradicts(b, a))) return true;
-    // A matching disclosure can already be in the requested state. Let
-    // activate report that without clicking its reverse action.
-    if (stateRequest && panelMatch(name) &&
-        ((request.startsWith("turn off ") && row.on === false) ||
-         (request.startsWith("turn on ") && row.on === true))) return false;
+    // A disclosure can keep a fixed Show or Hide label. Let activate
+    // compare the requested state with its live state before clicking.
+    if (stateRequest && panelMatch(name) && row.on !== undefined) return false;
     return (/^turn off /.test(request) && /^(open|show|expand|turn on) /.test(action)) ||
       (/^turn on /.test(request) && closesPane(action)) ||
       ((wantsOpen || /^turn on /.test(request)) && /^turn off /.test(action));

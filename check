@@ -1983,7 +1983,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     page.get_by_role("tab").click()
                 popup("Remember “")
                 phrase("no")
-            for index, sound in enumerate(["umm", ""]):
+            for index, sound in enumerate(["umm", "", "Iris on"]):
                 weather("Noise " + str(index))
                 phrase("open forecast", "?")
                 drawer = page.get_by_text("Show tools drawer")
@@ -2155,11 +2155,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
                         phrase("Iris " + request, expected)
                         assert worker.evaluate("panelRequest") == request
                         assert page.title() == clicks and not aliases.exists(), (attr, state, request)
-            # The label describes the next action, while aria-expanded gives
+            # The label may stay fixed, while aria-expanded gives
             # the current state. A direct match must not consult the model.
             for opened in (False, True):
                 for label, target in (
-                    ("Hide sidebar" if opened else "Show sidebar", "sidebar"),
+                    ("Hide sidebar", "sidebar"),
+                    ("Show sidebar", "sidebar"),
                     ("Collapse sidebar" if opened else "Expand sidebar", "sidebar"),
                     ("Left side panel", "left side pane"),
                     ("Hide filters" if opened else "Show filters", "filters"),
@@ -2181,6 +2182,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     calls = worker.evaluate("modelCalls")
                     phrase("Iris " + prefix + "toggle the filters")
                     assert page.locator("details").evaluate("el => el.open") != opened
+                    assert "Toggled Filters" in worker.evaluate("chrome.action.getTitle({})")
                     assert worker.evaluate("modelCalls") == calls + bool(prefix)
                 assert not aliases.exists()
             for control in ('<a href="#sidebar">Sidebar</a>', '<button>Open sidebar</button>'):
@@ -2192,9 +2194,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     phrase("Iris " + verb + " the sidebar", "?")
                     assert not page.title()
             # A number identifies the target, preserving the initial action.
-            for label in ("Toggle sidebar", "Sidebar"):
+            for label in ("Toggle sidebar", "Sidebar", "Show sidebar", "Hide sidebar"):
                 for request, clicks in (("bring up", "X"), ("could you turn off", "Y"),
                                         ("could you turn on", "X"), ("could you toggle", "XY")):
+                    if request == "bring up" and label.startswith(("Hide", "Show")):
+                        continue
                     page.set_content(f"""<title></title>
                       <button aria-expanded="false" onclick="document.title+='X'">{label}</button>
                       <button aria-expanded="true" onclick="document.title+='Y'">{label}</button>""")
