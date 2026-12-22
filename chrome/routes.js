@@ -158,6 +158,9 @@ async function runNavigation(session, context, active) {
   if (!frame?.result?.text)
     throw Error(frame?.result?.error || "Navigation interrupted");
   interpretation(context, route, intent);
+  // Keep only the known opener from a successful route, for the next turn.
+  if (context.interpretation && route.steps?.[0][0] === "pane")
+    context.interpretation.opener = route.steps[0];
   return frame.result.text;
 }
 
@@ -199,7 +202,7 @@ async function askTeaching(session, tab, { token, turn, capture, approved }) {
 }
 
 // One turn in worker memory. Never retain a page snapshot, model reply,
-// transcript, route steps or editor data for correction.
+// transcript, full route or editor data for correction.
 function interpretation(context, route, requested) {
   const scope = context.originalScope;
   if (!scope) return;
@@ -240,7 +243,7 @@ async function askCorrection(previous, captured, active) {
       " The view changed. I can’t learn a replacement for this turn.", context);
   const session = {
     target, id: crypto.randomUUID(), scope, intent: scope.command,
-    correction: previous.correction ?? "", route: { explanation },
+    correction: previous.correction ?? "", route: { explanation, opener: previous.opener },
   };
   try {
     await runNavigation(session, context, active);

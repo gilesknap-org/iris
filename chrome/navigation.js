@@ -29,6 +29,17 @@ async function navigation(id, scope, route) {
   const scan = (verifyingDestination = false) => {
     if (!valid()) return null;
     const items = pageCommand("open " + intent, "route", null, null, false, route.steps);
+    // Only reuse the previous route's unique open pane for controls in
+    // its own region. Scan before activation, including arrow navigation.
+    if (route.opener && items) {
+      const panes = items.filter(item => matches(item.step, route.opener));
+      if (panes.length === 1 && panes[0].open) {
+        const pane = panes[0];
+        pane.restoring = true;
+        for (const item of items)
+          if (pane.region?.contains(item.el)) item.opener = route.opener;
+      }
+    }
     // A redraw can temporarily disable the destination and veto a scan.
     // Only the final, read-only wait can treat that as no evidence yet.
     return verifyingDestination ? items ?? [] : items;

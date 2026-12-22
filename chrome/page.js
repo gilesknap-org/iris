@@ -817,7 +817,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
     }
     return items.filter(({ kind, row }) => kind && !vetoed.has(norm(row.label))).map(({ el, kind, row }) => ({
       el, step: [kind, row.role, norm(row.label)],
+      region: kind === "pane" && controlled(el),
       trigger: viewMenu && norm(label(menuTriggers[0]) || menuTriggers[0].innerText),
+      triggerElement: viewMenu && menuTriggers[0],
+      menuId: viewMenu && root.id,
       open: row.on === true || (row.selected && row.on !== false &&
         (!controlled(el) || rendered(controlled(el)))),
     }));

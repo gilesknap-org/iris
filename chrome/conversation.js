@@ -56,14 +56,32 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     return ["pane", "chooser", "tab", "group", "view"].includes(kind) && !!label;
   }
 
+  // Some choosers set aria-controls only after opening. Bind the live
+  // menu when visible and verify it again before accepting its item.
+  function sameMenu(item) {
+    if (!chooser || item.triggerElement !== chooser.el) return false;
+    chooser.controls ??= item.menuId;
+    return item.menuId === chooser.controls;
+  }
+
   function observe(item) {
     if (!active(revision)) return;
-    if (reviewAt || !item || item.open) return stop("Control or view did not match");
+    if (reviewAt || !item) return stop("Control or view did not match");
+    // Reconsider an inferred opener when the user changes destinations.
+    // Never drop a pane that the user explicitly demonstrated.
+    if (item.restoring && (!steps.length || (steps.length === 1 && steps[0] === route.opener))) {
+      steps.length = 0;
+      return update(200);
+    }
+    if (item.open) return stop("Control or view did not match");
+    if (item.step[0] === "menu" && !sameMenu(item))
+      return stop("Control or view did not match");
     // A click on the consent panel may have dismissed the page menu.
     // Reopening its verified trigger restores the same step, never a second one.
     const last = steps.at(-1);
     if (last?.[0] === "chooser" && chooser && item.el === chooser.el &&
-        chooser.controls === item.el.getAttribute("aria-controls") &&
+        (!item.el.hasAttribute("aria-controls") ||
+          chooser.controls === item.el.getAttribute("aria-controls")) &&
         last.slice(0, 3).every((value, i) => value === item.step[i]))
       return update(200);
     // Only substitute an alternative in the same live tab list. Retain both
@@ -72,6 +90,8 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     if (list && item.step[0] === "tab" && steps.at(-1)?.[0] === "tab" &&
         lastTab !== item.el && list === item.el.closest('[role="tablist"]'))
       steps.pop();
+    if (steps.length === 1 && steps[0] === route.opener) steps.pop();
+    if (!steps.length && item.opener) steps.push(item.opener);
     if (!next(item.step, item.trigger))
       return stop("Control or view did not match");
     lastTab = item.step[0] === "tab" ? item.el : undefined;
@@ -139,6 +159,9 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
         }
         const items = scan();
         if (!items) return stop("View changed");
+        if (steps.at(-1)?.[0] === "chooser" &&
+            items.some(item => item.step[0] === "menu" && !sameMenu(item)))
+          return stop("Control or view did not match");
         const choices = items.filter(({ open, step, trigger }) =>
           !open && next(step, trigger),
         );

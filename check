@@ -771,7 +771,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.evaluate("""() => {
                 // Unaddressed “show” is dictation when an editor is available.
                 document.querySelector("main").remove();
-                document.querySelector("button").focus();
+                const drawer = document.querySelector("button");
+                drawer.focus();
+                drawer.onmousedown = drawer.onclick;
+                drawer.onclick = null;
+                document.body.insertAdjacentHTML("beforeend", '<button aria-expanded="true" aria-controls="other">Toggle left panel</button><aside id="other"></aside>');
                 tools.insertAdjacentHTML("beforeend", `<button role="tab" aria-selected="false"
                   onclick="this.ariaSelected=true;document.title+='R'">Radar</button>`);
             }""")
@@ -995,6 +999,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.evaluate("""() => {
                 tools.insertAdjacentHTML("beforeend", `<button role="tab" aria-selected="false"
                   onclick="this.ariaSelected=true;document.title+='R'">Radar</button>`);
+                document.querySelector("button").onclick = function() {
+                    tools.hidden = !tools.hidden;
+                    this.ariaExpanded = !tools.hidden;
+                    document.title += tools.hidden ? "C" : "D";
+                };
                 document.body.insertAdjacentHTML("beforeend", "<textarea>Unsent draft</textarea>");
             }""")
             field = page.locator("textarea")
@@ -1016,6 +1025,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     return !events.some(event => event.heard?.toLowerCase().includes("i mean radar"));
                 }""")
                 assert field.input_value() == "Unsent draft" and page.title() == "DR"
+                # An unrelated tab must never inherit the open drawer.
+                page.evaluate("""() => document.body.insertAdjacentHTML("beforeend",
+                  '<div role="tablist"><button role="tab" aria-selected="false" onclick="this.ariaSelected=true">Calendar</button></div>')""")
+                phrase("Iris display forecast")
+                phrase("Iris that was wrong", "?")
+                page.get_by_text("Calendar", exact=True).click()
+                popup("Replace “display forecast” on this site with “open calendar”?")
+                assert worker.evaluate("lastTurn.steps") == [["tab", "tab", "calendar"]]
+                phrase("cancel")
+                assert page.title() == "DR"
                 # A failed intermediate step keeps the reviewed mapping available
                 # for explicit reteaching without retrying the ineffective click.
                 weather()
@@ -1095,12 +1114,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
             with sqlite3.connect(aliases) as conn:
                 assert not conn.execute("SELECT * FROM aliases").fetchall()
                 conn.execute("INSERT INTO aliases VALUES ('show forecast','open forecast','forecast',0)")
-            # The user restores the original starting view before demonstrating.
-            page.evaluate("""() => {
-                tools.hidden = true;
-                document.querySelector("button").ariaExpanded = false;
-            }""")
+            # A real close is restoration, not a recorded step or cancellation.
             popup("I removed that wording")
+            page.get_by_text("Show tools drawer", exact=True).click()
+            assert page.title() == "DTC" and worker.evaluate("!!learning")
             worker.evaluate("globalThis.turnOutage = true")
             phrase("the radar view")
             popup("Say Retry or Cancel")
@@ -1108,10 +1125,12 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("retry")
             popup("Which view next?")
             assert worker.evaluate("lastTurn.goal") == "display forecast"
-            assert page.title() == "DT"
+            assert page.title() == "DTC"
             page.get_by_text("Show tools drawer", exact=True).click()
             page.get_by_text("Radar", exact=True).click()
             popup("Replace “display forecast” on this site with “open radar”?")
+            assert page.title() == "DTCDR"
+            assert worker.evaluate("lastTurn.steps.map(step => step[0])") == ["pane", "tab"]
             phrase("yes")
             assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
             assert field.input_value() == draft and not keys.exists()
@@ -1823,10 +1842,24 @@ def run(ctx, audio, haiku, keys, navigation=None):
             for choice in ("Share once", "Skip"):
                 layout(app="Consent " + choice)
                 page.evaluate("""() => {
+                    pick.removeAttribute("aria-controls");
+                    const open = pick.onclick;
+                    pick.onmousedown = () => {
+                        pick.setAttribute("aria-controls", "choices");
+                        open.call(pick);
+                    };
+                    pick.onclick = null;
+                    pick.onkeydown = e => {
+                        if (e.key === "Enter") {
+                            e.preventDefault();
+                            pick.onmousedown();
+                        }
+                    };
                     document.addEventListener("pointerdown", e => {
                         if (!choices.hidden && !choices.contains(e.target)) {
                             choices.hidden = true;
                             pick.ariaExpanded = false;
+                            pick.removeAttribute("aria-controls");
                         }
                     }, true);
                 }""")
@@ -1839,7 +1872,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 popup("Which view next?")
                 assert page.locator("#choices").is_hidden()
                 worker.evaluate("visualTest = false")
-                page.locator("#pick").click()
+                page.locator("#pick").focus()
+                page.keyboard.press("Enter")
                 page.locator("#files").click()
                 popup("Remember “")
                 assert worker.evaluate("lastTurn.steps.map(step => step[0])") == ["pane", "chooser", "menu"]
@@ -2465,14 +2499,20 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
                 assert page.title() == "DT"
             phrase("Iris that was wrong", "?")
             popup("I understood “show files” as “open forecast”")
-            page.evaluate("""() => {
-                tools.hidden = true;
-                document.querySelector("button").ariaExpanded = false;
-            }""")
-            page.get_by_text("Show tools drawer").click()
+            # Click directly in the open drawer. The saved opener needs mousedown.
+            assert page.title() == "DT"
             page.get_by_text("Radar", exact=True).click()
             popup("Replace “show files” on this site with “open radar”?")
+            assert page.title() == "DTR"
+            assert worker.evaluate("lastTurn.steps") == [
+                ["pane", "button", "show tools drawer"], ["tab", "tab", "radar"]]
+            with sqlite3.connect(db) as conn:
+                assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='corrections'").fetchone()
             phrase("yes")
+            with sqlite3.connect(db) as conn:
+                steps, = conn.execute("SELECT steps FROM corrections WHERE command='show files'").fetchone()
+                assert json.loads(steps) == [["pane", "button", "show tools drawer", "mousedown"],
+                                             ["tab", "tab", "radar"]]
             with sqlite3.connect(aliases) as conn:
                 assert conn.execute("SELECT command FROM aliases WHERE phrase='show files'").fetchone() == ("open files",)
         else:

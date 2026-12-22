@@ -377,8 +377,9 @@ eligible command but keeps no new correction record.
 
 The worker keeps one temporary record with the normalized command, site
 scope, document and tab identifiers, a short interpretation and a binding
-fingerprint when applicable. It excludes dictation, sensitive requests,
-page labels, model text and screenshots. A new turn, timeout or microphone
+fingerprint when applicable. For a successful saved route that begins with
+a pane, it also keeps that single saved opener and its activation method.
+It excludes dictation, sensitive requests, page snapshots, model text and screenshots. A new turn, timeout or microphone
 restart discards the record. Without a matching record Iris says so.
 Only explicit correction removes a paraphrase. The local host compares
 the stored phrase, command, intent and implementation kind in a write
@@ -386,9 +387,12 @@ transaction. A changed binding stops correction. The original route,
 built-in and other wording remain available.
 
 In the original view, the teaching panel explains what Iris understood.
-Restore the starting view before demonstrating any steps you need from there.
-Iris records only what you show, so an already open pane can leave its opener
-out of the saved route. Click the intended control or describe the destination without
+Before showing the replacement, you can close the previous route’s open pane
+with its original toggle and demonstrate from there. You can also select a
+view directly inside it. Iris includes the saved opener when it can match
+the unique open toggle and verify that its aria-controls region contains
+the selected control. Check the preview for the opener before saving.
+Click the intended control or describe the destination without
 a wake word. You can alternate speech and clicks. Check the original command,
 proposed destination and steps before saying Yes within 12 seconds.
 Refusal, interruption or expiry saves no replacement.

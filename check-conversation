@@ -135,7 +135,7 @@ class Conversation(unittest.TestCase):
         return page
 
     def test_reopen_only_same_chooser(self):
-        for change in ("same", "replaced", "retargeted"):
+        for change in ("same", "replaced", "retargeted", "changed on open"):
             page = self.start(panel=True)
             page.get_by_text("Toggle right panel").click()
             page.locator("#pick").click()
@@ -144,9 +144,21 @@ class Conversation(unittest.TestCase):
               pick.ariaExpanded = false;
               if (change === "replaced") pick.replaceWith(pick.cloneNode(true));
               if (change === "retargeted") pick.setAttribute("aria-controls", "elsewhere");
+              if (change === "changed on open") {
+                pick.removeAttribute("aria-controls");
+                pick.onclick = () => {
+                  const menu = choices;
+                  menu.id = "different";
+                  pick.setAttribute("aria-controls", menu.id);
+                  pick.ariaExpanded = true;
+                  menu.hidden = false;
+                };
+              }
               model = () => ["review"];
             }""", change)
             page.locator("#pick").click()
+            if change == "changed on open":
+                page.get_by_role("menuitem").click()
             if change == "same":
                 page.get_by_role("menuitem").click()
                 page.wait_for_function("chat.reviewing")
