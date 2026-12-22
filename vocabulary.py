@@ -33,18 +33,23 @@ def _words(text):
     return words
 
 
-def _reserved_route(command, *, scope=None):
+def _reserved_route(command, *, scope=None, equivalent_intent=None):
     # New shared aliases must not collide with any existing route. During
     # lookup only the current scope can block an alias, even if disabled.
     query = "SELECT 1 FROM routes WHERE command=?"
+    params = [command]
     if scope is not None:
         query += " AND origin=? AND application=?"
+        params.extend(scope)
+    if equivalent_intent is not None:
+        query += " AND (intent<>? OR enabled=0)"
+        params.append(equivalent_intent)
     for path in (navigation.PERSONAL, navigation.PACK):
         if path.exists():
             with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
                 if db.execute("PRAGMA user_version").fetchone()[0] != 1:
                     raise ValueError("Unsupported navigation database")
-                if db.execute(query, (command, *(scope or ()))).fetchone():
+                if db.execute(query, params).fetchone():
                     return True
     return False
 
@@ -86,16 +91,21 @@ class Vocabulary:
     def learn(self, phrase, command, *, origin, application):
         """Bind wording to an existing direct match, never another alias."""
         phrase, command = _words(phrase), _words(command)
-        if phrase in self.builtins:
-            raise Conflict("Phrase already names a built-in")
+        if phrase == command:
+            raise Conflict("An alias cannot point to itself")
         target = self._direct(command, origin, application)
         if target is None:
             raise ValueError("No direct implementation here")
         with closing(sqlite3.connect(self.path)) as db, db:
             binding = (command, target.intent, target.steps is None)
-            if self._alias(db, phrase) == binding:
-                return
-            if _reserved_route(phrase):
+            if self._alias(db, phrase) == binding or phrase in self.builtins:
+                current = self.resolve(phrase, origin=origin, application=application)
+                if current and current.intent == target.intent and (
+                    (current.steps is None) == (target.steps is None)
+                ):
+                    return
+                raise Conflict("Phrase unavailable or has another meaning")
+            if _reserved_route(phrase, equivalent_intent=target.intent if target.steps is not None else None):
                 raise Conflict("Phrase already names a route")
             db.execute("INSERT OR IGNORE INTO aliases VALUES (?, ?, ?, ?)",
                        (phrase, *binding))
@@ -115,15 +125,15 @@ class Vocabulary:
             alias = self._alias(db, phrase)
         if alias is None:
             return self._direct(phrase, origin, application)
-        if phrase in self.builtins:
-            raise Conflict("Learned phrase now names a built-in")
         command, intent, builtin = alias
         target = self._direct(command, origin, application)
-        if _reserved_route(phrase, scope=(origin, application)):
-            direct = self._direct(phrase, origin, application)
-            if direct is None or target is None:
-                return direct
-            raise Conflict("Both a learned phrase and a local route match")
         if target and (target.intent != intent or (target.steps is None) != builtin):
             raise Conflict("Command meaning changed")
+        if phrase in self.builtins or _reserved_route(phrase, scope=(origin, application)):
+            direct = self._direct(phrase, origin, application)
+            if direct is None or (target is None and phrase not in self.builtins):
+                return direct
+            if direct.intent == intent and (direct.steps is None) == builtin:
+                return direct
+            raise Conflict("Learned phrase conflicts with a direct command")
         return target

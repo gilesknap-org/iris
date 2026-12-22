@@ -104,6 +104,17 @@ class VocabularyTest(unittest.TestCase):
         self.assertIsNone(self.store.resolve("browse catalog", **LIBRARY))
         self.assertEqual(self.store.resolve("browse catalog", **GARDEN).steps, MENU)
 
+    def test_equivalent_direct_commands(self):
+        navigation.request(dict(GARDEN, command="show catalog", intent="catalog", save=DRAWER))
+        self.store.learn("show catalog", "open catalog", **LIBRARY)
+        self.assertEqual(self.store.resolve("show catalog", **GARDEN),
+                         Match("catalog", "show catalog", DRAWER))
+        self.assertEqual(self.store.resolve("show catalog", **LIBRARY).command, "open catalog")
+        self.store.learn("tab forward", "next tab", **LIBRARY)
+        updated = Vocabulary(self.path, {**BUILTINS, "tab forward": "tab.next"})
+        updated.learn("tab forward", "next tab", **GARDEN)
+        self.assertEqual(updated.resolve("tab forward", **GARDEN), Match("tab.next", "tab forward"))
+
     def test_route_conflicts(self):
         self.store.learn("browse catalog", "open catalog", **LIBRARY)
         navigation.request(dict(GARDEN, command="open catalog", intent="orders", save=MENU))
@@ -115,6 +126,9 @@ class VocabularyTest(unittest.TestCase):
         navigation.request(dict(LIBRARY, command="browse catalog", intent="other", save=MENU))
         with self.assertRaises(Conflict):
             self.store.resolve("browse catalog", **LIBRARY)
+
+        with self.assertRaises(Conflict):
+            self.store.learn("browse catalog", "open catalog", **LIBRARY)
 
     def test_alias_cannot_switch_to_builtin_with_same_intent(self):
         self.store.learn("browse catalog", "open catalog", **LIBRARY)
