@@ -118,7 +118,7 @@ class Fixture:
         return self
 
     def read(self):
-        return json.dumps({"content":[{"type":"text","text":json.dumps([self.reply])}]})
+        return json.dumps({"stop_reason":"end_turn","content":[{"type":"text","text":json.dumps([self.reply])}]})
 
     def close(self):
         pass
