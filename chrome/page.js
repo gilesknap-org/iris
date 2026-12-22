@@ -165,7 +165,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       "pane-changed",
       "The pane or focus changed. Name the visible destination again.",
     );
-  if (modelReply && reply[0] !== "point") {
+  const isNavigation = (words) =>
+    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
+      words,
+    );
+  const readOnly = (dialogue && reply?.[0] === "items") ||
+    (!dialogue && !isNavigation(command) && reply?.[0] === "clarify");
+  if (modelReply && !readOnly && reply[0] !== "point") {
     // The worker has pinned this reply to its original tab and document.
     if (!dialogue && reply[0] === "answer")
       return notice((!sensitive.test(reply[2]) && reply[2]) || "Please repeat the request.");
@@ -762,6 +768,14 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     if (group && row.navigable !== undefined) context.set(group, []);
   for (const { group, row, title } of items)
     if (row.navigable === undefined) context.get(group)?.push(title);
+  // The only Open button can still belong to a recycled row. Bind its
+  // visible description separately from the heading and ticking durations.
+  for (const item of entries) {
+    const words = context.get(item.group);
+    if (words && !item.collection && item.row.navigable)
+      item.rowText = JSON.stringify(words.filter((word) =>
+        word !== item.heading && !/^\d+(?:\.\d+)?\s*(?:ms|s|sec|mins?)$/i.test(word)));
+  }
   for (const [group, words] of context) context.set(group, JSON.stringify(words));
   // Undefined means a unique label. Null means indistinguishable duplicates.
   function choiceContext(item) {
@@ -775,7 +789,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
     return description;
   }
   function sameChoice(description, item) {
-    if (description === undefined) return choiceContext(item) === undefined;
+    if (description === undefined) return choiceContext(item) !== null;
     return description !== null && description === context.get(item.group) &&
       choiceContext(item) !== null;
   }
@@ -872,7 +886,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   function sameControl(before, item, localChoice = false) {
     return before?.row.navigable && item?.row.navigable &&
       before.el === item.el && before.region === item.region &&
-      before.group === item.group &&
+      before.group === item.group && before.rowText === item.rowText &&
       (localChoice ? before.choiceIdentity === item.choiceIdentity && sameHeading(before, item) :
         before.identity === item.identity && before.caption === item.caption);
   }
@@ -1753,10 +1767,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
       // Fall through to the bounded contextual lookup, never exact activation.
     }
   }
-  const navigate =
-    /^(open|show|switch(?: \w+)? to|turn on|turn off|go to|take me to|jump to|view|click|choose|select|expand|toggle|next|previous)\b/.test(
-      command,
-    );
+  const navigate = isNavigation(command);
   function panelMatch(label) {
     const name = panelName(label);
     return (

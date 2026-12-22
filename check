@@ -734,6 +734,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
+            if (request.command === "which shelf is available")
+              return ["clarify", "", "Which shelf?"];
             if (request.command === "describe the right hand panel")
               return ["answer", "", "The panel shows a calendar."];
             if (request.command === "open the available book")
@@ -817,6 +819,21 @@ def run(ctx, audio, haiku, keys, navigation=None):
             pending_request()
             page.locator("#toggle").focus()
             resume("Focus changed")
+            pending_request("Iris which shelf is available")
+            page.evaluate("""() => {
+                const field = document.activeElement;
+                field.replaceWith(field.cloneNode(true));
+                history.pushState({}, "", "#shelves");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }""")
+            resume("Which shelf?")
+            phrase("back")
+            page.evaluate("document.querySelector('[popover]').remove()")
+            page.locator("#toggle").focus()
             for failure in ("", "Try later."):
                 worker.evaluate("reason => globalThis.outage = reason", failure)
                 pending_request("Iris describe the right hand panel")
@@ -2372,7 +2389,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                         await chrome.scripting.executeScript({target:{tabId:tab.id},func:name=>{
                             const field = document.activeElement;
                             if (field.matches("textarea")) field.replaceWith(field.cloneNode(true));
-                            document.querySelector("h2").textContent = name;
+                            document.querySelector("h2, li span").textContent = name;
                         }, args:[heading]});
                     }
                     const ids = Object.keys(request.rows).filter(k => request.rows[k].navigable);
@@ -2422,6 +2439,33 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("one", "?")
             assert not page.title()
 
+        # A new peer with a different heading leaves the offered item distinct.
+        page.set_content("""
+          <article><h2>Harbour</h2><button onclick="document.title+='H'">Open</button></article>
+          <article><h2>Garden</h2><button onclick="document.title+='X'">View details</button></article>
+        """)
+        assert "1. Harbour · Open" in offer_books()
+        page.evaluate("""document.body.insertAdjacentHTML("afterbegin",
+            '<article><h2>Orchard</h2><button>Open</button></article>')""")
+        phrase("one")
+        assert page.title() == "H"
+
+        # A unique action can still refer to a different item after recycling.
+        page.set_content("""<nav><ul>
+          <li><span>Harbour</span><button onclick="document.title+='X'">Open</button></li>
+          <li><span>Garden</span><button>View details</button></li>
+        </ul></nav>""")
+        assert "1. Open" in offer_books()
+        page.locator("li span").first.evaluate("el => el.textContent='Orchard'")
+        phrase("one", "?")
+        assert not page.title()
+        assert "1. View details" in offer_books("Harbour")
+        phrase("back")
+
+        page.set_content("""
+          <article><h2>Shelf 2</h2><button>Open</button></article>
+          <article><h2>Garden</h2><button>View details</button></article>
+        """)
         # A row recycled before display must not be offered either.
         choices = offer_books("Orchard")
         assert "1. Garden · View details" in choices and "Orchard" not in choices
@@ -2544,6 +2588,15 @@ def run(ctx, audio, haiku, keys, navigation=None):
         chrome.runtime.sendNativeMessage = async (host, request) => {
             chrome.runtime.sendNativeMessage = send;
             if (!request.choices) throw Error("Expected a list");
+            const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+            await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
+                history.pushState({}, "", "#saved");
+                const toast = document.createElement("div");
+                toast.popover = "manual";
+                toast.textContent = "Saved";
+                document.body.append(toast);
+                toast.showPopover();
+            }});
             return ["items", "", "First book|Harbour Lights\\nSecond book|Hidden Garden"];
         };
     }""")
@@ -2557,6 +2610,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     assert not page.get_by_role("status").count()
     assert not page.title()
 
+    page.evaluate("document.querySelector('[popover]').remove(); history.back()")
     new_tab("could you open a new browser tab please")
     # Inspect the actual browser-to-model boundary before enabling the optional call.
     snapshot = model_rows()
@@ -3493,7 +3547,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
     page.bring_to_front()
 
     # Change live controls between the model's snapshot and its proposal.
-    def live_request(layout, command, mutation, expected, proposal=1):
+    def live_request(layout, command, mutation, expected, proposal=1, blur=False):
         page.set_content("<textarea>Draft</textarea>" + layout)
         page.locator("textarea").focus()
         rows = panel_request(command)["rows"]
@@ -3507,7 +3561,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
           }))[0].result;
         }""", [command, key])
         assert page.title() == expected and (expected or result.get("error")), mutation
+        if blur:
+            assert "Focus changed" in result["error"] and page.locator("textarea").input_value() == "Draft"
+            return
         assert page.evaluate("document.activeElement.value === 'Draft'")
+
+    row = """<nav><ul><li><span id="nameTag">Harbour</span><span id="age">12s</span>
+        <button onclick="document.title+=1">Open</button></li></ul></nav>"""
+    live_request(row, "click the open button", "nameTag.textContent='Orchard'", "", proposal=0)
+    live_request(row, "click the open button", "age.textContent='13s'", "1", proposal=0)
+    live_request(row, "click the open button", "document.activeElement.blur()", "", proposal=0, blur=True)
 
     # A delayed reply must neither act nor consume the newer request.
     page.set_content('<nav><button onclick="document.title+=1">Open</button></nav>')
