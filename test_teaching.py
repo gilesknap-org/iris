@@ -42,6 +42,13 @@ class TeachingTests(unittest.TestCase):
             self.assertEqual(self.reply(reply), reply)
         self.assertEqual(json.loads(self.content()), {"requests": [dict(self.turn, followUp=False)]})
 
+    def test_revision_needs_a_recorded_destination(self):
+        revision = ["revise", "", "Try another view?"]
+        with self.assertRaises(ValueError):
+            self.reply(revision)
+        self.turn["steps"].append(["tab", "tab", "atlas"])
+        self.assertEqual(self.reply(revision), revision)
+
     def test_visual_request_alone_sends_no_image(self):
         self.turn.update(requestVisual=True, image="ignored", correction="local token")
         self.reply(["ask", "", "Which panel?"])
@@ -66,7 +73,7 @@ class TeachingTests(unittest.TestCase):
         for reply in (["review", "", ""], ["save", "", ""], ["teach", "", ""],
                       ["open", "0", ""], ["point", "4,4", ""], ["suggest", "1", ""],
                       ["suggest", "-1", ""], ["suggest", "0", "execute"],
-                      ["ask", "", " "], ["ask", "", "a" * 241], ["visual", "yes", ""]):
+                      ["ask", "", " "], ["revise", "", "Another?"], ["visual", "yes", ""]):
             with self.subTest(reply=reply), self.assertRaises(ValueError):
                 self.reply(reply)
 

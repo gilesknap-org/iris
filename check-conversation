@@ -285,14 +285,16 @@ class Conversation(unittest.TestCase):
         page.evaluate("""() => {
           tools.insertAdjacentHTML("beforeend",
             '<button role="tab" aria-selected="false" onclick="this.ariaSelected=true;document.title+=1">Rain</button>');
-          model = data => data.steps.length === 2 ? ["review"] : ["suggest", "0"];
+          model = data => data.turns.at(-1).user
+            ? ["revise", "", "Can you show me Forecast?"]
+            : ["review"];
         }""")
         page.get_by_text("Show tools drawer").click()
         page.get_by_text("Rain").click()
         page.wait_for_function("chat.reviewing")
         page.evaluate("say('No, I meant Forecast')")
-        page.wait_for_function("panelRoot.textContent.includes('Can you click')")
-        self.assertEqual(page.evaluate("calls.at(-1).controls"), [["tab", "tab", "forecast"]])
+        page.wait_for_function("panelRoot.textContent.includes('Can you show me Forecast?')")
+        self.assertEqual(page.evaluate("calls.at(-1).turns.at(-1).user"), "No, I meant Forecast")
         self.assertEqual(page.evaluate("results"), [])
         page.get_by_text("Forecast").click()
         page.wait_for_function("chat.reviewing")
@@ -481,6 +483,29 @@ class Conversation(unittest.TestCase):
         page.evaluate("say('yes')")
         self.assertEqual(page.evaluate("results[0].intent"), "forecast")
         self.assertEqual(page.evaluate("scope.command"), "open my board")
+        self.assertEqual(page.title(), "DT")
+
+    def test_review_question_keeps_steps_until_revision(self):
+        page = self.start(DRAWER, "forecast", "")
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_role("tab").click()
+        page.wait_for_function("messages.at(-1).review")
+        page.evaluate("""() => {
+          model = () => ["ask", "", "You chose Forecast."];
+          say("Actually can you remind me what I chose");
+        }""")
+        page.wait_for_function("messages.at(-1).message === 'You chose Forecast.'")
+        self.assertEqual(page.evaluate("calls.at(-1).steps.length"), 2)
+        page.evaluate("""() => {
+          model = () => ["revise", "", "Which other view?"];
+          say("Something else would be better");
+        }""")
+        page.wait_for_function("messages.at(-1).message === 'Which other view?'")
+        page.evaluate("model = () => ['ask', '', 'Go on']; say('yes')")
+        page.wait_for_function("messages.at(-1).message === 'Go on'")
+        self.assertEqual(page.evaluate("calls.at(-1).steps.length"), 1)
+        self.assertEqual(page.evaluate("results"), [])
         self.assertEqual(page.title(), "DT")
 
     def test_outage_and_cancel(self):

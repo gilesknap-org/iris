@@ -7,7 +7,10 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
   const invitation = route.explanation
     ? route.explanation + " Can you click the button you meant, or describe what you wanted?"
     : "I don’t know how to do that yet. Can you click the button you meant, or describe what you’re trying to do?";
-  const turns = [{ iris: invitation }];
+  const turns = (route.turns || []).flatMap(({ question, answer }) => [
+    { iris: question }, { user: answer },
+  ]);
+  turns.push({ iris: invitation });
   const started = Date.now();
   let revision = 0, pending, interrupted = false, reviewAt, stopped = false;
 
@@ -120,12 +123,6 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
       if (interrupted) update();
       return;
     }
-    if (reviewAt && /^(no\b|not\b|i (?:mean|meant)\b|actually\b)/.test(word)) {
-      // Keep the history of what happened, but rebuild the rejected suffix.
-      const rejected = steps.pop();
-      if (rejected[0] === "menu" && !scan()?.some(item => item.trigger === steps.at(-1)[2]))
-        steps.pop();
-    }
     turns.push({ user: text.trim() });
     update();
   }
@@ -181,8 +178,15 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
           continue;
         }
         if (verb === "review" && review()) return;
-        if (verb === "ask" && typeof text === "string" && text.trim()) {
-          const question = text.trim().slice(0, 240);
+        if ((verb === "ask" || verb === "revise") && typeof text === "string" && text.trim()) {
+          // Asking about the preview leaves the demonstration intact. Revision
+          // can drop a rejected destination, never add or activate a step.
+          if (verb === "revise" && steps.length) {
+            const rejected = steps.pop();
+            if (rejected[0] === "menu" && !items.some(item => item.trigger === steps.at(-1)[2]))
+              steps.pop();
+          }
+          const question = text.trim();
           turns.push({ iris: question });
           return render(question, false);
         }
