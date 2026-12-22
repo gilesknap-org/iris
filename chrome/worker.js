@@ -657,10 +657,14 @@ function toggle() {
           (route.lookupPhrase || (action === "navigate" && !route.scope &&
             /^(?:click|open|show|switch to|choose|select|view|go to|jump to|take me to) [a-z]+(?: [a-z]+){0,7}$/.test(phrase)));
         context.correctionOnly = context.correctable && !route.lookupPhrase && !route.lookupIntent;
-        if (route.lookupPhrase && context.correctable && (target.target || standbyWake)) {
+        let lookupTarget = target.target;
+        if (route.lookupPhrase && context.correctable && !lookupTarget && standbyWake) {
+          const tabId = await focusedWebTabId({ optional: action === "question" });
+          if (tabId !== undefined) lookupTarget = { tabId };
+        }
+        if (route.lookupPhrase && context.correctable && lookupTarget) {
           // Standby can replay known wording. Leave target.id absent for
           // proposals that require a speech-onset capture.
-          const lookupTarget = target.target || { tabId: await focusedWebTabId() };
           if (!active()) return superseded();
           context.checkPhrase = !!start && !fromStandby && !paused;
           const optional = { ...context, target: lookupTarget };
@@ -1073,11 +1077,13 @@ function mapPoint(reply, image) {
   return ["clarify", "", "Please name a visible control."];
 }
 
-async function focusedWebTabId() {
+async function focusedWebTabId({ optional = false } = {}) {
   const win = await chrome.windows.getLastFocused({ populate: true });
   const tab = win.tabs.find((tab) => tab.active);
-  if (!win.focused || !/^https?:/.test(tab?.url || ""))
+  if (!win.focused || !/^https?:/.test(tab?.url || "")) {
+    if (optional) return undefined;
     throw Error("Focus a web page first");
+  }
   return tab.id;
 }
 

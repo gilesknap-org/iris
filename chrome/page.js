@@ -376,7 +376,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       .replace(/^(left|right) side panel$/, "$1 panel");
   const panel = /^(?:(?:[a-z0-9]+) ){0,3}(?:panel|sidebar|drawer)$/;
   const theme = /^(?:dark|light) (?:mode|theme)$/;
-  let target = command.replace(
+  // Keep the spoken request for assistance and binding. Only match the
+  // destination against the inner request.
+  const requestTarget = command.replace(/^(?:can|could|would|will) you (?:please )?/, "");
+  let target = requestTarget.replace(
     /^(?:open|show|switch(?: \w+)? to|go to|click|view|choose|select|toggle|expand|turn on|turn off) (?:the )?/,
     "",
   );
@@ -2332,9 +2335,10 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual,
       const words = " " + norm(command).replace(/^(?:(?:can|could|would|will) you (?:please )?)?\S+ /, "") + " ";
       const named = entries.some(({ row }) => {
         const name = norm(row.label.split(",")[0]);
-        return row.navigable !== undefined && name.length > 2 && words.includes(" " + name + " ");
+        return row.navigable !== undefined && name.length > 2 && words.endsWith(" " + name + " ");
       });
-      if (!named && !/\b(?:visible|selected|highlighted|on screen|threads?|panes?|panels?|links?|buttons?|sidebar|menus?|dialogs?)\b/.test(command))
+      const pageReference = /\b(?:visible|selected|highlighted|on screen|(?:the|this|my|current) (?:\w+ ){0,3}(?:threads?|panes?|panels?|links?|buttons?|sidebar|menus?|dialogs?))\b/.test(command);
+      if (!named && !pageReference)
         return { outcome: "context-free" };
     }
     // Only the initial untouched scan may offer a command, including when

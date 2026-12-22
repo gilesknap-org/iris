@@ -69,6 +69,10 @@ def wording_lookup(route, command, phrase):
     if polite and re.match(r"(?:explain|tell|describe|summari[sz]e|respond|answer|read) ", polite[1]):
         return False
     if route["action"] == "question":
+        # Arithmetic and language questions can contain control names.
+        # Explicit page requests (including adding panels) route separately.
+        if re.match(r"(?:add|compare|translate) ", polite[1] if polite else phrase):
+            return False
         if polite:
             return True
         return not command and not re.match(r"(respond|why|when|can|could|would|should|will|explain) ", phrase)

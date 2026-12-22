@@ -34,6 +34,16 @@ class DispatchTests(unittest.TestCase):
         for phrase in ("dictate private notes", "why is snow white", "respond with a greeting"):
             self.assertNotIn("lookupPhrase", dispatch(phrase, phrase, addressed=True)[-1])
 
+    def test_transcript_questions_and_panel_control(self):
+        for phrase in ("add three and five", "compare threads and processes",
+                       "translate good news into french", "could you translate news"):
+            command = phrase if phrase.startswith("could you") else ""
+            self.assertEqual(dispatch("Iris " + phrase, phrase, command, addressed=True)[-1],
+                             {"action": "question"})
+        phrase = "add notes panel to main pane"
+        self.assertEqual(dispatch("Iris " + phrase, phrase, phrase, addressed=True)[-1]["action"],
+                         "navigate")
+
     def test_editor_observations(self):
         for words in ("describe the current page", "open the report and explain it"):
             shortcut, editor, other = dispatch(words, words, words)

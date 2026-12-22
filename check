@@ -881,6 +881,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
               await new Promise(resolve => { globalThis.releaseModel = resolve; });
             if (globalThis.outage) return ["clarify", "", "Haiku unavailable. " + outage];
             const ids = Object.keys(request.rows).filter(k=>request.rows[k].navigable);
+            if (/^could you open the (left )?sidebar$/.test(request.command)) {
+              globalThis.panelRequest = request.command;
+              return ["open", ids[0], ""];
+            }
             if (request.command === "which shelf is available")
               return ["clarify", "", "Which shelf?"];
             if (request.command === "describe the right hand panel")
@@ -1671,6 +1675,27 @@ def run(ctx, audio, haiku, keys, navigation=None):
             phrase("yes")
             wait(lambda: saved(1), "confirmed demonstration")
             assert not aliases.exists()
+            page.goto("about:blank")
+            for question in ("translate hello into French", "define photosynthesis"):
+                phrase("Iris off", "ZZ")
+                phrase("Hey Iris " + question)
+                assert "Ordinary question" in worker.evaluate("chrome.action.getTitle({})")
+            phrase("Iris off", "ZZ")
+            phrase("Hey Iris view forecast", "?")
+            assert "Focus a web page first" in worker.evaluate("chrome.action.getTitle({})")
+            page.goto("https://fiction.test/")
+            phrase("Iris add notes panel to main pane", "?")
+            assert "add controls" in worker.evaluate("chrome.action.getTitle({})")
+            for request, label, expected in (
+                ("could you open the sidebar", "Toggle sidebar", "OK"),
+                ("could you open the left sidebar", "Toggle right sidebar", "?"),
+            ):
+                page.set_content(f"""<title></title><button aria-pressed="false"
+                    onclick="this.ariaPressed=true;document.title+='S'">{label}</button>""")
+                worker.evaluate("globalThis.panelRequest = null")
+                phrase("Iris " + request, expected)
+                assert worker.evaluate("panelRequest") == request
+                assert page.title() == ("S" if expected == "OK" else "") and not aliases.exists()
             # A changing description is resolved afresh even after a successful action.
             page.goto("https://fiction.test/")
             count = worker.evaluate("modelCalls")
@@ -5677,7 +5702,7 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         assert page.evaluate("document.activeElement.tagName") == "TEXTAREA"
     # Let the local context probe inspect the page. A verb alone matching a
     # visible label must not send page data with an unrelated calculation.
-    page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<a href="#math">Multiply</a>')""")
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend", '<a href="#math">Multiply</a><a href="#news">News</a>')""")
     worker.evaluate("""() => {
         const execute = chrome.scripting.executeScript;
         const send = chrome.runtime.sendNativeMessage;
@@ -5690,7 +5715,9 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         };
         chrome.runtime.sendNativeMessage = async (host, data) => {
             if (host.endsWith(".navigation")) {
-                if (["fetch the blue folder", "multiply 3 5 by 2", "convert 5 degrees"].includes(data.command)) return {commands:["next tab"]};
+                if (["fetch the blue folder", "multiply 3 5 by 2", "convert 5 degrees",
+                     "differentiate threads and processes", "render good news in french"].includes(data.command))
+                    return {commands:["next tab"]};
                 return {};
             }
             calls.push(data);
@@ -5701,8 +5728,14 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
             chrome.runtime.sendNativeMessage = send;
         };
     }""")
+    for question in ("Iris add three and five", "Iris compare threads and processes",
+                     "Iris translate good news into French"):
+        phrase(question)
+        assert worker.evaluate("calls.splice(0)") == [{"question": question}]
+        phrase("back")
     # An unknown addressed verb can resolve or answer without sharing the editor.
-    for unknown in ("Iris fetch the blue folder", "Iris multiply 3.5 by 2", "Iris convert -5 degrees"):
+    for unknown in ("Iris fetch the blue folder", "Iris multiply 3.5 by 2", "Iris convert -5 degrees",
+                    "Iris differentiate threads and processes", "Iris render good news in French"):
         phrase(unknown)
         assert worker.evaluate("calls.splice(0)") == [{"command": unknown, "commands": ["next tab"]}]
         phrase("back")

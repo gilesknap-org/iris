@@ -258,7 +258,9 @@ Chrome uses the focused active web tab and pins replay to the document observed
 at lookup. This leaves `target.id` absent, so actions requiring an onset
 capture can skip new proposals. A missed onset while already listening does
 not get a replacement target. From standby, a blank or restricted tab or
-an unfocused window stops the request with “Focus a web page first”.
+an unfocused window stops navigation with “Focus a web page first”.
+Questions can still use the transcript alone. No command lookup or replay
+is available without a web page.
 Before replay Chrome rechecks the active tab in both listening modes.
 
 A demonstration still needs a separate “Yes” after review. Saving it makes
@@ -281,19 +283,22 @@ and “jump down a page” can then select an available command. A scan after
 a disclosure or during a dialogue cannot grant that permission.
 
 For unknown verbs and polite requests on the question path, Chrome checks
-locally for a visible control name in the request or a reference such as
+locally for a visible control name at the end or a reference such as
 “currently snoozed thread”. For example, “display files” can open a visible
 Files link on a site without a learned route. Contextual navigation uses
 the normalized phrase, filtered rows and optional screenshot. Chrome
 retains the opening intent while validating replies and numbered choices.
 A matching label can be coincidental, and an indirect reference without a
-recognizable cue can miss page context.
+recognizable cue can miss page context. When matching a panel, Iris strips
+polite prefixes such as “could you” from the target alone. Other wording
+such as “bring up the sidebar” can still fail the panel name check.
 
 Without such a cue, [haiku.py](haiku.py) sends the original transcript
 without page rows, pixels or editor contents. This preserves signs and
 decimals in questions. Either path can include numbered command names
 with their arguments, such as scroll directions and available destinations.
-Recognized general questions still use the transcript alone. Route steps
+Recognized general questions, including arithmetic with “add”, comparisons
+and translations, still use the transcript alone. Route steps
 and the alias database stay local. Only the normalized recognized phrase
 can become an alias.
 
