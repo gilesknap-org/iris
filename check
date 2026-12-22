@@ -112,7 +112,7 @@ class Fixture:
         command = data["requests"][0]
         ids = [k for k, row in data.get("rows", {}).items() if row.get("navigable")]
         if isinstance(command, dict):
-            self.reply = (["open", ids[1], ""] if command["destination"] in ("the second", "left", "right")
+            self.reply = (["open", ids[1], ""] if command["destination"] in ("the second", "left", "right", "right not left")
                           else ["clarify", "", "Which other one?"])
         elif command in ("toggle right pain", "toggle my auxiliary workspace", "open the weather instruments"):
             self.reply = ["open", ids[-1], ""]
@@ -932,8 +932,8 @@ def run(ctx, audio, haiku, keys, navigation=None):
             assert "toggle left sidebar" in worker.evaluate("chrome.action.getTitle({})")
             assert worker.evaluate("!dialogue && modelCalls === 1") and not page.title()
 
-            # The model proposes the same right control after either answer.
-            for side, expected in [("left", "?"), ("right", "OK")]:
+            # The model proposes the same right control after each answer.
+            for side, expected in [("left", "?"), ("right not left", "?"), ("right", "OK")]:
                 phrase("Iris toggle my workspace", "?")
                 assert worker.evaluate("dialogue?.followup")
                 phrase("Iris I mean " + side, expected)
@@ -4129,7 +4129,12 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
       <button aria-pressed="false" onclick="document.title+='X'">Toggle payment panel</button>
       <button onclick="document.title+='X'">Delete panel</button>
       <button aria-expanded="false" onclick="document.title+='X'">Show bottom panel</button>
+      <button aria-expanded="false" onclick="document.title+='X'">Toggle left rail</button>
       <div role="toolbar" aria-label="Views">
+        <button aria-pressed="false" onclick="document.title+='X'">Word wrap</button>
+        <button aria-pressed="false" onclick="document.title+='X'">Switch to dark mode</button>
+        <button aria-pressed="false" aria-controls="preview" onclick="document.title+='X'">Switch to light theme</button>
+        <aside id="preview" hidden></aside>
         <button aria-pressed="false" onclick="document.title+='X'">Dark mode</button>
       </div>
     """)
@@ -4141,6 +4146,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         ("toggle my workspace", "Toggle payment panel"),
         ("open my workspace", "Delete panel"),
         ("open my workspace", "Dark mode"),
+        ("open my workspace", "Switch to dark mode"),
+        ("open my workspace", "Switch to light theme"),
+        ("open my workspace", "Word wrap"),
+        ("open right rail", "Toggle left rail"),
         ("turn off my workspace", "Show bottom panel"),
         ("open and delete my workspace", "Toggle right panel"),
     ]:
@@ -4158,16 +4167,21 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
         <a href="#one" onclick="event.preventDefault();document.title+='B'">Fix bottom toolbar overlap</a>
         <a href="#two" onclick="event.preventDefault();document.title+='P'">Restore previous tab</a>
         <a href="#prev" onclick="event.preventDefault();document.title+='X'">Previous page</a>
+        <button onclick="document.title+='X'">Previous month</button>
       </nav>
     """)
-    titles = ["Fix bottom toolbar overlap", "Restore previous tab"]
-    for position, title in zip(("top", "next"), titles):
-        request = "open the " + position + " thread"
-        assert panel_request(request, ["open", title]).get("outcome") == "acted"
-        assert panel_request(request, ["clarify", *titles]).get("numbered")
-        phrase("the first one" if position == "top" else "the second one")
-    assert panel_request("open the next page", ["open", "Previous page"]).get("error")
-    assert page.title() == "BBPP"
+    for titles in (["Fix bottom toolbar overlap", "Restore previous tab"],
+                   ["Fix bottom panel", "Restore previous sidebar"]):
+        for link, title in zip(page.locator("nav a").all(), titles):
+            link.evaluate("(el, title) => el.textContent = title", title)
+        for position, title in zip(("top", "next"), titles):
+            request = "open the " + position + " thread"
+            assert panel_request(request, ["open", title]).get("outcome") == "acted"
+            assert panel_request(request, ["clarify", *titles]).get("numbered")
+            phrase("the first one" if position == "top" else "the second one")
+    for unit in ("page", "month"):
+        assert panel_request("open the next " + unit, ["open", "Previous " + unit]).get("error")
+    assert page.title() == "BBPPBBPP"
 
     # “Show links” must not grant named-view eligibility to a Links button.
     # Only the two ordinary anchors below should receive hints.
@@ -4203,10 +4217,10 @@ navigation.request(dict(scope, application="Sky", command="show archive", intent
     snapshot = panel_request("open hidden canary")["rows"]
     if "canary" in str(snapshot).lower() or "Close" in str(snapshot):
         raise SystemExit("Hidden or offscreen link references reached the model")
-    # An opening request admits both view buttons. Hint mode below still
+    # Only the grouped destination has view evidence. Hint mode below
     # offers only the ordinary anchors, in the original order.
     if [row["label"] for row in snapshot.values() if row.get("navigable")] != [
-        "Links", "Links", "Read more", "View details"
+        "Links", "Read more", "View details"
     ]:
         raise SystemExit("Incorrect eligibility for views or links with partial labels")
     phrase("open read more")

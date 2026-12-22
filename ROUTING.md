@@ -148,7 +148,11 @@ menu can establish a destination for an opening request. This evidence
 does not authorize arbitrary switches or teaching a route. A direction
 in an ordinary title can describe its subject. Chrome compares directions
 on pane labels and directional controls, including after clarification.
-Conflicting directions across turns can still block both choices.
+A pressed button in a toolbar needs its own view evidence, such as a
+paired close button, a tab role or a controlled pane. A toolbar name alone
+cannot distinguish a view selector from a setting. Iris checks directions
+without interpreting negation. Mixed directions across turns or in a
+single reply such as “right, not left” can block both choices.
 
 Some commands retain stricter matching. Changing a theme preference
 requires its name because it changes a setting. A plain filename identifies

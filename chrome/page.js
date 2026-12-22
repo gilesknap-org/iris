@@ -617,9 +617,13 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
           row.label = title.slice(0, -2);
       }
       const namedView = groupedDestination || view || menuView;
-      // A demonstrated route still requires its name. A theme preference
-      // does not become a semantic destination inside a views toolbar.
-      const semanticView = id !== "route" && !(toggle && theme.test(effect));
+      // A toolbar or tablist can contain settings alongside view selectors.
+      // A pressed button needs its own view evidence for a semantic choice.
+      const semanticView =
+        id !== "route" &&
+        (!toggle ||
+          ((view || role === "tab" || isPanel(destination)) &&
+            !/\b(dark|light) (mode|theme)\b/.test(effect)));
       const panelButton =
         wantsOpen &&
         (semanticView || panelMatch(namedView ? row.label : title)) &&
@@ -2418,14 +2422,18 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
   // Haiku resolves wording. Reject explicit contradictions independently
   // of label overlap, including before offering a numbered choice.
   function conflicts(k) {
-    const { el, row } = entries[k - 1];
+    const { el, row, paneControl, visibility } = entries[k - 1];
     const name = norm(row.label);
     if (chooser(el)) return true;
-    // A title such as “Fix bottom toolbar overlap” can be the top result.
-    // Only pane labels and directional controls describe a direction of travel.
-    const direction = name.replace(/^(go to|go|move|scroll|jump) /, "")
-      .replace(/ (page|tab|slide|item|result)$/, "");
-    const offered = panel.test(panelName(name)) ? name.split(" ") : [direction];
+    // “Previous month” and “Toggle left rail” lead with a direction.
+    // Only search inside a label for a disclosure, since ordinary titles
+    // like “Fix bottom panel” can also end in a pane noun.
+    const direction = name
+      .replace(/^(go to|go|move|scroll|jump|toggle|show|open|hide|expand|collapse) (?:the )?/, "")
+      .split(" ")[0];
+    const disclosure = paneControl && (row.expanded !== undefined ||
+      isPanel(controlled(el)) || (visibility && panel.test(panelName(name))));
+    const offered = disclosure ? name.split(" ") : [direction];
     const requested = norm(command).split(" ").concat(prior.followup || []);
     for (const [a, b] of directions) {
       if ((requested.includes(a) && offered.includes(b)) ||
