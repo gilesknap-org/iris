@@ -645,7 +645,8 @@ function toggle() {
         const standbyWake = fromStandby && !start;
         let session;
         // Eligibility follows dispatch so command-shaped dictation never qualifies.
-        context.correctable = (context.addressed || route.lookupIntent) && target.mode !== "blocked" &&
+        context.retainCorrection = target.mode !== "blocked";
+        context.correctable = (context.addressed || route.lookupIntent) &&
           !sensitive.test(transcript) && !sensitive.test(phrase) &&
           (route.lookupPhrase || (action === "navigate" && !route.scope &&
             /^(?:click|open|show|switch to|choose|select|view|go to|jump to|take me to) [a-z]+(?: [a-z]+){0,7}$/.test(phrase)));
@@ -940,12 +941,6 @@ function toggle() {
           }).catch(() => {});
           if (context.interpretation) context.interpretation.binding = saved?.binding;
         }
-        if (active() && context.interpretation) {
-          recent = { ...context.interpretation, expires: Date.now() + 30000 };
-          setTimeout(() => {
-            if (recent && Date.now() >= recent.expires) recent = null;
-          }, 30000);
-        }
         if (active() && context.dialogue) {
           offerDialogue(context.dialogue);
           if (context.dialogue.followup)
@@ -968,6 +963,13 @@ function toggle() {
           log,
           clarification ? "clarification" : "not completed",
         );
+      } finally {
+        if (active() && context.interpretation) {
+          recent = { ...context.interpretation, expires: Date.now() + 30000 };
+          setTimeout(() => {
+            if (recent && Date.now() >= recent.expires) recent = null;
+          }, 30000);
+        }
       }
     },
   );
@@ -1305,6 +1307,6 @@ async function navigate(
   }
   if (teachable && last.result.category === "destination-hidden") return invite();
   if (!last.result.error && !last.result.dialogue && ["open", "point"].includes(reply[0]))
-    interpretation(context, { command: reply[0] === "open" ? "open a suggested control" : "click a suggested point" });
+    interpretation(context, { pageAction: true, command: reply[0] === "open" ? "open a suggested control" : "click a suggested point" });
   return response(last.result);
 }

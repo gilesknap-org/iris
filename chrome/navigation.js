@@ -178,7 +178,7 @@ async function navigation(id, scope, route) {
           if (attempt === 15) {
             if (last < steps.length - 1) {
               state.failedNavigation = { key, index: last };
-              unverified.error += " Repeat the request to show me how.";
+              if (!route.correction) unverified.error += " Repeat the request to show me how.";
             }
             return unverified;
           }

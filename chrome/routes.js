@@ -98,12 +98,12 @@ async function lookupNavigation(command, intent, context, id) {
   const scope = { ...frame.result, command };
   const target = { ...context.target, documentIds: [frame.documentId] };
   context.target = target;
-  if (context.correctable && !sensitive.test(scope.application) && !sensitive.test(command))
-    context.originalScope = { ...scope };
+  const correctable = !!context.correctable && !sensitive.test(scope.application) && !sensitive.test(command);
+  if (correctable && context.retainCorrection) context.originalScope = { ...scope };
   const options = context.correctionOnly ? { correctionOnly: true }
     : intent ? {} : { lookupPhrase: true, checkPhrase: context.checkPhrase };
   const route = await chrome.runtime
-    .sendNativeMessage(navigationHost, { ...scope, ...options, correctable: !!context.originalScope })
+    .sendNativeMessage(navigationHost, { ...scope, ...options, correctable })
     .catch(() => null);
   if (route?.conflict)
     throw Error("Conflicting navigation commands. Try a different phrase.");
@@ -125,9 +125,13 @@ async function runNavigation(session, context, active) {
       args: [id, scope, { intent, ...route }],
     })
     .catch(() => []);
+  if (route.correction && (frame?.result?.stale || frame?.result?.error)) {
+    interpretation(context, route);
+    const reason = frame.result.error || "Corrected route changed. Check the view.";
+    throw Error(reason + (context.interpretation ? " Say “Iris, that was wrong” to teach it again." : ""));
+  }
   if (frame?.result?.stale && active()) {
     // Never retry the spoken alias as a visible target or save a repair under it.
-    if (route.correction) throw Error("Corrected route changed. Check the view.");
     if (route.command)
       throw Error("Navigation changed. Try “" + route.command + "” to repair it.");
     if (!frame.result.prefix) return null;
@@ -218,17 +222,23 @@ function interpretation(context, route) {
   if (!understood || sensitive.test(understood)) return;
   context.interpretation = {
     scope, understood, binding: route.binding, correction: route.correction,
-    target: context.target, selectedTab: context.selectedTab,
+    target: context.target, selectedTab: context.selectedTab, pageAction: route.pageAction,
   };
 }
 
 async function askCorrection(previous, captured, active) {
   const context = { active, target: captured.target };
   const switched = previous?.selectedTab && captured.sourceTabId === previous.selectedTab;
+  const sameDocument = captured.target?.documentIds[0] === previous?.target.documentIds[0];
+  const changedPage = !sameDocument && previous?.pageAction && captured.sourceTabId === previous.target.tabId;
   if (!previous || Date.now() >= previous.expires ||
-      (!switched && captured.target?.documentIds[0] !== previous.target.documentIds[0]))
+      (!sameDocument && !switched && !changedPage))
     return feedback("?", "I can’t identify a recent command to correct.", context);
   const { scope, understood, binding, target } = previous;
+  // The destination may be an unrelated origin. Never repeat source wording there.
+  if (changedPage)
+    return feedback("?", "I tried to " + understood +
+      ". Go back to the original page before teaching a route.", context);
   if (binding) {
     const result = await chrome.runtime.sendNativeMessage(navigationHost, {
       ...scope, removeBinding: binding,
@@ -240,7 +250,8 @@ async function askCorrection(previous, captured, active) {
   const explanation = "I understood “" + scope.command + "” as “" + understood + "”." +
     (binding ? " I removed that wording." : "");
   if (switched)
-    return feedback("?", explanation + " Return to the original tab to teach a route.", context);
+    return feedback("?", "I switched tabs." + (binding ? " I removed that wording." : "") +
+      " Return to the original tab to teach a route.", context);
   const id = crypto.randomUUID();
   const [frame] = await chrome.scripting.executeScript({
     target,

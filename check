@@ -942,7 +942,48 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("Iris that was wrong", "?")
                 phrase("cancel")
                 assert field.input_value() == "Unsent draft" and page.title() == "DR"
+                # A failed intermediate step keeps the reviewed mapping available
+                # for explicit reteaching without retrying the ineffective click.
+                weather()
+                page.evaluate("""() => {
+                    document.querySelector("button").onclick = () => document.title += 'X';
+                }""")
+                phrase("Iris display forecast", "?")
+                assert "that was wrong" in worker.evaluate("chrome.action.getTitle({})")
+                phrase("Iris that was wrong", "?")
+                phrase("Iris I mean radar", "?")
+                popup("Show me how")
+                phrase("cancel")
+                assert page.title() == "X", page.title()
+                for kind in ("checkbox", "password"):
+                    catalog_for_correction()
+                    page.evaluate("""kind => {
+                        const input = document.createElement("input");
+                        input.type = kind;
+                        document.body.append(input);
+                        input.focus();
+                    }""", kind)
+                    phrase("Iris open the available book")
+                    assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
+                    assert not page.title() and worker.evaluate("modelCalls === 0")
+                    phrase("Iris that was wrong", "?")
+                    assert "can’t identify" in worker.evaluate("chrome.action.getTitle({})")
+
                 catalog_for_correction()
+                tab = page.get_by_role("tab")
+                tab.evaluate("el => el.textContent = 'Archives'")
+                for answer in ("no", "yes"):
+                    tab.evaluate("el => el.ariaSelected = false")
+                    phrase("Iris open the available book", "?")
+                    assert "that was wrong" in worker.evaluate("chrome.action.getTitle({})")
+                    phrase("Iris that was wrong", "?")
+                    phrase("Iris I mean archives", "?")
+                    popup("Show me how")
+                    assert tab.get_attribute("aria-selected") == "false"
+                    tab.click()
+                    popup("available book")
+                    phrase(answer)
+                tab.evaluate("el => el.ariaSelected = false")
                 phrase("Iris open the available book")
                 assert page.get_by_role("tab").get_attribute("aria-selected") == "true"
                 assert not page.title() and worker.evaluate("modelCalls === 0")
@@ -1007,6 +1048,21 @@ def run(ctx, audio, haiku, keys, navigation=None):
             with sqlite3.connect(aliases) as conn:
                 assert conn.execute("SELECT command FROM aliases").fetchall() == [("open radar",)]
             assert not worker.evaluate("dialogue || learning")
+
+            # A suggested control navigates this tab to a different document.
+            # Recovery must not echo the command or start teaching there.
+            for url in ("https://catalog.test/details", "https://museum.test/"):
+                catalog_for_correction()
+                page.evaluate("""url => {
+                    document.querySelectorAll("article button")[1].onclick = () => location.assign(url);
+                }""", url)
+                phrase("Iris open the available book")
+                page.wait_for_url(url)
+                phrase("Iris that was wrong", "?")
+                title = worker.evaluate("chrome.action.getTitle({})")
+                assert "Go back" in title and "available book" not in title, title
+                assert not worker.evaluate("dialogue || learning")
+                assert "available book" not in page.locator("body").inner_text().lower()
 
             for reply in ("cancel", "no", "expire", "decline", "accept"):
                 catalog_for_correction()

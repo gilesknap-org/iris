@@ -318,8 +318,16 @@ scope, conflict, restart and model-call checks on disposable data.
 Say “Iris, that was wrong” as the next turn, within 30 seconds. The local
 interaction handler can identify a replayed paraphrase, a newly verified
 wording or a short navigation request that Haiku interpreted as an action.
-Iris can also correct a previously confirmed replacement. A successful
-action can still be wrong. Iris never undoes or repeats it on correction.
+Iris can also correct a previously confirmed replacement, even if the
+control is gone or a step had no effect. A successful action can still
+be wrong. Iris never undoes or repeats it on correction.
+
+For an unlearned Haiku action, Iris describes the interpretation in
+general terms so it need not keep the chosen label or screenshot.
+Selections from numbered lists and answers to clarification questions
+do not create correction records. With focus on a blocked input such as
+a password field, Iris still looks up an exact saved correction for an
+eligible command but keeps no new correction record.
 
 The worker keeps one temporary record with the normalized command, site
 scope, document and tab identifiers, a short interpretation and a binding
@@ -335,10 +343,13 @@ In the original view, say “Iris, I mean Calendar” within 12 seconds.
 Name a view in up to four words. Restore the desired starting state
 yourself and follow “Show me how”. Check the wording and steps before
 saying Yes. The clarification and demonstration own replies, including
-Cancel and No. Refusal, interruption or expiry saves no replacement and
-leaves removed wording removed. If a tab switch took you away from the
-original document, Iris can remove that wording but cannot teach across
-tabs. Return to the original view before correcting to demonstrate there.
+Cancel and No. Refusal, interruption or expiry saves no replacement.
+It does not restore the removed paraphrase. Iris may learn it again
+through ordinary use. If a tab switch took you away from the original
+document, Iris can remove that wording but cannot teach across tabs.
+After a Haiku action changes the document in the same tab, Iris gives
+generic guidance to go back without repeating the command on the new page.
+Teaching requires the original document.
 
 Only Yes saves a replacement demonstration in the personal navigation
 database, scoped to the original wording, origin and application. It

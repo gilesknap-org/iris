@@ -1330,7 +1330,7 @@ function pageCommand(command, id, reply, dialogue, revealed, routeSteps, visual)
         ["Correcting a command", [
           ["Iris, that was wrong", "Correct the last navigation interpretation within 30 seconds. Iris removes mistaken wording without undoing the action."],
           ["Iris, I mean Calendar", "Name the intended view within 12 seconds. Show the steps, then say Yes to save the new meaning on this site."],
-          ["Cancel", "Stop without saving a replacement. Removed wording stays removed."],
+          ["Cancel", "Stop without saving a replacement. Iris may learn the wording again on a future request."],
         ]],
         ["After an interruption", [
           ["Open Notifications", "Check the page or toolbar message. Return to the intended view and repeat your original request once the page settles."],
