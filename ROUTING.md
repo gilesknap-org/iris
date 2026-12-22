@@ -347,9 +347,11 @@ Cancel and No. Refusal, interruption or expiry saves no replacement.
 It does not restore the removed paraphrase. Iris may learn it again
 through ordinary use. If a tab switch took you away from the original
 document, Iris can remove that wording but cannot teach across tabs.
-After a Haiku action changes the document in the same tab, Iris gives
-generic guidance to go back without repeating the command on the new page.
-Teaching requires the original document.
+After a tab switch or a Haiku action that changes the document, Iris
+ends the correction without offering teaching or repeating the original
+command on the new page. Returning later does not reopen the prompt.
+Cancelling a change to a previously confirmed route leaves that route
+in place. Correction requests and replies stay out of diagnostics.
 
 Only Yes saves a replacement demonstration in the personal navigation
 database, scoped to the original wording, origin and application. It

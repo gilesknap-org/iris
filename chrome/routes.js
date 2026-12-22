@@ -239,7 +239,7 @@ async function askCorrection(previous, captured, active) {
   // The destination may be an unrelated origin. Never repeat source wording there.
   if (changedPage)
     return feedback("?", "I tried to " + understood +
-      ". Go back to the original page before teaching a route.", context);
+      ". The view changed. I can’t learn a replacement for this turn.", context);
   if (binding) {
     const result = await chrome.runtime.sendNativeMessage(navigationHost, {
       ...scope, removeBinding: binding,
@@ -252,7 +252,7 @@ async function askCorrection(previous, captured, active) {
     (binding ? " I removed that wording." : "");
   if (switched)
     return feedback("?", "I switched tabs." + (binding ? " I removed that wording." : "") +
-      " Return to the original tab to teach a route.", context);
+      " The view changed. I can’t learn a replacement for this turn.", context);
   const id = crypto.randomUUID();
   const [frame] = await chrome.scripting.executeScript({
     target,
@@ -267,7 +267,7 @@ async function askCorrection(previous, captured, active) {
   }).catch(() => []);
   if (!active()) return;
   if (!frame?.result)
-    return feedback("?", explanation + " Return to the original view to teach a route.", { active, target });
+    return feedback("?", explanation + " The view changed. I can’t learn a replacement for this turn.", { active, target });
   const tab = await chrome.tabs.get(target.tabId).catch(() => null);
   if (!active() || !tab?.active) return;
   offerDialogue({

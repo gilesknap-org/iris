@@ -408,9 +408,13 @@ function toggle() {
           );
         return status("ON", result + ". " + help);
       }
-      const log = menu?.correction ? null : logEntry(transcript, command);
+      // Keep both the correction request and its replies out of diagnostics.
+      const log = interaction.correct || menu?.correction ? null : logEntry(transcript, command);
       if (menu) {
         const context = { active, target: menu.target };
+        const cancelled = menu.correction?.correction
+          ? "Correction cancelled. The saved route is unchanged."
+          : "Correction cancelled. No replacement saved";
         try {
           if (log) log.entry.stage = "destination choice";
           if (menu !== dialogue)
@@ -419,7 +423,7 @@ function toggle() {
             clearDialogue();
             return feedback(
               "OK",
-              menu.correction ? "Correction cancelled. No replacement saved" : "Choices cancelled",
+              menu.correction ? cancelled : "Choices cancelled",
               context,
               log,
               "cancelled",
@@ -429,7 +433,7 @@ function toggle() {
             const answer = interaction.destination;
             if (!answer || sensitive.test(transcript) || sensitive.test(answer)) {
               clearDialogue();
-              return feedback("?", menu.correction ? "Correction cancelled. No replacement saved" :
+              return feedback("?", menu.correction ? cancelled :
                 "Clarification cancelled. Repeat the request.", context, log, "cancelled");
             }
             if (menu.correction) return await teachCorrection(menu, answer, context);
