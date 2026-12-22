@@ -151,6 +151,22 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(navigation.request(dict(request, command="view catalog")), {"conflict": True})
         self.assertEqual(model.call_count, 5)
 
+    @patch("haiku.interpret", autospec=True)
+    def test_different_destination_does_not_claim_extra_wording(self, model):
+        other = dict(GARDEN, application="Forecasts")
+        self.store.learn("view catalog", "open catalog", **LIBRARY)
+        route = dict(other, command="open collection")
+        navigation.request(dict(route, intent="catalog", save=MENU))
+        for phrase in ("view collection", "go to collection", "view catalog"):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(navigation.request(dict(other, command=phrase,
+                                                        lookupPhrase=True, checkPhrase=True)), {})
+        self.assertEqual(navigation.request(route), dict(intent="catalog", steps=MENU))
+        navigation.request(dict(LIBRARY, command="open collection", intent="catalog", save=MENU))
+        self.assertEqual(navigation.request(dict(LIBRARY, command="view catalog", lookupPhrase=True)),
+                         dict(command="open catalog", intent="catalog", steps=DRAWER))
+        model.assert_not_called()
+
     def prepare_host(self):
         home = self.path.parent
         for module in (navigation, vocabulary, routing, synonyms, haiku):

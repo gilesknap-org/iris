@@ -62,7 +62,8 @@ def _local_routes(origin, application):
 
 
 class Vocabulary:
-    def __init__(self, path: Path, builtins: dict[str, str], *, read_only=False):
+    def __init__(self, path: Path, builtins: dict[str, str], *, read_only=False, wording_route=None):
+        self.wording_route = wording_route
         self.read_only = read_only
         self.path = path.resolve()
         if self.path in (PERSONAL.resolve(), PACK.resolve()):
@@ -197,7 +198,8 @@ class Vocabulary:
         for command in (*self.builtins, *routes):
             if equivalent(command, phrase):
                 target = self._direct(command, routes)
-                if target:
+                if target and (target.steps is None or not self.wording_route
+                               or self.wording_route(command, target.intent)):
                     self._check_route_conflicts(phrase, target.meaning)
                     return self._resolve(phrase, (command, *target.meaning), routes)
         return None
@@ -229,7 +231,8 @@ class Vocabulary:
 
         # A repaired personal route supersedes other wording from the pack.
         candidates = {name: route for name, route in routes.items()
-                      if route and route[0] == intent}
+                      if route and route[0] == intent
+                      and (not self.wording_route or self.wording_route(name, intent))}
         personal = [name for name, route in candidates.items() if route[2]]
         names = personal or list(candidates)
         if not names:

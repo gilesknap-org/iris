@@ -894,14 +894,16 @@ def run(ctx, audio, haiku, keys, navigation=None):
             }
             if (host.endsWith(".navigation") && request.learn) {
               wordingCalls++;
-              if (globalThis.holdWording)
-                await new Promise(resolve => { globalThis.releaseWording = resolve; });
-              globalThis.wordingResult = native(host, request);
-              return wordingResult;
+              throw Error("Unexpected automatic wording request");
             }
             if (!host.endsWith(".haiku")) return native(host, request);
             if (request.teaching) {
               globalThis.lastTurn = request.teaching;
+              if (globalThis.holdReview && lastTurn.steps.at(-1)?.[0] === "tab") {
+                globalThis.holdReview = false;
+                await new Promise(resolve => { globalThis.releaseReview = resolve; });
+                return ["ask", "", "Stale response"];
+              }
               if (globalThis.turnOutage) throw Error("Offline");
               if (globalThis.visualTest && !lastTurn.followUp) return ["visual", "", ""];
               if (globalThis.visualTest) {
@@ -1500,6 +1502,30 @@ def run(ctx, audio, haiku, keys, navigation=None):
                     page.get_by_role("tab").click()
                 popup("Remember “")
                 phrase("no")
+            for index, sound in enumerate(["umm", ""]):
+                weather("Noise " + str(index))
+                phrase("open forecast", "?")
+                drawer = page.get_by_text("Show tools drawer")
+                drawer.evaluate("""el => {
+                  const open = el.onclick;
+                  el.onclick = () => setTimeout(() => open.call(el), 150);
+                }""")
+                drawer.focus()
+                page.keyboard.down("Space")
+                page.wait_for_timeout(300)
+                assert not page.title()
+                page.keyboard.up("Space")
+                popup("Which view next?")
+                assert ["tab", "tab", "forecast"] in worker.evaluate("lastTurn.controls")
+                worker.evaluate("globalThis.holdReview = true; globalThis.releaseReview = null")
+                page.get_by_role("tab").click()
+                wait(lambda: worker.evaluate("!!releaseReview"), "delayed teaching reply")
+                phrase(sound, "ON" if sound else "OK")
+                popup("Remember “")
+                worker.evaluate("releaseReview()")
+                popup("Remember “")
+                assert page.title() == "DT" and not db.exists()
+                phrase("cancel")
             layout(app="Keyboard")
             draft = page.locator("textarea")
             draft.evaluate("el => document.body.append(el)")
@@ -1599,21 +1625,10 @@ def run(ctx, audio, haiku, keys, navigation=None):
             page.locator("#files").click()
             popup("Remember “")
             assert page.title() == "PMF" and page.locator("textarea").input_value() == "Unsent draft"
-            worker.evaluate("globalThis.holdWording = true")
             phrase("yes")
-            wait(lambda: worker.evaluate("!!globalThis.releaseWording"), "background wording")
-            assert saved(1) and "Remembered" in worker.evaluate("chrome.action.getTitle({})")
-            assert not aliases.exists()
-            worker.evaluate("holdWording = false; releaseWording()")
-
-            def learned(count):
-                wait(lambda: worker.evaluate("wordingCalls") == count, "wording request")
-                worker.evaluate("wordingResult")
-                with sqlite3.connect(aliases) as conn:
-                    return dict(conn.execute("select phrase, command from aliases"))
-
-            assert learned(1) == {"show files": "open files", "display files": "open files"}
-            assert wording.read_text().splitlines() == ["open <destination>"]
+            wait(lambda: saved(1), "first confirmed route")
+            assert "Remembered" in worker.evaluate("chrome.action.getTitle({})")
+            assert not aliases.exists() and not wording.exists()
             weather()
             phrase("open forecast", "?")
             popup("I don’t know how to do that yet")
@@ -1622,15 +1637,24 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember “")
             answer_click("Yes")
             wait(lambda: saved(2), "second route")
-            generated = learned(2)
-            assert generated["show forecast"] == generated["display forecast"] == "open forecast"
+            assert not aliases.exists() and not wording.exists()
+            # Seed pre-existing vocabulary independently of demonstrations.
+            subprocess.run(["/usr/bin/python3", "-B", "-c", """
+import navigation, vocabulary
+store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"), navigation.BUILTINS)
+for origin, app, target in [("http://127.0.0.1:3773", "Studio", "files"),
+                            ("https://weather.test", "Sky", "forecast")]:
+    for verb in ("show", "display"):
+        store.learn(verb+" "+target, "open "+target, origin=origin, application=app)
+"""], cwd=ROOT, env=dict(os.environ, HOME=str(keys.parents[1])), check=True)
+            wording.touch()
             # A stale shipped route can be taught over while still installed.
             layout(app="T3 Code", label="Show tools drawer")
             demonstrate(mouse=True)
             phrase("yes")
             wait(lambda: saved(3), "personal override")
-            assert worker.evaluate("wordingCalls === 2")
-            assert wording.read_text().splitlines() == ["open <destination>"] * 2
+            assert worker.evaluate("wordingCalls === 0")
+            assert not wording.read_text()
 
             layout(app="Done")
             uncertain()
@@ -1640,7 +1664,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
             popup("Remember “")
             phrase("yes")
             wait(lambda: saved(4), "unverified destination")
-            wait(lambda: worker.evaluate("wordingCalls === 3"), "wording before outage")
+            assert worker.evaluate("wordingCalls === 0")
             worker.evaluate('outage="API rate limit reached. Try again shortly."')
             layout(app="Rate limit")
             phrase("open files", "?")
@@ -1655,7 +1679,7 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 phrase("yes")
                 wait(lambda: saved(count), event)
                 wait(lambda: "Remembered" in worker.evaluate("chrome.action.getTitle({})"), "saved offline")
-                wait(lambda: worker.evaluate("wordingCalls") == count - 1, "wording after recovery")
+                assert worker.evaluate("wordingCalls === 0")
             worker.evaluate('outage=""')
             layout("occupied", app="")
             rename_chooser()
@@ -1851,6 +1875,11 @@ def run(ctx, audio, haiku, keys, navigation=None):
                 ).fetchone()
                 assert intent == "forecast" and json.loads(steps)[-1] == ["tab", "tab", "forecast"]
             assert worker.evaluate("wordingCalls") == wording_count
+            for phrase_text in ("view weather", "go to weather", "view forecast"):
+                assert worker.evaluate("""command => chrome.runtime.sendNativeMessage(navigationHost, {
+                    command, origin: "https://weather.test", application: "Coast",
+                    lookupPhrase: true, checkPhrase: true,
+                })""", phrase_text) == {}
             for label in ("Delete account", "Forecast"):
                 weather("Refuse")
                 phrase("open weather", "?")

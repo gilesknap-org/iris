@@ -166,7 +166,9 @@ class Conversation(unittest.TestCase):
         page.get_by_text("Show tools drawer").click()
         page.get_by_role("tab").click()
         page.wait_for_function("chat.reviewing")
-        page.clock.fast_forward(13000)
+        page.clock.fast_forward(11000)
+        page.evaluate("chat.interrupt()")
+        page.clock.fast_forward(2000)
         page.evaluate("say('yes')")
         self.assertEqual(page.evaluate("results"), [{"reason": "Teaching timed out"}])
         self.assertTrue(page.evaluate("chat.signal.aborted && !chat.host.isConnected"))
@@ -186,6 +188,55 @@ class Conversation(unittest.TestCase):
             page.keyboard.press("Escape")
             self.assertTrue(page.evaluate("chat.signal.aborted"))
             page.close()
+
+    def test_spoken_correction_replaces_rejected_destination(self):
+        page = self.start(DRAWER, "weather", panel=True)
+        page.evaluate("""() => {
+          tools.insertAdjacentHTML("beforeend",
+            '<button role="tab" aria-selected="false" onclick="this.ariaSelected=true;document.title+=1">Rain</button>');
+          model = data => data.steps.length === 2 ? ["review"] : ["suggest", "0"];
+        }""")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_text("Rain").click()
+        page.wait_for_function("chat.reviewing")
+        page.evaluate("say('No, I meant Forecast')")
+        page.wait_for_function("panelRoot.textContent.includes('Can you click')")
+        self.assertEqual(page.evaluate("calls.at(-1).controls"), [["tab", "tab", "forecast"]])
+        self.assertEqual(page.evaluate("results"), [])
+        page.get_by_text("Forecast").click()
+        page.wait_for_function("chat.reviewing")
+        self.assertNotIn("rain", page.evaluate("panelRoot.textContent"))
+        page.evaluate("say('yes')")
+        self.assertEqual(page.evaluate("results[0].save.map(step => step[2])"),
+                         ["show tools drawer", "forecast"])
+        self.assertEqual(page.title(), "D1T")
+
+    def test_refresh_waits_for_new_controls(self):
+        page = self.start(DRAWER, "weather")
+        page.evaluate("""() => {
+          model = data => {
+            if (data.followUp) return ["suggest", "0"];
+            setTimeout(() => { tools.hidden = false; document.querySelector("button").ariaExpanded = true }, 150);
+            return ["refresh"];
+          };
+          say("the next tab");
+        }""")
+        page.wait_for_function("messages.at(-1).message.includes('forecast')")
+        self.assertEqual(page.evaluate("calls.length"), 2)
+
+    def test_speech_onset_renews_inactivity_only(self):
+        page = self.start(panel=True)
+        page.clock.fast_forward(27000)
+        page.evaluate("chat.interrupt()")
+        page.clock.fast_forward(4000)
+        page.evaluate("say('a new view')")
+        page.wait_for_function("panelRoot.textContent.includes('Which view?')")
+        self.assertEqual(page.evaluate("results"), [])
+        page.evaluate("chat.interrupt(); say('')")
+        page.clock.fast_forward(500)
+        self.assertEqual(page.evaluate("calls.length"), 1)
+        page.evaluate("say('no')")
+        self.assertEqual(page.evaluate("results"), [{"reason": "declined"}])
 
     def test_panel_exit_and_expiry(self):
         for event in ("pagehide", "timeout"):

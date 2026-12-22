@@ -8,7 +8,7 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     "I don’t know how to do that yet. Can you click the button you meant, or describe what you’re trying to do?";
   const turns = [{ iris: invitation }];
   const started = Date.now();
-  let revision = 0, pending, reviewAt, stopped = false;
+  let revision = 0, pending, interrupted = false, reviewAt, stopped = false;
 
   function stop(reason, save) {
     if (stopped) return;
@@ -26,18 +26,21 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
 
   function interrupt(received = false) {
     if (reviewAt || !active(revision)) return;
+    interrupted = !received && pending !== undefined;
     clearTimeout(pending);
     revision++;
     waiting?.(received);
   }
 
-  function update() {
+  function update(delay = 0) {
     reviewAt = undefined;
     interrupt(true);
     if (stopped) return;
     const version = revision;
-    // Let the click handler update the view before collecting visible controls.
-    pending = setTimeout(() => respond(version), 0);
+    pending = setTimeout(async () => {
+      await respond(version);
+      if (version === revision) pending = undefined;
+    }, delay);
   }
 
   function next([kind, , label], trigger) {
@@ -55,19 +58,29 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
       return stop("Control or view did not match");
     steps.push(item.step);
     turns.push({ clicked: item.step.slice(0, 3) });
-    update();
+    // Let the newly opened view mount. Another click supersedes this wait.
+    update(200);
   }
 
   function answer(text, onset) {
     if (!active(revision) || !(onset >= started)) return;
     const word = text.trim().toLowerCase().replace(/[.!?]+$/, "");
     if (word === "cancel") return stop();
-    if (reviewAt) {
-      if (onset < reviewAt) return;
-      if (word === "no") return stop("declined");
-      if (word === "yes") return stop(undefined, steps);
+    if (reviewAt && onset < reviewAt) return;
+    if (word === "no") return stop("declined");
+    if (reviewAt && word === "yes") return stop(undefined, steps);
+    if (!word) {
+      // Retry only a superseded request. Never repeat an activation, reuse
+      // screenshot consent or add a filler to the model conversation.
+      if (interrupted) update();
+      return;
     }
-    if (!word) return;
+    if (reviewAt && /^(no\b|not\b|i (?:mean|meant)\b|actually\b)/.test(word)) {
+      // Keep the history of what happened, but rebuild the rejected suffix.
+      const rejected = steps.pop();
+      if (rejected[0] === "menu" && !scan()?.some(item => item.trigger === steps.at(-1)[2]))
+        steps.pop();
+    }
     turns.push({ user: text.trim() });
     update();
   }
@@ -95,6 +108,10 @@ function teachingConversation(session, { live, scan, ask, render, close, waiting
     let requestVisual = false;
     try {
       for (let pass = 0; pass < 2 && active(version); pass++) {
+        if (pass) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          if (!active(version)) return;
+        }
         const items = scan();
         if (!items) return stop("View changed");
         const choices = items.filter(({ open, step, trigger }) =>
@@ -208,13 +225,16 @@ function teachingPanel(session, { live, scan, ask, close }) {
         : "auto 12px 12px auto";
   }
 
+  function renew(duration) {
+    clearTimeout(timer);
+    deadline = Date.now() + duration;
+    timer = setTimeout(() => chat.stop("Teaching timed out"), duration);
+  }
+
   function render(message, review = false, title = "Waiting for your reply") {
     consent?.(false);
     reviewing = review;
-    clearTimeout(timer);
-    const duration = review ? 12000 : 30000;
-    deadline = Date.now() + duration;
-    timer = setTimeout(() => chat.stop("Teaching timed out"), duration);
+    renew(review ? 12000 : 30000);
     if (review) host.style.inset = "12px 12px auto auto";
     else requestAnimationFrame(position);
     heading.textContent = review ? "Confirm" : title;
@@ -231,7 +251,7 @@ function teachingPanel(session, { live, scan, ask, close }) {
   }
 
   function waiting(received = true) {
-    if (!received && !consent && heading.textContent !== "Capturing screenshot") return;
+    if (!received && !consent && heading.textContent !== "Capturing screenshot") return renew(30000);
     render("You can keep talking or clicking.", false, "Listening");
   }
 

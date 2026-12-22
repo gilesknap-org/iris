@@ -67,6 +67,13 @@ def learn_wording(origin, application, command):
             continue
 
 
+def wording_route(command, intent):
+    # A demonstrated label may differ from the command. Keep that mapping
+    # exact-only, including when another local command opens the same view.
+    plan = routing.navigation_plan(command, local_on_learned_miss=False)
+    return plan.get("lookupIntent") == intent
+
+
 def request(msg):
     key = msg["origin"], msg["application"], msg["command"]
     if "save" in msg:
@@ -81,7 +88,7 @@ def request(msg):
     phrase = msg["command"]
     extra = msg.get("lookupPhrase", False)
     store = vocabulary.Vocabulary(vocabulary.PERSONAL.with_name("vocabulary.db"),
-                                  BUILTINS, read_only=True)
+                                  BUILTINS, read_only=True, wording_route=wording_route)
     proposed = False
     try:
         match = store.resolve(phrase, origin=msg["origin"], application=msg["application"],
@@ -110,7 +117,7 @@ def request(msg):
             binding = hashlib.sha256(json.dumps([key, result]).encode()).hexdigest()
             if "verified" in msg:
                 if msg["verified"] == binding:
-                    vocabulary.Vocabulary(store.path, BUILTINS).learn(
+                    vocabulary.Vocabulary(store.path, BUILTINS, wording_route=wording_route).learn(
                         phrase, match.command, origin=key[0], application=key[1])
                 return {}
             if "identify" not in msg:

@@ -357,6 +357,13 @@ function toggle() {
         return log?.finish("cancelled", "Draft kept. " + (reason || paused.stopped));
       }
       const menu = choosing || dialogue;
+      if (teaching && teaching === learning && interaction && (filler || interaction.noise)) {
+        const session = teaching;
+        teaching = null;
+        await finishLearning(session, "", replyStart);
+        if (session === learning) status(filler ? "ON" : "OK", "Learning");
+        return;
+      }
       if (filler || (interaction?.noise && menu?.followup) ||
           (!interaction && awake === undefined && !ready)) {
         // Restore any paused choice deadline.

@@ -292,6 +292,8 @@ async function navigation(id, scope, route) {
     )
       return close("Keyboard activity interrupted learning");
     if (["Enter", " "].includes(e.key) && e.isTrusted) {
+      if (e.repeat) return;
+      panel.interrupt();
       keyboard = candidate(
         document.getElementById(
           e.target.getAttribute("aria-activedescendant"),
@@ -300,6 +302,12 @@ async function navigation(id, scope, route) {
       // A chooser that opens directly on keydown needs a press. Native
       // keyboard clicks below replace this hint before recording continues.
       if (keyboard?.step[0] === "chooser") keyboard.step.push("press");
+      // Native Space activation happens on release. Do not record a
+      // pressed key as a click before the user releases it.
+      if (e.key === " " && keyboard?.el.matches("button")) {
+        keyboard.space = true;
+        return;
+      }
       panel.observe(keyboard);
     } else if (
       e.isTrusted &&
@@ -331,6 +339,7 @@ async function navigation(id, scope, route) {
         !keyboard.el.matches("[aria-expanded=true]")
       )
         keyboard.step.pop();
+      if (keyboard.space) panel.observe(keyboard);
       keyboard = null;
       return;
     }

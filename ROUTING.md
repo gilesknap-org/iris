@@ -23,8 +23,8 @@ route → wake / standby / mic check / literal dictation / ordinary speech
       eligible saved route → local replay
       page resolution → local result or clean navigation miss
         haiku.route_navigation → stop / model
-        eligible hidden destination → teaching conversation → local review
           haiku.ask_destination → at most one addressed follow-up
+        eligible hidden destination → teaching conversation → local review
 ```
 
 [interaction.py](interaction.py) classifies replies. [routing.py](routing.py)
@@ -48,7 +48,7 @@ Search [check](check) for the phrases.
 | Navigation, available book | One call and one activation with or without “Iris”. Empty Library and museum pages each get one text-only call when addressed, up from zero at RC7. |
 | Clarification, “click the special item” | One initial call on each layout. Silence or “um” while waiting preserves expiry. During the second call either interrupts without a click or extra call. “Iris I mean the second” adds one and opens the second item. Changed focus prevents the second call. |
 | Navigation, visible controls | “Iris view forecast” opens the visible tab locally. “Iris view files” stops at a disabled link and opens it when enabled. Zero model calls or aliases saved. |
-| Navigation, wording | Two new demonstrations produce two template requests. “View forecast”, two scroll directions and two tab directions use five identification calls in the successful sequence. Replaying learned wording after restart adds zero. |
+| Navigation, wording | Demonstrations produce no automatic wording requests. “View forecast”, two scroll directions and two tab directions use five identification calls in the successful sequence. Replaying learned wording after restart adds zero. |
 
 [check-visual](check-visual) timed 32 simulated combined requests per run.
 Phase 0 (RC7) measured 65 ms median and 90 ms nearest-rank p95. 0.7.0-rc.1
@@ -287,13 +287,12 @@ Python navigation plan. Demonstrations require a matching origin and
 application and use Chrome’s document-bound replay checks. Conflicts stop
 locally. Replay never generates wording.
 
-After a new demonstration is confirmed and saved, Chrome can request
-wording once in a separate navigation host. Only a generic template such
-as `open <destination>` goes to Haiku. Python restores the destination
-and checks each suggestion against the vocabulary. “Display”, “view”,
-“go to” and “take me to” use the addressed lookup above. The restart
-fixture generates “display files” and “display forecast” this way. It also exercises
-“view forecast” and both tab and scroll directions without seeding.
+A confirmed demonstration saves only the original command and observed
+route. A command mapped to a differently named destination is exact-only.
+It cannot supply or displace an implementation for shared wording.
+The restart fixture seeds “display files” and “display forecast” as existing
+vocabulary. It also exercises “view forecast” and both tab and scroll
+directions without seeding.
 
 On an addressed wording miss, Python checks whether the same wording
 could resolve to a direct implementation under the vocabulary conflict
