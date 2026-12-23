@@ -6,17 +6,27 @@ const labels = {
   listening: ["ON", "Listening · Say Help"],
   stopped: ["ON", "Stopped · Listening"],
   help: ["ON", "Listening · Help"],
-  unsupported: ["ON", "Listening · Only listening controls are available. Say Help."],
+  question: ["?", "Waiting for your answer"],
+  countdown: ["2", "Auto-send"],
   standby: ["ZZ", "Standby · Click or say Iris on to wake"],
   lost: ["!", "Disconnected · Click to retry"],
 };
 
 function display(message) {
   current = message;
+  if (message.auto !== undefined)
+    chrome.contextMenus.update("auto", {
+      checked: message.auto,
+      enabled: true,
+    });
+  if (["lost", "off", "starting"].includes(message.state)) {
+    clearView();
+    chrome.contextMenus.update("auto", { enabled: false });
+  }
   const [text, title] = labels[message.state];
   chrome.action.setBadgeText({ text });
   chrome.action.setTitle({ title: "Iris 1 · " + title });
-  chrome.tabs.query({}).then(tabs => {
+  chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
       chrome.tabs.sendMessage(tab.id, view()).catch(() => {}); // Restricted pages
     }
@@ -36,10 +46,17 @@ function toggle() {
     return;
   }
   display({ state: "starting" });
-  const session = chrome.runtime.connectNative("org.gilesknap.iris1_lab");
+  const session = chrome.runtime.connectNative("org.gilesknap.iris1_m2_lab");
   port = session;
-  session.onMessage.addListener(message => {
-    if (session === port) display(message);
+  session.onMessage.addListener((message) => {
+    if (session !== port) return;
+    if ("onset" in message) markOnset(message.onset);
+    else if ("reset" in message) {
+      clearView();
+      request = message.reset;
+    } else if (message.op) {
+      dispatch(session, message);
+    } else display(message);
   });
   session.onDisconnect.addListener(() => {
     void chrome.runtime.lastError;
@@ -55,3 +72,107 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message === "stop") port?.postMessage("stop");
   if (message === "ready") reply(view());
 });
+
+chrome.runtime.onInstalled.addListener(() =>
+  chrome.contextMenus.create({
+    id: "auto",
+    title: "Auto-send after two seconds",
+    contexts: ["action"],
+    type: "checkbox",
+    enabled: false,
+  }),
+);
+chrome.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId === "auto") port?.postMessage({ auto: info.checked });
+});
+
+let request,
+  viewTab,
+  lastStep = 0,
+  changed = 0;
+chrome.tabs.onActivated.addListener(() => (changed = Date.now()));
+chrome.windows.onFocusChanged.addListener(() => (changed = Date.now()));
+
+function clearView() {
+  if (viewTab)
+    chrome.tabs
+      .sendMessage(viewTab.id, { op: "clear", token: viewTab.token })
+      .catch(() => {});
+  viewTab = undefined;
+  request = undefined;
+  lastStep = 0;
+}
+
+// Bind the exact document and focus while recognition is still running.
+let onset;
+function markOnset(started) {
+  onset = (async () => {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      lastFocusedWindow: true,
+    });
+    if (!tab || changed > started) return;
+    const token = crypto.randomUUID();
+    const marked = await chrome.tabs.sendMessage(
+      tab.id,
+      { op: "mark", token, started },
+      { frameId: 0 },
+    );
+    if (marked?.ok) return { id: tab.id, token, started };
+  })().catch(() => null);
+}
+
+async function dispatch(session, msg) {
+  const valid = () => port === session && request === msg.request;
+  if (!valid() || msg.step <= lastStep) return;
+  lastStep = msg.step;
+  let result;
+  try {
+    const window = await chrome.windows.getLastFocused();
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      windowId: window.id,
+    });
+    if (!valid() || !window.focused || !tab) return;
+    if (msg.op === "capture") {
+      if (changed > msg.started) return;
+      const binding = await onset;
+      if (!valid() || binding?.started !== msg.started) return;
+      viewTab = binding;
+    }
+    const target = viewTab;
+    if (!target || target.id !== tab.id || changed > target.started) return;
+    const send = (data) =>
+      chrome.tabs.sendMessage(
+        tab.id,
+        { ...data, token: target.token },
+        { frameId: 0 },
+      );
+    if (["next_tab", "previous_tab", "back", "forward"].includes(msg.op)) {
+      const tabs = await chrome.tabs.query({ windowId: window.id });
+      if (!(await send({ op: "check" }))?.ok || !valid()) return;
+      if (msg.op === "back") await chrome.tabs.goBack(tab.id);
+      else if (msg.op === "forward") await chrome.tabs.goForward(tab.id);
+      else {
+        const offset = msg.op === "next_tab" ? 1 : -1;
+        await chrome.tabs.update(
+          tabs[(tab.index + offset + tabs.length) % tabs.length].id,
+          { active: true },
+        );
+      }
+      result = { note: "Navigation requested" };
+    } else {
+      result = await send(msg);
+      if (
+        result?.expires &&
+        (changed > target.started ||
+          !(await chrome.windows.get(window.id)).focused)
+      )
+        result = null;
+    }
+  } catch {
+    result = null;
+  } finally {
+    if (valid()) session.postMessage({ step: msg.step, result });
+  }
+}

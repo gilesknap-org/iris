@@ -1,0 +1,458 @@
+"""Scripted local controller with real Chromium adapter. No desktop input."""
+
+import time
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+import controller
+from routing import match, route
+from test_lab import LAB
+
+
+def test_order():
+    for verb in ("Hit", "Press"):
+        for phrase, expected in [
+            ("Tab", "Tab"),
+            ("B", "B"),
+            ("Control C", "Ctrl+C"),
+            ("CTRL+C", "Ctrl+C"),
+            ("ctrl plus c", "Ctrl+C"),
+            ("Shift Tab", "Shift+Tab"),
+        ]:
+            intent = route(f"{verb} {phrase}.", True)
+            assert (intent.state, intent.command) == ("key", expected)
+    for text in (
+        "Tab",
+        "Control C",
+        "B",
+        "Tab forward please",
+        "I will go to main chat.",
+    ):
+        assert route(text, True).command == text
+    for text in (
+        "Help me",
+        "Resize the right pane",
+        "Iris on the next page",
+        "Next week I’m away",
+        "Stop this",
+        "Click",
+    ):
+        assert route(text, True).state == "boundary"
+    assert route("Escape", True).state == "escape"
+    assert route("Dictate stop", True, pending=True).command == "stop"
+    assert route("Iris, Dictate: Next tab!", True, pending=True).command == "Next tab!"
+    assert route("next tab", True, pending=True).state == "reply"
+    assert route("next tab", True, lambda _: "back").state == "next_tab"
+    assert route("help", True, lambda _: "next_tab").state == "next_tab"
+    assert route("Stop", True, pending=True).state == "stopped"
+
+
+def test_matching():
+    rows = [{"name": "Open Project Settings"}]
+    for query in ["Open Project Settings", "Settings", "Project Setting"]:
+        assert match(query, rows) == rows[0]
+    assert not match("Preferences", rows)
+    rows.append({"name": "User Settings"})
+    assert not match("Settings", rows)
+    assert match("Open Project Settings", rows) == rows[0]
+
+
+def test_store(tmp_path):
+    db = tmp_path / "db"
+    store = controller.Store(db)
+    with store.db:
+        store.db.execute(
+            "insert into aliases values ('https://one.test','tab forward','next_tab')"
+        )
+    store.auto_send = True
+    store.db.close()
+    again = controller.Store(db)
+    assert (
+        again.auto_send and again.alias("https://one.test", "tab forward") == "next_tab"
+    )
+    assert not again.alias("https://two.test", "tab forward")
+    assert not again.alias("https://one.test", "tab forward please")
+
+
+FIXTURE = """
+<button type=button aria-expanded=true aria-controls=extra
+ onclick="extra.hidden=!extra.hidden;this.setAttribute('aria-expanded',!extra.hidden)">Panel</button>
+<aside id=extra aria-label="Side Chat"><textarea id=side>side draft</textarea></aside>
+<button type=button onclick="this.dataset.done='yes'">Approve</button>
+<button type=button aria-haspopup=menu onclick="this.dataset.done='yes'">Open Project Settings</button>
+<input type=password id=secret><textarea readonly id=locked>locked</textarea>
+"""
+LAYOUTS = [
+    "<nav><button id=file>File</button></nav><main><textarea id=editor>main draft</textarea></main>"
+    + FIXTURE,
+    FIXTURE
+    + "<article><input id=editor value='main draft'></article><footer><button id=file>Photo</button></footer>",
+]
+
+
+@pytest.fixture
+def lab(tmp_path, monkeypatch):
+    with sync_playwright() as p:
+        context = p.chromium.launch_persistent_context(
+            tmp_path / "browser",
+            channel="chromium",
+            headless=True,
+            args=[
+                f"--load-extension={LAB}/extension",
+                f"--disable-extensions-except={LAB}/extension",
+            ],
+        )
+        worker = (
+            context.service_workers[0]
+            if context.service_workers
+            else context.wait_for_event("serviceworker")
+        )
+        page = context.pages[0]
+        context.route(
+            "**/*",
+            lambda r: r.fulfill(
+                content_type="text/html",
+                body=LAYOUTS[int(r.request.url.endswith("two"))],
+            ),
+        )
+        page.goto("https://one.test/")
+        # Exercise the worker and document protocol without starting the recorder.
+        worker.evaluate("()=>{port={postMessage:m=>globalThis.receipt=m}}")
+        events = []
+        monkeypatch.setattr(controller, "emit", events.append)
+        keys = []
+        calls = []
+
+        class FakeKeyboard:
+            def press(self, request):
+                keys.append(request["key"])
+                return "pressed"
+
+        def boundary(text):
+            calls.append(text)
+            if text == "Next week I’m away":
+                return "dictate"
+
+        session = controller.Session(
+            controller.Store(tmp_path / "db"), FakeKeyboard(), boundary
+        )
+
+        def pump():
+            while events:
+                msg = events.pop(0)
+                if "onset" in msg:
+                    worker.evaluate("started=>markOnset(started)", msg["onset"])
+                elif "reset" in msg:
+                    worker.evaluate("id=>{clearView();request=id}", msg["reset"])
+                elif "op" in msg:
+                    response = worker.evaluate(
+                        "async msg=>{globalThis.receipt=null;await dispatch(port,msg);return globalThis.receipt}",
+                        msg,
+                    )
+                    assert response
+                    session.control(response)
+                else:
+                    worker.evaluate("msg=>display(msg)", msg)
+            return worker.evaluate("current")
+
+        def say(text=None, started=None):
+            if text:
+                session.onset(session.epoch, started or time.time_ns() // 1000000)
+                session.report(session.epoch, text)
+            return pump()
+
+        yield page, say, session, keys, calls
+        session.control("stop")
+        context.close()
+
+
+@pytest.mark.parametrize("layout", ["one", "two"])
+def test_panes(lab, layout):
+    page, say, _session, keys, calls = lab
+    page.goto("https://one.test/" + layout)
+    page.focus("#editor")
+    page.evaluate("editor.setSelectionRange(2,2)")
+    page.focus("#side")
+    for prefix in ["", "Iris, "]:
+        for verb in ["go to", "goto", "go-to"]:
+            page.focus("#file")
+            say(prefix + verb + " main chat")
+            assert page.evaluate(
+                "document.activeElement===editor && editor.selectionStart===2 && !extra.hidden"
+            )
+            say(prefix + verb + " side chat")
+            assert page.evaluate("document.activeElement===side")
+    assert say("Switch to main window")["state"] == "question"
+    say("Yes")
+    assert page.evaluate("document.activeElement===editor")
+    page.focus("#side")
+    for cmd in ["Hide side chat", "Close side chat", "Toggle side chat"]:
+        say(cmd)
+        assert page.evaluate(
+            "extra.hidden && document.activeElement===editor && editor.selectionStart===2"
+        )
+        say("Hide side chat")
+        assert page.evaluate("extra.hidden")
+        say("Toggle side chat")
+        assert page.evaluate(
+            "!extra.hidden && editor.value==='main draft' && side.value==='side draft'"
+        )
+        page.focus("#side")
+    for cmd in ["Main pane", "Focus main editor", "Return to main chat"]:
+        say(cmd)
+        assert page.evaluate("document.activeElement===editor && !extra.hidden")
+        page.focus("#side")
+    page.evaluate("document.querySelector('[aria-controls]').remove()")
+    assert "safe" in say("Hide side chat")["help"]
+    assert not keys and not calls
+    page.evaluate(
+        "document.body.insertAdjacentHTML('beforeend','<dialog><input autofocus></dialog>');document.querySelector('dialog').showModal()"
+    )
+    say("Focus main editor")
+    assert page.evaluate("document.activeElement!==editor")
+
+
+def test_local_actions(lab):
+    page, say, _session, keys, calls = lab
+    page.focus("#editor")
+    for text in [
+        "Hit Tab",
+        "Press Tab",
+        "Hit Control C",
+        "Press Ctrl C",
+        "Hit B",
+        "Press B",
+        "Escape",
+    ]:
+        say(text)
+    assert keys == ["Tab", "Tab", "Ctrl+C", "Ctrl+C", "B", "B", "Escape"]
+    for query in ["Open Project Settings", "Settings", "Project Setting"]:
+        say("Click " + query)
+        assert page.evaluate(
+            "document.querySelector('[aria-haspopup]').dataset.done==='yes'"
+        )
+        page.evaluate("delete document.querySelector('[aria-haspopup]').dataset.done")
+    assert not calls
+    page.evaluate(
+        "document.body.insertAdjacentHTML('beforeend','<button>User Settings</button>')"
+    )
+    for command in [
+        "Click Settings",
+        "Click Preferences",
+        "Help me",
+        "Resize the right pane",
+    ]:
+        say(command)
+    assert calls == [
+        "Click Settings",
+        "Click Preferences",
+        "Help me",
+        "Resize the right pane",
+    ]
+    assert not page.evaluate("document.querySelector('[aria-haspopup]').dataset.done")
+    for reply in ("no", "next tab"):
+        assert say("Click Approve")["state"] == "question"
+        say(reply)
+        assert not page.evaluate(
+            "document.querySelector('[onclick*=done]').dataset.done"
+        )
+    say("Click Approve")
+    page.evaluate("document.querySelector('[onclick*=done]').textContent='Other'")
+    say("Yes")
+    assert not page.evaluate("document.querySelector('[onclick*=done]').dataset.done")
+    say("Click Other")
+    say("Wait")
+    say("Yes")
+    assert not page.evaluate("document.querySelector('[onclick*=done]').dataset.done")
+    say("Resume")
+    say("Yes")
+    assert page.evaluate(
+        "document.querySelector('[onclick*=done]').dataset.done==='yes'"
+    )
+    say("Press Enter")
+    say("Cancel")
+    assert "Enter" not in keys
+    say("Press Enter")
+    page.fill("#editor", "changed")
+    say("Yes")
+    assert "Enter" not in keys
+
+
+def test_drafts(lab):
+    page, say, session, keys, calls = lab
+    page.focus("#editor")
+    page.evaluate("editor.setSelectionRange(0,4)")
+    say("Dictate Next tab!")
+    assert page.input_value("#editor") == "Next tab! draft"
+    page.evaluate("editor.setSelectionRange(1,1)")
+    say("B")
+    assert page.input_value("#editor") == "NBext tab! draft"
+    for selector in ("#secret", "#locked"):
+        page.focus(selector)
+        say("Dictate stop")
+        assert session.drafts == ["stop"]
+        page.focus("#editor")
+        say("Recover draft")
+        assert not session.drafts
+    page.fill("#editor", "typed")
+    page.focus("#side")
+    say("Dictate go to main chat")
+    page.focus("#editor")
+    say("Send it")
+    page.fill("#side", "edited")
+    say("Send it")
+    assert keys == ["Enter", "Enter"] and not calls
+    started = time.time_ns() // 1000000
+    page.wait_for_timeout(10)
+    page.focus("#editor")
+    say("Send it", started)
+    say("wrong target", started)
+    assert session.drafts == ["wrong target"] and len(keys) == 2
+    assert page.input_value("#editor") == "typed"
+    page.fill("#editor", "")
+    say("Send it")
+    assert len(keys) == 2
+
+
+def test_auto(lab):
+    page, say, session, keys, calls = lab
+    page.focus("#editor")
+    for text in ("Ordinary", "Dictate stop", "Next week I’m away"):
+        say(text)
+        assert not keys and not session.waiting
+    session.store.auto_send = True
+    for text in ("Ordinary", "Dictate stop", "Next week I’m away"):
+        count = len(keys)
+        assert say(text)["state"] == "countdown"
+        page.wait_for_timeout(2100)
+        say()
+        assert len(keys) == count + 1
+    assert calls == ["Next week I’m away"] * 2
+    for command in ["Wait", "Hold on", "Cancel send", "Stop", "Escape"]:
+        say("Ordinary")
+        say(command)
+        assert not session.waiting
+    for edit in [
+        "editor.value='edited'",
+        "side.focus()",
+        "editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))",
+    ]:
+        page.focus("#editor")
+        say("Ordinary")
+        page.evaluate(edit)
+        session.timeout(session.step)
+        say()
+    assert keys.count("Enter") == 3
+    page.focus("#editor")
+    say("Send it")
+    assert keys.count("Enter") == 4
+
+
+def test_tab(lab, tmp_path):
+    page, say, session, _keys, calls = lab
+    with session.store.db:
+        session.store.db.execute(
+            "insert into aliases values ('https://one.test','tab forward','next_tab')"
+        )
+    session.store.db.close()
+    session.store = controller.Store(tmp_path / "db")
+    second = page.context.new_page()
+    second.goto("https://one.test/two")
+    for command in ("next tab", "tab forward", "Iris tab forward"):
+        page.bring_to_front()
+        page.wait_for_timeout(100)
+        if command.startswith("Iris"):
+            say("Iris off")
+        say(command)
+        assert second.evaluate("document.hasFocus()")
+    assert not calls
+
+
+def test_expiry_and_lost_receipt(monkeypatch):
+    events = []
+    monkeypatch.setattr(controller, "emit", events.append)
+    session = controller.Session(controller.Store(":memory:"), None)
+    session.report(0, "Dictate original")
+    session.control({"step": session.step, "result": {"scope": "https://one.test"}})
+    assert events[-1]["op"] == "insert"
+    stale = session.step
+    session.timeout(stale)
+    session.control({"step": stale, "result": {"inserted": True}})
+    assert session.drafts == ["original"] and not session.waiting
+    session.report(0, "Press Tab")
+    session.control({"step": session.step, "result": {}})
+    assert "unavailable" in events[-1]["help"]
+    session.report(0, "click approve")
+    session.control(
+        {
+            "step": session.step,
+            "result": {"rows": [{"id": 0, "name": "Approve", "ops": ["click"]}]},
+        }
+    )
+    session.control({"step": session.step, "result": {"confirm": True}})
+    session.onset(0, 100)
+    session.timeout(session.step)
+    session.report(0, "Yes")
+    assert not session.waiting
+    assert len([e for e in events if e.get("op") == "click"]) == 1
+    session.onset(0, 200)
+    session.report(0, "Press Enter")
+    stale = session.step
+    session.report(0, "Stop")
+    session.control({"step": stale, "result": {}})
+    assert events[-1]["state"] == "stopped"
+
+
+def test_form_and_contenteditable(lab):
+    page, say, session, keys, calls = lab
+    page.evaluate("""document.body.insertAdjacentHTML('afterbegin',
+       '<form onsubmit="event.preventDefault();this.dataset.done=1"><input id=subject value=first><button>Continue</button></form><div contenteditable=true id=rich>abcdef</div>')""")
+    page.focus("#subject")
+    assert say("Click Continue")["state"] == "question"
+    page.evaluate("subject.value='other'")
+    say("Yes")
+    assert not page.evaluate("subject.form.dataset.done")
+    say("Click Continue")
+    say("Dictate stop")
+    assert "stop" in page.input_value("#subject")
+    assert not page.evaluate("subject.form.dataset.done")
+    page.evaluate(
+        "rich.focus();getSelection().setBaseAndExtent(rich.firstChild,1,rich.firstChild,4)"
+    )
+    say("Dictate X")
+    assert page.inner_text("#rich") == "aXef"
+    page.evaluate(
+        "document.body.insertAdjacentHTML('beforeend','<button>Duplicate</button><button>Duplicate</button>')"
+    )
+    say("Click Duplicate")
+    assert calls == ["Click Duplicate"] and not keys and not session.drafts
+
+
+def test_no_unique_composer(lab):
+    page, say, _session, keys, calls = lab
+    page.evaluate("""editor.insertAdjacentHTML("afterend","<textarea></textarea>");
+        side.insertAdjacentHTML("afterend","<textarea></textarea>");file.focus()""")
+    for command in ["Focus main editor", "Go to side chat", "Go to missing pane"]:
+        say(command)
+        assert page.evaluate("document.activeElement===file")
+    assert calls == ["Focus main editor", "Go to side chat", "Go to missing pane"]
+    assert not keys
+    assert "safe" in say("Hide missing pane")["help"]
+
+
+def test_failed_insertion_and_moved_caret(lab):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = True
+    page.focus("#editor")
+    page.evaluate("editor.maxLength=10")
+    say("Dictate Longer")
+    assert page.input_value("#editor") == "main draft"
+    assert not session.waiting and session.drafts == ["Longer"]
+    session.store.auto_send = False
+    page.evaluate("editor.removeAttribute('maxlength')")
+    started = time.time_ns() // 1000000
+    page.evaluate("editor.setSelectionRange(1,1)")
+    say("Recover draft", started)
+    assert page.input_value("#editor") == "mLongerain draft"
+    assert not keys and not calls and not session.drafts

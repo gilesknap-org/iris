@@ -6,13 +6,14 @@ import json
 import os
 import shlex
 import shutil
-import sqlite3
 import subprocess
 from pathlib import Path
 
+from store import Store
+
 SOURCE = Path(__file__).resolve().parent
-LAB = Path.home() / ".local/share/iris1-lab"
-HOST = "org.gilesknap.iris1_lab"
+LAB = Path.home() / ".local/share/iris1-m2-lab"
+HOST = "org.gilesknap.iris1_m2_lab"
 
 
 def launcher(path, args):
@@ -55,11 +56,18 @@ def install(lab):
             python,
             "numpy==2.5.5",
             "sherpa-onnx==2.0.4",
+            "evdev",
         ],
         check=True,
     )
 
-    for name in ("controller.py", "routing.py", "speech.py"):
+    for name in (
+        "controller.py",
+        "routing.py",
+        "speech.py",
+        "store.py",
+        "virtual_keyboard.py",
+    ):
         shutil.copyfile(SOURCE / name, lab / name)
     extension = lab / "extension"
     shutil.copytree(SOURCE / "extension", extension, dirs_exist_ok=True)
@@ -78,10 +86,7 @@ def install(lab):
         "allowed_origins": [f"chrome-extension://{identity}/"],
     }
     (hosts / (HOST + ".json")).write_text(json.dumps(manifest))
-    settings = lab / "settings.json"
-    if not settings.exists():
-        settings.write_text(json.dumps({"auto_send": False, "screenshots": False}))
-    sqlite3.connect(lab / "iris.sqlite3").close()
+    Store(lab / "iris.sqlite3").db.close()
     browser = os.environ.get("IRIS1_BROWSER", "google-chrome")
     command = [browser]
     if sandbox := os.environ.get("CHROME_DEVEL_SANDBOX"):

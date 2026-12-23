@@ -12,8 +12,8 @@ import pytest
 import controller
 from routing import HELP, route
 
-LAB = Path.home() / ".local/share/iris1-lab"
-HOST = "org.gilesknap.iris1_lab.json"
+LAB = Path.home() / ".local/share/iris1-m2-lab"
+HOST = "org.gilesknap.iris1_m2_lab.json"
 
 
 @pytest.mark.parametrize("awake", [False, True])
@@ -25,12 +25,12 @@ def test_local_wake(awake):
     longer = "Iris, on the next page!"
     result = route(longer, awake)
     assert (result.state, result.command, result.transcript) == (
-        "unsupported",
+        "boundary",
         "on the next page",
         longer,
     )
-    assert route("Iris next tab", awake).command == "next tab"
-    assert route("Dictate stop", True).state == "unsupported"
+    assert route("Iris next tab", awake).state == "next_tab"
+    assert route("Dictate stop", True).state == "insert"
     assert route("Stop", True).state == "stopped"
     assert route("Help", False) is None
     assert route("virus protection", False) is None
@@ -38,7 +38,7 @@ def test_local_wake(awake):
         for prefix in ("", "Hey "):
             assert route(prefix + name, awake).state == "listening"
             assert route(prefix + name + " help", awake).state == "help"
-            assert route(prefix + name + " next tab", False).command == "next tab"
+            assert route(prefix + name + " next tab", False).state == "next_tab"
             for control in (" off", " stop"):
                 assert route(prefix + name + control, awake).state == "standby"
     for word in ("irisoff", "Arisloff", "irislov"):
@@ -48,34 +48,49 @@ def test_local_wake(awake):
 def test_session(monkeypatch):
     events = []
     monkeypatch.setattr(controller, "emit", events.append)
-    session = controller.Session()
-    for text in ["Iris off", "Help", "Iris on", "Help", "Iris on", "Help", "Stop"]:
+    session = controller.Session(controller.Store(":memory:"), None)
+
+    def report(text):
         session.report(0, text)
-    assert events == ["standby", "listening", "help", "listening", "help", "stopped"]
+        if session.waiting == "browser":
+            session.control({"step": session.step, "result": {}})
+
+    for text in ["Iris off", "Help", "Iris on", "Help", "Iris on", "Help", "Stop"]:
+        report(text)
+    assert [e["state"] for e in events if "state" in e] == [
+        "standby",
+        "listening",
+        "help",
+        "listening",
+        "help",
+        "stopped",
+    ]
     session.control("stop")
     session.report(0, "Help")  # Late decode
-    assert events[-1] == "stopped"
+    assert events[-1]["state"] == "stopped"
     session.report(1, "Iris stop")
-    assert events[-1] == "standby"
+    assert events[-1]["state"] == "standby"
     session.control("wake")
-    assert events[-1] == "listening"
+    assert events[-1]["state"] == "listening"
 
 
 def test_defaults():
     source = Path(__file__).parent
     for path in [*source.glob("*.py"), *source.glob("extension/*")]:
-        if path.name != "test_lab.py":
+        if not path.name.startswith("test_"):
             assert path.read_bytes() == (LAB / path.relative_to(source)).read_bytes()
 
     manifest = json.loads((LAB / "extension/manifest.json").read_text())
-    assert manifest["permissions"] == ["nativeMessaging"]
+    assert manifest["permissions"] == ["nativeMessaging", "contextMenus"]
     assert not manifest.get("optional_permissions")
-    assert json.loads((LAB / "settings.json").read_text()) == {
-        "auto_send": False,
-        "screenshots": False,
-    }
     with sqlite3.connect(f"file:{LAB}/iris.sqlite3?mode=ro", uri=True) as db:
-        assert not db.execute("select name from sqlite_master").fetchall()
+        assert set(db.execute("select name from sqlite_master where type='table'")) == {
+            ("settings",),
+            ("aliases",),
+        }
+    fresh = controller.Store(":memory:")
+    assert not fresh.auto_send
+    assert not fresh.db.execute("select * from aliases").fetchall()
 
 
 def synthesize(phrase):
@@ -117,7 +132,8 @@ def synthesize(phrase):
     return audio + bytes(-len(audio) % 1024)
 
 
-def test_browser(tmp_path):
+@pytest.mark.parametrize("scripted", [False, True])
+def test_browser(tmp_path, scripted):
     from playwright.sync_api import sync_playwright
 
     # Copy only the lab registration. Replace the recorder before launching.
@@ -131,7 +147,21 @@ def test_browser(tmp_path):
 import sys
 sys.path.insert(0, {str(LAB)!r})
 import controller
-controller.main(["/usr/bin/cat", {str(pipe)!r}])
+import time
+class FakeKeyboard:
+    def press(self, request):
+        with open({str(tmp_path / "keys")!r},"a") as target:
+            print(request["key"],file=target)
+        return "pressed"
+def scripted_input(source, models, generation, report, onset):
+    report(generation(), None)
+    for line in source:
+        onset(generation(),time.time_ns()//1000000)
+        report(generation(),line.decode().strip())
+if {scripted!r}:
+    controller.speech.listen=scripted_input
+    controller.ROOT=controller.Path({str(tmp_path)!r})
+controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard)
 """)
     host.chmod(0o700)
     registration["path"] = str(host)
@@ -190,6 +220,34 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}])
             pytest.fail("No synthetic input connection")
 
         page.goto("https://one.test/")
+        if scripted:
+            page.focus("textarea")
+            with start(b"") as commands:
+                commands.write(b"Dictate local text\n")
+                page.wait_for_function(
+                    "document.querySelector('textarea').value.includes('local text')"
+                )
+                worker.evaluate("port.postMessage({auto:true})")
+                for _ in range(100):
+                    if worker.evaluate("current.auto"):
+                        break
+                    page.wait_for_timeout(25)
+                assert worker.evaluate("current.auto")
+                commands.write(b"ordinary prose\n")
+                expect("countdown")
+                commands.write(b"Wait\n")
+                expect("listening")
+                page.wait_for_timeout(2100)
+                assert not (tmp_path / "keys").exists()
+                commands.write(b"Send it\n")
+                for _ in range(100):
+                    if (tmp_path / "keys").exists():
+                        break
+                    page.wait_for_timeout(25)
+                assert (tmp_path / "keys").read_text() == "Enter\n"
+            expect("lost")
+            context.close()
+            return
         first = synthesize("Iris off")
         audio = start(first[:1024])
         audio.write(first[1024:])

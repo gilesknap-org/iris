@@ -1,9 +1,10 @@
 """Local Parakeet and Silero recognition of 16 kHz mono PCM."""
 
+import time
 from collections import deque
 
 
-def listen(source, models, generation, report):
+def listen(source, models, generation, report, onset):
     import numpy as np
     import sherpa_onnx as so
 
@@ -26,10 +27,12 @@ def listen(source, models, generation, report):
     epoch = generation()
     end = 0
     ready = False
+    talking = False
     while len(block := source.read(1024)) == 1024:
         if epoch != generation():
             epoch = generation()
             vad.reset()
+            talking = False
             recent.clear()
             end = 0
             continue
@@ -40,7 +43,14 @@ def listen(source, models, generation, report):
         recent.append(samples)
         end += len(samples)
         vad.accept_waveform(samples)
+        if vad.is_speech_detected() and not talking:
+            talking = True
+            onset(
+                epoch,
+                time.time_ns() // 1000000 - (end - vad.current_segment.start) // 16,
+            )
         while not vad.empty():
+            talking = False
             # Keep the beginning and final syllable of short wake phrases.
             segment = vad.front
             audio = np.concatenate(recent)
