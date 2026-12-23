@@ -42,6 +42,8 @@ See [claw.md](claw.md) for development privacy preferences.
 
 Keep rapid trials outside the Chrome root checkout and off `testing`. Coordinate deployments with testing so only one listener is active. Keep the owner’s trial build stable until an agreed switch.
 
+After reloading the extension, save any drafts and press Ctrl+R in each open test tab before reconnecting Iris. Verify dictation before testing.
+
 Keep the Chrome root checkout on the local `testing` branch. Every change entering `testing` must be covered by a reviewed PR. Verify each PR's exact reviewed head SHA. You may merge multiple reviewed heads directly into `testing` if each merge completes automatically without conflicts. Run checks on the combined result.
 
 Never edit files, make standalone commits, merge unpublished branch heads or resolve conflicts manually on `testing`. If integration needs changes, including conflict fixes, build metadata or test adjustments, put them through a reviewed PR before advancing `testing`.
