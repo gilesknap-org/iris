@@ -611,3 +611,100 @@ def test_changing_navigation_context(lab, panel, other):  # noqa: F811
     }""")
     assert "unavailable" in say("Iris open documents")["help"]
     assert not page.title() and not keys
+
+
+@pytest.mark.parametrize(
+    "layout,phase", [("nav", "mousedown"), ("aside", "pointerdown")]
+)
+def test_overflow_opener(lab, layout, phase):  # noqa: F811
+    page, say, session, keys, calls = lab
+    session.store.disable("https://one.test", True)
+    page.route(
+        "**/strip",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body=f"""
+        <style>
+          body {{ margin:40px }}
+          header {{ position:relative; width:320px }}
+          #strip {{ display:flex; overflow-x:auto; scroll-behavior:smooth }}
+          #strip > * {{ flex:none; width:90px; height:40px }}
+          #cover {{ position:absolute; top:0; right:0; width:80px; height:40px }}
+        </style>
+        <{layout} aria-label="Collection">
+        <header><div id=strip role="{'tablist' if layout=='nav' else 'toolbar'}">
+          <button role=tab>Early</button>
+          <button id=trigger aria-haspopup=menu>Browse</button>
+          <button role=tab>Later</button>
+        </div><button id=cover>Tools</button></header>
+        <section role=menu id=popup hidden><button role=menuitem onclick="document.title+='D'">Details</button></section>
+        </{layout}><textarea>Draft</textarea>
+        <script>
+          trigger.addEventListener('{phase}',function(){{
+            document.title+='P';
+            const b=this.getBoundingClientRect();
+            if(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===this)
+              popup.hidden=false;
+          }});
+        </script>""",
+        ),
+    )
+    page.goto("https://one.test/strip")
+    say("Iris learn show details")
+    page.click("#trigger")
+    page.click("[role=menuitem]")
+    say("Done")
+    say("Save")
+    assert session.store.steps("https://one.test", "show details")[0]["phase"] == phase
+    session.store.disable("https://one.test", False)
+    for mode in [
+        "visible",
+        "clipped",
+        "covered",
+        "replace",
+        "remove",
+        "rename",
+        "retarget",
+        "duplicate",
+    ]:
+        page.reload()
+        page.focus("textarea")
+        before = page.evaluate(
+            """async mode=>{
+          const toolbar=strip.getAttribute('role')==='toolbar';
+          for(let i=0;i<8;i++){
+            const item=strip.firstElementChild.cloneNode(true);
+            if(toolbar)strip.append(item);
+            else strip.prepend(item);
+          }
+          if(toolbar){
+            cover.style.left='0';
+            strip.style.width='280px';
+          }
+          const left=trigger.getBoundingClientRect().left-strip.getBoundingClientRect().left;
+          const pos=mode==='visible'?90:mode==='covered'?(toolbar?10:230):(toolbar?-130:450);
+          strip.scrollTo({left:left-pos,behavior:'instant'});
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          if(mode==='replace')strip.onscroll=()=>{
+            const next=trigger.cloneNode(true);
+            next.onmousedown=next.onpointerdown=()=>document.title+='X';
+            trigger.replaceWith(next);
+          };
+          if(mode==='remove')strip.onscroll=()=>trigger.remove();
+          if(mode==='retarget')strip.onscroll=()=>trigger.setAttribute('aria-controls','other');
+          if(mode==='rename')strip.onscroll=()=>trigger.textContent='Other';
+          if(mode==='duplicate')strip.onscroll=()=>strip.append(trigger.cloneNode(true));
+          return strip.scrollLeft;
+        }""",
+            mode,
+        )
+        state = say("Iris show details")
+        if mode in ("visible", "clipped", "covered"):
+            assert page.title() == "PD" and not state["toast"], mode
+        else:
+            assert not page.title() and state["toast"], mode
+        assert (page.evaluate("strip.scrollLeft") == before) == (mode == "visible")
+        assert page.evaluate(
+            "document.activeElement.localName==='textarea' && scrollY===0"
+        )
+        assert session.route == "learned" and not keys and not calls

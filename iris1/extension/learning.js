@@ -234,6 +234,17 @@ for (const phase of ["pointerdown", "mousedown", "click"]) {
   );
 }
 
+// A popup anchored behind a strip's edge or sticky controls can open
+// outside the usable area even when the synthetic press is delivered.
+function openerExposed(el) {
+  const rect = el.getBoundingClientRect();
+  return el.contains(
+    el
+      .getRootNode()
+      .elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+  );
+}
+
 async function replay({ steps, start, confirmed, variant }) {
   const view = active;
   const deadline = performance.now() + (start ? 850 : 0);
@@ -292,6 +303,43 @@ async function replay({ steps, start, confirmed, variant }) {
           !el.hasAttribute("aria-haspopup"))
       )
         return { next: i + 1 };
+      if (
+        i < steps.length - 1 &&
+        !steps[i].variable &&
+        !confirmed &&
+        (steps[i].phase ||
+          el.matches("[aria-haspopup]:not([aria-haspopup=false])")) &&
+        !needsReview(el) &&
+        !openerExposed(el)
+      ) {
+        const url = location.href;
+        const href = subject.href;
+        const controls = el.getAttribute("aria-controls");
+        const focus = focusedElement();
+        el.scrollIntoView({
+          block: "nearest",
+          inline: "center",
+          behavior: "instant",
+        });
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+        if (
+          active !== view ||
+          location.href !== url ||
+          !document.hasFocus() ||
+          focusedElement() !== focus ||
+          protectedFocus() ||
+          findStep(steps[i], true) !== el ||
+          activationTarget(el) !== subject ||
+          subject.href !== href ||
+          el.getAttribute("aria-controls") !== controls ||
+          needsReview(el) ||
+          !openerExposed(el) ||
+          stateOf(el)
+        )
+          return {};
+      }
       if (confirmed || needsReview(el)) {
         if (!consent(subject, "click", confirmed))
           return confirmed ? {} : { confirm: true };
