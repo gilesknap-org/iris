@@ -14,10 +14,34 @@ function dismissNotice() {
   notice?.remove();
   notice = null;
 }
+function inView(el, rect = el.getBoundingClientRect()) {
+  let left = Math.max(rect.left, 0),
+    top = Math.max(rect.top, 0),
+    right = Math.min(rect.right, innerWidth),
+    bottom = Math.min(rect.bottom, innerHeight);
+  for (
+    let parent = el.parentElement;
+    parent && right > left && bottom > top;
+    parent = parent.parentElement
+  ) {
+    const style = getComputedStyle(parent);
+    const bounds = parent.getBoundingClientRect();
+    if (style.overflowX !== "visible") {
+      left = Math.max(left, bounds.left);
+      right = Math.min(right, bounds.right);
+    }
+    if (style.overflowY !== "visible") {
+      top = Math.max(top, bounds.top);
+      bottom = Math.min(bottom, bounds.bottom);
+    }
+  }
+  return right > left && bottom > top;
+}
 // innerText can include aria-hidden descendants or an embedded rich draft.
-function visibleText(el) {
+function visibleText(el, omitStatus = false) {
   if (!visible(el) || el.closest(editors + ",input,select,[contenteditable]"))
     return "";
+  const range = document.createRange();
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let text = "";
   for (
@@ -26,6 +50,10 @@ function visibleText(el) {
     node = walker.nextNode()
   ) {
     const parent = node.parentElement;
+    if (omitStatus && parent.closest("[role=status],time,[aria-live]"))
+      continue;
+    range.selectNodeContents(node);
+    if (!inView(node, range.getBoundingClientRect())) continue;
     if (
       visible(parent) &&
       !parent.closest(editors + ",input,select,[contenteditable]")
@@ -47,9 +75,12 @@ function modelName(el) {
     el.title;
   if (label) return label.slice(0, 300);
   if (el.matches(editors)) return "Editor";
-  if (el.matches(panes + ",article,nav,[role=group],li"))
+  if (el.matches(panes + ",article,nav,[role=group]"))
     return visibleText(el.querySelector("h1,h2,h3,[role=heading],summary"));
-  return visibleText(el);
+  return visibleText(
+    el,
+    !!el.getAttribute("aria-controls") && ordinaryClick(el),
+  );
 }
 function destination(el) {
   const id = el.getAttribute("aria-controls");
@@ -74,7 +105,9 @@ function stateOf(el) {
 function describe(el) {
   const parent = el.parentElement?.closest(panes + ",[role=group],li,article");
   const region = parent ? modelName(parent) : "";
-  const status = parent?.querySelector("[role=status]");
+  const status =
+    el.querySelector("[role=status],time,[aria-live]") ||
+    parent?.querySelector("[role=status]");
   const role = el.getAttribute("role") || el.localName;
   const label = modelName(el);
   const state = stateOf(el);
@@ -99,7 +132,7 @@ function describe(el) {
     role,
     label,
     region,
-    status: visible(status) ? modelName(status) : "",
+    status: visible(status) && inView(status) ? modelName(status) : "",
     state,
     focused: document.activeElement === el,
     bounds: [x, y, width, height].map(Math.round),
@@ -114,23 +147,28 @@ function describe(el) {
           ],
         }
       : {}),
-    ...(dest && visible(dest) ? { destination: modelName(dest) } : {}),
+    ...(dest && visible(dest) && inView(dest)
+      ? { destination: modelName(dest) }
+      : {}),
   };
 }
 function modelView() {
   const view = "v" + ++serial,
     rows = [];
+  const choice = lookup(active.choice);
+  let selected;
   active.handles = new Map();
-  const area = visible(active.modal) ? active.modal : document;
+  const area = visible(active.modelModal) ? active.modelModal : document;
   const selectors = [
     controls,
     editors,
     panes,
-    "article,nav,h1,h2,h3,p,[role=heading],[role=status],[role=group]",
+    "article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,pre,[role=listitem],[role=cell],[role=heading],[role=status],[role=group]",
   ];
   for (const el of area.querySelectorAll(selectors.join(","))) {
     if (
       !visible(el) ||
+      !inView(el) ||
       el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
       el.parentElement?.closest(editors + ",[contenteditable]")
     )
@@ -138,6 +176,7 @@ function modelView() {
     const row = describe(el);
     if (!row.label && !row.operations.includes("scroll")) continue;
     const id = view + "e" + rows.length;
+    if (choice?.el === el) selected = id;
     active.handles.set(id, {
       el,
       row,
@@ -148,13 +187,15 @@ function modelView() {
     rows.push({ id, ...row });
     if (rows.length >= 250) break;
   }
-  return { view, rows };
+  active.choice = selected;
+  return { view, rows, selected };
 }
 function lookup(id) {
   const h = active.handles?.get(id);
   if (
     !h ||
     !visible(h.el) ||
+    !inView(h.el) ||
     h.el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
     h.el.parentElement?.closest(editors + ",[contenteditable]")
   )
@@ -174,7 +215,9 @@ function lookup(id) {
 function showNotice(msg) {
   dismissNotice();
   const lines = [msg.text];
-  for (const [i, id] of (msg.ids || []).entries()) {
+  const ids = (msg.ids || []).filter((id) => lookup(id));
+  if (msg.ids?.length && !ids.length) return {};
+  for (const [i, id] of ids.entries()) {
     const handle = lookup(id);
     if (!handle) return {};
     const r = describe(handle.el);
@@ -209,7 +252,7 @@ function showNotice(msg) {
   root.append(box);
   document.documentElement.append(notice);
   active.final = msg.final;
-  return { ok: true };
+  return { ok: true, ids };
 }
 chrome.runtime.onMessage.addListener((msg) => {
   if (["off", "lost", "stopped", "standby", "starting"].includes(msg.state))
@@ -285,7 +328,7 @@ async function modelAct(msg) {
   const reached = () => {
     if (before) {
       const dest = document.getElementById(before);
-      if (!dest) return false;
+      if (!dest) return wasVisible && !desired;
       if (visible(dest) !== desired) return false;
       if (selected && el.isConnected && stateOf(el) !== desired) return false;
       if (wasVisible === desired && (!el.isConnected || stateOf(el) === state))

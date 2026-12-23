@@ -77,14 +77,14 @@ def validate(action, rows, keys):
 
 def run(session, speech, capture):
     scope = capture.get("scope")
+    if not scope:
+        return "Page changed or unavailable. Say Recover draft."
     if (
-        not scope
-        or capture.get("private", True)
+        capture.get("private", True)
         or session.store.disabled(scope)
         or not haiku.safe(speech)
     ):
         return "Private or sensitive request. Kept local."
-    session.pending_speech = speech
     keys = session.keyboard is not None
     view = haiku.snapshot((yield {"op": "observe"}))
     conversation = haiku.Conversation(speech, view, keys, session.transport)
@@ -110,9 +110,16 @@ def run(session, speech, capture):
                 ),
                 "Answer unavailable on this page.",
             )
+            session.pending_speech = None
             return "Answer shown"
         if name == "observe":
             view = haiku.snapshot((yield {"op": "observe"}))
+            if selected:
+                selected = view.get("selected")
+                check(
+                    selected and any(row["id"] == selected for row in view["rows"]),
+                    "Choice disappeared or changed.",
+                )
             result = view
             continue
         if name == "ask":
@@ -123,12 +130,9 @@ def run(session, speech, capture):
                     and len(set(ids)) == len(ids)
                     and all(i in rows and rows[i]["operations"] for i in ids)
                 )
-            check(
-                (yield {"op": "notice", "text": data["question"], "ids": ids}).get(
-                    "ok"
-                ),
-                "Question targets changed. Try again.",
-            )
+            shown = yield {"op": "notice", "text": data["question"], "ids": ids}
+            check(shown.get("ok"), "Question targets changed. Try again.")
+            ids = shown["ids"]
             reply = yield {
                 "op": "reply",
                 "question": "Haiku is listening. Say Back to dismiss.",
@@ -149,7 +153,6 @@ def run(session, speech, capture):
             yield {"op": "dismiss"}
             continue
         target = validate(data, rows, keys)
-        session.pending_speech = None
         if selected:
             check(target == selected, "Choice changed. Try again.")
             selected = None
@@ -163,6 +166,7 @@ def run(session, speech, capture):
                 }
                 if answer not in ("yes", "okay", "ok"):
                     return "Cancelled"
+            session.pending_speech = None
             receipt = yield {"op": args["command_id"], "model": True}
             return receipt.get("note", "Navigation outcome unknown. Check the page.")
         if op == "press":
@@ -182,15 +186,19 @@ def run(session, speech, capture):
                 "args": args,
                 "review": data.get("confirm", False),
             }
+        pending = session.pending_speech
+        session.pending_speech = None
         receipt = yield action
         confirmed = receipt.get("confirm", False)
         if confirmed:
+            session.pending_speech = pending
             answer = yield {
                 "op": "reply",
                 "question": "Review the highlighted action. Say Yes or Cancel.",
             }
             if answer not in ("yes", "ok", "okay"):
                 return "Cancelled"
+            session.pending_speech = None
             receipt = yield {**action, "confirmed": True}
         if op == "press" and receipt.get("expires"):
             check(
@@ -207,6 +215,8 @@ def run(session, speech, capture):
             receipt.get("status") in ("changed", "satisfied", "no_effect"),
             "Action outcome uncertain. Check the page before retrying.",
         )
+        if receipt["status"] == "no_effect":
+            session.pending_speech = pending
         result = receipt
         if data.get("return_dom"):
             view = haiku.snapshot((yield {"op": "observe"}))

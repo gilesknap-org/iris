@@ -51,6 +51,7 @@ def snapshot(result):
         raise Failure("Page unavailable. Try again.")
     return {
         "view": result["view"],
+        **({"selected": result["selected"]} if result.get("selected") else {}),
         "rows": [row for row in result["rows"] if safe(row)],
     }
 

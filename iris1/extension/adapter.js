@@ -394,7 +394,7 @@ async function insert(el, text) {
   return { inserted: true };
 }
 
-function preview(el, action) {
+function preview(el, action, context) {
   const form = el.form || el.closest("form");
   const fields = form ? [...form.elements] : [el];
   if (el.isContentEditable && !fields.includes(el)) fields.push(el);
@@ -414,6 +414,7 @@ function preview(el, action) {
     ]);
   return JSON.stringify([
     action,
+    context,
     nameOf(el) || el.tagName,
     el.type,
     el.href,
@@ -427,7 +428,11 @@ function preview(el, action) {
   ]);
 }
 function consent(el, action, confirmed) {
-  const details = preview(el, action);
+  const { region, status, bounds } = describe(el);
+  const context = [region, status, "at " + bounds.slice(0, 2).join(", ")]
+    .filter(Boolean)
+    .join(" · ");
+  const details = preview(el, action, context);
   const selection = document.getSelection();
   const caret =
     el.isContentEditable && document.activeElement === el
@@ -449,7 +454,11 @@ function consent(el, action, confirmed) {
   active.approval = details;
   active.caret = caret;
   active.subject = el;
-  highlight(el);
+  const ring = { outline: "4px solid #ff9d00" };
+  active.highlight = el.animate([ring, ring], {
+    duration: 30000,
+    fill: "both",
+  });
   const host = document.createElement("div");
   host.style.cssText =
     "all:initial;position:fixed;top:120px;right:12px;z-index:2147483647";
@@ -461,6 +470,8 @@ function consent(el, action, confirmed) {
     action +
     " on " +
     (nameOf(el) || el.tagName) +
+    "\n" +
+    context +
     "\n" +
     JSON.parse(details)
       .at(-1)
@@ -530,10 +541,12 @@ function handle(msg) {
       token: msg.token,
       el,
       started: msg.started,
+      modelURL: location.href,
       modelFocus: el,
       modelRevision: revision,
       url: location.href,
     };
+    active.modelModal = active.modal;
     return {
       scope: location.origin,
       rows: active.rows,
@@ -545,19 +558,29 @@ function handle(msg) {
     dismissNotice();
     return { ok: true };
   }
+  const model =
+    msg.model ||
+    ["notice", "cloudCheck", "observe", "validate", "modelAct"].includes(
+      msg.op,
+    );
+  const modal = document.querySelector(
+    ":modal, [role=dialog][aria-modal=true]:not([hidden])",
+  );
   if (
-    msg.op === "notice" &&
-    active.url === location.href &&
-    document.hasFocus()
+    model &&
+    (!document.hasFocus() ||
+      protectedFocus() ||
+      active.modelURL !== location.href ||
+      active.modelModal !== modal)
   )
-    return showNotice(msg);
-  if (msg.op === "cloudCheck")
-    return {
-      ok:
-        active.url === location.href &&
-        document.hasFocus() &&
-        !protectedFocus(),
-    };
+    return {};
+  if (msg.op === "notice") return showNotice(msg);
+  if (msg.op === "cloudCheck") return { ok: true };
+  if (msg.op === "observe") {
+    active.observedFocus = el;
+    active.observedRevision = revision;
+    return modelView();
+  }
   if (msg.op === "effect") {
     const changed =
       el !== (msg.model ? active.modelFocus : active.el) ||
@@ -572,38 +595,56 @@ function handle(msg) {
       note: changed ? "Key effect observed" : "Key sent. Effect unverified.",
     };
   }
-  const model =
-    msg.model || ["observe", "validate", "modelAct"].includes(msg.op);
-  if (
-    !document.hasFocus() ||
-    (model
-      ? protectedFocus() ||
-        active.modelFocus !== el ||
-        active.modelRevision !== revision
-      : active.el !== el || lastChange > active.started) ||
-    active.url !== location.href
+  if (!document.hasFocus()) return {};
+  if (model) {
+    if (
+      msg.op === "key" &&
+      (active.modelFocus !== el || active.modelRevision !== revision)
+    )
+      return {};
+    if (
+      msg.op === "modelAct" &&
+      msg.operation === "type" &&
+      (active.observedFocus !== el || active.observedRevision !== revision)
+    )
+      return {};
+  } else if (
+    active.el !== el ||
+    lastChange > active.started ||
+    active.url !== location.href ||
+    modal !== active.modal
   )
     return {};
   if (
-    document.querySelector(
-      ":modal, [role=dialog][aria-modal=true]:not([hidden])",
-    ) !== active.modal
-  )
-    return {};
-  if (
-    visible(active.modal) &&
-    !active.modal.contains(el) &&
+    visible(modal) &&
+    !modal.contains(el) &&
     ["insert", "key"].includes(msg.op)
   )
     return {};
-  if (msg.op === "observe") return modelView();
-  if (msg.op === "validate") return { ok: !!lookup(msg.id) };
+  if (msg.op === "validate") {
+    active.choice = msg.id;
+    return { ok: !!lookup(msg.id) };
+  }
   if (msg.op === "modelAct") {
     const view = active;
     return modelAct(msg).then((result) => {
       if (active === view && result.status === "changed") {
-        view.modelFocus = document.activeElement;
-        view.modelRevision = revision;
+        const nextModal = document.querySelector(
+          ":modal, [role=dialog][aria-modal=true]:not([hidden])",
+        );
+        // A verified navigation permits another observation, not reuse of
+        // controls or implicit keystrokes from the preceding view.
+        if (view.modelURL !== location.href || view.modelModal !== nextModal) {
+          view.handles.clear();
+          view.modelFocus = null;
+          view.modelURL = location.href;
+          view.modelModal = nextModal;
+        }
+        if (msg.operation === "focus" || msg.operation === "type") {
+          view.modelFocus = document.activeElement;
+          view.modelRevision = revision;
+        }
+        view.highlight?.cancel();
         view.preview?.remove();
       }
       return result;

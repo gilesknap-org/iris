@@ -271,8 +271,13 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
         ]:
             audio.write(synthesize(phrase))
             expect(state)
+        # Make each Help assertion wait for its own recognition result.
+        page.get_by_role("button", name="Stop").click()
+        expect("stopped")
         for site in ("one", "two"):
             page.goto(f"https://{site}.test/")
+            # Simulate half a second of continuous room silence after Stop.
+            audio.write(bytes(16384))
             audio.write(synthesize("Iris, please help"))
             expect("help")
             page.get_by_role("status").filter(has_text="Iris on").wait_for(timeout=3000)

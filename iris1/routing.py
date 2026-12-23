@@ -109,9 +109,23 @@ def normalize(text):
     return " ".join(re.findall(r"[\w']+", text.casefold().replace("’", "'")))
 
 
+def accepted_wake(words):
+    wake = WAKE.fullmatch(words)
+    if not wake or not wake[2] or wake[1] in ("iris", "irs"):
+        return wake
+    command = wake[2]
+    if (
+        command in ("off", "stop")
+        or command.removeprefix("please ") in FIXED | {"help"}
+        or NEW_TAB.fullmatch(command)
+    ):
+        return wake
+    return None
+
+
 def route(transcript, awake, alias=lambda phrase: None, pending=False):
     words = normalize(transcript)
-    wake = WAKE.fullmatch(words)
+    wake = accepted_wake(words)
     command = wake[2] if wake else words
 
     def result(state, value=""):
@@ -127,15 +141,6 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
         return result("listening")
     if words == "stop":
         return result("stopped")
-    if (
-        wake
-        and wake[1] not in ("iris", "irs")
-        and command.removeprefix("please ") not in FIXED | {"help"}
-        and not NEW_TAB.fullmatch(command)
-    ):
-        if not awake:
-            return None
-        wake, command = None, words
     if command == "dictate" or command.startswith("dictate "):
         prefix = re.match(
             r"^\W*(?:(?:hey\W+)?(?:iris|irs)\W+)?dictate\b[,:.?!;]*\s*",

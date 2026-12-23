@@ -7,12 +7,14 @@ import struct
 import subprocess
 import sys
 import threading
+import time
+from collections import deque
 from pathlib import Path
 
 import dialogue
 import haiku
 import speech
-from routing import HELP, WAKE, match, normalize, route
+from routing import HELP, accepted_wake, match, normalize, route
 from store import Store
 from virtual_keyboard import Keyboard
 
@@ -40,6 +42,7 @@ class Session:
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
         self.queue = []
+        self.questions = deque(maxlen=32)
         self.pending_speech = None
         self.natural = False
         self.lock = threading.RLock()
@@ -65,9 +68,13 @@ class Session:
             }
         )
 
-    def interrupt(self):
+    def save_pending(self):
         if self.pending_speech:
             self.drafts.append(self.pending_speech)
+            self.pending_speech = None
+
+    def interrupt(self):
+        self.save_pending()
         for intent, *_ in self.queue:
             if intent.state == "insert" or intent.prose:
                 self.drafts.append(
@@ -76,7 +83,13 @@ class Session:
         self.queue.clear()
         self.reset()
 
+    def close_question(self):
+        if self.questions and self.questions[-1][1] is None:
+            self.questions[-1][1] = time.time_ns() // 1000000
+
     def reset(self):
+        self.close_question()
+        self.save_pending()
         self.pending_speech = self.reply_utterance = None
         self.natural = False
         if self.timer:
@@ -119,7 +132,14 @@ class Session:
             if epoch == self.epoch:
                 self.started = started
                 self.utterance += 1
-                self.answer_step = self.step if self.waiting == "reply" else None
+                self.answer_step = next(
+                    (
+                        step
+                        for opened, closed, step in reversed(self.questions)
+                        if opened <= started and (closed is None or started < closed)
+                    ),
+                    None,
+                )
                 emit({"onset": started})
                 if self.auto_pending:
                     self.reset()
@@ -133,7 +153,7 @@ class Session:
                 self.status("listening" if self.awake else "standby")
                 return
             words = normalize(transcript)
-            fresh = bool(WAKE.fullmatch(words)) or words.startswith("dictate ")
+            fresh = bool(accepted_wake(words)) or words.startswith("dictate ")
             intent = route(
                 transcript,
                 self.awake,
@@ -218,6 +238,7 @@ class Session:
                 self.drain()
 
     def advance(self, value):
+        self.close_question()
         if self.timer:
             self.timer.cancel()
         try:
@@ -251,6 +272,7 @@ class Session:
         self.step += 1
         self.waiting = action["op"]
         if self.waiting == "reply":
+            self.questions.append([time.time_ns() // 1000000, None, self.step])
             self.natural = action.get("natural", False)
             self.question = action["question"]
             self.status("question", self.question)
@@ -278,6 +300,13 @@ class Session:
         provisional = initial.state == "insert" or initial.prose
         if provisional:
             self.drafts.append(initial.transcript if initial.prose else initial.command)
+        if (
+            self.boundary is None
+            and initial.state
+            in ("boundary", "click", "toggle", "focus", "destination", "select")
+            and not provisional
+        ):
+            self.pending_speech = initial.transcript
         view = yield {"op": "capture", "started": started}
         if provisional:
             self.drafts.pop()
@@ -286,6 +315,7 @@ class Session:
             awake,
             lambda phrase: self.store.alias(view.get("scope", ""), phrase),
         )
+        self.pending_speech = None
         op, arg = intent.state, intent.command
         if op == "help":
             return "help"
@@ -342,11 +372,11 @@ class Session:
                 arg = row["id"]
         if op == "boundary":
             if self.boundary is None:
+                self.pending_speech = intent.transcript
                 if intent.state in ("main", "clarify"):
                     # Keep the ambiguous editor protected if clarification fails.
                     yield {"op": "main"}
                 outcome = yield from dialogue.run(self, intent.transcript, view)
-                self.pending_speech = None
                 if self.reply_utterance:
                     utterance = self.reply_utterance
                 if outcome is not None:
@@ -359,6 +389,7 @@ class Session:
                 if intent.state in ("destination", "focus"):
                     return "No unique focus destination. Try a more specific name."
                 return "Unresolved command. Try a more specific name."
+            self.pending_speech = None
             op, arg = "insert", intent.transcript
         if op == "insert":
             if intent.state != "recover":

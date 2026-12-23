@@ -420,7 +420,7 @@ def test_expiry_and_lost_receipt(monkeypatch):
         }
     )
     session.control({"step": session.step, "result": {"confirm": True}})
-    session.onset(0, 100)
+    session.onset(0, time.time_ns() // 1000000)
     session.timeout(session.step)
     session.report(0, "Yes")
     assert not session.waiting

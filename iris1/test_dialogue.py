@@ -538,3 +538,219 @@ def test_changed_selection(trial):
         page.evaluate("(draft.value||draft.innerText)") == "editor-only-content"
         and not keys
     )
+
+
+def test_recover_before_effect(trial):
+    _page, say, session, keys, run = trial
+    session.transport = Script(
+        [haiku.Failure("Haiku unavailable"), ASK, ASK, ASK, DONE]
+    )
+    for answer in ("outage", "Back", "Cancel", "timeout"):
+        run("Next week")
+        if answer == "timeout":
+            session.timeout(session.step)
+            say()
+        elif answer != "outage":
+            run(answer)
+        assert session.drafts == ["Next week"]
+        run("Recover draft")
+        assert not session.drafts
+    run("Next word")
+    assert not session.drafts
+    run("Next secret")
+    assert session.drafts == ["Next secret"]
+    session.store.disable("https://one.test", True)
+    run("Next month")
+    assert session.drafts[-1] == "Next month"
+    session.onset(session.epoch, 1)
+    session.report(session.epoch, "Next sentence")
+    assert "unavailable" in say()["help"]
+    session.onset(session.epoch, time.time_ns() // 1000000)
+    session.report(session.epoch, "Next example")
+    session.control("stop")
+    assert session.drafts[-2:] == ["Next sentence", "Next example"] and not keys
+
+
+def test_earlier_audio_and_alias(trial):
+    page, say, session, keys, run = trial
+    page.wait_for_timeout(15)
+    started = time.time_ns() // 1000000
+    page.wait_for_timeout(5)
+    script = session.transport = Script([ASK, DONE, action("Proceed")])
+    run("Help me")
+    say("earlier prose", started)
+    say("virus protection", started + 1)
+    assert len(session.queue) == 2
+    run("Irish history")
+    assert receipt(script.calls[1]) == {"answer": "Irish history"}
+    assert "earlier prose" not in json.dumps(script.calls)
+    assert page.evaluate(
+        "(draft.value||draft.innerText).includes('earlier prosevirus protection')"
+    )
+    session.store.auto_send = True
+    run("Iris submit this")
+    run("Irish history")
+    assert not session.waiting and not keys
+    assert not page.evaluate("(draft.value||draft.innerText).includes('Irish history')")
+
+
+@pytest.mark.parametrize("change", ["push", "hash", "modal", "late", "outgoing"])
+def test_verified_context(trial, change):
+    page, _, session, keys, run = trial
+    page.evaluate(
+        """change=>{
+      if(change==='outgoing'){
+        shelf.hidden=false;
+        red.innerHTML='<textarea id=old></textarea>';
+        old.focus();
+        return;
+      }
+      if(change==='modal'){
+        const dialog=document.createElement('dialog');
+        dialog.id='popup';dialog.innerHTML='<p>Welcome</p>';
+        document.body.append(dialog);
+        disclose.setAttribute('aria-controls','popup');
+        disclose.onclick=()=>dialog.showModal();
+        return;
+      }
+      disclose.addEventListener('click',()=>{
+        if(change==='push')history.pushState({},'', '/opened');
+        if(change==='hash')location.hash='opened';
+        if(change==='late')setTimeout(()=>b.focus(),60);
+      })
+    }""",
+        change,
+    )
+
+    def observe(_):
+        time.sleep(0.09)
+        return "observe", {}
+
+    script = session.transport = Script(
+        [action("Blue" if change == "outgoing" else "Open shelf"), observe, DONE]
+    )
+    assert run("Open cool colours")["help"] == "Answer shown"
+    assert len(script.calls) == 3 and not keys
+    if change == "modal":
+        assert any(r["label"] == "Welcome" for r in receipt(script.calls[-1])["rows"])
+    if change == "late":
+        assert page.evaluate("document.activeElement===b")
+    if change == "outgoing":
+        assert page.evaluate("document.activeElement===document.body")
+
+
+def test_unmounted_close(trial):
+    page, _, session, keys, run = trial
+    page.evaluate(
+        """()=>{shelf.hidden=false;disclose.onclick=()=>{clicks.push('close');shelf.remove()}}"""
+    )
+    session.transport = Script([action("Open shelf", "set_state", state=False), DONE])
+    assert run("Toggle right pain")["help"] == "Answer shown"
+    assert page.evaluate("clicks") == ["close"] and not keys
+
+
+def test_clipped_history(trial):
+    page, _, session, _, run = trial
+    page.evaluate("""()=>{
+      const history=document.createElement("section");
+      history.style.cssText="height:70px;overflow:auto";
+      history.innerHTML="<p>Old message</p>".repeat(300)+"<p>Recent entry</p>";
+      document.body.prepend(history);
+      history.scrollTop=history.scrollHeight;
+      history.insertAdjacentHTML('afterend','<aside aria-label="Visible info"><ul><li>Fruit</li></ul><table><tr><td>Apple</td></tr></table><dl><dt>Cost</dt><dd>Free</dd></dl><h6>Footer</h6><pre>Recipe</pre></aside>');
+    }""")
+    session.transport = Script([DONE])
+    run("Help me")
+    rows = initial(session.transport.calls[0])["rows"]
+    assert any(r["focused"] for r in rows)
+    labels = {r["label"] for r in rows}
+    assert {
+        "Visible info",
+        "Fruit",
+        "Apple",
+        "Cost",
+        "Free",
+        "Footer",
+        "Recipe",
+        "Recent entry",
+    } <= labels
+    assert "editor-only-content" not in json.dumps(rows)
+    assert sum(r["label"] == "Old message" for r in rows) < 4
+
+
+def test_reconcile_choices(trial):
+    page, say, session, keys, run = trial
+    page.evaluate(
+        """()=>{for(const btn of list.querySelectorAll('button'))btn.insertAdjacentHTML('beforeend','<span role=status>1</span>')}"""
+    )
+    release = threading.Event()
+
+    def ask(body):
+        release.wait(3)
+        return choices(body)
+
+    session.transport = Script(
+        [
+            ask,
+            ("observe", {}),
+            lambda body: (
+                "act",
+                {"operation": "click", "args": {"target": receipt(body)["selected"]}},
+            ),
+            DONE,
+        ]
+    )
+    say("Toggle right pain")
+    page.evaluate(
+        "list.firstChild.remove();list.querySelector('button span').textContent='2'"
+    )
+    release.set()
+    assert run()["state"] == "question"
+    page.evaluate("list.querySelector('button span').textContent='3'")
+    assert run("one")["help"] == "Answer shown"
+    assert page.evaluate("clicks") == ["West"] and not keys
+
+
+def test_contextual_consent(trial):
+    page, _, session, keys, run = trial
+    page.evaluate(
+        """()=>{list.innerHTML=['Alpha','Beta'].map(name=>'<article aria-label="'+name+'"><button onclick="clicks.push(1)">Delete</button><span role=status>Ready</span></article>').join('')}"""
+    )
+
+    def wrong(body):
+        target = next(
+            r["id"]
+            for r in initial(body)["rows"]
+            if r["label"] == "Delete" and r["region"] == "Beta"
+        )
+        return "act", {"operation": "click", "args": {"target": target}}
+
+    session.transport = Script([wrong, wrong])
+    assert run("Iris delete Alpha")["state"] == "question"
+    assert page.evaluate(
+        "list.lastChild.firstChild.getAnimations().some(a=>a.effect.getTiming().duration===30000)"
+    )
+    assert page.evaluate("window.find('Beta · Ready')")
+    page.evaluate("list.lastChild.setAttribute('aria-label','Gamma')")
+    run("yes")
+    assert not page.evaluate("clicks") and not keys
+    page.evaluate("list.lastChild.setAttribute('aria-label','Beta')")
+    run("Iris delete Alpha")
+    run("Cancel")
+    assert not page.evaluate("list.lastChild.firstChild.getAnimations().length")
+
+
+@pytest.mark.parametrize(
+    "finish", [DICTATE, ("act", {"operation": "press", "args": {"key": "Tab"}})]
+)
+def test_verified_navigation_does_not_redirect_input(trial, finish):
+    page, _, session, keys, run = trial
+    page.evaluate(
+        """()=>disclose.addEventListener('click',()=>history.pushState({},'', '/opened'))"""
+    )
+    session.transport = Script([action("Open shelf"), finish])
+    run("Next example")
+    assert page.evaluate("(draft.value||draft.innerText)") == "editor-only-content"
+    assert not keys and len(session.transport.calls) == 2
+    if finish == DICTATE:
+        assert session.drafts == ["Next example"]
