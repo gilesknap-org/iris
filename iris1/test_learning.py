@@ -119,7 +119,7 @@ def demonstrate(lab, transport, phrase, label, alternative, spoken, role):  # no
         "**/items",
         lambda r: r.fulfill(
             content_type="text/html",
-            body=f"""
+            body=f"""<meta charset="utf-8">
        <aside aria-label="Resources"><button role="{role}">{label}</button>
        <button role="{role}" id=alt>{alternative}</button></aside>
        <nav><button role="{role}">{alternative}</button></nav>
@@ -437,3 +437,103 @@ def test_variant_replays_closed_panel(lab):  # noqa: F811
     session.store.disable("https://one.test", False)
     assert not say("Iris open files")["toast"]
     assert page.title() == "x" and session.route == "learned" and not keys and not calls
+
+
+def test_number_argument():
+    from store import binding, number_argument
+
+    for phrase in (
+        "150",
+        "one hundred and fifty",
+        "one fifty",
+        "one five zero",
+        "1 5 0",
+    ):
+        assert number_argument(phrase) == "150"
+    assert number_argument("zero one five") == "015"
+    assert number_argument("one hundred five") == "105"
+    for phrase in (
+        "one file",
+        "one hundred and",
+        "plan 12",
+        "one dot five",
+        "one fifty zero",
+    ):
+        assert number_argument(phrase) is None
+    assert (
+        binding(
+            "open item one fifty",
+            [{"role": "tab", "label": "Item #150: North"}],
+            {"prefix": "open item", "values": ["#150: North"]},
+        )
+        == "open item"
+    )
+    for label, part in [
+        ("Item 150", "15"),
+        ("Row 15a", "15"),
+        ("Row #150: 15", "#15"),
+        ("Row 15: 15", "15"),
+    ]:
+        assert not binding(
+            "show row fifteen",
+            [{"role": "tab", "label": label}],
+            {"prefix": "show row", "values": [part]},
+        )
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        '<nav aria-label="Records"><button>Record #150: North</button><button id=dest>Record #153: West</button></nav>',
+        '<aside aria-label="Index"><a href="#old">Record #150: North</a><a href="#new" id=dest>Record #153: West</a></aside>',
+    ],
+)
+def test_numbered_destination(lab, layout):  # noqa: F811
+    from test_dialogue import Script
+
+    page, say, _, keys, _ = lab
+    page.route(
+        "**/numbers",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body=layout
+            + """
+        <main><button>Record #153: Elsewhere</button></main>
+        <script>document.onclick=e=>{e.preventDefault();document.title+=e.target.textContent}</script>""",
+        ),
+    )
+    page.goto("https://one.test/numbers")
+    session = say.restart(
+        Script([("parameter", {"prefix": "open record", "values": ["#150"]})])
+    )
+    say("Iris learn open record one hundred and fifty")
+    page.get_by_text("Record #150: North").click()
+    finish(page, say)
+    assert session.model_calls == 1
+    assert "[number] (title may vary)" in next(
+        f["text"] for f in say.frames if f.get("op") == "interpret"
+    )
+    session = say.restart(lambda *_: pytest.fail("Replay must be local"))
+    page.reload()
+    for value in (
+        "one hundred and fifty three",
+        "one fifty three",
+        "one five three",
+        "153",
+    ):
+        page.evaluate("document.title=''")
+        say("Iris open record " + value)
+        assert page.title() == "Record #153: West"
+    page.evaluate("""document.title='';dest.textContent='Record #1500: New'""")
+    for value in ("15", "one hundred and fifty nine", "one hundred and"):
+        assert "unavailable" in say("Iris open record " + value)["help"]
+    assert not page.title()
+    page.evaluate("dest.previousElementSibling.textContent='Record #150: Updated'")
+    say("Iris open record one hundred and fifty")
+    assert page.title() == "Record #150: Updated"
+    page.evaluate("document.title='';dest.textContent='Record #150: Other'")
+    assert "unavailable" in say("Iris open record 150")["help"]
+    page.evaluate("dest.textContent='Record #153: Delete item'")
+    assert say("Iris open record 153")["state"] == "question"
+    say("Cancel")
+    assert not page.title() and not keys and session.model_calls == 0

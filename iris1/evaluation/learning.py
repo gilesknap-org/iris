@@ -30,6 +30,27 @@ pytestmark = pytest.mark.skipif(
             "open thread white rose",
             "tab",
         ),
+        (
+            "open issue one hundred and fifty",
+            "Issue #150: Garden 1 test",
+            "Issue #153: Blue sky",
+            "open issue one hundred and fifty three",
+            "button",
+        ),
+        (
+            "open request one fifty",
+            "Request #150: Harbour",
+            "Request #153: Cedar",
+            "open request one five three",
+            "treeitem",
+        ),
+        (
+            "show entry one five zero",
+            "Entry 150 — History",
+            "Entry 153 — News",
+            "show entry one fifty three",
+            "tab",
+        ),
         ("open issue 42", "Issue #42", "Issue #58", "open issue 58", "button"),
     ],
 )

@@ -381,6 +381,7 @@ Choose fixed for ordinary destinations, views, menus and panels such as open fil
 Choose parameter when the phrase ends in an item identifier, filename, number or name that varies.
 Copy the exact normalized phrase prefix before that value. Supply one string per recorded step, in order.
 For each step using the value copy its exact matching substring from the label, preserving case and punctuation. Use an empty string for every unchanged step. For searchbox steps always put an empty string. Searches use the value bound to a later selected result.
+For a spoken number that matches a whole numeric identifier in a label, choose parameter. Keep all number words out of the prefix. Copy only the digits from the label, omitting any punctuation and following title. For instance, two hundred and sixty, two sixty and two six zero all match 260.
 Example: open file readme dot m d with labels Browse and README.md gives prefix open file and values ["","README.md"].
 For open thread solar winds with label Solar Winds use prefix open thread and values ["Solar Winds"]."""
         self.schemas = [

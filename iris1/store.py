@@ -15,22 +15,108 @@ def spoken(text):
     return re.sub(r"\b(\w) (?=\w\b)", r"\1", " ".join(w for w in words if w != "dot"))
 
 
+SMALL = {
+    word: n
+    for n, word in enumerate(
+        (
+            "zero",
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+            "thirteen",
+            "fourteen",
+            "fifteen",
+            "sixteen",
+            "seventeen",
+            "eighteen",
+            "nineteen",
+        )
+    )
+}
+TENS = {
+    word: n * 10
+    for n, word in enumerate(
+        ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"),
+        2,
+    )
+}
+
+
+def number_argument(value):
+    """Parse an entire identifier, never a substring of a filename or phrase."""
+    words = value.split()
+    if not words:
+        return None
+    if re.fullmatch(r"[0-9]+|[0-9](?: [0-9])+", value):
+        return value.replace(" ", "")
+    if all(SMALL.get(w, 10) < 10 for w in words):
+        return "".join(str(SMALL[w]) for w in words)
+    hundreds = 0
+    if len(words) > 1 and 1 <= SMALL.get(words[0], 0) <= 9:
+        hundreds = SMALL[words[0]] * 100
+        if words[1] == "hundred":
+            words = words[2:]
+            if not words:
+                return str(hundreds)
+            if words[0] == "and":
+                words = words[1:]
+        else:
+            # "one fifty" and "one fifty three"
+            words = words[1:]
+    if len(words) == 1 and words[0] in SMALL:
+        return str(hundreds + SMALL[words[0]])
+    if words and words[0] in TENS:
+        if len(words) == 1:
+            return str(hundreds + TENS[words[0]])
+        if len(words) == 2 and 1 <= SMALL.get(words[1], 0) <= 9:
+            return str(hundreds + TENS[words[0]] + SMALL[words[1]])
+    return None
+
+
+def number_prefix(label, part, digits):
+    # The proposed fragment may include a leading # or the following title.
+    if not digits or not part.removeprefix("#").startswith(digits):
+        return None
+    before = "#" if part.startswith("#") else r"(?<!\w)"
+    matches = list(re.finditer(before + "(" + digits + r")(?=$|[\s:–—-])", label))
+    if len(matches) == 1 and label.startswith(part, matches[0].start()):
+        return label[: matches[0].start(1)]
+    return None
+
+
 def binding(phrase, steps, proposal):
     prefix = proposal.get("prefix", "")
     values = proposal.get("values", [])
     if not prefix or not phrase.startswith(prefix + " ") or len(values) != len(steps):
         return None
-    value = spoken(phrase[len(prefix) + 1 :])
+    argument = phrase[len(prefix) + 1 :]
+    value = spoken(argument)
+    digits = number_argument(argument)
     if not value or not any(values):
         return None
     for step, part in zip(steps, values):
-        if not isinstance(part, str) or (
-            part
-            and (
-                step["role"] == "searchbox"
-                or step["label"].count(part) != 1
-                or spoken(part) != value
-            )
+        if not isinstance(part, str):
+            return None
+        if not part:
+            continue
+        label = step["label"]
+        if step["role"] == "searchbox" or part not in label:
+            return None
+        if number_prefix(label, part, digits) is not None:
+            continue
+        if (
+            re.fullmatch(r"#?[0-9]+", part)
+            or label.count(part) != 1
+            or spoken(part) != value
         ):
             return None
     return prefix
@@ -38,9 +124,6 @@ def binding(phrase, steps, proposal):
 
 # Only the fixed words of an addressed navigation command may vary.
 NUMBER_WORD = re.compile(
-    r"zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
-    r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|"
-    r"sixty|seventy|eighty|ninety|"
     r"(?:hundred|thousand|million|billion|trillion)(?:th)?|[a-z]+(?:teenth|tieth)|"
     r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth"
 )
@@ -61,6 +144,8 @@ def same_navigation(saved, heard):
         if (
             len(stem) < 3
             or not stem.isalpha()
+            or stem in SMALL
+            or stem in TENS
             or NUMBER_WORD.fullmatch(stem)
             or other != stem + "s"
         ):
@@ -70,10 +155,16 @@ def same_navigation(saved, heard):
 
 def substitute(raw, value):
     steps = json.loads(raw)
+    if any("numberPrefix" in step for step in steps):
+        value = number_argument(value)
+        if value is None:
+            return []
     for step in steps:
         if step.get("query"):
             step["query"] = value
-        if part := step.get("variable"):
+        if "numberPrefix" in step:
+            step["argument"] = value
+        elif part := step.get("variable"):
             step["argument"] = spoken(step["label"].replace(part, value))
     return steps
 
@@ -128,10 +219,16 @@ class Store:
 
     def steps(self, scope, phrase):
         row = self.db.execute(
-            "SELECT steps FROM routes WHERE scope=? AND phrase=?", (scope, phrase)
+            """SELECT steps, prefix FROM routes LEFT JOIN patterns USING(scope,phrase)
+               WHERE scope=? AND phrase=?""",
+            (scope, phrase),
         ).fetchone()
         if row:
-            return json.loads(row[0])
+            raw, prefix = row
+            steps = json.loads(raw)
+            if prefix and any("numberPrefix" in step for step in steps):
+                return substitute(raw, phrase[len(prefix) + 1 :])
+            return steps
         for prefix, raw in self.db.execute(
             """SELECT prefix, steps FROM patterns JOIN routes USING(scope,phrase)
                WHERE scope=? ORDER BY length(prefix) DESC""",

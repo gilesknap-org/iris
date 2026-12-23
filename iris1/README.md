@@ -36,7 +36,11 @@ for searches, ordinary buttons and reviewed actions. A dedicated search input ca
 demonstrated by typing, then selecting the result. On replay only an empty
 search field can receive the spoken query, with approval. Fixed commands
 omit search typing. Iris never captures the query from the editor.
-Labels, roles and surrounding named regions must stay stable. Duplicate,
+For a numbered destination, look for “[number] (title may vary)” at review.
+Say “one hundred and fifty”, “one fifty” or “one five zero” for 150.
+Iris requires one matching label prefix and whole number in the same role
+and region. The following title can change. Re-teach an old fixed command
+to enable this. Other labels, roles and named regions must stay stable. Duplicate,
 unlabelled or long controls, virtual lists and full page loads can interrupt
 a route. A press-only menu must accept a synthetic mouse or pointer event.
 Stop cancels without undoing clicks. Disconnect and close the trial window

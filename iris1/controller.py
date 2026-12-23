@@ -23,7 +23,7 @@ from routing import (
     scroll_command,
     scroll_target,
 )
-from store import Store, binding
+from store import Store, binding, number_argument, number_prefix
 from virtual_keyboard import Keyboard, risky_key
 
 ROOT = Path(__file__).resolve().parent
@@ -634,20 +634,23 @@ class Session:
         if not any(s["role"] != "searchbox" for s in steps):
             self.end_lesson()
             return "Demonstrate a result to select."
-        if prefix:
-            for i, step in enumerate(steps):
-                if step["role"] == "searchbox" and any(proposal["values"][i + 1 :]):
-                    step["query"] = phrase[len(prefix) + 1 :]
         interpretation = "Fixed command: " + phrase
         if prefix:
-            labels = [
-                "Search [value]"
-                if s.get("query")
-                else s["label"].replace(part, "[value]")
-                if part
-                else s["label"]
-                for s, part in zip(steps, proposal["values"])
-            ]
+            argument = phrase[len(prefix) + 1 :]
+            digits = number_argument(argument)
+            labels = []
+            for i, (step, part) in enumerate(zip(steps, proposal["values"])):
+                label = step["label"]
+                if step["role"] == "searchbox" and any(proposal["values"][i + 1 :]):
+                    step["query"] = argument
+                    label = "Search [value]"
+                elif part:
+                    start = number_prefix(label, part, digits)
+                    if start is not None:
+                        label = start + "[number] (title may vary)"
+                    else:
+                        label = label.replace(part, "[value]")
+                labels.append(label)
             interpretation = prefix + " [value] → " + " → ".join(labels)
         elif name != "fixed":
             interpretation = "Local fallback · " + interpretation
@@ -672,6 +675,10 @@ class Session:
             for step, part in zip(steps, proposal["values"]):
                 if part:
                     step["variable"] = part
+                    if (
+                        start := number_prefix(step["label"], part, digits)
+                    ) is not None:
+                        step["numberPrefix"] = start
         steps = [
             s for s in steps if s["role"] != "searchbox" or (prefix and s.get("query"))
         ]
@@ -726,6 +733,8 @@ class Session:
                 variant = steps is None and bool(wake) and op == "boundary"
                 if variant:
                     steps = self.store.navigation_variant(scope, phrase)
+                if steps == []:
+                    return "Learned control unavailable. Try again."
                 if steps:
                     if view.get("private") or not haiku.safe(steps):
                         return "Learning unavailable here."

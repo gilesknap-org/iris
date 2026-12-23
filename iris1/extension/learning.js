@@ -91,7 +91,15 @@ function findStep(step) {
         JSON.stringify(candidate.context) !== JSON.stringify(step.context))
     )
       continue;
-    if (
+    if ("argument" in step && "numberPrefix" in step) {
+      const key = step.numberPrefix + step.argument;
+      if (
+        !candidate.label.startsWith(key) ||
+        !/^(?:$|[\s:–—-])/.test(candidate.label.slice(key.length))
+      )
+        continue;
+      if (found) return null; // Ambiguous identifier. Do not replay earlier steps.
+    } else if (
       "argument" in step
         ? spoken(candidate.label) !== step.argument
         : candidate.label !== step.label
@@ -202,6 +210,7 @@ async function replay({ steps, start, confirmed, variant }) {
     const binding = steps.findIndex((step, i) => i >= start && step.variable);
     for (let i = binding < 0 ? steps.length - 1 : binding; i >= start; --i) {
       const el = findStep(steps[i]);
+      if (el === null) return {};
       if (!el) {
         if (
           steps[i].role === "menuitem" &&
