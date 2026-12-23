@@ -291,3 +291,146 @@ def test_split_wake_and_nested_submission(lab):  # noqa: F811
     say("No")
     assert page.title() == "sent" and page.input_value("textarea") == "draft"
     assert not keys and not any(f.get("op") == "insert" for f in say.frames)
+
+
+def test_navigation_endings():
+    from store import Store
+
+    db = Store(":memory:")
+    files = [{"role": "tab", "label": "Files"}]
+    other = [{"role": "tab", "label": "Other"}]
+    db.learn("site", "open file", files)
+    assert db.navigation_variant("site", "open files") == files
+    assert db.navigation_variant("site", "opened files") == files
+    assert db.navigation_variant("other", "open files") is None
+    for phrase in (
+        "open filing",
+        "open file plan",
+        "open pile",
+        "open the file",
+        "show file",
+    ):
+        assert db.navigation_variant("site", phrase) is None
+    db.learn("site", "open files", other)
+    assert db.steps("site", "open files") == other
+    assert db.steps("site", "open file") == files
+    assert db.navigation_variant("site", "opened files") is None
+    for learned, heard in [
+        ("showed changes", "show changes"),
+        ("open the files", "opened the file"),
+        ("opened the file list", "open the file list"),
+        ("show changes", "showed changes"),
+    ]:
+        db.learn(learned, learned, files)
+        assert db.navigation_variant(learned, heard) == files
+    for learned, heard in [
+        ("approve form", "approve forms"),
+        ("open issue 12", "open issue 12s"),
+        ("open issue one", "open issue ones"),
+        ("open issue 12", "opened issue 13"),
+        ("open linkedins", "open linked items"),
+        ("show code", "shoko"),
+    ]:
+        db.learn("blocked", learned, files)
+        assert db.navigation_variant("blocked", heard) is None
+
+
+def test_variant_prefix_and_literal():
+    from store import Store
+
+    db = Store(":memory:")
+    item = [{"role": "treeitem", "label": "Plan", "variable": "Plan"}]
+    db.learn("site", "open file plan", item, "open file")
+    assert db.navigation_variant("site", "open files") is None
+    assert db.navigation_variant("site", "opened files plans")[0]["argument"] == "plans"
+    assert db.navigation_variant("site", "opened file 42")[0]["argument"] == "42"
+    assert db.steps("site", "open file plans")[0]["argument"] == "plans"
+    db.learn("site", "open files", [{"role": "tab", "label": "Files"}])
+    assert db.navigation_variant("site", "opened files")[0]["label"] == "Files"
+    db.learn("site", "open files plan", [{"role": "tab", "label": "Alternate"}])
+    assert db.navigation_variant("site", "opened files plan") is None
+    db.learn(
+        "site",
+        "show result plan",
+        [{"role": "searchbox", "query": "plan"}, *item],
+        "show result",
+    )
+    assert db.navigation_variant("site", "showed result abc") is None
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "<nav><button role=tab>Files</button></nav>",
+        "<aside><div tabindex=0 role=treeitem>Files</div></aside>",
+    ],
+)
+def test_addressed_variant(lab, layout):  # noqa: F811
+    page, say, session, keys, calls = lab
+    session.store.disable("https://one.test", True)
+    page.evaluate(
+        """layout=>{
+        document.body.innerHTML=layout+'<textarea></textarea>';
+        document.onclick=e=>{if(e.target.textContent==="Files")document.title+="x"};
+    }""",
+        layout,
+    )
+    say("Iris learn open file")
+    page.get_by_text("Files", exact=True).click()
+    say("Done")
+    say("Save")
+    session.store.disable("https://one.test", False)
+    page.focus("textarea")
+    say("Iris open files")
+    assert (
+        page.title() == "xx" and session.route == "learned" and not calls and not keys
+    )
+    say("open files")
+    say("Iris dictate open files")
+    assert page.title() == "xx" and page.input_value("textarea") == "open files"
+    say("Iris open file")
+    assert page.title() == "xxx"
+
+
+def test_variant_cannot_submit(lab):  # noqa: F811
+    page, say, session, keys, _ = lab
+    session.store.disable("https://one.test", True)
+    say("Iris learn open order")
+    page.get_by_text("Approve", exact=True).click()
+    say("Done")
+    say("Save")
+    page.reload()
+    assert "unavailable" in say("Iris opened order")["help"]
+    assert not page.locator("[data-done]").count()
+    assert say("Iris open order")["state"] == "question"
+    say("Cancel")
+    assert not page.locator("[data-done]").count() and not keys
+
+
+def test_variant_replays_closed_panel(lab):  # noqa: F811
+    page, say, session, keys, calls = lab
+    session.store.disable("https://one.test", True)
+    page.route(
+        "**/panels",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body="""
+      <button aria-pressed=false onclick="this.ariaPressed='true';pane.hidden=false">Toggle panel</button>
+      <aside hidden id=pane><button aria-haspopup=menu onmousedown="menu.hidden=false">Add view</button>
+      <div role=menu id=menu hidden><button role=menuitem onclick="document.title+='x'">Files</button></div></aside>
+    """,
+        ),
+    )
+    page.goto("https://one.test/panels")
+    say("Iris learn open file")
+    for label in ["Toggle panel", "Add view", "Files"]:
+        page.get_by_text(label, exact=True).click()
+    say("Done")
+    say("Save")
+    assert (
+        session.store.steps("https://one.test", "open file")[1]["phase"] == "mousedown"
+    )
+    page.reload()
+    session.store.disable("https://one.test", False)
+    assert not say("Iris open files")["toast"]
+    assert page.title() == "x" and session.route == "learned" and not keys and not calls

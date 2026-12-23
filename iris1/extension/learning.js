@@ -193,7 +193,7 @@ for (const phase of ["pointerdown", "mousedown", "click"]) {
   );
 }
 
-async function replay({ steps, start, confirmed }) {
+async function replay({ steps, start, confirmed, variant }) {
   const view = active;
   const deadline = performance.now() + (start ? 850 : 0);
   do {
@@ -217,6 +217,19 @@ async function replay({ steps, start, confirmed }) {
         continue;
       }
       const subject = activationTarget(el);
+      // A recognition variant is limited to navigation. An exact phrase
+      // is still required for typing, reviewed actions and ordinary buttons.
+      if (
+        variant &&
+        (needsReview(el) ||
+          subject.matches("input,select,textarea,[contenteditable]") ||
+          !(
+            ordinaryClick(subject) ||
+            panelToggle(subject, modelName(subject)) ||
+            el.matches("[role=menuitem],[role=treeitem]")
+          ))
+      )
+        return {};
       if (confirmed && view.subject !== subject) return {};
       if (steps[i].role === "searchbox") {
         const query = steps[i].query;

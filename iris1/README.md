@@ -28,7 +28,11 @@ yourself. Use “Dictate …” to insert a phrase literally.
 For a variable, teach “Iris learn open file README dot M D” and select
 README.md. Look for “open file [value]” before saving. Try “Iris open file
 PLAN dot M D”. One trailing value may occur in several control names.
-An exact phrase wins over a template. A dedicated search input can be
+An exact phrase wins over a template. After both miss, an addressed
+“Iris open …” or “Iris show …” may match one unique learned navigation
+route with open/opened, show/showed or an added or missing final s on a
+word. Numbers and template arguments stay unchanged. Say the exact phrase
+for searches, ordinary buttons and reviewed actions. A dedicated search input can be
 demonstrated by typing, then selecting the result. On replay only an empty
 search field can receive the spoken query, with approval. Fixed commands
 omit search typing. Iris never captures the query from the editor.

@@ -591,11 +591,16 @@ class Session:
         self.timer.daemon = True
         self.timer.start()
 
-    def replay(self, steps):
+    def replay(self, steps, variant=False):
         self.route = "learned"
         start = 0
         while start < len(steps):
-            action = {"op": "replay", "steps": steps, "start": start}
+            action = {
+                "op": "replay",
+                "steps": steps,
+                "start": start,
+                "variant": variant,
+            }
             result = yield action
             if result.get("confirm"):
                 answer = yield {
@@ -716,12 +721,15 @@ class Session:
             words = normalize(initial.transcript)
             wake = accepted_wake(words)
             phrase = wake[2] if wake else words
-            if not phrase.startswith("dictate ") and (
-                steps := self.store.steps(scope, phrase)
-            ):
-                if view.get("private") or not haiku.safe(steps):
-                    return "Learning unavailable here."
-                return (yield from self.replay(steps))
+            if not phrase.startswith("dictate "):
+                steps = self.store.steps(scope, phrase)
+                variant = steps is None and bool(wake) and op == "boundary"
+                if variant:
+                    steps = self.store.navigation_variant(scope, phrase)
+                if steps:
+                    if view.get("private") or not haiku.safe(steps):
+                        return "Learning unavailable here."
+                    return (yield from self.replay(steps, variant))
         if op == "scroll":
             name, direction = scroll_command(arg)
             target = scroll_target(name, view.get("regions", []))
