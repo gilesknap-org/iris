@@ -249,11 +249,13 @@ class Session:
                 op = "boundary"
             else:
                 arg = row["id"]
-                if op == "main":
-                    op = "focus"
         if op == "boundary":
             if self.boundary(intent.transcript) != "dictate":
-                if intent.state in ("main", "destination", "focus"):
+                if intent.state == "main":
+                    # Keep subsequent dictation out of an unresolved editor.
+                    yield {"op": "main"}
+                    return "No unique main editor. Choose an editor before dictating."
+                if intent.state in ("destination", "focus"):
                     return "No unique focus destination. Try a more specific name."
                 return "Unresolved command. Try a more specific name."
             op, arg = "insert", intent.transcript

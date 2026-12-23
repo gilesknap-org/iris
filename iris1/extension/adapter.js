@@ -70,7 +70,30 @@ document.addEventListener(
   },
   true,
 );
-document.addEventListener("focusin", changedFocus, true);
+// Caret history alone cannot distinguish a composer from a file editor.
+let establishedMain, unresolvedEditor;
+const usedPrimary = new WeakSet();
+document.addEventListener(
+  "focusin",
+  ({ target }) => {
+    changedFocus();
+    unresolvedEditor = null;
+    if (!target.matches?.(editors)) return;
+    const primary = primaryEditors();
+    if (!primary.includes(target)) return;
+    usedPrimary.add(target);
+    if (primary.length === 1) establishedMain = target;
+  },
+  true,
+);
+document.addEventListener(
+  "click",
+  (event) => {
+    if (event.isTrusted && unresolvedEditor?.contains(event.target))
+      unresolvedEditor = null;
+  },
+  true,
+);
 window.addEventListener("popstate", changedFocus);
 window.addEventListener("hashchange", changedFocus);
 window.addEventListener("blur", changedFocus);
@@ -101,6 +124,7 @@ function focusEditor(el) {
     selection.addRange(saved);
   } else if (Array.isArray(saved) && saved[0] != null)
     el.setSelectionRange(...saved);
+  unresolvedEditor = null;
   highlight(el);
   return { note: "Focused" };
 }
@@ -121,6 +145,36 @@ function disclosure(pane) {
   );
   if (buttons.length === 1) return buttons[0];
 }
+function editableFields(area) {
+  return [...area.querySelectorAll(editors)].filter(
+    (el) => visible(el) && !el.matches(":disabled,[readonly]"),
+  );
+}
+
+function primaryEditors(fields = editableFields(document)) {
+  const outside = fields.filter((el) => {
+    if (
+      el.closest(
+        "header,[role=banner],search,[role=search],[role=searchbox],input[type=search],aside,[role=complementary],details,dialog,[role=dialog]",
+      )
+    )
+      return false;
+    const pane = el.closest(panes);
+    return !pane || !disclosure(pane);
+  });
+  const landmark = outside.filter((el) => el.closest("main,[role=main]"));
+  return landmark.length ? landmark : outside;
+}
+
+function mainEditor(fields) {
+  const primary = primaryEditors(fields);
+  if (primary.length === 1) return primary[0];
+  const used = primary.filter((el) => usedPrimary.has(el));
+  return used.length === 1 && used[0] === establishedMain
+    ? establishedMain
+    : null;
+}
+
 function observe() {
   const ids = new Map();
   const rows = [],
@@ -138,26 +192,11 @@ function observe() {
     ":modal, [role=dialog][aria-modal=true]:not([hidden])",
   );
   const area = visible(modal) ? modal : document;
-  const fields = [...area.querySelectorAll(editors)].filter(
-    (el) => visible(el) && !el.matches(":disabled,[readonly]"),
-  );
+  const fields = editableFields(area);
   const paneButtons = new Set();
 
-  const outside = fields.filter((el) => {
-    const pane = el.closest(panes);
-    return (
-      !el.closest("aside,[role=complementary],details") &&
-      !(pane && disclosure(pane))
-    );
-  });
-  const landmark = outside.filter((el) => el.closest("main,[role=main]"));
-  const primary = landmark.length ? landmark : outside;
-  const used = primary.filter(
-    (el) => historyOfFocus.has(el) || el === document.activeElement,
-  );
-  const candidates = used.length ? used : primary;
-  const main = candidates.length === 1 ? candidates[0] : null;
-  if (main && area === document) add(main, "main", ["main"]);
+  const main = area === document ? mainEditor(fields) : null;
+  if (main) add(main, "main", ["main"]);
   for (const pane of area.querySelectorAll(panes)) {
     const button = disclosure(pane);
     const name = nameOf(pane) || (button && nameOf(button));
@@ -242,7 +281,7 @@ async function paneAction(pane, op) {
     document.hasFocus() &&
     location.href === view.url &&
     [focused, document.body].includes(document.activeElement) &&
-    visible(view.main) &&
+    mainEditor() === view.main &&
     !document.querySelector(":modal,[role=dialog][aria-modal=true]")
   )
     return focusEditor(view.main);
@@ -454,6 +493,16 @@ function handle(msg) {
   )
     return {};
   if (msg.op === "check") return { ok: true };
+  if (msg.op === "main") {
+    if (active.main && active.main === mainEditor())
+      return focusEditor(active.main);
+    if (el.matches(editors)) unresolvedEditor = el;
+    return {
+      note: "No unique main editor. Choose an editor before dictating.",
+    };
+  }
+  if (el === unresolvedEditor && (msg.op === "insert" || msg.key === "Enter"))
+    return { note: "Choose an editor first." };
   if (msg.op === "insert") return insert(el, msg.text);
   if (msg.op === "key") return keyCheck(el, msg);
   const ref = active.refs[msg.target];

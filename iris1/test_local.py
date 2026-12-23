@@ -661,3 +661,59 @@ def test_absent_and_unmounted_dismissals(lab, auto, name):
     assert "Hide side chat" in page.input_value("#editor")
     assert session.auto_pending == auto
     say("Stop")
+
+
+@pytest.mark.parametrize("layout", ["one", "two"])
+def test_file_only_history_is_not_main(lab, layout):
+    page, say, session, keys, _calls = lab
+    page.goto("https://one.test/" + layout)
+    session.store.auto_send = True
+    page.evaluate("""editor.insertAdjacentHTML('afterend','<textarea id=work>file draft</textarea>');
+        work.focus();work.setSelectionRange(2,2)""")
+    assert "unique" in say("Go to main chat")["help"]
+    say("new words")
+    assert session.drafts == ["new words"] and not session.waiting
+    say("Send it")
+    page.focus("#file")
+    assert "unique" in say("Focus main editor")["help"]
+    assert page.evaluate("document.activeElement===file")
+    page.focus("#side")
+    say("Hide side chat")
+    assert page.evaluate("extra.hidden && document.activeElement!==work")
+    say("more words")
+    assert page.input_value("#work") == "file draft"
+    assert not keys and not session.waiting
+    page.focus("#editor")
+    session.store.auto_send = False
+    say("Recover draft")
+    assert "more words" in page.input_value("#editor")
+
+
+@pytest.mark.parametrize("layout", ["one", "two"])
+def test_established_composer_before_new_file(lab, layout):
+    page, say, _session, keys, calls = lab
+    page.goto("https://one.test/" + layout)
+    page.evaluate("""editor.focus();editor.setSelectionRange(4,4);file.focus();
+        editor.insertAdjacentHTML('afterend','<textarea id=work>file draft</textarea>')""")
+    say("Focus main editor")
+    assert page.evaluate("document.activeElement===editor && editor.selectionStart===4")
+    page.focus("#side")
+    say("Hide side chat")
+    assert page.evaluate(
+        "extra.hidden && document.activeElement===editor && editor.selectionStart===4"
+    )
+    assert not keys and not calls
+
+
+def test_header_search_history_is_not_main(lab):
+    page, say, _session, keys, calls = lab
+    page.goto("https://one.test/two")
+    page.evaluate("""document.body.insertAdjacentHTML('afterbegin','<header><input id=query></header><input type=search id=lookup>');
+        query.focus();file.focus()""")
+    say("Focus main editor")
+    assert page.evaluate("document.activeElement===editor")
+    page.focus("#lookup")
+    page.focus("#side")
+    say("Hide side chat")
+    assert page.evaluate("document.activeElement===editor")
+    assert not keys and not calls
