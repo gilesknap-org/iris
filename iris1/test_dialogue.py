@@ -552,6 +552,14 @@ def test_practice_page(lab):  # noqa: F811
         page.wait_for_timeout(10)
         say()
     assert page.is_visible("#seeds") and len(session.transport.calls) == 3 and not keys
+    first, second, third = session.transport.calls
+
+    def disclosures(view):
+        return {r["label"]: r["expanded"] for r in view["rows"] if "expanded" in r}
+
+    assert disclosures(initial(first)) == {"Resources": False}
+    assert disclosures(receipt(second)) == {"Resources": True, "Seed catalogue": False}
+    assert disclosures(receipt(third)) == {"Resources": True, "Seed catalogue": True}
 
 
 def test_changed_selection(trial):

@@ -234,6 +234,7 @@ function describe(el) {
     status: visible(status) && inView(status) ? modelName(status) : "",
     state,
     focused: document.activeElement === el,
+    ...(el.matches("summary,[aria-expanded]") ? { expanded: state } : {}),
     bounds: [x, y, width, height].map(Math.round),
     operations,
     ...(scrollable

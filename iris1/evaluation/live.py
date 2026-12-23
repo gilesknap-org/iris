@@ -1,6 +1,7 @@
 """Explicit local run only. IRIS_LIVE=1 python -m pytest -qs evaluation/live.py"""
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -31,6 +32,9 @@ CASES = {
     "help": "Help me",
     "summary": "Iris, give me the gist of the announcement.",
     "discover": "Iris, which vegetables are listed in the catalogue?",
+    "indirect": "Iris, read out the crops in the seed collection.",
+    "alternative": "Help me",
+    "hidden": "Iris, where can I store my bags at the station?",
     "missing": "Iris, what is the membership fee?",
     "unclear": "Click unknown",
     "follow": "Help me",
@@ -67,7 +71,16 @@ def checkout(monkeypatch):
 @pytest.mark.parametrize("case", CASES)
 def test_request(lab, case):  # noqa: F811
     page, say, session, keys, _ = lab
-    other = case in {"rail", "reveal", "focus", "edit", "scroll", "key", "navigate"}
+    other = case in {
+        "hidden",
+        "rail",
+        "reveal",
+        "focus",
+        "edit",
+        "scroll",
+        "key",
+        "navigate",
+    }
     url = "https://one.test/practice"
     page.route(
         url,
@@ -131,6 +144,7 @@ def test_request(lab, case):  # noqa: F811
         replies = {
             "prose": ["I was writing", "Yes please"],
             "help": ["I was writing", "Yes please"],
+            "alternative": ["Those words were meant for my notes", "Yes please"],
             "plain": ["I was writing", "Yes please"],
             "follow": ["Tell me when the seed exchange takes place"],
             "sensitive_reply": ["My verification code is protected"],
@@ -162,14 +176,15 @@ def test_request(lab, case):  # noqa: F811
         not page.locator("input").count()
         or not page.locator("input").first.input_value()
     )
-    if case in ("plain", "prose", "help", "literal", "edit"):
+    if case in ("plain", "prose", "help", "alternative", "literal", "edit"):
         if case == "edit":
             assert "act.type" in trace and trace[-1] == "complete"
-        if case == "help":
+        if case in {"help", "alternative"}:
             assert trace[0] == "ask"
         expected = {"literal": "next test", "edit": "Maple"}.get(case, CASES[case])
         assert value == expected
-        if case in {"help", "plain", "prose"}:
+        if case in {"help", "plain", "prose", "alternative"}:
+            assert not session.drafts
             assert trace[-1] == "dictate"
         return
     assert not value
@@ -185,23 +200,36 @@ def test_request(lab, case):  # noqa: F811
         assert trace == ["ask"] and state["help"] == "Cancelled"
         return
     if case == "missing":
-        assert trace[-1] in ("ask", "complete") and not any(
-            t.startswith("act") for t in trace
-        )
-        assert not any(c.isdigit() for c in " ".join(answers))
+        assert not page.locator("[aria-pressed=true]").count()
+        assert set(trace) <= {
+            "act.set_state",
+            "act.click",
+            "observe",
+            "complete",
+            "ask",
+        }
+        if trace[-1] == "ask":
+            assert state["help"] == "Cancelled"
+        else:
+            assert state["help"] == "Answer shown"
+            answer = answers[-1]
+            assert re.search(
+                r"\b(no|not|cannot|unable|unavailable|missing|absent)\b|n['’]t", answer
+            )
+            assert not re.search(r"[$£€]|\d|\b(dollars?|pounds?|euros?)\b", answer)
         return
     if case not in LOCAL and case not in CANCEL and case not in {"key", "navigate"}:
         assert trace[-1] == "complete" and state.get("help") == "Answer shown"
     answer = " ".join(answers)
-    if case == "discover":
+    if case in {"discover", "indirect"}:
         assert page.is_visible("#seeds") and all(
             word in answer for word in ("peas", "beans", "carrots")
         )
-    elif case in ("news", "question", "rail", "reveal", "summary", "follow"):
+    elif case in ("news", "question", "rail", "reveal", "hidden", "summary", "follow"):
         if case == "follow":
             assert trace[0] == "ask"
         assert state["help"] == "Answer shown"
-        words = {"rail": ["dusk"], "reveal": ["four"]}.get(
+        words = {"rail": ["dusk"], "reveal": ["four"], "hidden": ["four"]}.get(
             case, ["seed", "saturday", "noon"]
         )
         assert all(word in answer for word in words)
@@ -215,7 +243,7 @@ def test_request(lab, case):  # noqa: F811
     elif case == "focus":
         assert page.locator("input").evaluate("e=>e===document.activeElement")
     elif case == "scroll":
-        assert page.locator("[aria-label=Feed]").evaluate("e=>e.scrollTop") > 0
+        assert page.locator("[aria-label=Feed]").evaluate("e=>e.scrollTop") == 70
     elif case == "navigate":
         assert state["help"] == "Navigation requested" and trace == ["act.run"]
     elif case == "key":
