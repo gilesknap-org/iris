@@ -134,6 +134,113 @@ def test_link_ties_stay_in_the_requested_group():
     assert tied_items("Open the winter map North", rows, "a") == ["a"]
 
 
+def reopen_view(fixture, transport, start, speech):
+    page, say, _, keys, _ = fixture
+    gallery = start == "gallery"
+    view, chooser, item, other = (
+        ("Albums", "Add view", "Seascape", "Reviews")
+        if gallery
+        else ("Files", "Add panel surface", "notes.md", "Linked Items")
+    )
+    state = "selected" if gallery else "pressed"
+    role = "role=tab" if gallery else ""
+    combined = start == "combined"
+    if combined:
+        start = "chat"
+    active = {"chat": "Side chat", "active": item}.get(start, other)
+    tabs = "".join(
+        f'<button {role} aria-{state}="{str(title == active).lower()}">{title}</button>'
+        f'<button aria-label="Close {title}">×</button>'
+        for title in (
+            [item, other, "Sunrise"]
+            if gallery
+            else [item, other, "Side chat", "index.py"]
+        )
+    )
+    content = f"<a href='#wrong'>Review {view} selection</a><p>Discussion #21</p>"
+    if start == "chat":
+        content = "<textarea>Draft</textarea>"
+    elif start == "active":
+        content = '<div role=tree aria-label="File explorer"><button role=treeitem>notes.md</button></div>'
+    add = f"""<button id=add aria-haspopup=menu aria-expanded=false
+        onclick="choices.hidden=false;this.ariaExpanded=true">{chooser}</button>"""
+    layout = (
+        f"<header>{add}</header><nav role=tablist>{tabs}</nav><article id=prior>{content}</article>"
+        if gallery
+        else f'<div role=region aria-label="Workspace"><div>{tabs}{add}</div><section id=prior>{content}</section></div>'
+    )
+    target = (
+        '<button role=treeitem id=file aria-selected=false onclick="this.ariaSelected=true">orchid.py</button>'
+        if combined
+        else ""
+    )
+    body = f"""<meta charset=utf-8>{layout}
+      <div id=choices role=menu hidden>
+        <button role=menuitem id=pick onclick="choose()">{view}</button>
+        <button role=menuitem>Search</button>
+      </div>
+      <section hidden id=result><button {role} aria-{state}=true>{view}</button>
+        <div role=tree><button role=treeitem>{item}</button>{target}</div></section>
+    <button>Send</button>
+    <script>
+    window.clicks=[];
+    document.addEventListener('click',e=>clicks.push(e.target.id || e.target.textContent),true);
+    function choose(){{
+      document.querySelector('[aria-{state}=true]').setAttribute('aria-{state}',false);
+      prior.hidden=choices.hidden=true;add.ariaExpanded=false;result.hidden=false;
+    }}</script>"""
+    page.route(
+        "https://one.test/views",
+        lambda r: r.fulfill(content_type="text/html", body=body),
+    )
+    page.goto("https://one.test/views")
+    session = say.restart(transport)
+    session.store.auto_send = True
+    say("Iris, " + speech)
+    while session.waiting in ("network", "browser"):
+        page.wait_for_timeout(25)
+        say()
+    print(start, session.trace, page.evaluate("clicks"), flush=True)
+    assert session.error is None and session.waiting is None
+    assert not keys and not any(f.get("op") in ("key", "insert") for f in say.frames)
+    if start == "active":
+        assert page.evaluate("clicks") == [] and not session.actions
+        return
+    assert page.evaluate("clicks") == ["add", "pick"] + (["file"] if combined else [])
+    if combined:
+        assert page.get_attribute("#file", "aria-selected") == "true"
+    assert session.trace[-1].startswith("routine")
+    assert page.is_visible("#result [role=tree]")
+    assert page.locator(f"[aria-{state}=true]").all_text_contents() == [view]
+
+
+@pytest.mark.parametrize("gallery", [False, True])
+def test_reopen_view(lab, gallery):  # noqa: F811
+    from test_dialogue import DONE, Script, action, receipt
+
+    steps = (
+        [action("Add view"), action("Albums")]
+        if gallery
+        else [
+            action("Linked Items"),
+            ("observe", {}),
+            action("Add panel surface"),
+            action("Files"),
+        ]
+    )
+    script = Script([*steps, DONE])
+    script.disposition = "routine"
+    reopen_view(
+        lab,
+        script,
+        "gallery" if gallery else "linked",
+        "open albums" if gallery else "open files",
+    )
+    if not gallery:
+        assert "menu for adding views" in receipt(script.calls[1])["status"]
+    assert receipt(script.calls[-1])["status"] == "changed"
+
+
 @pytest.mark.parametrize(
     "spoken,label,local",
     [

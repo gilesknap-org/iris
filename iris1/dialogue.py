@@ -179,7 +179,7 @@ def selection_problem(speech, rows, target, action):
     verb, name = command.groups()
     row = rows[target]
     if verb == "open" and row.get("pressed") and not action["args"].get("state"):
-        return "This control is already pressed. Leave it open and inspect its contents."
+        return "This control is already pressed. Check which view it identifies. If the requested view is absent, inspect the menu for adding views."
     label = " ".join(row.get(k, "") for k in ("label", "text", "tooltip")).casefold()
     # Keep punctuation for filenames. A shared extension isn't a match.
     files = r"(?<![\w.-])[\w-]+(?:\.[\w-]+)+(?![\w.-])"

@@ -213,3 +213,21 @@ def test_shadow_selection(lab, filename):  # noqa: F811
     assert page.title() == "clicked"
     assert not keys and page.input_value("textarea") == "Unsent draft"
     assert not any(f.get("op") in ("key", "insert") for f in say.frames)
+
+
+@pytest.mark.parametrize(
+    "start,speech",
+    [
+        ("active", "open files"),
+        ("chat", "open files"),
+        ("combined", "open the file explorer and select orchid dot py"),
+        ("linked", "open files"),
+        ("linked", "open the files panel"),
+        ("linked", "could you please open files"),
+        ("gallery", "open albums"),
+    ],
+)
+def test_reopen(lab, start, speech):  # noqa: F811
+    from test_selection import reopen_view
+
+    reopen_view(lab, haiku.post, start, speech)
