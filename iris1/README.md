@@ -57,7 +57,11 @@ a second M2 listener. Switching between builds is manual.
    click or focus the intended editor before dictating or sending. Use
    “Recover draft” for speech held back during that ambiguity. A page that
    recreates its editors must preserve its own drafts.
-4. Dictate ordinary prose at the caret. Say “Dictate next tab” for literal
+4. Returning to a rich-text editor restores only the caret at the active
+   end of the previous selection. If the draft changed or the position is
+   gone, Iris places the caret at the end. While you stay in the editor,
+   dictation replaces the live selection.
+   Dictate ordinary prose at the caret. Say “Dictate next tab” for literal
    text beginning with commands. “Dictate stop” inserts “stop”. On failed
    or uncertain insertion, check the editor first, then focus a safe editor
    and say “Recover draft”. This also recovers speech interrupted during capture, newest first. Recovery never starts auto-send.

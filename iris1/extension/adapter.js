@@ -5,7 +5,7 @@ const panes =
   "main,aside,section,details,[role=main],[role=region],[role=complementary],[role=tabpanel]";
 const controls =
   "button,a[href],input,select,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio]";
-const savedRanges = new WeakMap();
+const savedCarets = new WeakMap();
 const marks = new Map();
 let active,
   lastChange = performance.timeOrigin,
@@ -48,12 +48,13 @@ function remember(el) {
   // Inputs and textareas retain their own current selection across focus changes.
   if (!el.isContentEditable) return;
   const selection = document.getSelection();
-  if (selection?.rangeCount && el.contains(selection.anchorNode))
-    savedRanges.set(el, {
-      range: selection.getRangeAt(0).cloneRange(),
+  if (selection?.rangeCount && el.contains(selection.focusNode))
+    savedCarets.set(el, {
+      node: selection.focusNode,
+      offset: selection.focusOffset,
       text: value(el),
     });
-  else savedRanges.delete(el);
+  else savedCarets.delete(el);
 }
 function changedFocus() {
   lastChange = Date.now();
@@ -108,22 +109,22 @@ function highlight(el) {
   );
 }
 function focusEditor(el) {
-  const saved = document.activeElement !== el && savedRanges.get(el);
+  const returning = document.activeElement !== el && el.isContentEditable;
   el.focus();
   if (document.activeElement !== el)
     return { note: "Could not focus that destination." };
-  // A live Range can move onto different text when the page reuses blocks.
-  if (
-    saved &&
-    saved.text === value(el) &&
-    el.contains(saved.range.commonAncestorContainer)
-  ) {
+  if (returning) {
+    // A live DOM range can grow across blocks when the page redraws a draft.
+    const saved = savedCarets.get(el);
     const selection = document.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(saved.range);
-  } else if (saved) {
-    // A button can leave Chrome's own selection spanning the replacement draft.
-    document.getSelection().collapse(el, el.childNodes.length);
+    if (
+      saved &&
+      el.contains(saved.node) &&
+      saved.text === value(el) &&
+      saved.offset <= (saved.node.length ?? saved.node.childNodes.length)
+    )
+      selection.collapse(saved.node, saved.offset);
+    else selection.collapse(el, el.childNodes.length);
   }
   unresolvedEditor = null;
   highlight(el);

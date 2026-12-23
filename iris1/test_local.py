@@ -905,27 +905,48 @@ def test_reused_field_keeps_new_draft_selection(lab, layout, command):
 @pytest.mark.parametrize("layout", ["one", "two"])
 @pytest.mark.parametrize("command", ["Go to main chat", "Hide side chat"])
 @pytest.mark.parametrize("away", ["#side", "#item"])
-def test_rich_selection_belongs_to_draft(lab, layout, command, away):
+@pytest.mark.parametrize("redraw", [False, True])
+def test_rich_caret_on_return(lab, layout, command, away, redraw):
     page, say, session, keys, calls = lab
     page.goto("https://one.test/" + layout)
     page.evaluate("""() => {
       editor.outerHTML = '<div id="rich" contenteditable="true"><p>First</p><p>Last</p></div>';
       extra.insertAdjacentHTML("beforeend", '<button id="item">File</button>');
       rich.focus();
-      getSelection().setBaseAndExtent(rich.firstChild.firstChild, 0, rich.lastChild.firstChild, 4);
+      getSelection().setBaseAndExtent(rich.firstChild.firstChild, 4, rich.lastChild.firstChild, 1);
     }""")
     page.click(away)
     say("Go to main chat")
-    assert page.evaluate("getSelection().toString().split(/\\s+/)") == ["First", "Last"]
-    page.click(away)
-    page.evaluate("""() => {
-      rich.firstChild.firstChild.nodeValue = 'Important unsent line';
-      rich.lastChild.textContent = 'Last line';
+    assert page.evaluate("""() => {
+      const s = getSelection();
+      return s.isCollapsed && s.focusNode === rich.lastChild.firstChild && s.focusOffset === 1;
     }""")
+    page.evaluate(
+        "getSelection().setBaseAndExtent(rich.firstChild.firstChild, 4, rich.lastChild.firstChild, 1)"
+    )
+    page.click(away)
+    page.evaluate(
+        """reuse => {
+      rich.firstChild.firstChild.nodeValue = 'Important unsent line';
+      if (reuse) rich.lastChild.firstChild.nodeValue = 'Last line';
+      else rich.lastChild.textContent = 'Last line';
+    }""",
+        layout == "one",
+    )
+    if redraw:
+        page.evaluate("""() => {
+          rich.firstChild.firstChild.nodeValue = 'First';
+          rich.lastChild.firstChild.nodeValue = 'Last';
+        }""")
     say(command)
-    assert page.evaluate("document.activeElement === rich")
+    assert page.evaluate(
+        "document.activeElement === rich && getSelection().isCollapsed"
+    )
     session.store.auto_send = True
     assert say("Dictate hello")["state"] == "countdown"
     say("Stop")
-    assert page.text_content("#rich") == "Important unsent lineLast linehello"
+    expected = "Important unsent lineLast linehello"
+    if redraw:
+        expected = "FirstLhelloast" if layout == "one" else "FirstLasthello"
+    assert page.text_content("#rich") == expected
     assert not keys and not calls
