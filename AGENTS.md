@@ -10,6 +10,13 @@ See [claw.md](claw.md) for development privacy preferences.
 - Enforce privacy, submission and destructive action permissions, dangerous-key checks, Stop and protection against duplicate execution locally. Haiku cannot waive these protections.
 - For harmless failures, explain briefly and make retrying easy. When a valid request is refused, simplify or loosen the check while preserving safety boundaries. Avoid special cases.
 
+## Haiku testing
+
+- Keep CI and default test discovery fully offline. Require no credentials and make no live requests even when keys are present. Retain deterministic tests for local behaviour, faults and safety boundaries.
+- For PRs affecting routing, prompts, tools, observations, learning or dialogue, run real Haiku cases locally with a separate command. This is required routine work. Proceed without asking each time.
+- Use only disposable synthetic data. Isolate browser effects and exclude secrets, personal data and real desktop actions.
+- Establish a live baseline for regressions, tune against real results and rerun all applicable live cases on the final candidate before handoff. Review that exact SHA.
+
 ## Reviews
 
 - Agree ordinary scenarios, acceptance criteria, safety boundaries and acceptable limitations before implementation. Use one independent reviewer, or two in round one for changes to the safety boundaries above.

@@ -170,6 +170,17 @@ uv sync --locked
 uv run pytest
 ```
 
+For Iris, follow AGENTS.md on Haiku testing. Keep CI and default discovery
+offline even with keys present. For changes affecting model behaviour, run the separate live
+command locally without asking. Reproduce regressions on the base,
+tune against real results and rerun all applicable real Haiku cases after
+changes, including review fixes, before handing off the final SHA for review.
+
+Report live and simulated results separately with counts, material misses
+and exclusions. Mocks never count as live. If access fails, flag live
+validation as outstanding locally. For changes with no model impact,
+give a brief reason why live testing is N/A.
+
 Implement the simplest agreed change, tests and docs. Reuse existing
 mechanisms. Keep tests for retained behaviour and demonstrated failures.
 Run local CI, commit logical steps and return the absolute path, branch, full SHA, results, skipped checks
