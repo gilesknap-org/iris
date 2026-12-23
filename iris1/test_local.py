@@ -1098,6 +1098,10 @@ def test_named_editor_round_trip(lab, label):
         ("Focus main editor", "primary", "two"),
         ("Go to " + label, "secondary", "three"),
         ("Go to main chat", "primary", "four"),
+        ("Switch to " + label, "secondary", "five"),
+        ("Switch to main chat", "primary", "six"),
+        ("Iris switch from main chat to " + label, "secondary", "seven"),
+        ("Iris switch from " + label + " to main chat", "primary", "eight"),
     ]:
         assert say(command)["help"] == "Focused"
         assert page.evaluate("document.activeElement.id") == target
@@ -1109,7 +1113,7 @@ def test_named_editor_round_trip(lab, label):
         keys.clear()
     assert page.evaluate(
         "[primary.value??primary.innerText,secondary.value??secondary.innerText]"
-    ) == ["twofour", "onethree"]
+    ) == ["twofoursixeight", "onethreefiveseven"]
     assert not keys and not calls and not session.drafts
 
 
@@ -1129,3 +1133,39 @@ def test_focus_keeps_exact_control_and_competing_main(lab):
     assert session.drafts == ["held"]
     assert page.evaluate("!chat.value && !file.value")
     assert not keys and not calls
+
+
+def test_switch_navigation_stays_with_model(lab):
+    page, say, _, keys, calls = lab
+    page.evaluate("""document.body.innerHTML=`<textarea id=draft></textarea>
+        <input aria-label="Find files"><textarea aria-label="Next tab"></textarea>
+        <textarea aria-label="Planning thread"></textarea>
+        <textarea hidden aria-label="Review notes"></textarea>`""")
+    page.focus("#draft")
+    commands = [
+        "Switch to next tab",
+        "Iris switch to Planning thread",
+        "Switch from the current tab to files",
+        "Switch to files",
+        "Switch to review notes",
+    ]
+    for command in commands:
+        say(command)
+        assert page.evaluate("document.activeElement===draft")
+    assert calls == commands and not keys
+
+
+def test_switch_missing_main_does_not_dictate_into_panel(lab):
+    page, say, session, keys, calls = lab
+    page.evaluate("""document.body.innerHTML=`<main>
+        <textarea hidden aria-label="Main chat"></textarea>
+        <button aria-pressed=true>Side chat</button>
+        <section role=region aria-label="Side chat"><textarea id=secondary></textarea></section>
+        </main>`""")
+    page.focus("#secondary")
+    command = "Switch from side chat to main chat"
+    assert "No unique main editor" in say(command)["help"]
+    say("Dictate held")
+    say("Send it")
+    assert calls == [command] and session.drafts == ["held"]
+    assert page.input_value("#secondary") == "" and not keys

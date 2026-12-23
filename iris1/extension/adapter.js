@@ -243,6 +243,8 @@ function mainCandidate(fields = editableFields(document)) {
   const outside = eligible.filter(
     (el) => !activePanelName(el.closest("[role=region]")),
   );
+  // An active panel cannot stand in for a missing main editor.
+  if (!outside.length) return null;
   const primary =
     outside.length === 1 &&
     outside[0].closest("main,[role=main]") &&

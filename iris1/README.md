@@ -1,4 +1,4 @@
-# Iris 1 Rapid 150 · 1.0.0.161
+# Iris 1 Rapid 150 · 1.0.0.162
 
 This Linux trial recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -204,6 +204,9 @@ restriction to prevent all model calls.
    reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
+   “Switch to” and “Switch from … to” focus an exactly named visible
+   editor or the editor of a matching pane. Opening a pane alone can leave
+   focus where it was.
    “Focus” prefers a matching editor over a toggle with the same name.
    A pressed button matching a region’s name or heading identifies an
    active panel. If the only editor outside such panels is a multiline

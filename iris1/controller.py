@@ -128,6 +128,7 @@ class Session:
             "toggle",
             "focus",
             "destination",
+            "switch",
             "select",
         )
 
@@ -535,6 +536,7 @@ class Session:
             op, arg = "insert", self.drafts[-1]
         if op in (
             "destination",
+            "switch",
             "focus",
             "main",
             "hide",
@@ -546,8 +548,11 @@ class Session:
             rows = view.get("rows", [])
             if op == "main":
                 arg = "main"
-            if op == "destination":
+            if op in ("destination", "switch"):
                 rows = [r for r in rows if r["field"]]
+                if op == "switch":
+                    # A partial field name can describe a different navigation target.
+                    rows = [r for r in rows if normalize(r["name"]) == arg]
                 op = "focus"
             compatible = [r for r in rows if op in r["ops"]]
             if intent.state == "focus":
@@ -596,7 +601,7 @@ class Session:
                     # Keep subsequent dictation out of an unresolved editor.
                     result = yield {"op": "main"}
                     return result.get("note", "Choose an editor before dictating.")
-                if intent.state in ("destination", "focus"):
+                if intent.state in ("destination", "switch", "focus"):
                     return "No unique focus destination. Try a more specific name."
                 return "Unresolved command. Try a more specific name."
             self.pending_speech = None
