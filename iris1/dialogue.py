@@ -215,6 +215,27 @@ def selection_problem(speech, rows, target, action):
         return
     terms = set(name.split())
     shared = terms & words
+    # A bare topic inside a link title may name an available view instead.
+    if (
+        verb == "open"
+        and row["role"] in ("a", "link")
+        and name.isalpha()
+        and f" {name} " in normalize(row["label"])
+        and any(
+            r.get("pressed") or (r["role"] == "tab" and r.get("state"))
+            for r in rows.values()
+        )
+        and any(
+            r.get("popup") == "menu"
+            and r.get("expanded") is False
+            and re.search(r"\b(?:view|panel|pane|tab)s?\b", r["label"], re.IGNORECASE)
+            for r in rows.values()
+        )
+    ):
+        return (
+            "The link only mentions the requested name inside a longer title. "
+            "Inspect the view menu now and select the matching collection."
+        )
     # A topic embedded in several longer titles cannot identify one of them.
     if (
         verb == "open"

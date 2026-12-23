@@ -269,3 +269,12 @@ def test_spoken_case(lab, ambiguous, suffix):  # noqa: F811
     assert page.locator("[aria-selected=true]").all_text_contents() == (
         [] if ambiguous else ["GUIDE.md"]
     )
+
+
+@pytest.mark.parametrize("start,view", [("linked", "Files"), ("gallery", "Albums")])
+def test_named_review_link(lab, start, view):  # noqa: F811
+    from test_selection import reopen_view
+
+    reopen_view(
+        lab, haiku.post, start, f"open review {view} selection", follow_link=True
+    )

@@ -134,7 +134,7 @@ def test_link_ties_stay_in_the_requested_group():
     assert tied_items("Open the winter map North", rows, "a") == ["a"]
 
 
-def reopen_view(fixture, transport, start, speech):
+def reopen_view(fixture, transport, start, speech, *, follow_link=False):
     page, say, _, keys, _ = fixture
     closed = start.startswith("closed-")
     start = start.removeprefix("closed-")
@@ -165,7 +165,8 @@ def reopen_view(fixture, transport, start, speech):
             else [item, other, "Side chat", "index.py"]
         )
     )
-    content = f"<a href='#wrong'>Review {view} selection</a><p>Discussion #21</p>"
+    content = f"""<a href="#review" onclick="review.hidden=false">Review {view} selection</a>
+        <p>Discussion #21</p><h2 hidden id=review>Selection review</h2>"""
     if start == "chat":
         content = "<textarea>Draft</textarea>"
     elif start == "active":
@@ -247,6 +248,13 @@ def reopen_view(fixture, transport, start, speech):
     print(start, session.trace, page.evaluate("clicks"), flush=True)
     assert session.error is None and session.waiting is None
     assert not keys and not any(f.get("op") in ("key", "insert") for f in say.frames)
+    if follow_link:
+        assert page.evaluate("clicks") == [f"Review {view} selection"]
+        assert page.evaluate("location.hash") == "#review" and page.is_visible(
+            "#review"
+        )
+        assert session.trace[-1].startswith("routine")
+        return
     if start == "active":
         assert page.evaluate("clicks") == [] and not session.actions
         return
@@ -433,3 +441,34 @@ def test_pressed_toggle_guards(lab, label, kind):  # noqa: F811
     else:
         assert result["state"] == "question"
     assert not keys and page.title() == ""
+
+
+@pytest.mark.parametrize("start,view", [("linked", "Files"), ("gallery", "Albums")])
+def test_named_review_link(lab, start, view):  # noqa: F811
+    from test_dialogue import DONE, Script, action
+
+    title = f"Review {view} selection"
+    script = Script([action(title), DONE])
+    script.disposition = "routine"
+    reopen_view(lab, script, start, "open " + title, follow_link=True)
+
+
+@pytest.mark.parametrize(
+    "start,view,chooser",
+    [("linked", "Files", "Add panel surface"), ("gallery", "Albums", "Add view")],
+)
+def test_incidental_link(lab, start, view, chooser):  # noqa: F811
+    from test_dialogue import DONE, Script, action, receipt
+
+    script = Script(
+        [
+            action(f"Review {view} selection"),
+            ("observe", {}),
+            action(chooser),
+            action(view),
+            DONE,
+        ]
+    )
+    script.disposition = "routine"
+    reopen_view(lab, script, start, "open " + view)
+    assert receipt(script.calls[1])["status"].startswith("Not clicked.")
