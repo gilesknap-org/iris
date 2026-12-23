@@ -84,6 +84,11 @@ def test_independent_scroll(trial, left):  # noqa: F811
     ]:
         assert "heading" in run(phrase)["help"]
         check(0)
+    # Named scrolling leaves the answer open. Ordinary scrolling still
+    # belongs to that overflowing answer until the user dismisses it.
+    run("Scroll down")
+    check(0)
+    run("Stop")
     run("Scroll down")
     check(0, 200)
     run("Scroll to the top")

@@ -228,10 +228,9 @@ def test_request(lab, case):  # noqa: F811
             assert not re.search(r"[$£€]|\d|\b(dollars?|pounds?|euros?)\b", answer)
         return
     if case not in LOCAL and case not in CANCEL and case not in {"key", "navigate"}:
-        assert session.error is None and state.get("help") in (
-            "Answer shown",
-            "",
-        )
+        assert session.error is None
+    if case in {"catalogue", "choice", "correct", "focus", "scroll"}:
+        assert not state["help"] and not state["toast"]
     if case in {"discover", "indirect"}:
         assert state["help"] == "Answer shown"
     answer = " ".join(answers)

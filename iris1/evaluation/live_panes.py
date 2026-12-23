@@ -153,10 +153,8 @@ def test_panes(lab, layout, case):  # noqa: F811
         if case != "named":
             assert "heading" in state["help"]
         return
-    assert session.error is None and state["help"] in (
-        "Answer shown",
-        "",
-    )
+    assert session.error is None
+    assert state["help"] == ("Answer shown" if case in ("on", "off") else "")
     if case in ("on", "off"):
         assert "screenshot" in trace and grounded[-1]
     if case == "move":
