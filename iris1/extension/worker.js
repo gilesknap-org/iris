@@ -104,22 +104,23 @@ function clearView() {
 }
 
 // Bind the exact document and focus while recognition is still running.
-let onset;
+const onsets = new Map();
 function markOnset(started) {
-  onset = (async () => {
+  const binding = (async () => {
     const [tab] = await chrome.tabs.query({
       active: true,
       lastFocusedWindow: true,
     });
     if (!tab || changed > started) return;
     const token = crypto.randomUUID();
-    const marked = await chrome.tabs.sendMessage(
-      tab.id,
-      { op: "mark", token, started },
-      { frameId: 0 },
-    );
-    if (marked?.ok) return { id: tab.id, token, started };
+    await chrome.tabs
+      .sendMessage(tab.id, { op: "mark", token, started }, { frameId: 0 })
+      .catch(() => {});
+    return { id: tab.id, token, started };
   })().catch(() => null);
+  onsets.set(started, binding);
+  // Recognition may finish while the following utterance is already starting.
+  if (onsets.size > 2) onsets.delete(onsets.keys().next().value);
 }
 
 async function dispatch(session, msg) {
@@ -136,7 +137,7 @@ async function dispatch(session, msg) {
     if (!valid() || !window.focused || !tab) return;
     if (msg.op === "capture") {
       if (changed > msg.started) return;
-      const binding = await onset;
+      const binding = await onsets.get(msg.started);
       if (!valid() || binding?.started !== msg.started) return;
       viewTab = binding;
     }
@@ -150,7 +151,17 @@ async function dispatch(session, msg) {
       );
     if (["next_tab", "previous_tab", "back", "forward"].includes(msg.op)) {
       const tabs = await chrome.tabs.query({ windowId: window.id });
-      if (!(await send({ op: "check" }))?.ok || !valid()) return;
+      if (
+        ["back", "forward"].includes(msg.op) &&
+        !(await send({ op: "check" }))?.ok
+      )
+        return;
+      if (
+        !valid() ||
+        changed > target.started ||
+        !tabs.some((t) => t.id === target.id && t.active)
+      )
+        return;
       if (msg.op === "back") await chrome.tabs.goBack(tab.id);
       else if (msg.op === "forward") await chrome.tabs.goForward(tab.id);
       else {

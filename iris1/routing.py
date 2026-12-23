@@ -37,6 +37,7 @@ class Result:
     state: str
     transcript: str
     command: str = ""
+    prose: bool = False
 
 
 BUILTINS = {
@@ -162,40 +163,53 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
         ("select ", "select"),
     ):
         if command.startswith(prefix):
-            return result(op, command[len(prefix) :])
+            # Unaddressed nonstarters only become commands when resolved.
+            prose = (
+                not wake
+                and prefix in ("return to ", "hide ")
+                and not (prefix == "hide " and command.endswith((" pane", " panel")))
+            )
+            return Result(op, transcript, command[len(prefix) :], prose)
     if wake or verb in STARTERS or any(command.startswith(k + " ") for k in STANDALONE):
         return result("boundary", command)
     return result("insert", transcript)
 
 
-def match(name, rows):
+def match(name, rows, ambiguous=None):
     """Rows already filtered by compatible role. Never break a tie by DOM order."""
     target = normalize(name)
     if not target:
         return None
     candidates = [(row, normalize(row["name"])) for row in rows if row["name"]]
+
+    def identity(row):
+        return row.get("id", id(row))
+
     for test in (lambda n: n == target, lambda n: f" {target} " in f" {n} "):
-        found = [r for r, n in candidates if test(n)]
+        found = {identity(r): r for r, n in candidates if test(n)}
         if found:
-            return found[0] if len(found) == 1 else None
+            return next(iter(found.values())) if len(found) == 1 else ambiguous
 
-    def score(n):
+    words = target.split()
+    scores = {}
+    for row, n in candidates:
         tokens = n.split()
-        width = len(target.split())
-        return max(
-            (
-                SequenceMatcher(None, target, " ".join(tokens[i : i + width])).ratio()
-                for i in range(len(tokens))
-            ),
-            default=0,
-        )
-
-    ranked = sorted(
-        ((score(n), r) for r, n in candidates), key=lambda pair: pair[0], reverse=True
-    )
-    if (
-        ranked
-        and ranked[0][0] >= 0.84
-        and (len(ranked) == 1 or ranked[0][0] - ranked[1][0] >= 0.1)
-    ):
-        return ranked[0][1]
+        for i in range(len(tokens) - len(words) + 1):
+            window = tokens[i : i + len(words)]
+            # A changed word prefix or number can reverse meaning or change identity.
+            if any(
+                (a != b and (a.endswith(b) or b.endswith(a)))
+                or re.findall(r"\d+", a) != re.findall(r"\d+", b)
+                for a, b in zip(words, window, strict=True)
+            ):
+                continue
+            score = SequenceMatcher(None, target, " ".join(window)).ratio()
+            key = identity(row)
+            if score > scores.get(key, (0, None))[0]:
+                scores[key] = (score, row)
+    ranked = sorted(scores.values(), key=lambda pair: pair[0], reverse=True)
+    if not ranked or ranked[0][0] < 0.84:
+        return None
+    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.1:
+        return ambiguous
+    return ranked[0][1]

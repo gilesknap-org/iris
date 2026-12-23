@@ -146,9 +146,22 @@ def lab(tmp_path, monkeypatch):
                 elif "reset" in msg:
                     worker.evaluate("id=>{clearView();request=id}", msg["reset"])
                 elif "op" in msg:
+                    # Deliver queued speech onset before the asynchronous
+                    # capture has resolved, just like the native port.
+                    following = (
+                        events.pop(0)["onset"]
+                        if events and "onset" in events[0]
+                        else None
+                    )
                     response = worker.evaluate(
-                        "async msg=>{globalThis.receipt=null;await dispatch(port,msg);return globalThis.receipt}",
-                        msg,
+                        """async ([msg,next])=>{
+                          globalThis.receipt=null;
+                          const receiptPending=dispatch(port,msg);
+                          if(next!==null)markOnset(next);
+                          await receiptPending;
+                          return globalThis.receipt;
+                        }""",
+                        [msg, following],
                     )
                     assert response
                     session.control(response)
@@ -456,3 +469,139 @@ def test_failed_insertion_and_moved_caret(lab):
     say("Recover draft", started)
     assert page.input_value("#editor") == "mLongerain draft"
     assert not keys and not calls and not session.drafts
+
+
+def test_overlap_and_recovery(lab):
+    page, say, session, keys, _calls = lab
+    page.focus("#editor")
+    session.store.auto_send = True
+    started = time.time_ns() // 1000000
+    session.onset(0, started)
+    session.report(0, "Dictate First")
+    session.onset(0, started + 1)
+    say()
+    assert page.input_value("#editor").count("First") == 1
+    assert not session.waiting and not session.drafts
+    session.report(0, "Second")
+    stale = session.step
+    session.onset(0, started + 2)
+    session.report(0, "Dictate Third")
+    session.control({"step": stale, "result": {}})
+    assert session.drafts == ["Second", "Third"]
+    say()
+    assert session.drafts == ["Second"]
+    assert page.input_value("#editor").count("Third") == 1
+    say("Stop")
+    say("Recover draft")
+    assert page.input_value("#editor").count("Second") == 1
+    assert not session.waiting and not session.drafts and not keys
+
+
+def test_onset_before_receipt(monkeypatch):
+    monkeypatch.setattr(controller, "emit", lambda msg: None)
+    session = controller.Session(controller.Store(":memory:"), object())
+    session.store.auto_send = True
+    session.onset(0, 1)
+    session.report(0, "Dictate first")
+    session.control({"step": session.step, "result": {}})
+    session.onset(0, 2)
+    session.control({"step": session.step, "result": {"inserted": True}})
+    assert not session.waiting
+    session.report(0, "Stop")
+    assert not session.drafts
+
+
+def test_unclear_links_and_wrapper(lab):
+    page, say, _session, keys, calls = lab
+    page.goto("https://one.test/two")
+    page.evaluate("""const wrapper=document.createElement("div");
+      wrapper.tabIndex=-1;wrapper.append(...document.body.children);document.body.append(wrapper);
+      wrapper.insertAdjacentHTML("beforeend",'<a href="#">Remove</a><a role="button" href="/change">Confirm</a><a href="/other">Browse</a>');
+      for(const el of document.links)el.addEventListener("click",e=>{e.preventDefault();el.dataset.clicked=1})""")
+    for label in ["Remove", "Confirm"]:
+        assert say("Click " + label)["state"] == "question"
+        say("No")
+    assert not page.evaluate("document.querySelector('[data-clicked]')!==null")
+    say("Click Browse")
+    assert page.evaluate("document.links[2].dataset.clicked")
+    for label in ["Settings", "Project Setting"]:
+        say("Click " + label)
+        assert page.evaluate("document.querySelector('[aria-haspopup]').dataset.done")
+    page.evaluate("side.setAttribute('aria-label','Side Chat composer')")
+    say("Focus side")
+    assert page.evaluate("document.activeElement===side")
+    assert not calls and not keys
+
+
+def test_deferred_pane(lab):
+    page, say, _session, keys, calls = lab
+    page.evaluate("""editor.focus();editor.setSelectionRange(3,3);side.focus();
+      const toggle=document.querySelector('[aria-controls]');
+      toggle.onclick=()=>setTimeout(()=>{extra.hidden=true;toggle.setAttribute('aria-expanded','false')},30)""")
+    say("Hide side chat")
+    assert page.evaluate(
+        "extra.hidden && document.activeElement===editor && editor.selectionStart===3"
+    )
+    assert not calls and not keys
+    page.evaluate("""extra.hidden=false;side.focus();
+      document.querySelector('[aria-controls]').setAttribute('aria-expanded','true');
+      document.querySelector('[aria-controls]').onclick=()=>setTimeout(()=>{file.focus();extra.hidden=true},20)""")
+    say("Close side chat")
+    assert page.evaluate("extra.hidden && document.activeElement===file")
+
+
+def test_tab_from_blank(lab):
+    page, say, _session, keys, calls = lab
+    blank = page.context.new_page()
+    for cmd in ("Next tab", "Previous tab"):
+        blank.bring_to_front()
+        page.wait_for_timeout(80)
+        say(cmd)
+        assert page.evaluate("document.hasFocus()")
+    assert not keys and not calls
+
+
+def test_deferred_editor(lab):
+    page, say, session, keys, _calls = lab
+    session.store.auto_send = True
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend",'<div id=rich contenteditable=true>Hello</div>');
+        rich.focus();getSelection().collapse(rich.firstChild,5);
+        rich.addEventListener("beforeinput",e=>{
+          e.preventDefault();rich.dataset.handled=1;setTimeout(()=>rich.textContent+=e.data,30)
+        })""")
+    assert say("Dictate world")["state"] == "countdown"
+    assert page.evaluate("rich.dataset.handled && rich.textContent==='Helloworld'")
+    say("Stop")
+    assert not keys and not session.drafts
+
+
+def test_fuzzy_identities():
+    for phrase, label in [
+        ("subscribe", "Unsubscribe"),
+        ("archive", "Unarchive"),
+        ("follow", "Unfollow"),
+        ("Page 13", "Page 12"),
+        ("issue 42", "Issue 43"),
+        ("Option 3", "Option 2"),
+    ]:
+        assert match(phrase, [{"name": label}]) is None
+
+
+def test_prose_and_ambiguous_history(lab):
+    page, say, _session, keys, calls = lab
+    page.focus("#editor")
+    for text in ["Return to the office is optional", "Hide and seek is fun"]:
+        say(text)
+        assert text in page.input_value("#editor")
+        say("Iris " + text)
+        assert page.input_value("#editor").count(text) == 1
+    page.evaluate("""document.querySelector("main").insertAdjacentHTML("beforeend","<section><textarea id=other></textarea></section>");
+      other.focus();file.focus()""")
+    say("Focus main editor")
+    assert page.evaluate("document.activeElement===file")
+    assert not keys and "Return to the office is optional" not in calls
+    page.evaluate(
+        "extra.insertAdjacentHTML('beforeend','<textarea id=second></textarea>');side.focus();second.focus();file.focus()"
+    )
+    say("Go to side chat")
+    assert page.evaluate("document.activeElement===file")

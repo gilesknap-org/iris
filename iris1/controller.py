@@ -40,6 +40,7 @@ class Session:
         self.epoch = self.request = self.step = 0
         self.awake = True
         self.started = 0
+        self.utterance = 0
         self.answer_step = None
         self.auto_pending = False
         self.task = self.waiting = self.timer = None
@@ -90,6 +91,7 @@ class Session:
         with self.lock:
             if epoch == self.epoch:
                 self.started = started
+                self.utterance += 1
                 self.answer_step = self.step if self.waiting == "reply" else None
                 emit({"onset": started})
                 if self.auto_pending:
@@ -178,7 +180,15 @@ class Session:
 
     def execute(self, initial, awake):
         # A failed capture can still handle Help and retain spoken text.
+        utterance = self.utterance
+        # Retain provisional prose if another transcript interrupts capture.
+        # A scoped alias can still claim it once the origin is known.
+        provisional = initial.state == "insert" or initial.prose
+        if provisional:
+            self.drafts.append(initial.transcript if initial.prose else initial.command)
         view = yield {"op": "capture", "started": self.started}
+        if provisional:
+            self.drafts.pop()
         intent = route(
             initial.transcript,
             awake,
@@ -221,8 +231,10 @@ class Session:
                 rows = [r for r in rows if r["field"]]
                 op = "focus"
             compatible = [r for r in rows if op in r["ops"]]
-            row = match(arg, compatible)
-            if not row:
+            row = match(arg, compatible, ambiguous=False)
+            if row is None and intent.prose:
+                op, arg = "insert", intent.transcript
+            elif not row:
                 if op in ("hide", "close"):
                     return "No unique safe dismissal available."
                 op = "boundary"
@@ -232,6 +244,8 @@ class Session:
                     op = "focus"
         if op == "boundary":
             if self.boundary(intent.transcript) != "dictate":
+                if intent.state in ("main", "destination", "focus"):
+                    return "No unique focus destination. Try a more specific name."
                 return "Unresolved command. Try a more specific name."
             op, arg = "insert", intent.transcript
         if op == "insert":
@@ -241,7 +255,11 @@ class Session:
             if not receipt.get("inserted"):
                 return "Insertion unverified. Check the editor, then say Recover draft."
             self.drafts.pop()
-            if not self.store.auto_send:
+            if (
+                intent.state == "recover"
+                or self.utterance != utterance
+                or not self.store.auto_send
+            ):
                 return "Inserted"
             if not self.keyboard:
                 return "Inserted. Keyboard unavailable."

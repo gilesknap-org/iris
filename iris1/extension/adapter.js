@@ -4,10 +4,10 @@ const editors =
 const panes =
   "main,aside,section,details,[role=main],[role=region],[role=complementary],[role=tabpanel]";
 const controls =
-  "button,a[href],input,select,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio],[tabindex]";
+  "button,a[href],input,select,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio]";
 const historyOfFocus = new Map();
+const marks = new Map();
 let active,
-  marked,
   lastChange = performance.timeOrigin,
   revision = 0;
 
@@ -122,12 +122,16 @@ function disclosure(pane) {
   if (buttons.length === 1) return buttons[0];
 }
 function observe() {
+  const ids = new Map();
   const rows = [],
     refs = [];
   function add(el, name, ops, kind = "control") {
     if (!name) return;
-    const id = refs.length;
-    refs.push({ el, kind, label: nameOf(el) });
+    let id = ids.get(el);
+    if (id === undefined) {
+      id = refs.push({ el, kind, label: nameOf(el) }) - 1;
+      ids.set(el, id);
+    }
     rows.push({ id, name, ops, field: el.matches(editors) });
   }
   const modal = document.querySelector(
@@ -138,7 +142,7 @@ function observe() {
     (el) => visible(el) && !el.matches(":disabled,[readonly]"),
   );
   const paneButtons = new Set();
-  const previous = [...historyOfFocus.keys()].reverse();
+
   const outside = fields.filter((el) => {
     const pane = el.closest(panes);
     return (
@@ -148,21 +152,22 @@ function observe() {
   });
   const landmark = outside.filter((el) => el.closest("main,[role=main]"));
   const primary = landmark.length ? landmark : outside;
-  const main =
-    previous.find((el) => primary.includes(el)) ||
-    (primary.length === 1 ? primary[0] : null);
+  const main = primary.length === 1 ? primary[0] : null;
   if (main && area === document) add(main, "main", ["main"]);
   for (const pane of area.querySelectorAll(panes)) {
     const button = disclosure(pane);
     const name = nameOf(pane) || (button && nameOf(button));
     if (!name) continue;
     if (button && nameOf(button) === name) paneButtons.add(button);
-    if (button || visible(pane))
-      add(pane, name, ["hide", "close", "toggle"], "pane");
+    add(
+      pane,
+      name,
+      button || visible(pane) ? ["hide", "close", "toggle"] : ["hide", "close"],
+      "pane",
+    );
     if (!visible(pane)) continue;
     const inside = fields.filter((el) => pane.contains(el));
-    const preferred = previous.find((el) => inside.includes(el));
-    for (const field of preferred ? [preferred] : inside) {
+    for (const field of inside) {
       if (name !== nameOf(field)) add(field, name, ["focus"]);
     }
   }
@@ -191,7 +196,18 @@ function observe() {
   }
   return { rows, refs, main, modal };
 }
-function paneAction(pane, op) {
+// Observe a single dispatched effect through a short asynchronous redraw.
+async function settled(check, view) {
+  for (let attempt = 0; attempt < 12 && active === view; attempt++) {
+    if (check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 16));
+  }
+  return false;
+}
+
+async function paneAction(pane, op) {
+  const view = active;
+  const focused = document.activeElement;
   const toggle = disclosure(pane);
   const open = pane.matches("details") ? pane.open : visible(pane);
   if (!open && op !== "toggle") return { note: "Already hidden" };
@@ -207,14 +223,28 @@ function paneAction(pane, op) {
     active.main &&
     !pane.contains(active.main);
   toggle.click();
-  const now = pane.matches("details") ? pane.open : visible(pane);
-  if (now === open) return { note: "Pane change unverified." };
-  if (restore && visible(active.main) && !document.querySelector(":modal"))
-    return focusEditor(active.main);
-  return { note: now ? "Opened" : "Hidden" };
+  if (
+    !(await settled(
+      () => (pane.matches("details") ? pane.open : visible(pane)) !== open,
+      view,
+    ))
+  )
+    return { note: "Pane change unverified." };
+  if (
+    restore &&
+    active === view &&
+    document.hasFocus() &&
+    location.href === view.url &&
+    [focused, document.body].includes(document.activeElement) &&
+    visible(view.main) &&
+    !document.querySelector(":modal,[role=dialog][aria-modal=true]")
+  )
+    return focusEditor(view.main);
+  return { note: open ? "Hidden" : "Opened" };
 }
 
-function insert(el, text) {
+async function insert(el, text) {
+  const view = active;
   if (
     !visible(el) ||
     !el.matches(editors) ||
@@ -234,18 +264,36 @@ function insert(el, text) {
     expected?.length > el.maxLength
   )
     return {};
-  const previousRevision = revision;
-  const ok = document.execCommand("insertText", false, text);
-  const after = value(el);
+  // Chromium execCommand skips beforeinput. A rich editor may cancel
+  // the default and perform its own asynchronous insertion instead.
+  const handled =
+    el.isContentEditable &&
+    !el.dispatchEvent(
+      new InputEvent("beforeinput", {
+        inputType: "insertText",
+        data: text,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
   if (
-    !ok ||
-    revision === previousRevision ||
-    (expected !== undefined
-      ? after !== expected
-      : !after.includes(text) || before === after)
+    !handled &&
+    value(el) === before &&
+    document.activeElement === el &&
+    document.hasFocus()
   )
-    return {};
-  active.inserted = { revision, after };
+    document.execCommand("insertText", false, text);
+  const baseline = revision;
+  // Editors may own beforeinput, update later and never emit input.
+  const verified = await settled(() => {
+    const after = value(el);
+    return expected !== undefined
+      ? after === expected && after !== before
+      : after !== before && after.includes(text);
+  }, view);
+  if (!verified || active !== view) return {};
+  view.inserted = { revision: baseline, after: value(el) };
   return { inserted: true };
 }
 
@@ -348,12 +396,15 @@ function handle(msg) {
   }
   if (msg.op === "mark") {
     if (!document.hasFocus() || lastChange > msg.started) return {};
-    marked = { el, token: msg.token, url: location.href };
+    marks.set(msg.token, { el, url: location.href });
+    if (marks.size > 2) marks.delete(marks.keys().next().value);
     return { ok: true };
   }
   if (msg.op === "capture") {
+    const marked = marks.get(msg.token);
+    marks.delete(msg.token);
     if (
-      marked?.token !== msg.token ||
+      !marked ||
       marked.el !== el ||
       marked.url !== location.href ||
       !document.hasFocus() ||
@@ -402,7 +453,8 @@ function handle(msg) {
   const ref = active.refs[msg.target];
   if (!ref || !ref.el.isConnected || nameOf(ref.el) !== ref.label) return {};
   const target = ref.el;
-  if (ref.kind === "pane") return paneAction(target, msg.op);
+  if (ref.kind === "pane" && ["hide", "close", "toggle"].includes(msg.op))
+    return paneAction(target, msg.op);
   if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))
     return {};
   if (msg.op === "focus") return focusEditor(target);
@@ -411,13 +463,13 @@ function handle(msg) {
     (target.checked || target.getAttribute("aria-selected") === "true")
   )
     return { note: "Already selected" };
-  const ordinary =
-    ((target.matches("a[href]") &&
-      ["http:", "https:"].includes(target.protocol)) ||
-      target.matches(
+  const ordinary = target.matches("a[href]")
+    ? !target.matches("[role=button],[onclick],[download]") &&
+      !["", "#"].includes(target.getAttribute("href").trim()) &&
+      ["http:", "https:"].includes(target.protocol)
+    : target.matches(
         "summary,[role=tab],[role=option],[aria-haspopup]:not([aria-haspopup=false]),[aria-expanded],input[type=radio]",
-      )) &&
-    !(target.form && ["submit", "reset"].includes(target.type));
+      ) && !(target.form && ["submit", "reset"].includes(target.type));
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
   target.click();
@@ -425,5 +477,11 @@ function handle(msg) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (msg.op) reply(handle(msg));
+  if (!msg.op) return;
+  const result = handle(msg);
+  if (result instanceof Promise) {
+    result.then(reply, () => reply({}));
+    return true;
+  }
+  reply(result);
 });

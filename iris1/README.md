@@ -46,12 +46,12 @@ a second M2 listener. Switching between builds is manual.
    reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
-   Focus history and selection are local to the document. A page that
+   Iris restores the caret only for a unique destination in the same document. A page that
    removes and recreates its editors must preserve its own drafts.
 4. Dictate ordinary prose at the caret. Say “Dictate next tab” for literal
    text beginning with commands. “Dictate stop” inserts “stop”. On failed
    or uncertain insertion, check the editor first, then focus a safe editor
-   and say “Recover draft”. The latest failed draft is available first.
+   and say “Recover draft”. This also recovers speech interrupted during capture, newest first. Recovery never starts auto-send.
    Disconnecting clears recovery data.
 5. “Press Tab”, “Hit B”, “Press Control C”, “Escape”, “Undo” and “Redo”
    request a key. Bare “Tab”, “B” and “Control C” are prose unless mapped.
@@ -60,7 +60,7 @@ a second M2 listener. Switching between builds is manual.
 6. “Send it” requests Enter once in the currently focused nonempty editor,
    including a typed or edited draft. Enter's effect depends on the page.
    Right-click the toolbar icon while listening to enable **Auto-send after
-   two seconds**. It starts off. Only verified insertion starts the timer.
+   two seconds**. It starts off. Only verified insertion starts the timer. Speech begun before the insertion acknowledgement prevents that timer.
    Editing, leaving, Escape or starting another utterance cancels it.
    Try “Wait”, “Hold on”, “Cancel send” or “Stop”.
 7. For an unclear button, submission or a key needing permission, review
