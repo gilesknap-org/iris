@@ -54,6 +54,34 @@ comments and pushes. **Merge requires separate, explicit owner approval.**
   available. If unavailable, report the gap and arrange owner handoff for
   unsupported steps. Never silently switch credentials or bypass the broker.
 
+## Iris workflow for the lead
+
+1. **Rapid trial.** Agree scope and criteria under AGENTS.md. Experiment in
+   an isolated worktree. Run targeted offline checks and relevant local
+   live Haiku cases. Use lightweight independent review focused on the
+   trial changes and risks. Keep the project reviewer counts, blockers
+   and escalation rules. Give testing the checked SHA and version for
+   hands-free trials with Giles. Coordinate switches with testing, keep
+   one listener active and leave the Chrome root on `testing`.
+2. **Freeze and prepare.** Wait for Giles to accept the behaviour explicitly.
+   Record the tested commit and tree SHAs, base SHA, scope and sanitised
+   evidence. Keep that snapshot intact. On production branches preserve
+   the working code, remove debugging and dead ends, and group logical
+   commits with their tests and docs into independently reviewable PRs.
+   Stack only where dependencies require it.
+3. **Production review.** Run the full cycle below for each PR. Validate
+   the combined reviewed heads with fully offline CI and the applicable
+   live Haiku suite separately on the same build locally. Diff the
+   integrated tree against the frozen tree and account for every difference.
+   Follow AGENTS.md for reviewed PRs entering `testing`. Merging into
+   `main` needs separate explicit owner approval.
+
+During phase 3, immediately start or continue the next agreed trial from
+the accepted snapshot in a separate worktree. Leave reviewed heads and
+the active owner trial undisturbed. Track only the new delta for later
+promotion. Carry production fixes forward deliberately, reconcile differences
+and retest before the next promotion. Without agreed scope, wait.
+
 ## Worked example for the lead
 
 Suppose the owner says “Use $pr-super-cycle to open a PR for issue #42.
@@ -195,7 +223,13 @@ supplied revisions. Inspect every outgoing commit, including messages and
 later deletions, for sensitive data and debug debris. Report sensitive
 findings by location only.
 
-Check agreed behaviour, common regressions and credible serious risks.
+Prioritise common workflows, owner trials and demonstrated regressions.
+Preserve tested behaviour and hard safety boundaries. Prefer feedback and
+retry for recoverable mistakes. Never block or restrict on speculation alone.
+Minimise new guards. Require a credible critical consequence, evidence of
+the failure path (offline reproduction counts) and a proportionate fix
+that preserves ordinary use.
+
 Identify what can be deleted and any code duplicating model judgement.
 For each proposed blocker give the location, relevant criterion, concrete
 failure, likelihood and consequence. Explain why any added restriction is
