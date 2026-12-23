@@ -68,56 +68,56 @@ base branch and test suite. The letters below stand for full commit SHAs.
    uncommitted edits.
 2. Delegate one Astra writer with `role: implementation` and
    `isolation: worktree` on a new branch such as `docs/42-offline`.
-   Include B, the owner's scope and the writer instructions below.
+   Include B, the owner's scope, ordinary scenarios, acceptance criteria,
+   safety boundaries, accepted limitations and the writer instructions below.
    Use separate worktrees for agreed independent PRs. Worktrees isolate
    files, while Git refs, provider state and grants may be shared.
 3. After the writer returns commit A, run `git status --porcelain`,
    `git branch --show-current` and `git rev-parse HEAD` in its checkout
    before and after each review. Require a clean tree, correct branch and
-   unchanged SHA. Pause edits during review. Delegate a fresh Opus child
+   unchanged SHA. Pause edits during review. For round one, delegate a fresh Opus child
    with `role: review` and `isolation: shared`. Supply the absolute writer
    path returned by T3, branch, B, A, scope, exclusions and reviewer
-   instructions. Omit rationale and opinions. From round two, include the
-   previous findings. One reviewer per round is enough. Use two in round
-   one if the project marks the change as risky.
-4. Suppose review one finds a command needs network access. Have the
-   original writer fix and retest it, producing C. Handle small fixes
-   directly when required by T3. Start a fresh Opus review of C. Review
-   every later change again, including rebases and CI fixes. Publish only a
-   commit whose review has no blocking findings. Escalate disputes with
-   both views.
+   instructions. Give the agreed criteria and limitations without coaching
+   the verdict. Use one independent reviewer, or two independently in round
+   one for changes to hard safety boundaries defined by the project.
+4. The lead combines findings and decides what blocks under the project's
+   rules. Without project rules, block credible serious harm, privacy or
+   security failures, missed requirements and common regressions. Weigh
+   likelihood, consequence and the cost of the proposed safeguard. Record
+   accepted limitations under “Not handled”. Only blockers justify another
+   round. Escalate unresolved safety disputes with both views.
 
-   Only blocking findings justify another round. Record the rest under
-   “Not handled” in the PR. The project defines what blocks, for example in
-   `AGENTS.md`. Without a definition, block on wrong or harmful actions,
-   data loss, security or privacy problems, a missed requirement of the
-   issue, or a break in commonly used behaviour.
+   Prefer removing unnecessary behaviour over adding checks. Have the
+   original writer fix and retest, producing C. Handle small fixes directly
+   when required by T3. Return to one original reviewer for focused
+   verification of the changes, including rebases and CI fixes. Supply the
+   previous SHA, new SHA and adjudicated findings. Use a fresh reviewer for
+   substantial redesign, disputed judgement or an unavailable reviewer.
+   Count each reviewed revision as one round, regardless of reviewer count.
+   A new reviewer or redesign does not reset the count.
 
-   If findings still block after round three, reassess before patching
-   again. Prefer a simpler design or removing safeguards this branch added
-   (never tests for behaviour that remains).
-   Never drop anything the issue asks for without the owner’s approval. If
-   you think scope should be cut, ask in the lead thread and carry on with
-   the full scope without waiting for the answer.
+   If blockers remain after round two, reconsider the design before another
+   patch. State what can be removed and why the next fix is proportionate.
+   After two failed fixes to the same problem, pause it for Giles's decision.
+   Never drop agreed requirements without approval. Continue independent work.
 
-   If blocking findings remain after eight rounds or at the end of each
-   separately authorized extension, stop review and leave the branch
-   unpublished. Work that does not depend on it continues.
-   The visible implementation lead must ask Giles in its own thread using
-   a structured interactive question (`functions.request_user_input_async`
-   when available). Give the round count, brief blockers, a recommendation
-   and explicit choices such as “Extend by two rounds” or “Pause”.
-   If the pending question cannot be surfaced, ask directly in that thread
-   and call `t3_thread_organize` with action `mark_unread` on it.
-   Notify orchestration with a direct link to the lead thread. Keep the
-   decision pending until Giles explicitly answers. Never time out, assume
-   a default, extend automatically or hand off as complete.
+   If blockers remain after round three or another revision needs review
+   beyond that limit, stop and leave the change unpublished. The same rule
+   applies at the end of a bounded extension. Never waive a blocker or
+   publish an unreviewed revision to meet the limit.
 
-   Throughout the cycle, message orchestration only when the PR is ready to
-   hand over, or when you are blocked or need a decision. Do not send
-   progress updates.
+   The visible lead asks Giles in its own thread using a structured question
+   (`functions.request_user_input_async` when available). Explain the actual
+   consequence, options, recommendation and any proposed extension's scope
+   and round count. If the question cannot be surfaced, ask directly there
+   and mark that thread unread with `t3_thread_organize`. Notify orchestration
+   with the lead thread link. Wait for explicit approval on the affected work.
+   Report milestones, significant findings and decisions concisely. Message
+   orchestration only for handoff, blockers or decisions.
 
-5. Confirm checks passed on reviewed C and the branch still points there.
+5. Publish only when no blockers remain. Confirm checks passed on the
+   final reviewed commit C and the branch still points there.
    Never publish a secret even in an intermediate commit. Clean the
    outgoing history and repeat review if needed. For publication, send the original
    writer a narrow instruction via `t3_thread_send`. Include the exact
@@ -154,8 +154,8 @@ base branch and test suite. The letters below stand for full commit SHAs.
    `expectedHeadSha` to C. Otherwise, with an active write grant, use
    `gh-auth edit gh api repos/OWNER/REPO/pulls/NUMBER/merge -X PUT -f sha=C`
    with the actual profile and full reviewed SHA. On HTTP 409 stop for
-   fresh review and approval. Verify the PR is merged. After merge
-   clean up only this cycle’s branch and worktree when safe.
+   review of the changed head and renewed approval. Verify the PR is merged. After
+   merge clean up only this cycle’s branch and worktree when safe.
 
 ## Writer instructions
 
@@ -170,8 +170,20 @@ uv sync --locked
 uv run pytest
 ```
 
-Implement the agreed change, tests and docs. Run local CI, commit logical
-steps and return the absolute path, branch, full SHA, results, skipped checks
+For Iris, follow AGENTS.md on Haiku testing. Keep CI and default discovery
+offline even with keys present. For changes affecting model behaviour, run the separate live
+command locally without asking. Reproduce regressions on the base,
+tune against real results and rerun all applicable real Haiku cases after
+changes, including review fixes, before handing off the final SHA for review.
+
+Report live and simulated results separately with counts, material misses
+and exclusions. Mocks never count as live. If access fails, flag live
+validation as outstanding locally. For changes with no model impact,
+give a brief reason why live testing is N/A.
+
+Implement the simplest agreed change, tests and docs. Reuse existing
+mechanisms. Keep tests for retained behaviour and demonstrated failures.
+Run local CI, commit logical steps and return the absolute path, branch, full SHA, results, skipped checks
 and uncertainties. Publish only on the lead’s explicit
 instruction in step 5.
 
@@ -181,12 +193,16 @@ Work read-only in the supplied writer checkout. T3 does not enforce this.
 Use `git diff BASE...HEAD_SHA` and `git log -p BASE..HEAD_SHA` with the
 supplied revisions. Inspect every outgoing commit, including messages and
 later deletions, for sensitive data and debug debris. Report sensitive
-findings by location only. Check scope, correctness, security, coverage,
-duplication and documentation. Do not edit, commit or post. Give severity,
-file and line, concrete failure and confidence for each finding. Mark each
-one blocking or non-blocking using the project’s definition, or the default
-in step 4. State clearly if nothing blocks.
+findings by location only.
 
-When given previous findings, check that the blocking ones are fixed and that
-the fixes broke nothing. Still inspect every outgoing commit for sensitive
-data. Raise anything else only if it blocks.
+Check agreed behaviour, common regressions and credible serious risks.
+Identify what can be deleted and any code duplicating model judgement.
+For each proposed blocker give the location, relevant criterion, concrete
+failure, likelihood and consequence. Explain why any added restriction is
+worth its cost. Distinguish observed failures from synthetic examples.
+State clearly if nothing blocks. The lead adjudicates findings.
+
+On follow-up, inspect the delta from the previous reviewed SHA, verify the
+agreed fixes and check for regressions they introduce. Still inspect every
+outgoing commit for sensitive data. Raise unrelated issues only if they
+independently meet the blocking criteria.
