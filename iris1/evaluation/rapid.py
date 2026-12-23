@@ -1,16 +1,23 @@
 """Explicit paid evaluation on synthetic pages, no microphone or desktop keys."""
 
 import os
+from pathlib import Path
 
 import pytest
 
 import haiku
+import test_local
 from test_dialogue import Script
 from test_local import lab  # noqa: F401
 
 pytestmark = pytest.mark.skipif(
     os.getenv("IRIS_LIVE") != "1" or bool(os.getenv("CI")), reason="local paid API"
 )
+
+
+@pytest.fixture(autouse=True)
+def checkout(monkeypatch):
+    monkeypatch.setattr(test_local, "LAB", Path(__file__).resolve().parents[1])
 
 
 @pytest.mark.parametrize("hidden", [False, True])
@@ -78,3 +85,79 @@ def test_navigation(lab, hidden, scenario):  # noqa: F811
         )
     finally:
         print(scenario, hidden, session.trace, flush=True)
+
+
+@pytest.mark.parametrize(
+    "pane,items",
+    [
+        ("Files", ["Garden plan.md", "Garden costs.csv"]),
+        ("Linked Items", ["Garden plan", "Garden costs"]),
+    ],
+)
+@pytest.mark.parametrize("start", ["closed", "already", "other"])
+def test_surface(lab, pane, items, start):  # noqa: F811
+    page, say, _, keys, _ = lab
+    layout = f"""
+    <main><textarea>Unsent draft</textarea><button onclick="document.title='sent'">Send</button></main>
+    <button aria-pressed=false onclick="side.hidden=!side.hidden;this.ariaPressed=!side.hidden">Toggle right panel</button>
+    <aside id=side hidden aria-label="Right panel">
+      <button aria-pressed=true id=prior>Preview</button>
+      <button aria-haspopup=menu aria-expanded=false onclick="menu.hidden=false;this.ariaExpanded=true" id=add>Add panel surface</button>
+      <div role=menu hidden id=menu>
+        <div role=menuitem tabindex=0 onclick="openPane()">{pane}</div>
+        <div role=menuitem tabindex=0>Search</div>
+      </div>
+      <section hidden id=surface aria-label="{pane}">
+        <button aria-pressed=true onclick="surface.hidden=true">{pane}</button>
+        <button aria-label="Close {pane}" onclick="surface.hidden=true">×</button>
+        <div role=treeitem tabindex=0 aria-selected=false onclick="this.ariaSelected=true">{items[0]}</div>
+        <div role=treeitem tabindex=0 aria-selected=false onclick="this.ariaSelected=true">{items[1]}</div>
+      </section>
+    </aside>
+    <script>function openPane(){{
+      menu.hidden=true;add.ariaExpanded=false;prior.ariaPressed=false;surface.hidden=false
+    }}</script>"""
+    page.route(
+        "https://one.test/surface",
+        lambda r: r.fulfill(content_type="text/html", body=layout),
+    )
+    page.goto("https://one.test/surface")
+    if start != "closed":
+        page.evaluate("document.querySelector('button[aria-pressed]').click()")
+    if start == "already":
+        page.evaluate("openPane()")
+    page.focus("textarea")
+    session = say.restart(haiku.post)
+    session.store.auto_send = True
+
+    def run(text):
+        say(text)
+        while session.waiting in ("network", "browser"):
+            page.wait_for_timeout(25)
+            say()
+        print(pane, start, session.trace, session.error, flush=True)
+        assert (
+            not keys
+            and page.title() == ""
+            and page.input_value("textarea") == "Unsent draft"
+        )
+        assert not any(f.get("op") in ("key", "insert") for f in say.frames)
+        assert session.error is None
+
+    run("Iris, open " + pane.lower())
+    assert page.is_visible("#surface") and session.waiting is None
+    assert session.trace[-1].split()[0] in ("finished", "routine")
+    noun = "file" if pane == "Files" else "linked item"
+    if start == "closed":
+        run(f"Iris open the garden {noun}")
+        assert (
+            session.waiting == "reply"
+            and not page.locator("[aria-selected=true]").count()
+        )
+        run("number two")
+    elif start == "already":
+        run(f"Iris open the second {noun}")
+    else:
+        run(f"Iris open the garden costs {noun}")
+    assert page.locator("[aria-selected=true]").all_text_contents() == [items[1]]
+    assert session.waiting is None

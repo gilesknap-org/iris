@@ -244,6 +244,8 @@ function describe(el) {
     status: visible(status) && inView(status) ? modelName(status) : "",
     state,
     focused: document.activeElement === el,
+    ...(el.hasAttribute("aria-pressed") ? { pressed: state } : {}),
+    ...(el.hasAttribute("aria-haspopup") ? { popup: el.getAttribute("aria-haspopup") } : {}),
     ...(el.matches("summary,[aria-expanded]") ? { expanded: state } : {}),
     bounds: bounds(el),
     operations,
@@ -449,6 +451,11 @@ async function modelAct(msg) {
   const wasVisible = visible(destination(el));
   const oldURL = location.href;
   const href = handle.href;
+  // A menu choice can unmount and create a selected view without aria-controls.
+  const matchingView = () =>
+    [...document.querySelectorAll('[aria-selected=true],[aria-pressed=true]')]
+      .some(item => visible(item) && modelName(item) === handle.row.label);
+  const openingView = el.matches("[role=menuitem]") && !before && !matchingView();
   el.click();
   // Check the linked destination, never unrelated status or layout changes.
   const reached = () => {
@@ -461,6 +468,7 @@ async function modelAct(msg) {
         return false;
       return true;
     }
+    if (openingView && !visible(el) && matchingView()) return true;
     if (href && href !== oldURL && location.href === href) return true;
     return (
       el.isConnected &&
@@ -468,7 +476,7 @@ async function modelAct(msg) {
       stateOf(el) === (op === "set_state" ? desired : !state)
     );
   };
-  if (!(await settled(reached, view, 1000))) return {};
+  if (!(await settled(reached, view, 1000))) return { status: "clicked_unverified" };
   return {
     status: "changed",
     effect: before ? "Linked destination verified" : "Target state verified",

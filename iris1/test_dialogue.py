@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+import controller
 import haiku
 from test_local import lab  # noqa: F401
 
@@ -1146,3 +1147,100 @@ def test_tool_trace_and_final_question_mark(trial):
     session.transport.disposition = "routine"
     assert run("Iris open the shelf")["help"] == "Action verified"
     assert page.is_visible("#shelf")
+
+
+def test_private_turn_history(trial):
+    page, _, session, keys, run = trial
+    session.store.auto_send = True
+    malformed = (
+        "act",
+        {
+            "operation": "click",
+            "args": {"target": "private-value", "extra": "private-arg"},
+        },
+    )
+    session.transport = Script([action("Open shelf"), malformed, malformed])
+    assert "Invalid Haiku request" in run("Iris, open files")["help"]
+    assert page.evaluate("clicks") == ["open"]
+    run("Iris help")
+    path = session.store.history
+    data = path.read_text()
+    failed, following = map(json.loads, data.splitlines())
+    assert failed["error"] == "operation_fields" and failed["calls"] == 3
+    assert failed["route"] == "model" and failed["actions"] == ["changed"]
+    assert failed["build"] == controller.BUILD and failed["elapsedMs"] >= 0
+    assert [t.split()[0] for t in failed["tools"]] == ["act.click"] * 3
+    assert following["outcome"] == "help"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert not keys and not any(
+        x in data.lower()
+        for x in ("shelf", "private", "files", "https", "one.test", "draft", "iris")
+    )
+    for i in range(60):
+        session.store.record({"n": i})
+    assert len(path.read_text().splitlines()) == 50
+
+
+@pytest.mark.parametrize("topic", ["", "drafts"])
+def test_help_owns_speech(trial, topic):
+    page, say, session, keys, run = trial
+    session.store.auto_send = True
+    page.focus("#draft")
+    for close in ("Cancel", "Stop", "Back"):
+        run("Iris help")
+        if topic:
+            run("Help drafts")
+        say.frames.clear()
+        for phrase in (
+            "Next tab",
+            "Iris open files",
+            "Press Enter",
+            "ordinary words",
+            "Dictate submitted",
+            "Iris on",
+            "Send it",
+        ):
+            state = run(phrase)
+            assert state["state"] == "help" and state["help"] == topic
+        page.locator("footer").filter(has_text="Back").wait_for(timeout=2000)
+        state = run(close)
+        if topic and close == "Back":
+            assert state["state"] == "help" and not state["help"]
+            state = run("Back")
+        assert state["state"] == ("stopped" if close == "Stop" else "listening")
+        say("delayed speech", started=time.time_ns() // 1000000 - 500)
+        assert not any("op" in f for f in say.frames)
+        assert not keys and not session.transport.calls and not session.auto_pending
+        assert page.evaluate("draft.value || draft.innerText") == "editor-only-content"
+    assert run("Next tab")["state"] != "help"
+
+
+def test_named_menu_and_ambiguous_entry(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""() => {
+        list.innerHTML = `<nav role=menu><div role=menuitem onclick="this.remove();routes.hidden=false">Journeys</div></nav>
+        <article hidden id=routes><button aria-pressed=true>Journeys</button>
+        <div role=option aria-selected=false onclick="clicks.push(1);this.ariaSelected=true">Coastal express</div>
+        <div role=option aria-selected=false onclick="clicks.push(2);this.ariaSelected=true">Coastal local</div></article>`;
+    }""")
+    session.store.auto_send = True
+    session.transport = Script([action("Journeys"), action("Coastal express"), DONE])
+    assert run("Iris open the coastal route")["state"] == "question"
+    assert page.is_visible("#routes") and page.evaluate("clicks") == []
+    assert run("second")["help"] == "Answer shown"
+    assert page.evaluate("clicks") == [2] and not keys
+
+
+def test_invalid_operation_retry(trial):
+    page, _, session, keys, run = trial
+
+    def repair(body):
+        assert receipt(body)["validation"] == "unknown_operation"
+        return action("Open shelf")({"messages": body["messages"][:1]})
+
+    session.transport = Script(
+        [("act", {"operation": "not_a_tool", "args": {}}), repair, DONE]
+    )
+    assert run("Iris, open files")["help"] == "Answer shown"
+    assert page.evaluate("clicks") == ["open"] and not keys
+    assert "rejected:unknown_operation" in session.trace[0]

@@ -1,10 +1,17 @@
-"""The only persistent Iris data. No speech or browser observations."""
+"""Local settings and bounded diagnostic history. No speech or browser observations."""
 
+import json
+import os
 import sqlite3
+import tempfile
+from pathlib import Path
 
 
 class Store:
     def __init__(self, path):
+        self.history = (
+            None if path == ":memory:" else Path(path).with_name("turns.jsonl")
+        )
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -58,3 +65,20 @@ class Store:
             self.db.execute(
                 "UPDATE settings SET value=? WHERE key='screenshots'", (int(enabled),)
             )
+
+    def record(self, turn):
+        if not self.history:
+            return
+        try:
+            previous = (
+                self.history.read_bytes().splitlines()[-49:]
+                if self.history.exists()
+                else []
+            )
+            with tempfile.NamedTemporaryFile(
+                dir=self.history.parent, delete=False
+            ) as out:
+                out.write(b"\n".join([*previous, json.dumps(turn).encode()]) + b"\n")
+            os.replace(out.name, self.history)
+        except OSError:
+            pass  # Logging must never interrupt speech.

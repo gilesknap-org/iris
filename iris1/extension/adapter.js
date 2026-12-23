@@ -4,7 +4,7 @@ const editors =
 const panes =
   "main,aside,section,details,[role=main],[role=region],[role=complementary],[role=tabpanel]";
 const controls =
-  "button,a[href],input,select,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio]";
+  "button,a[href],input,select,summary,[role=button],[role=link],[role=menuitem],[role=treeitem],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio]";
 const savedCarets = new WeakMap();
 const marks = new Map();
 let active,

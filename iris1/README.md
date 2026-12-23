@@ -1,4 +1,4 @@
-# Iris 1 Rapid 150 · 1.0.0.150
+# Iris 1 Rapid 150 · 1.0.0.151
 
 This Linux trial recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -8,7 +8,9 @@ issue real desktop keys.
 The toolbar shows ZZ for standby, ON for listening, … for processing,
 ? for a question and ↵ during the two-second send delay. Say “Wait” to
 keep the draft. Say “Help” for an overview, “Help drafts” or another
-topic title for details, and “Stop” to dismiss.
+topic title for details. While Help is open, speech only controls Help.
+Back returns to the overview or dismisses it from there. Stop or Cancel
+dismisses either view. Speak the next command after dismissal.
 
 ## Install and start
 
@@ -74,14 +76,22 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
    “Iris describe the news” should now explain the restriction locally.
    This setting persists for that origin. Disconnect before switching back.
 
-After each request, hover over the pinned Iris icon before starting the next
-one. A tooltip such as **Haiku attempts 2 · 1840 ms** shows the number of
-model calls attempted (including failures) and elapsed time since Iris began
-processing the recognized request. This includes waiting for your answers
-and browser actions, and excludes initial speech recognition and queue time.
-At a question the figures show progress so far. Local commands show zero
-attempts. The tooltip includes tool names, model times and action outcomes.
-The final check counts as another call. Record these figures manually. Iris keeps no statistics history.
+The native host automatically keeps the last 50 question and completion
+records locally on ws03. Read them hands-free from an agent shell with
+
+```sh
+tail -n 12 ~/.local/share/iris1-rapid-150/turns.jsonl
+```
+
+The owner-only file contains UTC time, build, route, ordered tool names
+with model timings, calls including the final check, action receipts,
+outcome and fixed error codes. Elapsed milliseconds include reply waits
+and browser work, excluding recognition and queue time. An empty actions
+list means no tracked action was dispatched. A preview awaits confirmation,
+satisfied means no change was needed, and clicked_unverified means a click
+ran without a verified result. An unverified or missing receipt cannot
+establish whether an effect occurred. Check the page before retrying.
+No speech, arguments, page content, URLs, images or credentials are logged.
 
 **Use disposable data for this trial.** An explicit “Click …” with one
 clear local match runs immediately. Ambiguous matches do not trigger a

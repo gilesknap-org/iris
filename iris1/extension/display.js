@@ -153,8 +153,9 @@ function show({ state, help = "", paused }) {
       }
       body.append(card);
     }
-    footer.textContent =
-      "Say “Help” for all topics, “Help drafts” for a topic or “Stop” to dismiss.";
+    footer.textContent = help
+      ? "Say Back for all topics, or Stop or Cancel to dismiss."
+      : "Say Help drafts or another topic. Back, Stop or Cancel dismisses Help.";
   } else if (waiting || warning) {
     body.textContent = help;
     footer.textContent = waiting

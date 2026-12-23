@@ -41,9 +41,14 @@ def number(reply):
     return None
 
 
-def check(ok, message="Invalid Haiku request. Nothing further attempted."):
+def check(
+    ok,
+    message="Invalid Haiku request. Nothing further attempted.",
+    *,
+    code="validation",
+):
     if not ok:
-        raise haiku.Failure(message)
+        raise haiku.Failure(message, code)
 
 
 def validate(action, rows, keys):
@@ -52,18 +57,27 @@ def validate(action, rows, keys):
     def number(value):
         return type(value) in (int, float) and math.isfinite(value)
 
+    check(op in haiku.OPERATIONS, code="unknown_operation")
     if op == "resize":
-        check({"target"} < args.keys() <= {"target", "width", "height"})
-        check(all(number(v) and v > 0 for k, v in args.items() if k != "target"))
+        check(
+            {"target"} < args.keys() <= {"target", "width", "height"},
+            code="resize_fields",
+        )
+        check(
+            all(number(v) and v > 0 for k, v in args.items() if k != "target"),
+            code="resize_size",
+        )
     else:
         check(
-            op in haiku.OPERATIONS and set(args) == set(haiku.OPERATIONS[op].split(","))
+            set(args) == set(haiku.OPERATIONS[op].split(",")),
+            code="operation_fields",
         )
     if op == "run":
-        check(args["command_id"] in haiku.COMMANDS)
+        check(args["command_id"] in haiku.COMMANDS, code="command_id")
     elif op == "press":
         check(
-            keys and isinstance(args["key"], str) and key_name(normalize(args["key"]))
+            keys and isinstance(args["key"], str) and key_name(normalize(args["key"])),
+            code="key",
         )
     else:
         if op in ("move", "drag"):
@@ -71,29 +85,55 @@ def validate(action, rows, keys):
                 check(
                     isinstance(point, dict)
                     and set(point)
-                    == ({"x", "y"} if key == "to" else {"x", "y", "target"})
+                    == ({"x", "y"} if key == "to" else {"x", "y", "target"}),
+                    code="point_fields",
                 )
-                check(number(point["x"]) and number(point["y"]))
+                check(number(point["x"]) and number(point["y"]), code="coordinates")
             target = args["point" if op == "move" else "from"]["target"]
         else:
             target = args.get("target", args.get("field", args.get("region")))
         check(
             target in rows and op in rows[target]["operations"],
             "Unavailable or stale target.",
+            code="target_or_operation",
         )
         if op == "scroll":
             check(
                 all(
                     type(args[k]) in (int, float) and math.isfinite(args[k])
                     for k in ("dx", "dy")
-                )
+                ),
+                code="scroll_delta",
             )
         if op == "set_state":
-            check(type(args["state"]) is bool)
+            check(type(args["state"]) is bool, code="state_boolean")
         if op == "type":
-            check(isinstance(args["text"], str) and 0 < len(args["text"]) <= 4000)
+            check(
+                isinstance(args["text"], str) and 0 < len(args["text"]) <= 4000,
+                code="text_length",
+            )
         return target
     return None
+
+
+def tied_items(speech, rows, target):
+    """A shared partial name cannot distinguish selectable entries in one region."""
+    item = rows.get(target)
+    if not item or item["role"] not in ("treeitem", "option"):
+        return []
+    words = set(normalize(speech).split())
+    if words.intersection(NUMBERS + ORDINALS) or any(w.isdigit() for w in words):
+        return []
+    shared = words.intersection(normalize(item["label"]).split())
+    if not shared:
+        return []
+    return [
+        key
+        for key, row in rows.items()
+        if row["role"] == item["role"]
+        and row["region"] == item["region"]
+        and words.intersection(normalize(row["label"]).split()) == shared
+    ]
 
 
 def run(session, speech, capture):
@@ -110,7 +150,7 @@ def run(session, speech, capture):
     view = haiku.snapshot((yield {"op": "observe"}))
     conversation = haiku.Conversation(speech, view, keys, session.transport)
     result = selected = None
-    changed = False
+    changed = clarified = retried = False
     refused = {"status": "Screenshot unavailable. Use observe."}
     for _ in range(12):
         rows = {row["id"]: row for row in view["rows"]}
@@ -172,13 +212,52 @@ def run(session, speech, capture):
                 )
             result = view
             continue
+        proposal = None
+        if name == "act":
+            try:
+                target = validate(data, rows, keys)
+            except haiku.Failure as exc:
+                if retried or exc.code not in (
+                    "unknown_operation",
+                    "operation_fields",
+                    "state_boolean",
+                ):
+                    raise
+                # Only retry malformed proposals rejected before dispatch.
+                retried = True
+                session.trace[-1] += " rejected:" + exc.code
+                result = {
+                    "status": "Not executed. Check operation and argument fields against the act schema, then correct the request.",
+                    "validation": exc.code,
+                }
+                continue
+        if (
+            name == "act"
+            and not clarified
+            and data["operation"] in ("click", "set_state")
+        ):
+            ties = tied_items(speech, rows, target)
+            if len(ties) > 1:
+                proposal = data
+                name, data = (
+                    "ask",
+                    {
+                        "question": "Which item?",
+                        "choices": ties if len(ties) <= 10 else [],
+                    },
+                )
         if name == "ask":
+            clarified = True
             ids = data.get("choices", [])
             if ids:
+                check(2 <= len(ids) <= 10, code="choice_count")
                 check(
-                    2 <= len(ids) <= 10
-                    and len(set(ids)) == len(ids)
-                    and all(i in rows and rows[i]["operations"] for i in ids)
+                    all(isinstance(i, str) for i in ids) and len(set(ids)) == len(ids),
+                    code="choice_ids",
+                )
+                check(
+                    all(i in rows and rows[i]["operations"] for i in ids),
+                    code="choice_target",
                 )
             shown = yield {"op": "notice", "text": data["question"], "ids": ids}
             check(shown.get("ok"), "Question targets changed. Try again.")
@@ -201,8 +280,14 @@ def run(session, speech, capture):
                 check(haiku.safe(reply), "Sensitive reply withheld locally.")
                 result = {"answer": reply}
             yield {"op": "dismiss"}
-            continue
-        target = validate(data, rows, keys)
+            if not proposal or not selected:
+                if proposal:
+                    result["status"] = (
+                        "Not executed. User clarified the ambiguous name."
+                    )
+                continue
+            data = {**proposal, "args": {**proposal["args"], "target": selected}}
+            target = validate(data, rows, keys)
         if selected:
             check(target == selected, "Choice changed. Try again.")
             selected = None
@@ -263,12 +348,19 @@ def run(session, speech, capture):
         check(
             receipt.get("status") in ("changed", "satisfied", "no_effect"),
             "Action outcome uncertain. Check the page before retrying.",
+            code="action_uncertain",
         )
         changed = receipt["status"] == "changed"
         if receipt["status"] == "no_effect":
             session.pending_speech = pending
         result = receipt
-        if data.get("return_dom"):
+        if proposal:
+            result = {
+                **receipt,
+                "user_selected_target": target,
+                "selection": "The user disambiguated the proposal. Only this chosen target was acted on.",
+            }
+        if proposal or data.get("return_dom"):
             view = haiku.snapshot((yield {"op": "observe"}))
             result = {**result, **view}
     return "Stopped after 12 tool calls. Check the page."
