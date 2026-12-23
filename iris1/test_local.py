@@ -997,7 +997,7 @@ def test_trial_display(lab):
         height = 800 / zoom
         say("Iris help")
         status.get_by_text("Help drafts", exact=True).wait_for()
-        assert status.locator("article").count() == 6
+        assert status.locator("article").count() == 7
         box = status.bounding_box()
         assert box["width"] > 500 and box["y"] + box["height"] <= height
         say("Help drafts")

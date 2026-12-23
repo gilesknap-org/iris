@@ -82,7 +82,16 @@ function toggle() {
   refreshSite();
   session.onMessage.addListener((message) => {
     if (session !== port) return;
-    if ("site" in message) {
+    if (message.commands) {
+      // Never put site-specific commands in the status broadcast or ready reply.
+      chrome.tabs
+        .sendMessage(
+          message.tab,
+          { commands: message.commands },
+          { documentId: message.document },
+        )
+        .catch(() => {});
+    } else if ("site" in message) {
       if (message.site === menuSite)
         chrome.contextMenus.update("local", {
           checked: message.disabled,
@@ -108,6 +117,12 @@ function toggle() {
 
 chrome.action.onClicked.addListener(toggle);
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message === "commands" && sender.tab?.active && !sender.tab.incognito)
+    port?.postMessage({
+      commandsFor: sender.origin,
+      document: sender.documentId,
+      tab: sender.tab.id,
+    });
   if (message === "stop") port?.postMessage("stop");
   if (message === "ready") {
     reply(view());

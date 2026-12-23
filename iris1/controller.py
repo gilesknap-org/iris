@@ -140,7 +140,7 @@ class Session:
         self.dismissals = set()
         self.paused = False
 
-    def status(self, state="listening", note=""):
+    def status(self, state="listening", note="", *, scroll=0):
         timing = {}
         if self.request_start is not None:
             timing = {
@@ -175,6 +175,7 @@ class Session:
                 **timing,
                 "state": state,
                 "help": note,
+                "helpScroll": scroll,
                 "toast": failure_toast(note, self.actions)
                 if state == "listening"
                 else "",
@@ -250,7 +251,22 @@ class Session:
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
-                if "site" in action:
+                if "commandsFor" in action:
+                    if self.guide == "learned commands":
+                        emit(
+                            {
+                                "document": action["document"],
+                                "tab": action["tab"],
+                                "commands": [
+                                    (phrase, slot)
+                                    for phrase, slot in self.store.commands(
+                                        action["commandsFor"]
+                                    )
+                                    if haiku.safe(phrase)
+                                ],
+                            }
+                        )
+                elif "site" in action:
                     scope = action["site"]
                     if "disabled" in action:
                         self.store.disable(scope, action["disabled"])
@@ -348,6 +364,11 @@ class Session:
                     self.reset()
                     self.status()
                 else:
+                    if self.guide == "learned commands":
+                        if command in ("next", "next page", "scroll down"):
+                            return self.status("help", self.guide, scroll=1)
+                        if command in ("previous", "previous page", "scroll up"):
+                            return self.status("help", self.guide, scroll=-1)
                     if command == "back":
                         self.guide = ""
                     elif intent.state == "help":

@@ -131,7 +131,11 @@ def test_browser(tmp_path, scripted):
 
     # Disposable native registration and database. Never open an installed profile.
     if not scripted:
-        models = Path.home() / ".local/share/iris1-beta/models"
+        models = Path(
+            os.getenv(
+                "IRIS_TEST_MODELS", Path.home() / ".local/share/iris1-beta/models"
+            )
+        )
         if not models.is_dir():
             pytest.skip("Synthetic PCM needs the beta speech models")
         (tmp_path / "models").symlink_to(models)
@@ -244,7 +248,72 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
                     page.wait_for_timeout(25)
                 pytest.fail("Missing request timing")
 
+            store = controller.Store(tmp_path / "iris.sqlite3")
+            site = "https://one.test"
+            store.learn(site, "open files", [{"label": "hidden label"}])
+            store.learn(
+                site, "open file personal", [{"variable": "personal"}], "open file"
+            )
+            store.learn(
+                site, "open item sixteen", [{"numberPrefix": "Item"}], "open item"
+            )
+            store.learn(site, "show password", [])
+            store.learn("https://two.test", "other site", [])
+            for n in range(40):
+                store.learn(site, f"show view {n}", [])
+            store.db.close()
+            client = context.new_cdp_session(page)
+
+            def visible_list(needle):
+                for _ in range(100):
+                    nodes = client.send("Accessibility.getFullAXTree")["nodes"]
+                    text = " ".join(
+                        node.get("name", {}).get("value", "") for node in nodes
+                    )
+                    if needle in text:
+                        return text
+                    page.wait_for_timeout(25)
+                pytest.fail("Missing learned command")
+
             with start(b"") as commands:
+                commands.write(b"Iris help\n")
+                page.get_by_text("Help learned commands", exact=True).wait_for()
+                commands.write(b"Learned commands\n")
+                text = visible_list("Iris open files")
+                assert "Iris open file [value] · e.g. Iris open file blue sky" in text
+                assert "Iris open item [number] · e.g. Iris open item forty two" in text
+                assert all(
+                    word not in text
+                    for word in (
+                        "personal",
+                        "sixteen",
+                        "hidden label",
+                        "password",
+                        "other site",
+                    )
+                )
+                assert "open files" not in worker.evaluate("JSON.stringify(view())")
+                assert not page.get_by_text("Iris open files").count()
+                body = page.get_by_role("status").locator("main")
+                for direction, moved in [(b"Next", True), (b"Previous", False)]:
+                    commands.write(direction + b"\n")
+                    for _ in range(100):
+                        if bool(body.evaluate("el=>el.scrollTop")) == moved:
+                            break
+                        page.wait_for_timeout(25)
+                    assert bool(body.evaluate("el=>el.scrollTop")) == moved
+                commands.write(b"Back\n")
+                page.get_by_text("Help drafts", exact=True).wait_for()
+                commands.write(b"Stop\n")
+                expect("stopped")
+                page.goto("https://empty.test/")
+                commands.write(b"Iris help learned commands\n")
+                assert "Iris learn open files" in visible_list("No learned commands")
+                expect_timing(0)
+                commands.write(b"Cancel\n")
+                expect("listening")
+                page.goto("https://one.test/")
+                page.focus("textarea")
                 commands.write(b"Dictate local text\n")
                 page.wait_for_function(
                     "document.querySelector('textarea').value.includes('local text')"

@@ -55,6 +55,10 @@ function messageCard(root, box, final, confirmation = false) {
 }
 
 const topics = {
+  "learned commands": [
+    ["Iris learn …", "Teach a command"],
+    ["Help learned commands", "See commands saved on this site"],
+  ],
   voice: [
     ["Iris off", "Standby · mic stays on"],
     ["Iris on", "Wake"],
@@ -125,13 +129,40 @@ function showToast(text, until) {
 const section = root.querySelector("section");
 const body = root.querySelector("main");
 
-function show({ state, help = "", paused, toast, toastUntil }) {
+// Keep the local list out of page scripts and page observations.
+const listHost = document.createElement("div");
+const list = listHost.attachShadow({ mode: "closed" });
+listHost.style.overflowWrap = "anywhere";
+
+function showCommands(commands) {
+  list.replaceChildren();
+  if (!commands.length)
+    list.append(
+      "No learned commands here. Say “Iris learn open files”, click the controls, then say Done and Save.",
+    );
+  for (const [phrase, slot] of commands) {
+    const row = document.createElement("div");
+    row.style.marginTop = "10px";
+    row.append("Iris " + phrase);
+    if (slot) {
+      const example = slot === "number" ? "forty two" : "blue sky";
+      row.append(" [" + slot + "] · e.g. Iris " + phrase + " " + example);
+    }
+    list.append(row);
+  }
+}
+
+function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
   if (!state) return;
   showToast(toast, toastUntil);
   const guide = state === "help";
   const waiting = state === "question";
   if (waiting && !paused && (notice || active?.preview?.isConnected))
     return panel.remove();
+  if (guide && help === "learned commands" && listHost.isConnected) {
+    if (helpScroll) body.scrollBy(0, helpScroll * body.clientHeight * 0.85);
+    return;
+  }
   if (!guide && !waiting) return panel.remove();
   body.replaceChildren();
   section.classList.toggle("wide", guide && !help);
@@ -144,7 +175,16 @@ function show({ state, help = "", paused, toast, toastUntil }) {
     : "Waiting for you";
   const footer = root.querySelector("footer");
   footer.textContent = "";
-  if (guide) {
+  if (guide && help === "learned commands") {
+    body.append(listHost);
+    list.replaceChildren(
+      "Learned commands · Open Help on this site to see your list.",
+    );
+    root.querySelector("header").textContent = "Learned commands · This site";
+    footer.textContent =
+      "Say Next or Previous to scroll, Back for all topics, or Stop to dismiss.";
+    if (document.hasFocus()) chrome.runtime.sendMessage("commands");
+  } else if (guide) {
     for (const [name, examples] of Object.entries(topics)) {
       if (help && help !== name) continue;
       const card = document.createElement("article");
@@ -174,6 +214,7 @@ function show({ state, help = "", paused, toast, toastUntil }) {
 
 let displayRevision = 0;
 chrome.runtime.onMessage.addListener((message) => {
+  if (message.commands && listHost.isConnected) showCommands(message.commands);
   if (message.state) {
     displayRevision++;
     show(message);

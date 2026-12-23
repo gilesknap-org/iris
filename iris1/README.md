@@ -8,6 +8,14 @@ reply until answered, cancelled or timed out after 30 seconds. Requested
 answers stay in the current document until Stop, replacement or disconnect.
 Help, questions and lessons take priority while open.
 
+## Learned commands
+
+Say “Iris help learned commands” directly or say “Learned commands” in
+Help. The list is local to this site. Say the whole phrase, replacing
+[number] or [value] with your own words. Examples use invented values.
+Say “Next” or “Previous” to scroll, “Back” for all topics or “Stop” to
+close Help before using a command.
+
 ## Teach a command
 
 Say “Iris learn open files”, then click the controls in order. Watch the

@@ -217,6 +217,19 @@ class Store:
                     (scope, prefix, phrase),
                 )
 
+    def commands(self, scope):
+        """List only the speakable part, excluding demonstration values and labels."""
+        for phrase, prefix, raw in self.db.execute(
+            """SELECT phrase, prefix, steps FROM routes LEFT JOIN patterns USING(scope,phrase)
+               WHERE scope=? ORDER BY coalesce(prefix, phrase), phrase""",
+            (scope,),
+        ):
+            slot = ""
+            if prefix:
+                numbered = any("numberPrefix" in step for step in json.loads(raw))
+                slot = "number" if numbered else "value"
+            yield prefix or phrase, slot
+
     def steps(self, scope, phrase):
         row = self.db.execute(
             """SELECT steps, prefix FROM routes LEFT JOIN patterns USING(scope,phrase)

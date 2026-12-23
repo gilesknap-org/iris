@@ -1283,7 +1283,7 @@ def test_private_turn_history(trial):
     assert len(path.read_text().splitlines()) == 50
 
 
-@pytest.mark.parametrize("topic", ["", "drafts"])
+@pytest.mark.parametrize("topic", ["", "drafts", "learned commands"])
 def test_help_owns_speech(trial, topic):
     page, say, session, keys, run = trial
     session.store.auto_send = True
@@ -1291,7 +1291,7 @@ def test_help_owns_speech(trial, topic):
     for close in ("Cancel", "Stop", "Back"):
         run("Iris help")
         if topic:
-            run("Help drafts")
+            run("Help " + topic)
         say.frames.clear()
         for phrase in (
             "Next tab",
