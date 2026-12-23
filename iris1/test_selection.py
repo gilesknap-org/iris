@@ -94,3 +94,41 @@ def test_counted_disclosure(lab):  # noqa: F811
         say()
     assert page.locator("[aria-pressed=true]").all_text_contents() == ["#154"]
     assert not keys and page.title() == ""
+
+
+def test_spoken_identifier_and_sibling_titles():
+    from dialogue import selection_problem
+
+    rows = {
+        key: {"role": "a", "label": label, "parent": "p", "operations": ["click"]}
+        for key, label in [
+            ("right", "Record #150 North"),
+            ("wrong", "Record #85 One hill"),
+        ]
+    }
+    for spoken in ("150", "one hundred and fifty", "one hundred fifty"):
+        phrase = f"Iris click record {spoken} under related records"
+        assert not selection_problem(phrase, rows, "right", {})
+        assert "Different number" in selection_problem(phrase, rows, "wrong", {})
+
+
+def test_larger_numbers_are_not_partially_converted():
+    from dialogue import spoken_hundreds
+
+    for phrase in ("one thousand one hundred and fifty", "one hundred thousand"):
+        assert spoken_hundreds(phrase) == phrase
+
+
+def test_link_ties_stay_in_the_requested_group():
+    from dialogue import tied_items
+
+    rows = {
+        key: {"role": "a", "label": label, "parent": group, "operations": ["click"]}
+        for key, label, group in [
+            ("a", "Winter map North", "guides"),
+            ("b", "Winter map South", "guides"),
+            ("c", "Winter map East", "archive"),
+        ]
+    }
+    assert tied_items("Open the winter map", rows, "a") == ["a", "b"]
+    assert tied_items("Open the winter map North", rows, "a") == ["a"]

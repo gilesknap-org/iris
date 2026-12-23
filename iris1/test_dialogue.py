@@ -1489,3 +1489,25 @@ def test_continue_dense_observation(trial):
     assert first["remaining"] and first["view"] != second["view"]
     assert any(r["label"] == "Entry 1299" for r in second["rows"])
     assert not keys
+
+
+def test_misheard_choice(trial):
+    page, say, session, keys, run = trial
+    page.evaluate("""()=>{
+      list.innerHTML=['East','West','North'].map(n=>'<a href="#'+n+'">'+n+'</a>').join('');
+      list.onclick=e=>clicks.push(e.target.hash)
+    }""")
+
+    def ask(body):
+        ids = [r["id"] for r in initial(body)["rows"] if r["role"] == "a"]
+        return "ask", {"question": f"The user should select IDs {ids}", "choices": ids}
+
+    script = session.transport = Script([ask, choose, DONE])
+    assert run("Iris open the route")["state"] == "question"
+    assert run("Free.")["state"] == "question"
+    assert len(script.calls) == 1 and not page.evaluate("clicks")
+    notices = [f for f in say.frames if f.get("op") == "notice"]
+    assert notices[0]["ids"] == notices[1]["ids"]
+    assert all("number" in f["text"] and "IDs" not in f["text"] for f in notices)
+    run("Number three")
+    assert page.evaluate("clicks") == ["#North"] and not keys

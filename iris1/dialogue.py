@@ -121,6 +121,52 @@ def validate(action, rows, keys):
     return None
 
 
+def spoken_hundreds(name):
+    """Keep a spoken identifier together so 'one' cannot favor a sibling title."""
+    units = NUMBERS[:9]
+    small = list(NUMBERS) + [
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+    ]
+    tens = [
+        "twenty",
+        "thirty",
+        "forty",
+        "fifty",
+        "sixty",
+        "seventy",
+        "eighty",
+        "ninety",
+    ]
+    words = name.split()
+    if {"thousand", "million", "billion", "trillion"}.intersection(words):
+        return name
+    for i, word in enumerate(words):
+        if word != "hundred" or not i or words[i - 1] not in units:
+            continue
+        value = 100 * (units.index(words[i - 1]) + 1)
+        end = i + 1
+        j = end + (words[end : end + 1] == ["and"])
+        if j < len(words) and words[j] in small:
+            value += small.index(words[j]) + 1
+            end = j + 1
+        elif j < len(words) and words[j] in tens:
+            value += 10 * (tens.index(words[j]) + 2)
+            end = j + 1
+            if end < len(words) and words[end] in units:
+                value += units.index(words[end]) + 1
+                end += 1
+        return " ".join([*words[: i - 1], str(value), *words[end:]])
+    return name
+
+
 def selection_problem(speech, rows, target, action):
     """Reject conflicting item identities while allowing discovery controls."""
     wake = accepted_wake(normalize(speech))
@@ -147,6 +193,8 @@ def selection_problem(speech, rows, target, action):
     if row.get("popup") or row.get("expanded") is False:
         return
     words = set(normalize(label).split())
+    if "hundred" in name:
+        name = spoken_hundreds(name)
     numbers = set(re.findall(r"\b\d+\b", name))
     identifiers = re.findall(r"#\s*(\d+)\b", row["label"] + " " + row.get("text", ""))
     offered_numbers = identifiers or [w for w in words if w.isdigit()]
@@ -179,18 +227,21 @@ def selection_problem(speech, rows, target, action):
 def tied_items(speech, rows, target):
     """A shared partial name cannot distinguish selectable entries in one region."""
     item = rows.get(target)
-    if not item or item["role"] not in ("treeitem", "option"):
+    if not item or item["role"] not in ("treeitem", "option", "a", "link"):
         return []
     words = set(normalize(speech).split())
     if words.intersection(NUMBERS + ORDINALS) or any(w.isdigit() for w in words):
         return []
     shared = words.intersection(normalize(item["label"]).split())
-    if not shared:
+    link = item["role"] in ("a", "link")
+    if not shared or (link and (not item.get("parent") or len(shared) < 2)):
         return []
     return [
         key
         for key, row in rows.items()
         if row["role"] == item["role"]
+        and (not link or row.get("parent") == item["parent"])
+        and "click" in row["operations"]
         and row.get("region") == item.get("region")
         and words.intersection(normalize(row["label"]).split()) == shared
     ]
@@ -344,14 +395,31 @@ def run(session, speech, capture):
                     all(i in rows and rows[i]["operations"] for i in ids),
                     code="choice_target",
                 )
-            shown = yield {"op": "notice", "text": data["question"], "ids": ids}
-            check(shown.get("ok"), "Question targets changed. Try again.")
-            ids = shown["ids"]
-            reply = yield {
-                "op": "reply",
-                "question": "Haiku is listening. Say Back to dismiss.",
-                "natural": True,
-            }
+            question = (
+                "Which do you want? Say “number” followed by your choice."
+                if ids
+                else data["question"]
+            )
+            if re.search(r"\bv\d+e\d+\b", question):
+                question = "Which item do you mean? Say its name."
+            original_ids = None
+            while True:
+                shown = yield {"op": "notice", "text": question, "ids": ids}
+                check(shown.get("ok"), "Question targets changed. Try again.")
+                ids = shown["ids"]
+                check(
+                    original_ids is None or ids == original_ids,
+                    "Choices changed. Try again.",
+                )
+                original_ids = ids
+                reply = yield {
+                    "op": "reply",
+                    "question": "Say Back to dismiss.",
+                    "natural": True,
+                }
+                if not ids or normalize(reply) != "free":
+                    break
+                question = "I heard “free”. Say “number” followed by your choice."
             index = number(reply) if ids else None
             if index is not None:
                 check(index < len(ids), "No such choice.")
