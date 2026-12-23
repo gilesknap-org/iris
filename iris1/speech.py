@@ -1,0 +1,59 @@
+"""Local Parakeet and Silero recognition of 16 kHz mono PCM."""
+
+from collections import deque
+
+
+def listen(source, models, generation, report):
+    import numpy as np
+    import sherpa_onnx as so
+
+    recognizer = so.OfflineRecognizer.from_transducer(
+        encoder=str(models / "encoder.int8.onnx"),
+        decoder=str(models / "decoder.int8.onnx"),
+        joiner=str(models / "joiner.int8.onnx"),
+        tokens=str(models / "tokens.txt"),
+        num_threads=3,
+        model_type="nemo_transducer",
+    )
+    config = so.VadModelConfig()
+    config.silero_vad.model = str(models / "silero_vad.onnx")
+    config.silero_vad.threshold = 0.35
+    config.silero_vad.min_speech_duration = 0.15
+    config.silero_vad.min_silence_duration = 0.65
+    config.silero_vad.max_speech_duration = 45
+    vad = so.VoiceActivityDetector(config, buffer_size_in_seconds=60)
+    recent = deque(maxlen=1500)
+    epoch = generation()
+    end = 0
+    ready = False
+    while len(block := source.read(1024)) == 1024:
+        if epoch != generation():
+            epoch = generation()
+            vad.reset()
+            recent.clear()
+            end = 0
+            continue
+        if not ready:
+            report(epoch, None)
+            ready = True
+        samples = np.frombuffer(block, dtype="<i2").astype(np.float32) / 32768
+        recent.append(samples)
+        end += len(samples)
+        vad.accept_waveform(samples)
+        while not vad.empty():
+            # Keep the beginning and final syllable of short wake phrases.
+            segment = vad.front
+            audio = np.concatenate(recent)
+            start = max(0, len(audio) - end + segment.start)
+            lead = audio[max(0, start - 4000) : start]
+            stream = recognizer.create_stream()
+            stream.accept_waveform(
+                16000,
+                np.concatenate(
+                    (lead, segment.samples, np.zeros(4800, dtype=np.float32))
+                ),
+            )
+            vad.pop()
+            recognizer.decode_stream(stream)
+            if text := stream.result.text.strip():
+                report(epoch, text)
