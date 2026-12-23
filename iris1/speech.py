@@ -1,7 +1,24 @@
 """Local Parakeet and Silero recognition of 16 kHz mono PCM."""
 
+import threading
 import time
 from collections import deque
+from queue import Queue
+
+
+def blocks(source, generation):
+    # Timestamp incoming PCM independently of decoding the preceding sentence.
+    incoming = Queue()
+
+    def read():
+        try:
+            while len(block := source.read(1024)) == 1024:
+                incoming.put((block, time.time_ns() // 1000000, generation()))
+        finally:
+            incoming.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
+    yield from iter(incoming.get, None)
 
 
 def listen(source, models, generation, report, onset):
@@ -28,14 +45,15 @@ def listen(source, models, generation, report, onset):
     end = 0
     ready = False
     talking = False
-    while len(block := source.read(1024)) == 1024:
+    for block, received, captured in blocks(source, generation):
+        if captured != generation():
+            continue
         if epoch != generation():
             epoch = generation()
             vad.reset()
             talking = False
             recent.clear()
             end = 0
-            continue
         if not ready:
             report(epoch, None)
             ready = True
@@ -47,7 +65,7 @@ def listen(source, models, generation, report, onset):
             talking = True
             onset(
                 epoch,
-                time.time_ns() // 1000000 - (end - vad.current_segment.start) // 16,
+                received - (end - vad.current_segment.start) // 16,
             )
         while not vad.empty():
             talking = False

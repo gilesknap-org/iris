@@ -27,6 +27,15 @@ for direction in ("Left", "Right", "Up", "Down"):
 SENSITIVE = {"Ctrl+W", "Ctrl+Q", "Ctrl+Shift+W", "Ctrl+Shift+Q", "Alt+F4", "Ctrl+F4"}
 
 
+def risky_key(key):
+    return key in SENSITIVE or key.split("+")[-1] in (
+        "Enter",
+        "Delete",
+        "Backspace",
+        "Space",
+    )
+
+
 class Keyboard:
     def __init__(self):
         import evdev
