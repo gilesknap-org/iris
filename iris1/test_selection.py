@@ -136,6 +136,8 @@ def test_link_ties_stay_in_the_requested_group():
 
 def reopen_view(fixture, transport, start, speech):
     page, say, _, keys, _ = fixture
+    closed = start.startswith("closed-")
+    start = start.removeprefix("closed-")
     gallery = start == "gallery"
     view, chooser, item, other = (
         ("Albums", "Add view", "Seascape", "Reviews")
@@ -169,6 +171,18 @@ def reopen_view(fixture, transport, start, speech):
         if gallery
         else f'<div role=region aria-label="Workspace"><div>{tabs}{add}</div><section id=prior>{content}</section></div>'
     )
+    if closed:
+        toggle = "Show left sidebar" if gallery else "Toggle right panel"
+        clutter = "".join(
+            f"<article>Note {i}: open {view} in the panel. <button>Reply</button></article>"
+            for i in range(8)
+        )
+        layout = f"""
+        <header><button aria-pressed=false>Toggle terminal drawer</button>
+        <button id=reveal aria-pressed=false onclick="panel.hidden=false;this.ariaPressed=true">{toggle}</button>
+        <button aria-pressed=false>Toggle details pane</button></header>
+        <main><button>Discuss {view} selection</button>{clutter}<textarea>Draft</textarea></main>
+        <aside hidden id=panel>{layout}</aside>"""
     target = (
         '<button role=treeitem id=file aria-selected=false onclick="this.ariaSelected=true">orchid.py</button>'
         if combined
@@ -186,7 +200,7 @@ def reopen_view(fixture, transport, start, speech):
     window.clicks=[];
     document.addEventListener('click',e=>clicks.push(e.target.id || e.target.textContent),true);
     function choose(){{
-      document.querySelector('[aria-{state}=true]').setAttribute('aria-{state}',false);
+      document.querySelector('[aria-{state}=true]:not(#reveal)').setAttribute('aria-{state}',false);
       prior.hidden=choices.hidden=true;add.ariaExpanded=false;result.hidden=false;
     }}</script>"""
     page.route(
@@ -206,12 +220,34 @@ def reopen_view(fixture, transport, start, speech):
     if start == "active":
         assert page.evaluate("clicks") == [] and not session.actions
         return
-    assert page.evaluate("clicks") == ["add", "pick"] + (["file"] if combined else [])
+    expected = ["reveal"] if closed else []
+    assert page.evaluate("clicks") == expected + ["add", "pick"] + (
+        ["file"] if combined else []
+    )
     if combined:
         assert page.get_attribute("#file", "aria-selected") == "true"
     assert session.trace[-1].startswith("routine")
     assert page.is_visible("#result [role=tree]")
-    assert page.locator(f"[aria-{state}=true]").all_text_contents() == [view]
+    assert page.locator(f"[aria-{state}=true]:not(#reveal)").all_text_contents() == [
+        view
+    ]
+
+
+@pytest.mark.parametrize(
+    "start,toggle,chooser,view",
+    [
+        ("closed-chat", "Toggle right panel", "Add panel surface", "Files"),
+        ("closed-gallery", "Show left sidebar", "Add view", "Albums"),
+    ],
+)
+def test_closed_view(lab, start, toggle, chooser, view):  # noqa: F811
+    from test_dialogue import DONE, Script, action
+
+    script = Script(
+        [action(toggle, "set_state", state=True), action(chooser), action(view), DONE]
+    )
+    script.disposition = "routine"
+    reopen_view(lab, script, start, "open " + view)
 
 
 @pytest.mark.parametrize("gallery", [False, True])

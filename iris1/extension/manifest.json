@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Iris 1 Rapid 150",
-  "version": "1.0.0.160",
+  "version": "1.0.0.161",
   "permissions": ["nativeMessaging", "contextMenus", "activeTab"],
   "background": { "service_worker": "worker.js" },
   "action": { "default_title": "Iris Rapid · Click to listen" },

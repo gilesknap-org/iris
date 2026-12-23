@@ -248,6 +248,14 @@ class Conversation:
                 "If the view is absent, inspect the add/view menu before asking. "
                 "Verify the chosen view became active before reporting success."
             )
+            if not any(
+                r.get("pressed") or (r.get("role") == "tab" and r.get("state"))
+                for r in view["rows"]
+            ):
+                guidance += (
+                    " If the chooser is hidden, ignore conversation mentions and reveal "
+                    "the general panel or sidebar first (set_state true), avoiding specialized tools."
+                )
             if trees:
                 guidance += (
                     " Already visible trees: "

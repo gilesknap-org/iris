@@ -218,6 +218,10 @@ def test_shadow_selection(lab, filename):  # noqa: F811
 @pytest.mark.parametrize(
     "start,speech",
     [
+        ("closed-chat", "open files"),
+        ("closed-chat", "open the files panel on the right"),
+        ("closed-chat", "could you please open files"),
+        ("closed-gallery", "open albums"),
         ("active", "open files"),
         ("chat", "open files"),
         ("combined", "open the file explorer and select orchid dot py"),
