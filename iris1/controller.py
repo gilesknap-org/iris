@@ -60,6 +60,7 @@ class Session:
         self.epoch = self.request = self.step = 0
         self.awake = True
         self.started = 0
+        self.busy_at_onset = False
         self.request_start = None
         self.model_calls = 0
         self.utterance = 0
@@ -217,6 +218,7 @@ class Session:
         with self.lock:
             if epoch == self.epoch:
                 self.started = started
+                self.busy_at_onset = bool(self.task and not self.auto_pending)
                 self.utterance += 1
                 self.answer_step = next(
                     (
@@ -307,7 +309,12 @@ class Session:
                 return
             # A wake-prefixed cancellation or speech during a model call
             # belongs to the active task, never to a subsequent editor.
-            if self.task and intent.state in ("cancel", "clear_field"):
+            if intent.state in ("cancel", "clear_field") and (
+                self.task or self.busy_at_onset or self.answer_step is not None
+            ):
+                if not self.task:
+                    self.status(note="Task already ended.")
+                    return
                 self.interrupt()
                 self.status(note="Cancelled")
                 return
@@ -592,6 +599,7 @@ class Session:
                 return "Inserted"
             if not self.keyboard:
                 return "Inserted. Keyboard unavailable."
+            self.close_question()
             self.auto_pending = True
             yield {"op": "countdown"}
             op = "auto"
