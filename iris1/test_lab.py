@@ -12,8 +12,8 @@ import pytest
 import controller
 from routing import route
 
-LAB = Path.home() / ".local/share/iris1-rapid-150"
-HOST = "org.gilesknap.iris1_rapid_150.json"
+LAB = Path.home() / ".local/share/iris1-beta"
+HOST = "org.gilesknap.iris1_beta.json"
 
 
 @pytest.mark.parametrize("awake", [False, True])

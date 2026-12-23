@@ -134,7 +134,7 @@ function show({ state, help = "", paused }) {
     guide ? "#83ede1" : waiting ? "#ffda83" : "#ffadad",
   );
   root.querySelector("header").textContent = guide
-    ? "Iris Rapid · Help"
+    ? "Iris 1 Beta · Help"
     : waiting
       ? "Waiting for you"
       : warning

@@ -12,8 +12,8 @@ from pathlib import Path
 from store import Store
 
 SOURCE = Path(__file__).resolve().parent
-LAB = Path.home() / ".local/share/iris1-rapid-150"
-HOST = "org.gilesknap.iris1_rapid_150"
+LAB = Path.home() / ".local/share/iris1-beta"
+HOST = "org.gilesknap.iris1_beta"
 
 
 def launcher(path, args):
@@ -83,7 +83,7 @@ def install(lab):
     launcher(lab / "host", [python, "-E", "-s", lab / "controller.py"])
     manifest = {
         "name": HOST,
-        "description": "Iris 1 Rapid 150",
+        "description": "Iris 1 Beta",
         "path": str(lab / "host"),
         "type": "stdio",
         "allowed_origins": [f"chrome-extension://{identity}/"],

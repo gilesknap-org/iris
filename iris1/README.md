@@ -1,6 +1,8 @@
-# Iris 1 Rapid 150 · 1.0.0.166
+# Iris 1.0.0 Beta 2
 
-This Linux trial recognizes speech locally. Unresolved commands can send
+Chrome shows this build as version 1.0.0.167.
+
+This Linux beta recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
 synthetic text. The live listener can insert text, activate controls and
 issue real desktop keys.
@@ -19,49 +21,61 @@ browser. From this directory run
 
 ```sh
 ./install
-~/.local/share/iris1-rapid-150/start
+~/.local/share/iris1-beta/start
 ```
 
 Set IRIS1_BROWSER to a Chrome for Testing or Chromium executable when running
 the installer to override google-chrome. If using a separate sandbox helper,
 set CHROME_DEVEL_SANDBOX to its absolute path at install time. The installer
 downloads and checks about 633 MiB of [Parakeet](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8)
-and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the lab
-and rerun the installer after editing the code.
+and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the beta
+window and rerun the installer after editing the code.
 
-The rapid trial lives under `~/.local/share/iris1-rapid-150/`. It keeps
+The beta lives under `~/.local/share/iris1-beta/`. It keeps
 `profile/`, `extension/`, `venv/`, `models/` and `iris.sqlite3` there. The
-orange and turquoise icon identifies the trial. Check the extension name and lab
-window before connecting.
+orange and turquoise icon identifies this build. Check the extension name
+before connecting.
 
-The launcher selects the rapid trial user-data directory. If the browser ignores
+The launcher selects the beta user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Rapid 150. Its profile-local native host
-registration allows only that ID. The rapid trial has its own venv, models, extension
-and SQLite database. Reinstallation keeps rapid trial data. There is no migration.
+the ID matches and pin Iris 1 Beta. Its profile-local native host
+registration allows only that ID. The beta has its own venv, models, extension
+and SQLite database. Reinstallation keeps its data. Settings and data from
+Beta 1 or other builds are not migrated.
 
-Disconnect the frozen beta, M1, M2, M3, M4 and RC2 before listening. Standby still listens. This lab locks out
-a second rapid trial listener. Switching between builds is manual.
+Disconnect any other Iris build before listening, including Beta 1. Standby
+still listens. This build only locks out a second copy of itself. Switching between builds is manual.
+
+## Known limits
+
+- Unfamiliar wording often fails or gets a question. Rephrase it using the
+  names shown on the page.
+- “Show me the linked issues” can ask a question or open the wrong item.
+  “Open linked items” is more reliable but has also failed.
+- Iris can report success when the result is wrong. Check the page.
+- A command without “Iris” in front can be taken as dictation.
+- This build cannot be taught new commands by voice.
 
 ## First trial
 
 The installed launcher uses a dedicated profile, extension and host
-`org.gilesknap.iris1_rapid_150`. To reproduce the current lab installation
-with the local Chromium build, run these commands here while the lab is idle.
+`org.gilesknap.iris1_beta`. To use Playwright’s Chromium build
+instead of Google Chrome, adjust the version in this path and run these
+commands here while the beta is closed.
 
 ```sh
 CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox \
 IRIS1_BROWSER="$HOME/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome" ./install
-~/.local/share/iris1-rapid-150/venv/bin/python trial.py
+~/.local/share/iris1-beta/venv/bin/python trial.py
 ```
 
 Leave the loopback fixture running. In another terminal run
-`~/.local/share/iris1-rapid-150/start`, then open
+`~/.local/share/iris1-beta/start`, then open
 [Garden club practice](http://127.0.0.1:18763/) in that window. The page
 has no submit action. Use Ctrl+C in the fixture terminal when finished.
 
-1. After disconnecting other listeners, click the lab icon, leave auto-send
+1. After disconnecting other listeners, click the Iris icon, leave auto-send
    off, and focus Notes. Try “Dictate next test”. It should insert locally.
 2. Say “Next test” and “Help me” separately. These can reach Haiku. If it
    asks for clarification, try “I was writing” and “Yes please”. Only
@@ -77,10 +91,10 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
    This setting persists for that origin. Disconnect before switching back.
 
 The native host automatically keeps the last 50 question and completion
-records locally on ws03. Read them hands-free from an agent shell with
+records on this computer. Read them hands-free from an agent shell with
 
 ```sh
-tail -n 12 ~/.local/share/iris1-rapid-150/turns.jsonl
+tail -n 12 ~/.local/share/iris1-beta/turns.jsonl
 ```
 
 The owner-only file contains UTC time, build, route, ordered tool names
@@ -142,7 +156,7 @@ Before displaying a final message, a separate Haiku call checks that message
 alone for an invitation to reply. It may keep the question open or suppress
 a routine success after a verified change. This adds latency and can make
 mistakes. Check the footer before speaking. Only answer when Iris says it
-is waiting. Auto-send starts off. Leave it off for the owner trial.
+is waiting. Auto-send starts off. Leave it off until you trust the results.
 Stop invalidates pending work and queued speech. A new “Iris, …” command
 or explicit dictation takes priority. Other speech waits in order with
 its original target. Answers belong to the question active at speech onset.
@@ -278,11 +292,11 @@ VALUES ('https://one.test', 'tab forward', 'next_tab');
 
 ## Checks without a microphone
 
-Use an idle rapid trial after installation. Tests need libespeak-ng.so.1 and
+Install first and leave the beta closed. Tests need libespeak-ng.so.1 and
 ffmpeg. From this directory run
 
 ```sh
-python=~/.local/share/iris1-rapid-150/venv/bin/python
+python=~/.local/share/iris1-beta/venv/bin/python
 uv pip install --python "$python" pytest playwright==1.66.1
 "$python" -m playwright install chromium
 "$python" -m pytest -q
