@@ -301,7 +301,9 @@ class Session:
                     self.status(note="Cancelled")
                 elif command == "done" and not self.task:
                     self.reset()
-                    self.start((Result("done", transcript), True, self.started, self.utterance))
+                    self.start(
+                        (Result("done", transcript), True, self.started, self.utterance)
+                    )
                 return
             if intent.state == "reply" or (
                 intent.state == "scroll" and self.waiting == "reply"
@@ -544,7 +546,12 @@ class Session:
             result = yield {"op": "finish", "lesson": lesson}
             self.end_lesson()
             steps = result.get("steps")
-            if not steps or not haiku.safe(steps) or scope != origin or view.get("private"):
+            if (
+                not steps
+                or not haiku.safe(steps)
+                or scope != origin
+                or view.get("private")
+            ):
                 return "No steps saved. Try learning again."
             self.store.learn(origin, phrase, steps)
             return "Learned " + phrase
@@ -571,7 +578,9 @@ class Session:
             words = normalize(initial.transcript)
             wake = accepted_wake(words)
             phrase = wake[2] if wake else words
-            if not phrase.startswith("dictate ") and (steps := self.store.steps(scope, phrase)):
+            if not phrase.startswith("dictate ") and (
+                steps := self.store.steps(scope, phrase)
+            ):
                 if view.get("private"):
                     return "Learning unavailable here."
                 return (yield from self.replay(steps))
@@ -627,9 +636,7 @@ class Session:
             compatible = [r for r in rows if op in r["ops"]]
             if intent.state == "focus":
                 # A pane toggle can share its name with the writing destination.
-                if any(
-                    r["field"] and normalize(r["name"]) == arg for r in compatible
-                ):
+                if any(r["field"] and normalize(r["name"]) == arg for r in compatible):
                     compatible = [r for r in compatible if "toggle" not in r["ops"]]
             row = match(arg, compatible, ambiguous=False)
             if op == "click" and row:

@@ -55,7 +55,7 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
     message.state === "listening" && message.help ? " · " + message.help : "";
   const tools = trace.length ? "\n" + trace.join(" → ") : "";
   chrome.action.setTitle({
-    title: "Iris 1 Beta · " + title + detail + tools + timing,
+    title: "Iris Learning · " + title + detail + tools + timing,
   });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
@@ -77,7 +77,7 @@ function toggle() {
     return;
   }
   display({ state: "starting" });
-  const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
+  const session = chrome.runtime.connectNative("org.gilesknap.iris1_learning");
   port = session;
   refreshSite();
   session.onMessage.addListener((message) => {

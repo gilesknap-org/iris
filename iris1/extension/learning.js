@@ -43,7 +43,17 @@ function stepFor(el) {
     return;
   const label = modelName(el).trim().replace(/\s+/g, " ");
   if (!label || label.length > 100) return;
-  return { role: el.getAttribute("role") || el.localName, label };
+  const parent = closestAcrossRoots(
+    parentOf(el),
+    "nav,aside,main,ul,ol,[role=tree],[role=menu],[role=listbox],[role=tabpanel],[role=tablist],[role=group],[role=region]",
+  );
+  const context = parent
+    ? [
+        parent.getAttribute("role") || parent.localName,
+        parent.getAttribute("aria-label") || "",
+      ]
+    : [];
+  return { role: el.getAttribute("role") || el.localName, label, context };
 }
 
 function findStep(step) {
@@ -53,30 +63,67 @@ function findStep(step) {
   let found;
   for (const el of descendants(visible(modal) ? modal : document)) {
     if ((el.getAttribute("role") || el.localName) !== step.role) continue;
-    if (stepFor(el)?.label !== step.label) continue;
+    const candidate = stepFor(el);
+    if (
+      !candidate ||
+      (step.context &&
+        JSON.stringify(candidate.context) !== JSON.stringify(step.context))
+    )
+      continue;
+    if (candidate.label !== step.label) continue;
     if (found) return;
     found = el;
   }
   return found;
 }
 
-window.addEventListener(
-  "click",
-  (event) => {
-    if (!lesson || !event.isTrusted || protectedFocus()) return;
-    const el = event.composedPath().find((node) => node.matches?.(controls));
-    const step = stepFor(el);
-    if (!step || findStep(step) !== el)
-      return showLesson("Skipped · choose a uniquely named control");
-    if (
-      lesson.steps.some((s) => s.role === step.role && s.label === step.label)
-    )
-      return showLesson("Already recorded");
-    lesson.steps.push(step);
-    showLesson();
-  },
-  true,
-);
+function acceptStep(step) {
+  if (lesson.steps.some((s) => s.role === step.role && s.label === step.label))
+    return showLesson("Already recorded");
+  lesson.steps.push(step);
+  showLesson();
+}
+
+// Some popup triggers disappear on press before Chrome can deliver click.
+for (const phase of ["pointerdown", "mousedown", "click"]) {
+  window.addEventListener(
+    phase,
+    (event) => {
+      if (!lesson || !event.isTrusted || event.button !== 0 || protectedFocus())
+        return;
+      if (phase === "pointerdown") lesson.pressed = false;
+      if (lesson.pressed) return;
+      const el = event.composedPath().find((node) => node.matches?.(controls));
+      const step = stepFor(el);
+      if (!step || findStep(step) !== el) {
+        if (phase === "click")
+          showLesson("Skipped · choose a uniquely named control");
+        return;
+      }
+      if (phase === "click") return acceptStep(step);
+      const current = lesson;
+      const wasOpen = stateOf(el);
+      const menus = () =>
+        [...document.querySelectorAll("[role=menu],[role=listbox]")].filter(
+          visible,
+        ).length;
+      const count = menus();
+      // Inspect at the next input event, after the page's press handlers ran.
+      window.addEventListener(
+        phase === "pointerdown" ? "mousedown" : "mouseup",
+        () => {
+          if (lesson !== current || lesson.pressed) return;
+          if (!visible(el) || (!wasOpen && stateOf(el)) || menus() > count) {
+            lesson.pressed = true;
+            acceptStep({ ...step, phase });
+          }
+        },
+        { capture: true, once: true },
+      );
+    },
+    true,
+  );
+}
 
 async function replay({ steps, start, confirmed }) {
   const view = active;
@@ -98,13 +145,26 @@ async function replay({ steps, start, confirmed }) {
         confirmed ||
         formAction(el) ||
         /\b(send|submit|delete|remove|erase|discard|publish|buy|pay|reset|clear|destroy)\b/i.test(
-          steps[i].label,
+          modelName(el),
         )
       ) {
         if (!consent(el, "click", confirmed))
           return confirmed ? {} : { confirm: true };
       }
-      el.click();
+      const phase = steps[i].phase;
+      if (phase) {
+        const EventType = phase === "pointerdown" ? PointerEvent : MouseEvent;
+        el.dispatchEvent(
+          new EventType(phase, {
+            bubbles: true,
+            composed: true,
+            cancelable: true,
+            buttons: 1,
+            pointerType: "mouse",
+            isPrimary: true,
+          }),
+        );
+      } else el.click();
       return { next: i + 1 };
     }
     if (performance.now() >= deadline) return {};
