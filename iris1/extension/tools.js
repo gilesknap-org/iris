@@ -148,6 +148,7 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
 const contexts =
   panes +
   ",[role=group],article,[role=article],li,[role=listitem],tr,[role=row]";
+const rowControls = "[onclick],[role=row][tabindex],[role=row][aria-selected]";
 function modelName(el) {
   if (el.closest("pre")) return "";
   const omitStatus = ordinaryClick(el) || el.matches(contexts);
@@ -176,13 +177,18 @@ function modelName(el) {
       heading.parentElement.closest(contexts + ",nav") === el
     )
       return nameOfLabel(heading);
-    return "";
+    return Array.from(el.childNodes)
+      .filter((n) => n.nodeType === 3)
+      .map((n) => n.data.trim())
+      .join(" ")
+      .trim()
+      .slice(0, 300);
   }
-  if (el.matches(controls + "," + headings))
+  if (el.matches(controls + "," + headings + "," + rowControls))
     return (
       nameOfLabel(el) || (omitStatus ? visibleText(el, { name: true }) : "")
     );
-  return visibleText(el, { omitStatus });
+  return visibleText(el, { omitStatus, name: !inView(el) });
 }
 function destination(el) {
   const id = el.getAttribute("aria-controls");
@@ -215,7 +221,7 @@ function describe(el) {
     parent?.querySelector("[role=status]");
   const state = stateOf(el);
   const operations = [];
-  if (el.matches(controls + "," + editors)) {
+  if (el.matches(controls + "," + editors + "," + rowControls)) {
     operations.push("focus");
     if (
       !el.matches(editors) &&
@@ -245,7 +251,9 @@ function describe(el) {
     state,
     focused: document.activeElement === el,
     ...(el.hasAttribute("aria-pressed") ? { pressed: state } : {}),
-    ...(el.hasAttribute("aria-haspopup") ? { popup: el.getAttribute("aria-haspopup") } : {}),
+    ...(el.hasAttribute("aria-haspopup")
+      ? { popup: el.getAttribute("aria-haspopup") }
+      : {}),
     ...(el.matches("summary,[aria-expanded]") ? { expanded: state } : {}),
     bounds: bounds(el),
     operations,
@@ -264,39 +272,112 @@ function describe(el) {
       : {}),
   };
 }
-function modelView() {
+// Only include offscreen boxes reachable by scrolling. A clipped drawer or
+// an absolutely positioned label outside the document is not a list item.
+function reachable(el) {
+  const rect = el.getBoundingClientRect();
+  if (!rect.width || !rect.height) return false;
+  for (let p = clipParent(el); p; p = clipParent(p)) {
+    const css = getComputedStyle(p);
+    const box = p.getBoundingClientRect();
+    if (
+      (/hidden|clip/.test(css.overflowY) &&
+        (rect.bottom <= box.top || rect.top >= box.bottom)) ||
+      (/hidden|clip/.test(css.overflowX) &&
+        (rect.right <= box.left || rect.left >= box.right))
+    )
+      return false;
+  }
+  return rect.bottom + scrollY > 0 && rect.right + scrollX > 0;
+}
+
+function modelView({ inspect, more } = {}) {
   const view = "v" + ++serial,
     rows = [];
   const choice = lookup(active.choice);
+  const root = more
+    ? active.continuation?.root
+    : inspect
+      ? lookup(inspect)?.el
+      : null;
+  const start = more ? active.continuation?.start : 0;
+  if (start === undefined || (inspect && !root) || (root && !visible(root)))
+    return {};
+  active.continuation = null;
   let selected;
   active.view = view;
   active.handles = new Map();
-  const area = visible(active.modelModal) ? active.modelModal : document;
-  const selectors = [
+  const area =
+    root || (visible(active.modelModal) ? active.modelModal : document);
+  const parents = new Map();
+  const candidates = [
     controls,
     editors,
     panes,
-    "[role=separator],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,[role=listitem],[role=cell],[role=heading],[role=status],[role=group]",
-  ];
-  const candidates = selectors.join(",");
+    rowControls,
+    "[role],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,label,[title],[aria-label]",
+  ].join(",");
   for (const el of area.querySelectorAll("*")) {
-    if (!el.matches(candidates) && !verticalPane(el)) continue;
     if (
-      !visible(el) ||
-      !inView(el) ||
-      el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
-      el.closest("pre") ||
-      el.parentElement?.closest(editors + ",[contenteditable]")
+      el.matches("script,style,svg *,[role=none],[role=presentation]") ||
+      el.closest("pre," + protectedFields) ||
+      el.parentElement?.closest(editors + ",[contenteditable],select") ||
+      el.matches(":disabled,[aria-disabled=true]") ||
+      !visible(el)
     )
       continue;
+    if (!el.matches(candidates) && !verticalPane(el)) {
+      if (
+        !Array.from(el.childNodes).some(
+          (n) => n.nodeType === 3 && n.data.trim(),
+        ) ||
+        el.parentElement?.closest(
+          controls + "," + rowControls + ",p,li,label,h1,h2,h3,h4,h5,h6",
+        )
+      )
+        continue;
+    }
+    const offscreen = !inView(el);
+    if (offscreen && !reachable(el)) continue;
     const row = describe(el);
     if (
       !row.label &&
-      !row.operations.some((op) => ["resize", "scroll", "drag"].includes(op))
+      !row.operations.some((op) =>
+        ["resize", "scroll", "drag", "click"].includes(op),
+      )
     )
       continue;
     const id = view + "e" + rows.length;
+    let parent = el.parentElement;
+    while (parent && !parents.has(parent)) parent = parent.parentElement;
+    if (parent) row.parent = parents.get(parent);
+    parents.set(el, id);
     if (choice?.el === el) selected = id;
+    if (offscreen) row.offscreen = true;
+    if (el.title && el.title !== row.label)
+      row.tooltip = el.title.slice(0, 300);
+    if (
+      el.matches(controls + "," + rowControls) &&
+      !el.matches(editors) &&
+      (el.title ||
+        el.hasAttribute("aria-label") ||
+        el.hasAttribute("aria-labelledby"))
+    ) {
+      const text = visibleText(el, { name: true, omitStatus: true });
+      if (text && text !== row.label) row.text = text;
+    }
+    if (el.matches("input[type=search]")) row.kind = "search";
+    if (!row.focused) delete row.focused;
+    if (!row.status) delete row.status;
+    if (!row.region) delete row.region;
+    if (row.state === null) delete row.state;
+    if (
+      offscreen ||
+      !row.operations.some((op) => ["resize", "drag", "scroll"].includes(op))
+    ) {
+      delete row.bounds;
+      row.operations = row.operations.filter((op) => op !== "move");
+    }
     active.handles.set(id, {
       el,
       row,
@@ -304,17 +385,58 @@ function modelView() {
       controls: el.getAttribute("aria-controls"),
     });
     rows.push({ id, ...row });
-    if (rows.length >= 250) break;
   }
   active.choice = selected;
-  return { view, rows, selected };
+  // Fold long runs of offscreen siblings. Keep both ends and a reference
+  // to the container for a full, fresh inspection.
+  for (const row of rows) {
+    const dest = destination(active.handles.get(row.id).el);
+    if (parents.has(dest)) row.controls = parents.get(dest);
+  }
+  const output = [];
+  for (let i = 0; i < rows.length;) {
+    const first = rows[i];
+    let end = i + 1;
+    if (!root && first.parent && first.offscreen)
+      while (rows[end]?.offscreen && rows[end].parent === first.parent) end++;
+    if (
+      end - i > 16 &&
+      !rows.slice(i, end).some((r) => r.focused || r.id === selected)
+    ) {
+      output.push(
+        first,
+        {
+          role: "gap",
+          label: "",
+          operations: [],
+          inspect: first.parent,
+          omitted: end - i - 2,
+        },
+        rows[end - 1],
+      );
+    } else output.push(...rows.slice(i, end));
+    i = end;
+  }
+  // Keep the native message below the host limit even for dense pages.
+  // Rebuild on continuation, so IDs always refer to the current document.
+  let size = 0,
+    end = start;
+  while (end < output.length && size < 90000)
+    size += JSON.stringify(output[end++]).length;
+  if (end < output.length) active.continuation = { root, start: end };
+  return {
+    view,
+    rows: output.slice(start, end),
+    selected,
+    remaining: output.length - end,
+  };
 }
 function lookup(id) {
   const h = active.handles?.get(id);
   if (
     !h ||
     !visible(h.el) ||
-    !inView(h.el) ||
+    (!inView(h.el) && (!h.row.offscreen || !reachable(h.el))) ||
     h.el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
     h.el.closest("pre") ||
     h.el.parentElement?.closest(editors + ",[contenteditable]")
@@ -390,6 +512,28 @@ async function modelAct(msg) {
   if (!handle || !describe(handle.el).operations.includes(op))
     return { status: "no_effect", effect: "Stale target. Observe again." };
   const el = handle.el;
+  if (!inView(el)) {
+    el.scrollIntoView({
+      block: "center",
+      inline: "nearest",
+      behavior: "instant",
+    });
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    if (
+      active !== view ||
+      !document.hasFocus() ||
+      protectedFocus() ||
+      location.href !== view.modelURL ||
+      !inView(el) ||
+      lookup(args.target ?? args.field ?? args.region) !== handle
+    )
+      return {
+        status: "no_effect",
+        effect: "List changed before action. Inspect fresh rows.",
+      };
+  }
   const state = stateOf(el);
   const desired = op === "set_state" ? args.state : true;
   const selected = el.matches("[role=tab],[role=option],input[type=radio]");
@@ -432,6 +576,9 @@ async function modelAct(msg) {
     const x = el.scrollLeft,
       y = el.scrollTop;
     el.scrollBy({ left: args.dx, top: args.dy, behavior: "instant" });
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
     return {
       status:
         x === el.scrollLeft && y === el.scrollTop ? "no_effect" : "changed",
@@ -439,6 +586,12 @@ async function modelAct(msg) {
     };
   }
   if (op === "focus" || op === "type") {
+    if (
+      msg.temporary ||
+      (op === "type" && el.matches("input[type=search],[role=searchbox]"))
+    )
+      view.temporary = el;
+    else if (op === "focus") view.temporary = null;
     if (el !== document.activeElement) focusEditor(el);
     if (document.activeElement !== el) return {};
     if (op === "type" && !(await insert(el, args.text)).inserted) return {};
@@ -453,9 +606,11 @@ async function modelAct(msg) {
   const href = handle.href;
   // A menu choice can unmount and create a selected view without aria-controls.
   const matchingView = () =>
-    [...document.querySelectorAll('[aria-selected=true],[aria-pressed=true]')]
-      .some(item => visible(item) && modelName(item) === handle.row.label);
-  const openingView = el.matches("[role=menuitem]") && !before && !matchingView();
+    [
+      ...document.querySelectorAll("[aria-selected=true],[aria-pressed=true]"),
+    ].some((item) => visible(item) && modelName(item) === handle.row.label);
+  const openingView =
+    el.matches("[role=menuitem]") && !before && !matchingView();
   el.click();
   // Check the linked destination, never unrelated status or layout changes.
   const reached = () => {
@@ -476,7 +631,8 @@ async function modelAct(msg) {
       stateOf(el) === (op === "set_state" ? desired : !state)
     );
   };
-  if (!(await settled(reached, view, 1000))) return { status: "clicked_unverified" };
+  if (!(await settled(reached, view, 1000)))
+    return { status: "clicked_unverified" };
   return {
     status: "changed",
     effect: before ? "Linked destination verified" : "Target state verified",

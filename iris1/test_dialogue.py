@@ -250,7 +250,7 @@ def test_choices(trial, answer):
             [
                 r
                 for r in initial(script.calls[0])["rows"]
-                if r["role"] == "button" and r["status"] == "Active"
+                if r["role"] == "button" and r.get("status", "") == "Active"
             ]
         )
         == 2
@@ -710,7 +710,7 @@ def test_clipped_history(trial):
     session.transport = Script([DONE])
     run("Help me")
     rows = initial(session.transport.calls[0])["rows"]
-    assert any(r["focused"] for r in rows)
+    assert any(r.get("focused") for r in rows)
     labels = {r["label"] for r in rows}
     assert {
         "Visible info",
@@ -769,7 +769,7 @@ def test_contextual_consent(trial):
         target = next(
             r["id"]
             for r in initial(body)["rows"]
-            if r["label"] == "Delete" and r["region"] == "Beta"
+            if r["label"] == "Delete" and r.get("region", "") == "Beta"
         )
         return "act", {
             "operation": "click",
@@ -937,7 +937,8 @@ def test_accessible_control_names(trial):
         "Community planning session autumn",
     } <= labels
     assert any(
-        r["label"] == "* Notifications" and r["region"] == "Activity and updates"
+        r["label"] == "* Notifications"
+        and r.get("region", "") == "Activity and updates"
         for r in rows
     )
     assert not any(
@@ -963,7 +964,7 @@ def test_numbered_live_links(trial, replace_href):
     script = session.transport = Script([links, choose, DONE])
     assert run("Open the planning meeting")["state"] == "question"
     assert [
-        (r["label"], r["status"])
+        (r["label"], r.get("status", ""))
         for r in initial(script.calls[0])["rows"]
         if r["role"] == "a"
     ] == [("Planning One", "Working 1s"), ("Planning Two", "Working 1s")]
@@ -1244,3 +1245,90 @@ def test_invalid_operation_retry(trial):
     assert run("Iris, open files")["help"] == "Answer shown"
     assert page.evaluate("clicks") == ["open"] and not keys
     assert "rejected:unknown_operation" in session.trace[0]
+
+
+@pytest.mark.parametrize("unknown", [False, True])
+def test_correct_before_dispatch(trial, unknown):
+    page, say, session, keys, run = trial
+    page.evaluate(
+        """()=>{list.innerHTML='<input type=search aria-label="Find" value="local only">'}"""
+    )
+
+    def invalid(body):
+        field = next(r for r in initial(body)["rows"] if r["label"] == "Find")
+        return "act", {
+            "operation": "click",
+            "args": {"target": "v0e123" if unknown else field["id"]},
+        }
+
+    script = session.transport = Script([invalid, action("Find", "focus"), DONE])
+    run("Iris please locate my lookup field")
+    feedback = receipt(script.calls[1])
+    assert feedback["validation"] == (
+        "unknown_target" if unknown else "unsupported_operation"
+    )
+    assert feedback["view"] != initial(script.calls[0])["view"]
+    assert page.evaluate("document.activeElement === list.firstChild")
+    assert [m["operation"] for m in say.frames if m.get("op") == "modelAct"] == [
+        "focus"
+    ]
+    assert "local only" not in json.dumps(script.calls) and not keys
+
+
+def test_expand_and_reach_row(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+      list.style.cssText="overflow:auto;height:50px";
+      list.setAttribute("aria-label","Catalogue");
+      list.innerHTML='<input type=hidden aria-label="Hidden canary"><details><summary>More</summary><p>Collapsed canary</p></details>'
+        +Array.from({length:330},(_,i)=>'<div role=row tabindex=0 aria-selected=false><span>Card '+i+'</span></div>').join('');
+      list.querySelectorAll('[role=row]')[290].onclick=function(){this.ariaSelected=true;clicks.push(290)};
+    }""")
+
+    def expand(body):
+        gap = next(r for r in initial(body)["rows"] if r["role"] == "gap")
+        assert gap["omitted"] > 250
+        return "observe", {"inspect": gap["inspect"]}
+
+    script = session.transport = Script([expand, action("Card 290"), DONE])
+    run("Iris choose a card")
+    expanded = receipt(script.calls[1])["rows"]
+    assert next(r for r in expanded if r["label"] == "Card 290")["offscreen"]
+    assert page.evaluate("list.scrollTop") > 0
+    assert page.evaluate("clicks") == [290] and not keys
+    assert "canary" not in json.dumps(script.calls)
+
+
+def test_virtual_scroll_refresh(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+      list.style.cssText="overflow:auto;height:50px";
+      list.setAttribute("aria-label","Catalogue");
+      list.innerHTML='<div style="height:600px"><button style="position:sticky;top:0" aria-pressed=false>First</button></div>';
+      list.onscroll=()=>list.querySelector('button').textContent='Next page';
+    }""")
+    scroll = action("Catalogue", "scroll", dx=0, dy=200)
+
+    def step(body):
+        name, data = scroll(body)
+        return name, {**data, "return_dom": False}
+
+    script = session.transport = Script([step, DONE])
+    run("Iris browse more")
+    assert any(r["label"] == "Next page" for r in receipt(script.calls[1])["rows"])
+    assert not keys
+
+
+def test_incomplete_temporary_focus(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{list.innerHTML='<input aria-label="Lookup">'}""")
+
+    def temporary(body):
+        name, data = action("Lookup", "focus")(body)
+        return name, {**data, "temporary": True}
+
+    session.store.auto_send = True
+    session.transport = Script([temporary, haiku.Failure("Unavailable")])
+    run("Iris look something up")
+    page.wait_for_function("document.activeElement === draft", timeout=1000)
+    assert page.evaluate("list.firstChild.value") == "" and not keys

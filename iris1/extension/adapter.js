@@ -517,6 +517,16 @@ function handle(msg) {
       active.release?.();
       active.preview?.remove();
       active.highlight?.cancel();
+      if (
+        active.temporary === el &&
+        active.el !== el &&
+        active.url === location.href &&
+        document.hasFocus() &&
+        active.el.matches(editors) &&
+        visible(active.el) &&
+        !active.el.matches(protectedFields + ",:disabled,[readonly]")
+      )
+        focusEditor(active.el);
       active = null;
     }
     return;
@@ -595,7 +605,7 @@ function handle(msg) {
   if (msg.op === "observe") {
     active.observedFocus = el;
     active.observedRevision = revision;
-    return modelView();
+    return modelView(msg);
   }
   if (msg.op === "effect") {
     const changed =

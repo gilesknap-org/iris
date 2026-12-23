@@ -1,4 +1,4 @@
-# Iris 1 Rapid 150 · 1.0.0.151
+# Iris 1 Rapid 150 · 1.0.0.152
 
 This Linux trial recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -116,8 +116,14 @@ changes while you are deciding, say “Cancel” and ask again.
 Only the Python host reads `CLAUDE_API_KEY` from `~/.env` at request time.
 It uses HTTPS to Anthropic Messages with `claude-haiku-5-5`. Missing keys,
 service failures and timeouts appear locally. Each unresolved task starts
-one conversation with original speech, filtered visible rows (up to 250)
-and known navigation commands. Natural replies and verified results can
+one conversation with original speech, filtered page rows and known
+navigation commands. This includes rendered offscreen controls and text.
+Rows point to their parents. Long runs of offscreen siblings show both ends
+and a count. Haiku can inspect that subtree, page through large observations
+or scroll a virtual list. Offscreen actions scroll and recheck the target.
+A rejected target or operation gets one correction before dispatch.
+Temporary search focus returns to the original visible editor on the same
+page if the search field still has focus when the turn ends. Natural replies and verified results can
 follow. Audio, editor contents and local confirmation answers stay local.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
@@ -282,7 +288,7 @@ For changes affecting model behaviour, run this separate, paid check from
 with pytest, Playwright and Chromium described above.
 
 ```sh
-IRIS_LIVE=1 "$python" -m pytest -qs evaluation/rapid.py --tb=no
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/compact.py evaluation/rapid.py --tb=no
 IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live.py --tb=no
 ```
 

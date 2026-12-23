@@ -93,9 +93,14 @@ def validate(action, rows, keys):
         else:
             target = args.get("target", args.get("field", args.get("region")))
         check(
-            target in rows and op in rows[target]["operations"],
-            "Unavailable or stale target.",
-            code="target_or_operation",
+            isinstance(target, str) and target in rows,
+            "No matching control found. Nothing was clicked.",
+            code="unknown_target",
+        )
+        check(
+            op in rows[target]["operations"],
+            "No control supports that action at this target. Nothing was clicked.",
+            code="unsupported_operation",
         )
         if op == "scroll":
             check(
@@ -131,7 +136,7 @@ def tied_items(speech, rows, target):
         key
         for key, row in rows.items()
         if row["role"] == item["role"]
-        and row["region"] == item["region"]
+        and row.get("region") == item.get("region")
         and words.intersection(normalize(row["label"]).split()) == shared
     ]
 
@@ -153,7 +158,7 @@ def run(session, speech, capture):
     changed = clarified = retried = False
     refused = {"status": "Screenshot unavailable. Use observe."}
     for _ in range(12):
-        rows = {row["id"]: row for row in view["rows"]}
+        rows = {row["id"]: row for row in view["rows"] if "id" in row}
         check(
             (yield {"op": "cloudCheck"}).get("ok")
             and not session.store.disabled(scope),
@@ -203,11 +208,11 @@ def run(session, speech, capture):
             session.pending_speech = None
             return "Answer shown"
         if name == "observe":
-            view = haiku.snapshot((yield {"op": "observe"}))
+            view = haiku.snapshot((yield {"op": "observe", **data}))
             if selected:
                 selected = view.get("selected")
                 check(
-                    selected and any(row["id"] == selected for row in view["rows"]),
+                    selected and any(row.get("id") == selected for row in view["rows"]),
                     "Choice disappeared or changed.",
                 )
             result = view
@@ -217,10 +222,17 @@ def run(session, speech, capture):
             try:
                 target = validate(data, rows, keys)
             except haiku.Failure as exc:
-                if retried or exc.code not in (
-                    "unknown_operation",
-                    "operation_fields",
-                    "state_boolean",
+                if (
+                    retried
+                    or selected
+                    or exc.code
+                    not in (
+                        "unknown_target",
+                        "unsupported_operation",
+                        "unknown_operation",
+                        "operation_fields",
+                        "state_boolean",
+                    )
                 ):
                     raise
                 # Only retry malformed proposals rejected before dispatch.
@@ -230,6 +242,12 @@ def run(session, speech, capture):
                     "status": "Not executed. Check operation and argument fields against the act schema, then correct the request.",
                     "validation": exc.code,
                 }
+                if exc.code in ("unknown_target", "unsupported_operation"):
+                    view = haiku.snapshot((yield {"op": "observe"}))
+                    result.update(view)
+                    result["status"] = (
+                        "Not executed. Choose a fresh ID and one of its listed operations. Use focus for editors."
+                    )
                 continue
         if (
             name == "act"
@@ -319,6 +337,7 @@ def run(session, speech, capture):
                 "operation": op,
                 "args": args,
                 "review": data.get("confirm", False),
+                "temporary": data.get("temporary", False),
             }
         pending = session.pending_speech
         session.pending_speech = None
@@ -360,7 +379,7 @@ def run(session, speech, capture):
                 "user_selected_target": target,
                 "selection": "The user disambiguated the proposal. Only this chosen target was acted on.",
             }
-        if proposal or data.get("return_dom"):
+        if proposal or data.get("return_dom") or op in ("type", "focus", "scroll"):
             view = haiku.snapshot((yield {"op": "observe"}))
             result = {**result, **view}
     return "Stopped after 12 tool calls. Check the page."
