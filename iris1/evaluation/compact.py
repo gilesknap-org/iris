@@ -29,6 +29,8 @@ def checkout(monkeypatch):
         ("search", "Open orchid.py using file search"),
         ("focus", "Go back to the file search box"),
         ("closed", "Click Linked Items"),
+        ("number", "Open PR 154"),
+        ("named", "Open the Garden costs linked item"),
         ("large", "Click orchid dot py in Current"),
         ("duplicate", "Choose Ruby in the West collection"),
     ],
@@ -48,6 +50,15 @@ def test_compact(lab, monkeypatch, case, speech):  # noqa: F811
         "closed": f"""<nav aria-label=Threads>{other}Link discussion</button></nav>
             <details><summary>Side panel</summary>
             <button aria-pressed=false onclick="this.ariaPressed=true;document.title='ok'">Linked Items</button></details>""",
+        "number": f"""<article aria-label="Pull requests">
+            {other}#1540 Garden</button>
+            <button aria-pressed=false onclick="this.ariaPressed=true;document.title='ok'">#154 Garden</button>
+            </article>""",
+        "named": f"""<aside aria-label="Linked items">
+            <button aria-pressed=true onclick="window.wrong=true">Linked items</button>
+            {other}Garden plan</button>
+            <button aria-pressed=false onclick="this.ariaPressed=true;document.title='ok'">Garden costs</button>
+            </aside>""",
         "large": f"""<aside aria-label=Archive>{other}orchid.py</button></aside>
             <section aria-label=Current style="height:140px;overflow:auto">
             {"".join(f"<button>Entry {i}</button>" for i in range(320))}{row}</section>""",

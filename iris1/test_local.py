@@ -1075,3 +1075,57 @@ def test_cancel_search(lab):
     assert "empty" in say("Cancel all")["help"]
     assert not page.locator("form[data-done]").count()
     assert not keys and not calls
+
+
+@pytest.mark.parametrize("label", ["Side chat", "Review notes"])
+def test_named_editor_round_trip(lab, label):
+    page, say, session, keys, calls = lab
+    if label == "Side chat":
+        html = """<main><h2>Conversation</h2>
+            <form><div contenteditable=true role=textbox aria-label="Message" id=primary></div></form>
+            <button aria-pressed=true>Side chat</button>
+            <div role=region aria-label="Panel for current thread">
+            <h2>Side chat</h2><form><div contenteditable=true role=textbox
+              aria-label="Message in side chat" id=secondary></div></form></div></main>"""
+    else:
+        html = """<section role=region aria-label="Review notes">
+            <button aria-pressed=true>Review notes</button><textarea id=secondary></textarea></section>
+            <article role=main><textarea id=primary></textarea></article>"""
+    page.evaluate("html=>document.body.innerHTML=html", html)
+    page.focus("#primary")
+    for command, target, word in [
+        ("Focus " + label, "secondary", "one"),
+        ("Focus main editor", "primary", "two"),
+        ("Go to " + label, "secondary", "three"),
+        ("Go to main chat", "primary", "four"),
+    ]:
+        assert say(command)["help"] == "Focused"
+        assert page.evaluate("document.activeElement.id") == target
+        assert not keys
+        assert say("Dictate " + word)["help"] == "Inserted"
+        assert page.evaluate("document.activeElement.id") == target
+        say("Send it")
+        assert keys == ["Enter"]
+        keys.clear()
+    assert page.evaluate(
+        "[primary.value??primary.innerText,secondary.value??secondary.innerText]"
+    ) == ["twofour", "onethree"]
+    assert not keys and not calls and not session.drafts
+
+
+def test_focus_keeps_exact_control_and_competing_main(lab):
+    page, say, session, keys, calls = lab
+    page.evaluate("""document.body.innerHTML=`<main>
+        <button id=notes aria-pressed=false>Notes</button>
+        <section role=region aria-label="Main chat">
+        <textarea id=chat aria-label="Main editor"></textarea></section>
+        <textarea id=file aria-label="Private notes"></textarea></main>`""")
+    say("Focus notes")
+    assert page.evaluate("document.activeElement===notes")
+    page.focus("#chat")
+    assert say("Go to main chat")["state"] == "question"
+    say("Cancel")
+    say("Dictate held")
+    assert session.drafts == ["held"]
+    assert page.evaluate("!chat.value && !file.value")
+    assert not keys and not calls

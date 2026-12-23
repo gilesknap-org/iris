@@ -175,8 +175,45 @@ function primaryEditor(el) {
   return !pane || !disclosure(pane);
 }
 
+// A named region alone can also be the main workspace. Look for an active
+// view control bearing its name or heading before treating it as a panel.
+function activePanelName(region) {
+  if (!region?.matches("[role=region]")) return "";
+  const name = nameOf(region);
+  if (!name) return "";
+  const heading = region.querySelector("h1,h2,h3,h4,h5,h6,[role=heading]");
+  const title =
+    heading?.parentElement.closest(panes) === region
+      ? visibleText(heading, { name: true })
+      : "";
+  for (const button of document.querySelectorAll(
+    "button[aria-pressed=true],[role=button][aria-pressed=true]",
+  )) {
+    if (!visible(button)) continue;
+    const label = nameOf(button);
+    if (
+      label &&
+      (label === title ||
+        label === name ||
+        (region.contains(button) && name.endsWith(": " + label)))
+    )
+      return label;
+  }
+  return "";
+}
+
 function mainCandidate(fields = editableFields(document)) {
-  const primary = fields.filter(primaryEditor);
+  const eligible = fields.filter(primaryEditor);
+  // Separate named regions may share the main landmark with the main editor.
+  const outside = eligible.filter(
+    (el) => !activePanelName(el.closest("[role=region]")),
+  );
+  const primary =
+    outside.length === 1 &&
+    outside[0].closest("main,[role=main]") &&
+    (outside[0].isContentEditable || outside[0].matches("textarea"))
+      ? outside
+      : eligible;
   const candidates =
     primary.length === 1
       ? primary
@@ -272,8 +309,10 @@ function observe() {
     );
     if (!visible(pane)) continue;
     const inside = fields.filter((el) => pane.contains(el));
+    const title = inside.length && activePanelName(pane);
     for (const field of inside) {
       if (name !== nameOf(field)) add(field, name, ["focus"]);
+      if (title && title !== name) add(field, title, ["focus"]);
     }
   }
   for (const el of area.querySelectorAll(controls + "," + editors)) {
@@ -297,7 +336,16 @@ function observe() {
       )
     )
       ops.push("toggle");
-    add(el, nameOf(el), ops);
+    const name = nameOf(el);
+    add(el, name, ops);
+    // A tooltip or accessible description can mask the short visible tab name.
+    if (el.matches("[role=tab],[aria-pressed]") && !el.matches(editors)) {
+      const text = visibleText(el, { name: true, omitStatus: true });
+      if (text && text !== name) {
+        add(el, text, ops.filter((op) => op !== "focus"));
+        refs[ids.get(el)].caption = text;
+      }
+    }
   }
   return { rows, refs, main, modal };
 }
@@ -828,6 +876,11 @@ function handle(msg) {
   const ref = active.refs[msg.target];
   if (!ref || !ref.el.isConnected || nameOf(ref.el) !== ref.label) return {};
   const target = ref.el;
+  if (
+    ref.caption &&
+    visibleText(target, { name: true, omitStatus: true }) !== ref.caption
+  )
+    return {};
   if (ref.kind === "pane" && ["hide", "close", "toggle"].includes(msg.op))
     return paneAction(target, msg.op);
   if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))

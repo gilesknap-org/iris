@@ -550,6 +550,12 @@ class Session:
                 rows = [r for r in rows if r["field"]]
                 op = "focus"
             compatible = [r for r in rows if op in r["ops"]]
+            if intent.state == "focus":
+                # A pane toggle can share its name with the writing destination.
+                if any(
+                    r["field"] and normalize(r["name"]) == arg for r in compatible
+                ):
+                    compatible = [r for r in compatible if "toggle" not in r["ops"]]
             row = match(arg, compatible, ambiguous=False)
             # A repeated dismissal must still be safe after unmount.
             dismissal = (view.get("scope"), arg)

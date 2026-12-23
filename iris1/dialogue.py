@@ -4,7 +4,7 @@ import math
 import re
 
 import haiku
-from routing import key_name, normalize
+from routing import accepted_wake, key_name, normalize
 from virtual_keyboard import risky_key
 
 NUMBERS = (
@@ -119,6 +119,61 @@ def validate(action, rows, keys):
             )
         return target
     return None
+
+
+def selection_problem(speech, rows, target, action):
+    """Reject conflicting item identities while allowing discovery controls."""
+    wake = accepted_wake(normalize(speech))
+    request = wake[2] if wake else normalize(speech)
+    command = re.fullmatch(
+        r"(?:please )?(click|open|select|choose) (?:on )?(?:the )?(.+)", request or ""
+    )
+    if not command:
+        return
+    verb, name = command.groups()
+    row = rows[target]
+    if verb == "open" and row.get("pressed") and not action["args"].get("state"):
+        return "This control is already pressed. Leave it open and inspect its contents."
+    label = " ".join(row.get(k, "") for k in ("label", "text", "tooltip")).casefold()
+    # Keep punctuation for filenames. A shared extension isn't a match.
+    files = r"(?<![\w.-])[\w-]+(?:\.[\w-]+)+(?![\w.-])"
+    wanted = re.findall(files, speech.casefold().replace(" dot ", ".").rstrip("."))
+    offered = re.findall(files, label)
+    if wanted and offered:
+        if set(wanted).isdisjoint(offered):
+            return "Different filename. Look for an exact match or report it missing."
+        return
+    # A count on a disclosure is not the identity of an item inside.
+    if row.get("popup") or row.get("expanded") is False:
+        return
+    words = set(normalize(label).split())
+    numbers = set(re.findall(r"\b\d+\b", name))
+    identifiers = re.findall(r"#\s*(\d+)\b", row["label"] + " " + row.get("text", ""))
+    offered_numbers = identifiers or [w for w in words if w.isdigit()]
+    if numbers and offered_numbers and numbers.isdisjoint(offered_numbers):
+        return "Different number. Look for the requested number or report it missing."
+    if row["role"] == "menuitem":
+        return
+    terms = set(name.split())
+    shared = terms & words
+    if shared and any(
+        peer["role"] == row["role"]
+        and peer.get("parent") == row.get("parent")
+        and "click" in peer["operations"]
+        and shared < terms.intersection(normalize(peer["label"]).split())
+        for peer in rows.values()
+    ):
+        return "Another entry matches more of the requested name. Check the labels."
+    if (
+        verb == "click"
+        and not terms <= words
+        and not (words and words <= terms)
+        and not terms.intersection(NUMBERS + ORDINALS)
+        and not numbers
+        and "pressed" not in row
+        and any(r.get("expanded") is False for r in rows.values())
+    ):
+        return "Unrelated label. Expand a relevant collapsed section and inspect it."
 
 
 def tied_items(speech, rows, target):
@@ -252,6 +307,15 @@ def run(session, speech, capture):
                         "Not executed. Choose a fresh ID and one of its listed operations. Use focus for editors."
                     )
                 continue
+        if (
+            name == "act"
+            and not selected
+            and data["operation"] in ("click", "set_state")
+            and (problem := selection_problem(speech, rows, target, data))
+        ):
+            session.trace[-1] += " rejected:selection"
+            result = {"status": "Not clicked. " + problem}
+            continue
         if (
             name == "act"
             and not clarified
