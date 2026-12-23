@@ -257,6 +257,8 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
             store.learn(
                 site, "open item sixteen", [{"numberPrefix": "Item"}], "open item"
             )
+            store.learn(site, "open file new", [{"variable": "new"}], "open file")
+            assert store.steps(site, "open file personal") == [{"variable": "personal"}]
             store.learn(site, "show password", [])
             store.learn("https://two.test", "other site", [])
             for n in range(40):
@@ -264,7 +266,7 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
             store.db.close()
             client = context.new_cdp_session(page)
 
-            def visible_list(needle):
+            def visible_list(needle, client=client):
                 for _ in range(100):
                     nodes = client.send("Accessibility.getFullAXTree")["nodes"]
                     text = " ".join(
@@ -275,6 +277,9 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
                     page.wait_for_timeout(25)
                 pytest.fail("Missing learned command")
 
+            other = context.new_page()
+            other.goto("https://two.test/")
+            page.bring_to_front()
             with start(b"") as commands:
                 commands.write(b"Iris help\n")
                 page.get_by_text("Help learned commands", exact=True).wait_for()
@@ -302,6 +307,15 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
                             break
                         page.wait_for_timeout(25)
                     assert bool(body.evaluate("el=>el.scrollTop")) == moved
+                other.bring_to_front()
+                other.get_by_text("Learned commands · This site").wait_for()
+                commands.write(b"Help learned commands\n")
+                other_client = context.new_cdp_session(other)
+                assert "Iris open files" not in visible_list(
+                    "Iris other site", other_client
+                )
+                other.close()
+                page.bring_to_front()
                 commands.write(b"Back\n")
                 page.get_by_text("Help drafts", exact=True).wait_for()
                 commands.write(b"Stop\n")

@@ -161,6 +161,7 @@ function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
     return panel.remove();
   if (guide && help === "learned commands" && listHost.isConnected) {
     if (helpScroll) body.scrollBy(0, helpScroll * body.clientHeight * 0.85);
+    else if (document.hasFocus()) chrome.runtime.sendMessage("commands");
     return;
   }
   if (!guide && !waiting) return panel.remove();

@@ -224,9 +224,13 @@ class Store:
                WHERE scope=? ORDER BY coalesce(prefix, phrase), phrase""",
             (scope,),
         ):
+            steps = json.loads(raw)
+            # A replaced template retains its original exact route for replay.
+            if not prefix and any("variable" in step for step in steps):
+                continue
             slot = ""
             if prefix:
-                numbered = any("numberPrefix" in step for step in json.loads(raw))
+                numbered = any("numberPrefix" in step for step in steps)
                 slot = "number" if numbered else "value"
             yield prefix or phrase, slot
 
