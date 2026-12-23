@@ -71,9 +71,11 @@ and browser actions, and excludes initial speech recognition and queue time.
 At a question the figures show progress so far. Local commands show zero
 attempts. Record these figures manually. Iris keeps no statistics history.
 
-If the item changes while Iris waits for confirmation, check the target
-and ask again. Iris ignores updates marked as status or time by the page.
-An unmarked counter can look like a changed item and prevent confirmation.
+**Use disposable data for this trial.** Iris shows nearby context to help
+you choose, but it does not check whether surrounding text changed. If a
+page reuses the same button for another item without changing the button’s
+label or destination, saying “Yes” may act on the new item. If the item
+changes while you are deciding, say “Cancel” and ask again.
 
 ## Cloud boundary
 

@@ -115,35 +115,14 @@ function clippedText(node, range, limit) {
 // innerText can include aria-hidden descendants or an embedded rich draft.
 // A visible control can have a one-pixel label or an ellipsized name.
 // Only page content needs character-level clipping.
-function visibleText(
-  el,
-  { name = false, omitStatus = false, item = false } = {},
-) {
+function visibleText(el, { name = false, omitStatus = false } = {}) {
   if (
     !visible(el) ||
     el.closest(editors + ",input,select,pre,[contenteditable]")
   )
     return "";
   const range = name ? null : document.createRange();
-  // An item's own text can identify it. Nested lists and action buttons
-  // belong to separate targets and must not become part of that identity.
-  const walker = document.createTreeWalker(
-    el,
-    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-    (node) => {
-      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-      if (
-        item &&
-        node.matches(
-          contexts +
-            ",ol,ul,table,[role=list],[role=grid],button,[role=button],pre," +
-            editors,
-        )
-      )
-        return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_SKIP;
-    },
-  );
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let text = "";
   for (
     let node = walker.nextNode();
@@ -165,9 +144,10 @@ function visibleText(
   }
   return text.trim().slice(0, 300);
 }
-const items = "li,[role=listitem],tr,[role=row],article,[role=article]";
-const contexts = items + ",[role=group]," + panes;
-function modelName(el, container = false) {
+const contexts =
+  panes +
+  ",[role=group],article,[role=article],li,[role=listitem],tr,[role=row]";
+function modelName(el) {
   if (el.closest("pre")) return "";
   const omitStatus = ordinaryClick(el) || el.matches(contexts);
   const nameOfLabel = (label) => visibleText(label, { name: true, omitStatus });
@@ -192,15 +172,13 @@ function modelName(el, container = false) {
       heading.parentElement.closest(contexts + ",nav") === el
     )
       return nameOfLabel(heading);
-    if (!el.matches(items)) return "";
+    return "";
   }
   if (el.matches(controls + "," + headings))
     return (
       nameOfLabel(el) || (omitStatus ? visibleText(el, { name: true }) : "")
     );
-  return container
-    ? ""
-    : visibleText(el, { omitStatus, item: el.matches(items) });
+  return visibleText(el, { omitStatus });
 }
 function destination(el) {
   const id = el.getAttribute("aria-controls");
@@ -222,107 +200,15 @@ function stateOf(el) {
     if (el.hasAttribute(attr)) return el.getAttribute(attr) === "true";
   return null;
 }
-// Collect one level at a time. Discard a level shared with another matching
-// action. Unstructured sibling text stays in the local preview and checks.
-function neighbors(parent, branch, label) {
-  const local = [],
-    shared = [];
-  const range = document.createRange();
-  let remaining = 64;
-  const skip =
-    editors +
-    ",input,select,pre,[contenteditable],[role=status],time,ul,ol,table,[role=list],[role=grid],svg";
-  function visit(node) {
-    if (node === branch) return;
-    if (node.nodeType === Node.TEXT_NODE) {
-      const owner = node.parentElement;
-      if (!node.data.trim() || !visible(owner)) return;
-      const text = clippedText(node, range, 300).trim();
-      if (!text) return;
-      local.push(text);
-      if (
-        owner.closest(
-          "p,th,td,li,[role=listitem],[role=cell],h1,h2,h3,h4,h5,h6,[role=heading],[role=group],[aria-live]",
-        )
-      )
-        shared.push(text);
-      return;
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE || node.matches(skip)) return;
-    if (node.matches(controls + ",img[alt],h1,h2,h3,h4,h5,h6,[role=heading]")) {
-      if (!visible(node) || !inView(node)) return;
-      const name = node.matches("img")
-        ? node.alt.slice(0, 300)
-        : modelName(node);
-      if (name === label && node.matches(controls)) return false;
-      if (name) {
-        local.push(name);
-        shared.push(name);
-      }
-      return;
-    }
-    return children(node);
-  }
-  function children(node) {
-    for (const child of node.childNodes) {
-      if (--remaining < 0) break;
-      if (visit(child) === false) return false;
-    }
-    return true;
-  }
-  return children(parent) ? { local, shared } : null;
-}
-
-function describe(el, ancestorNames) {
+function describe(el) {
   const role = el.getAttribute("role") || el.localName;
   const label = modelName(el);
-  const local = [],
-    shared = [];
-  const review =
-    el.matches(controls) && !el.matches(editors) && !ordinaryClick(el);
-  let status = el.querySelector("[role=status],time,[aria-live]");
-  for (
-    let branch = el;
-    branch.parentElement && branch.parentElement !== document.body;
-    branch = branch.parentElement
-  ) {
-    const parent = branch.parentElement;
-    const landmark = parent.matches(
-      "main,[role=main],aside,[role=complementary],nav",
-    );
-    const semantic = parent.matches(contexts);
-    if (!semantic && !parent.matches("div,td,[role=cell],footer,header"))
-      continue;
-    // For reviewed actions the sibling walk supplies item text. Reading
-    // it again as the container name would put ticking values back in.
-    const name = !semantic
-      ? ""
-      : review
-        ? modelName(parent, true)
-        : (ancestorNames?.get(parent) ?? modelName(parent));
-    if (semantic && !review) ancestorNames?.set(parent, name);
-    if (review && !landmark) {
-      const level = neighbors(parent, branch, label);
-      if (!level) break;
-      local.unshift(...level.local);
-      shared.unshift(...level.shared);
-    }
-    if (name && name !== label) {
-      local.unshift(name);
-      shared.unshift(name);
-    }
-    if (landmark) break;
-    if (!status && (semantic || parent === el.parentElement))
-      status = parent.querySelector("[role=status]");
-    if (
-      parent.matches(items + ",section,[role=region]") &&
-      local.length &&
-      !parent.parentElement?.closest(items)
-    )
-      break;
-  }
-  const region = [...new Set(shared)].join(" · ");
-  const identity = [...new Set(local)].join(" · ");
+  // The nearest semantic region and status are display hints only.
+  const parent = el.parentElement?.closest(contexts);
+  const region = parent ? modelName(parent) : "";
+  const status =
+    el.querySelector("[role=status],time,[aria-live]") ||
+    parent?.querySelector("[role=status]");
   const state = stateOf(el);
   const operations = [];
   if (el.matches(controls + "," + editors)) {
@@ -345,7 +231,6 @@ function describe(el, ancestorNames) {
     role,
     label,
     region,
-    identity,
     status: visible(status) && inView(status) ? modelName(status) : "",
     state,
     focused: document.activeElement === el,
@@ -369,8 +254,6 @@ function describe(el, ancestorNames) {
 function modelView() {
   const view = "v" + ++serial,
     rows = [];
-  // Share ancestor names only within this synchronous observation.
-  const ancestorNames = new Map();
   const choice = lookup(active.choice);
   let selected;
   active.handles = new Map();
@@ -390,7 +273,7 @@ function modelView() {
       el.parentElement?.closest(editors + ",[contenteditable]")
     )
       continue;
-    const row = describe(el, ancestorNames);
+    const row = describe(el);
     if (!row.label && !row.operations.includes("scroll")) continue;
     const id = view + "e" + rows.length;
     if (choice?.el === el) selected = id;
@@ -399,10 +282,8 @@ function modelView() {
       row,
       href: el.href,
       controls: el.getAttribute("aria-controls"),
-      parent: el.parentElement,
     });
-    const { identity, ...publicRow } = row;
-    rows.push({ id, ...publicRow });
+    rows.push({ id, ...row });
     if (rows.length >= 250) break;
   }
   active.choice = selected;
@@ -419,15 +300,11 @@ function lookup(id) {
     h.el.parentElement?.closest(editors + ",[contenteditable]")
   )
     return;
-  const row = describe(h.el);
   if (
     h.href !== h.el.href ||
     h.controls !== h.el.getAttribute("aria-controls") ||
-    h.parent !== h.el.parentElement ||
-    row.label !== h.row.label ||
-    row.role !== h.row.role ||
-    row.identity !== h.row.identity ||
-    row.region !== h.row.region
+    modelName(h.el) !== h.row.label ||
+    (h.el.getAttribute("role") || h.el.localName) !== h.row.role
   )
     return;
   return h;
@@ -447,7 +324,7 @@ function showNotice(msg) {
         ". " +
         [
           r.label,
-          r.identity,
+          r.region,
           r.status,
           r.role,
           "at " + r.bounds.slice(0, 2).join(", "),

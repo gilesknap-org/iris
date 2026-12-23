@@ -394,7 +394,7 @@ async function insert(el, text) {
   return { inserted: true };
 }
 
-function preview(el, action, region) {
+function preview(el, action) {
   const form = el.form || el.closest("form");
   const fields = form ? [...form.elements] : [el];
   if (el.isContentEditable && !fields.includes(el)) fields.push(el);
@@ -414,7 +414,6 @@ function preview(el, action, region) {
     ]);
   return JSON.stringify([
     action,
-    region,
     nameOf(el) || el.tagName,
     el.type,
     el.href,
@@ -428,11 +427,7 @@ function preview(el, action, region) {
   ]);
 }
 function consent(el, action, confirmed) {
-  const { identity: region, status, bounds } = describe(el);
-  const context = [region, status, "at " + bounds.slice(0, 2).join(", ")]
-    .filter(Boolean)
-    .join(" · ");
-  const details = preview(el, action, region);
+  const details = preview(el, action);
   const selection = document.getSelection();
   const caret =
     el.isContentEditable && document.activeElement === el
@@ -451,6 +446,10 @@ function consent(el, action, confirmed) {
       caret.every((part, i) => part === active.caret[i]) &&
       active.subject === el
     );
+  const { region, status, bounds } = describe(el);
+  const context = [region, status, "at " + bounds.slice(0, 2).join(", ")]
+    .filter(Boolean)
+    .join(" · ");
   active.approval = details;
   active.caret = caret;
   active.subject = el;

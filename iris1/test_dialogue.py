@@ -239,6 +239,8 @@ def test_choices(trial, answer):
         )
         == 2
     )
+    assert page.evaluate("window.find('East · Active')")
+    assert page.evaluate("window.find('West · Active')")
     page.evaluate(
         "list.prepend(list.lastChild);list.firstChild.lastChild.textContent='Updated'"
     )
@@ -731,10 +733,10 @@ def test_contextual_consent(trial):
         "list.lastChild.firstChild.getAnimations().some(a=>a.effect.getTiming().duration===30000)"
     )
     assert page.evaluate("window.find('Beta · Ready')")
-    page.evaluate("list.lastChild.setAttribute('aria-label','Gamma')")
+    page.evaluate("list.lastChild.firstChild.textContent='Archive'")
     run("yes")
     assert not page.evaluate("clicks") and not keys
-    page.evaluate("list.lastChild.setAttribute('aria-label','Beta')")
+    page.evaluate("list.lastChild.firstChild.textContent='Delete'")
     run("Iris delete Alpha")
     run("Cancel")
     assert not page.evaluate("list.lastChild.firstChild.getAnimations().length")
@@ -817,14 +819,14 @@ def test_consent_ignores_layout_churn(trial, model):
     phrase = "Iris review this change" if model else "Click Approve change"
     assert run(phrase)["state"] == "question"
     page.evaluate(
-        """()=>{list.style.marginTop='20px';list.querySelector('span').textContent='Updated'}"""
+        """()=>{list.style.marginTop='20px';list.firstChild.setAttribute('aria-label','Beta');list.querySelector('span').textContent='Updated'}"""
     )
     run("Yes")
     assert page.evaluate("clicks") == [1] and not keys
     assert len(session.transport.calls) == (2 if model else 0)
     session.transport = Script([action("Approve change")] if model else [])
     assert run(phrase)["state"] == "question"
-    page.evaluate("list.firstChild.setAttribute('aria-label','Beta')")
+    page.evaluate("list.querySelector('button').textContent='Publish change'")
     run("Yes")
     assert page.evaluate("clicks") == [1]
 
@@ -926,168 +928,6 @@ def test_numbered_live_links(trial, replace_href):
     assert len(script.calls) == (1 if replace_href else 3) and not keys
 
 
-@pytest.mark.parametrize(
-    "layout",
-    [
-        "list",
-        "table",
-        "grid",
-        "table-actions",
-        "nested-list",
-        "article-list",
-        "article-group",
-        "article-label",
-        "article-text",
-        "name-button",
-        "table-button",
-        "inner-group",
-        "name-role",
-        "card-heading",
-        "card-text",
-        "section-text",
-        "nested-section",
-        "text-group",
-        "live-name",
-        "alt-name",
-        "card-actions",
-        "section-actions",
-        "section-paragraph",
-        "card-footer",
-        "multi-button",
-        "table-multi",
-        "large-icon",
-        "timed-meeting",
-        "table-action-first",
-        "action-first",
-    ],
-)
-def test_reused_row_invalidates_consent(trial, layout):
-    page, say, session, keys, run = trial
-    page.evaluate(
-        """layout => {
-      const rows = ["Alpha", "Beta"].map(name => {
-        const label = '<span class="identity">' + name + '</span>';
-        const button = '<button class="remove" aria-pressed="false">Delete</button>';
-        const nameButton='<button class="identity">'+name+'</button>';
-        const menu='<div><button>Edit</button>'+button+'</div>';
-        if(layout==="table-action-first")return '<tr><td>'+button+'</td><td>'+label+'</td></tr>';
-        if(layout==="action-first")return '<li>'+button+label+'</li>';
-        if(layout==="timed-meeting")return '<div><h3 class="identity">Meeting '+(name==="Alpha"?"10:30":"11:30")+'</h3>'+menu+'</div>';
-        if(layout==="card-actions")return '<div><h3>'+label+'</h3>'+menu+'</div>';
-        if(layout==="section-actions")return '<section><h3>'+label+'</h3>'+menu+'</section>';
-        if(layout==="section-paragraph")return '<section><p>'+label+'</p>'+menu+'</section>';
-        if(layout==="card-footer")return '<div><h3>'+label+'</h3><footer>3 items'+button+'</footer></div>';
-        if(layout==="multi-button")return '<li>'+nameButton+menu+'</li>';
-        if(layout==="table-multi")return '<tr><td>'+nameButton+'</td><td>'+menu+'</td></tr>';
-        if(layout==="large-icon")return '<div><p>'+label+'</p><svg width="10" height="10">'+'<path/>'.repeat(100)+'</svg>'+menu+'</div>';
-        if(layout==="name-button")return '<li>'+nameButton+button+'</li>';
-        if(layout==="table-button")return '<tr><td>'+nameButton+'</td><td>'+button+'</td></tr>';
-        if(layout==="inner-group")return '<li><div role="group">'+label+button+'</div></li>';
-        if(layout==="name-role")return '<div role="listitem"><div role="button">'+label+'</div>'+button+'</div>';
-        if(layout==="card-heading")return '<div><h3>'+label+'</h3>'+button+'</div>';
-        if(layout==="card-text")return '<div><p>'+label+'</p>'+button+'</div>';
-        if(layout==="section-text")return '<section><p>'+label+'</p>'+button+'</section>';
-        if(layout==="nested-section")return '<article><section><p>'+label+'</p></section>'+button+'</article>';
-        if(layout==="text-group")return '<div role="group">'+label+button+'</div>';
-        if(layout==="live-name")return '<li><span aria-live="polite">'+label+'</span>'+button+'</li>';
-        if(layout==="alt-name")return '<li><img class="identity" alt="'+name+'">'+button+'</li>';
-        const actions='<ul><li>'+button+'</li></ul>';
-        const group='<div role="group" aria-label="Actions">'+button+'</div>';
-        if(layout==="table-actions")return '<tr><th>'+label+'</th><td>'+actions+'</td></tr>';
-        if(layout==="nested-list")return '<li>'+label+actions+'</li>';
-        if(layout==="article-list")return '<article><h3>'+label+'</h3>'+actions+'</article>';
-        if(layout==="article-group")return '<article><h3>'+label+'</h3>'+group+'</article>';
-        if(layout==="article-label")return '<article aria-label="'+name+'">'+group+'</article>';
-        if(layout==="article-text")return '<article><p>'+label+'</p><pre>private draft</pre><textarea hidden>hidden draft</textarea>'+group+'</article>';
-        if (layout === "table") return '<tr><th>'+label+'</th><td>'+button+'</td></tr>';
-        if (layout === "grid") return '<div role="row"><div role="cell">'+label+'</div><div role="cell"><div role="group" aria-label="Actions">'+button+'</div></div></div>';
-        return '<li>'+label+button+'</li>';
-      }).join("");
-      list.innerHTML = layout.startsWith("table") ? '<table>'+rows+'</table>' :
-        layout.startsWith("article") ? rows :
-        layout === "grid" ? '<div role="grid">'+rows+'</div>' : '<ul aria-live="polite">'+rows+'</ul>';
-      window.renameItem=name=>{
-        const field=list.querySelector('.identity');
-        if(layout==="timed-meeting")field.textContent=name==="Alpha"?"Meeting 10:30":"Meeting 12:30";
-        else if(!field)list.firstChild.setAttribute('aria-label',name);
-        else if(field.matches('img'))field.alt=name;
-        else field.textContent=name;
-      };
-      list.querySelectorAll(".remove").forEach((button,index)=>{
-        button.insertAdjacentHTML("afterend",'<span role="status">Ready</span><time>Now</time>');
-        button.onclick=()=>{clicks.push(index);button.setAttribute("aria-pressed","true")};
-      });
-    }""",
-        layout,
-    )
-
-    def ask(body):
-        targets = [
-            r
-            for r in initial(body)["rows"]
-            if r["label"] == "Delete" and "click" in r["operations"]
-        ]
-        return "ask", {"question": "Which row?", "choices": [r["id"] for r in targets]}
-
-    script = session.transport = Script([ask, choose])
-    assert run("Click Delete")["state"] == "question"
-    regions = [
-        r["region"]
-        for r in initial(script.calls[0])["rows"]
-        if r["label"] == "Delete" and "click" in r["operations"]
-    ]
-    first, second = (
-        ("Meeting 10:30", "Meeting 11:30")
-        if layout == "timed-meeting"
-        else ("Alpha", "Beta")
-    )
-    assert len(regions) == 2 and first in regions[0] and second in regions[1]
-    assert second not in regions[0] and first not in regions[1]
-    assert "draft" not in json.dumps(regions) and "Delete" not in "".join(regions)
-    assert page.evaluate("name=>window.find('1. Delete · '+name)", first)
-    assert page.evaluate("name=>window.find('2. Delete · '+name)", second)
-    assert run("one")["state"] == "question"
-    preview = "Alpha · 3 items" if layout == "card-footer" else regions[0]
-    assert page.evaluate("region=>window.find(region+' · Ready')", preview)
-    page.evaluate("renameItem('Gamma')")
-    run("Yes")
-    assert not page.evaluate("clicks") and not keys
-
-    release = threading.Event()
-
-    def delayed(body):
-        release.wait(5)
-        return choose(body)
-
-    script = session.transport = Script([ask, delayed, DONE])
-    assert run("Click Delete")["state"] == "question"
-    say("one")
-    page.evaluate("renameItem('Alpha')")
-    release.set()
-    run()
-    assert not page.evaluate("clicks") and not session.waiting
-
-    session.transport = Script([ask, choose, DONE])
-    assert run("Click Delete")["state"] == "question"
-    assert run("two")["state"] == "question"
-    page.evaluate("list.querySelectorAll('[role=status]')[1].textContent='Updated'")
-    assert run("Yes")["help"] == "Answer shown"
-    assert page.evaluate("clicks") == [1] and not keys
-
-    # Leave one local match. Reuse its nodes, then retry with just display changes.
-    page.evaluate("list.querySelectorAll('.remove')[1].remove();clicks.length=0")
-    session.transport = Script([])
-    assert run("Click Delete")["state"] == "question"
-    page.evaluate("renameItem('Gamma')")
-    run("Yes")
-    assert not page.evaluate("clicks")
-    assert run("Click Delete")["state"] == "question"
-    page.evaluate("""()=>{list.style.marginTop='20px';list.querySelector('time').textContent='Later';
-        list.querySelector('[role=status]').textContent='Updated'}""")
-    run("Yes")
-    assert page.evaluate("clicks") == [0] and not session.transport.calls and not keys
-
-
 def test_live_only_link_names(trial):
     page, _, session, _, run = trial
     page.evaluate(
@@ -1100,67 +940,3 @@ def test_live_only_link_names(trial):
         for row in initial(session.transport.calls[0])["rows"]
         if row["role"] == "a"
     ] == ["Tuesday", "Pending"]
-
-
-def test_private_card_text_stays_local(trial):
-    page, _, session, keys, run = trial
-    page.evaluate("""()=>{
-      list.innerHTML=['Local first','Local second'].map(name=>'<div><span>'+name+'</span><button>Remove entry</button><pre>Rendered note</pre><textarea hidden>Hidden note</textarea></div>').join('');
-      list.onclick=()=>clicks.push('clicked');
-    }""")
-
-    def ask(body):
-        ids = [r["id"] for r in initial(body)["rows"] if r["label"] == "Remove entry"]
-        return "ask", {"question": "Which entry?", "choices": ids}
-
-    script = session.transport = Script([ask, choose])
-    assert run("Click Remove entry")["state"] == "question"
-    assert page.evaluate("window.find('1. Remove entry · Local first')")
-    assert run("one")["state"] == "question"
-    page.evaluate("list.querySelector('span').textContent='Local replacement'")
-    run("Yes")
-    assert not page.evaluate("clicks") and not keys
-    for value in ("Local first", "Local second", "Rendered note", "Hidden note"):
-        assert value not in json.dumps(script.calls)
-
-
-@pytest.mark.parametrize("counter", ["clock", "duration", "percentage"])
-@pytest.mark.parametrize(
-    ("before", "after"), [("Job 12", "Job 13"), ("Meeting 10:30", "Meeting 11:30")]
-)
-def test_ticking_status(trial, counter, before, after):
-    page, _, session, keys, run = trial
-    page.evaluate(
-        """kind=>{
-      list.innerHTML='<div><h3></h3><div><button aria-pressed=false>Pause</button><span role="status"></span><p role="status"></p></div></div>';
-      const button=list.querySelector('button');
-      button.onclick=()=>{clicks.push(1);button.setAttribute("aria-pressed",button.getAttribute("aria-pressed")==="false")};
-      let n=0;
-      function tick(){
-        n++;
-        if(kind==='percentage')list.querySelector('p').textContent='Progress '+n+'%';
-        else list.querySelector('span').textContent=kind==='clock'?'0:'+String(n).padStart(2,'0'):'Working for '+n+'s';
-      }
-      tick();window.tick=tick;setInterval(tick,200);
-    }""",
-        counter,
-    )
-    page.evaluate("name=>list.querySelector('h3').textContent=name", before)
-    assert run("Click Pause")["state"] == "question"
-    page.evaluate("tick()")
-    run("Yes")
-    assert page.evaluate("clicks") == [1]
-
-    def delayed(body):
-        time.sleep(0.3)
-        return action("Pause")(body)
-
-    session.transport = Script([delayed, DONE])
-    assert run("Iris pause the current job")["state"] == "question"
-    page.wait_for_timeout(300)
-    assert run("Yes")["help"] == "Answer shown"
-    assert page.evaluate("clicks") == [1, 1] and not keys
-    assert run("Click Pause")["state"] == "question"
-    page.evaluate("name=>list.querySelector('h3').textContent=name", after)
-    run("Yes")
-    assert page.evaluate("clicks") == [1, 1]
