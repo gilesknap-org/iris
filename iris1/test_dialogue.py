@@ -1,0 +1,540 @@
+"""End-to-end M3 tests. Scripted messages only, no network or device."""
+
+import json
+import threading
+import time
+
+import pytest
+
+import haiku
+from test_local import lab  # noqa: F401
+
+LONG = "Community planning session for next year's annual meeting"
+LAYOUTS = [
+    """<main><textarea id=draft>editor-only-content</textarea></main>
+    <aside aria-label="Resources"><h2>Club notices</h2><p>Registration is open</p></aside>""",
+    """<header><h1>Club notices</h1></header><article><p>Registration is open</p>
+    <div contenteditable=true id=draft>editor-only-content</div></article>""",
+]
+FIXTURE = """
+<div id=counter role=status>ready</div>
+<input id=password type=password value="never transmit">
+<button>API key: hidden</button><p hidden>invisible information</p><p>Visible<span aria-hidden=true>invisible information</span></p>
+<form onsubmit="event.preventDefault();this.dataset.done=1"><button>Proceed</button></form>
+<button aria-controls=shelf aria-expanded=false id=disclose>Open shelf</button>
+<section id=shelf hidden aria-label="Shelf">
+  <button aria-controls=red role=tab aria-selected=true id=r>Red</button>
+  <button aria-controls=blue role=tab aria-selected=false id=b>Blue</button>
+  <div id=red role=tabpanel aria-label="Red view">Warm</div>
+  <div id=blue role=tabpanel hidden aria-label="Blue view">Cool</div>
+</section>
+<div id=list></div>
+<section id=shared hidden aria-label="Chosen"></section>
+<script>
+window.clicks=[];
+disclose.onclick=()=>{clicks.push("open");setTimeout(()=>{shelf.hidden=false;disclose.setAttribute("aria-expanded","true")},40)};
+for(const btn of [r,b])btn.onclick=()=>{
+  clicks.push(btn.id);setTimeout(()=>{
+    red.hidden=btn!==r;blue.hidden=btn.id!=='b';
+    r.setAttribute('aria-selected',String(btn===r));b.setAttribute('aria-selected',String(btn.id==='b'))
+  },40)
+};
+for(const [i,label] of ["East","West"].entries()){
+  const row=document.createElement("article");row.setAttribute("aria-label",label);
+  row.innerHTML='<button aria-controls=shared aria-expanded=false>'+ "LONG_NAME "+(i+1)+'</button><span role=status>Active</span>';
+  row.firstChild.onclick=()=>{clicks.push(label);shared.hidden=false;row.firstChild.setAttribute("aria-expanded","true")};
+  list.append(row);
+}
+</script>
+""".replace("LONG_NAME", LONG)
+
+
+class Script:
+    def __init__(self, steps):
+        self.steps = list(steps)
+        self.calls = []
+
+    def __call__(self, body):
+        self.calls.append(json.loads(json.dumps(body)))
+        step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        if callable(step):
+            step = step(body)
+        name, args = step
+        return [
+            {
+                "type": "tool_use",
+                "name": name,
+                "input": args,
+                "id": f"test{len(self.calls)}",
+            }
+        ]
+
+
+def initial(body):
+    return json.loads(body["messages"][0]["content"])
+
+
+def receipt(body):
+    return json.loads(body["messages"][-1]["content"][0]["content"])
+
+
+def action(label, operation="click", **args):
+    def call(body):
+        view = initial(body) if len(body["messages"]) == 1 else receipt(body)
+        target = next(
+            row["id"]
+            for row in view["rows"]
+            if row["label"] == label and operation in row["operations"]
+        )
+        arg = {"type": "field", "scroll": "region"}.get(operation, "target")
+        return "act", {
+            "operation": operation,
+            "args": {arg: target, **args},
+            "return_dom": True,
+        }
+
+    return call
+
+
+DONE = ("complete", {"message": "Finished."})
+ASK = ("ask", {"question": "Which test did you mean?"})
+DICTATE = ("dictate", {})
+
+
+@pytest.fixture(params=[0, 1])
+def trial(lab, request):  # noqa: F811
+    page, say, session, keys, _ = lab
+    page.route(
+        "https://one.test/trial",
+        lambda r: r.fulfill(
+            content_type="text/html", body=LAYOUTS[request.param] + FIXTURE
+        ),
+    )
+    page.goto("https://one.test/trial")
+    page.focus("#draft")
+    session.boundary = None
+    session.transport = Script([])
+
+    def run(text=None):
+        say(text)
+        for _ in range(250):
+            if say.session.waiting not in ("network", "browser"):
+                return say()
+            page.wait_for_timeout(10)
+            say()
+        pytest.fail("Dialogue did not settle")
+
+    yield page, say, session, keys, run
+
+
+def test_verbatim(trial):
+    page, say, session, keys, run = trial
+    script = session.transport = Script(
+        [ASK, ("ask", {"question": "Put those words in the editor?"}), DICTATE]
+    )
+    page.evaluate(
+        "window.tick=setInterval(()=>counter.textContent=String(Date.now()),10)"
+    )
+    assert run("Next test!")["state"] == "question"
+    run("Wait")
+    run("Other reply")
+    assert len(script.calls) == 1
+    run("Resume")
+    assert run("Next tab")["state"] == "question"
+    run("Yes please.")
+    assert [m["text"] for m in say.frames if m.get("op") == "notice"] == [
+        "Which test did you mean?",
+        "Put those words in the editor?",
+    ]
+    assert (
+        page.evaluate(
+            "(draft.value||draft.innerText).replace('editor-only-content','')"
+        )
+        == "Next test!"
+    )
+    assert len(script.calls) == 3 and not keys
+    assert receipt(script.calls[1]) == {"answer": "Next tab"}
+    assert receipt(script.calls[2]) == {"answer": "Yes please."}
+    sent = json.dumps(script.calls)
+    for forbidden in (
+        "editor-only-content",
+        "never transmit",
+        "invisible information",
+        "API key:",
+    ):
+        assert forbidden not in sent
+    assert all(call["system"] == haiku.PROMPT for call in script.calls)
+
+
+def test_privacy_and_failure(trial):
+    page, _say, session, keys, run = trial
+    script = session.transport = Script(
+        [ASK, haiku.Failure("Haiku unavailable (HTTP 503)."), DONE]
+    )
+    session.store.disable("https://one.test", True)
+    run("Help me")
+    session.store.disable("https://one.test", False)
+    run("Iris my password is hidden")
+    page.focus("#password")
+    run("Help me")
+    assert not script.calls
+    page.focus("#draft")
+    run("Help me")
+    assert "withheld" in run("My verification code is protected")["help"]
+    assert len(script.calls) == 1
+    page.evaluate(
+        "window.tick=setInterval(()=>counter.textContent=String(Date.now()),15)"
+    )
+    assert "503" in run("Iris describe this pane")["help"]
+    assert run("Iris describe it again")["help"] == "Answer shown"
+    assert len(script.calls) == 3 and not keys
+    assert any(
+        r["label"] == "Registration is open" for r in initial(script.calls[-1])["rows"]
+    )
+
+
+def test_navigation(trial):
+    page, _say, session, keys, run = trial
+    script = session.transport = Script(
+        [action("Open shelf"), action("Blue"), action("Red"), DONE]
+    )
+    assert run("Open the warm colours")["help"] == "Answer shown"
+    assert page.evaluate("clicks") == ["open", "b", "r"]
+    assert page.evaluate("!shelf.hidden && !red.hidden && blue.hidden")
+    page.focus("#disclose")
+    session.transport = Script([action("Open shelf"), action("Red"), DONE])
+    run("Open the warm colours")
+    assert page.evaluate("clicks") == ["open", "b", "r"]
+    assert all(receipt(c)["status"] == "satisfied" for c in session.transport.calls[1:])
+    assert len(script.calls) == 4
+    page.evaluate("()=>{b.onclick=()=>{clicks.push('wrong');shared.hidden=false}}")
+    session.transport = Script([action("Blue"), DONE])
+    assert "uncertain" in run("Open cool colours")["help"]
+    assert len(session.transport.calls) == 1 and not keys
+
+
+def choices(body):
+    ids = [r["id"] for r in initial(body)["rows"] if LONG in r["label"]]
+    return "ask", {"question": "Which destination?", "choices": ids}
+
+
+def choose(body):
+    return "act", {"operation": "click", "args": {"target": receipt(body)["choice"]}}
+
+
+@pytest.mark.parametrize("answer", ["two", "number two", "switch to two", "second"])
+def test_choices(trial, answer):
+    page, _say, session, keys, run = trial
+    script = session.transport = Script([choices, choose, DONE])
+    assert run("Toggle right pain")["state"] == "question"
+    assert (
+        len(
+            [
+                r
+                for r in initial(script.calls[0])["rows"]
+                if r["role"] == "button" and r["status"] == "Active"
+            ]
+        )
+        == 2
+    )
+    page.evaluate(
+        "list.prepend(list.lastChild);list.firstChild.lastChild.textContent='Updated'"
+    )
+    run(answer)
+    assert page.evaluate("clicks") == ["West"] and page.evaluate("!shared.hidden")
+    assert len(script.calls) == 3 and not keys
+
+
+def test_cancel_and_stale(trial):
+    page, _say, session, keys, run = trial
+    for cancel in ["Back", "Cancel", "Cancel all", "Stop"]:
+        session.transport = Script([choices])
+        run("Click unknown")
+        run(cancel)
+        assert not session.waiting and len(session.transport.calls) == 1
+    session.transport = Script([choices])
+    run("Toggle right pain")
+    page.evaluate("list.lastChild.remove()")
+    assert "disappeared" in run("second")["help"]
+    assert not page.evaluate("clicks")
+    session.transport = Script([action("Proceed")])
+    assert run("Iris please submit")["state"] == "question"
+    run("No")
+    assert len(session.transport.calls) == 1 and not page.evaluate(
+        "document.forms[0].dataset.done"
+    )
+    assert not keys
+
+
+def test_busy(trial):
+    page, say, session, keys, run = trial
+    release = threading.Event()
+
+    def delay(_):
+        release.wait(5)
+        return ASK
+
+    script = session.transport = Script([delay, DONE])
+    say("Help me")
+    say("first words")
+    say("second words")
+    assert len(session.queue) == 2
+    release.set()
+    assert run()["state"] == "question"
+    run("A fresh reply")
+    assert receipt(script.calls[1]) == {"answer": "A fresh reply"}
+    assert page.evaluate(
+        "(draft.value||draft.innerText).includes('first wordssecond words')"
+    )
+    release.clear()
+    session.transport = Script([delay])
+    say("Help me")
+    say("queued draft")
+    say("Stop")
+    release.set()
+    assert "queued draft" in session.drafts and not session.queue
+    assert run()["state"] == "stopped" and not keys
+
+
+def test_timeout_and_override(trial):
+    page, say, session, keys, run = trial
+    script = session.transport = Script([ASK, ASK, ASK, DONE])
+    run("Help me")
+    session.onset(session.epoch, time.time_ns() // 1000000)
+    session.timeout(session.step)
+    session.report(session.epoch, "This late reply must vanish")
+    say()
+    run("Help me")
+    run("Dictate local only")
+    run("Help me")
+    run("Iris describe the shelf")
+    assert len(script.calls) == 4
+    assert (
+        page.evaluate(
+            "(draft.value||draft.innerText).replace('editor-only-content','')"
+        )
+        == "local only"
+    )
+    assert "local only" not in json.dumps(script.calls)
+    assert not keys
+
+
+def test_auto_after_answer(trial):
+    _page, _say, session, keys, run = trial
+    session.store.auto_send = True
+    session.transport = Script([ASK, DICTATE])
+    run("Next test")
+    assert run("Yes please")["state"] == "countdown"
+    run("Stop")
+    assert not keys and not session.timer
+
+
+def test_limit(trial):
+    _page, _say, session, keys, run = trial
+    session.transport = Script([("observe", {})] * 13)
+    assert "12 tool" in run("Help me")["help"]
+    assert len(session.transport.calls) == 12 and not keys
+
+
+def test_preview_edit(trial):
+    page, _say, session, keys, run = trial
+    page.evaluate("""()=>{draft.setAttribute('aria-label','Draft');disclose.focus()}""")
+    script = session.transport = Script(
+        [action("Draft", "focus"), action("Draft", "type", text="Sample"), DONE]
+    )
+    assert run("Iris please edit")["state"] == "question"
+    assert run("Okay")["help"] == "Answer shown"
+    assert page.evaluate("(draft.value||draft.innerText).includes('Sample')")
+    assert len(script.calls) == 3 and "Okay" not in json.dumps(script.calls)
+    assert not keys
+
+
+def test_lost_ack(trial, monkeypatch):
+    page, _say, session, _keys, run = trial
+    original = session.control
+
+    def drop(msg):
+        if (
+            isinstance(msg, dict)
+            and (msg.get("result") or {}).get("status") == "changed"
+        ):
+            msg["result"] = None
+        original(msg)
+
+    monkeypatch.setattr(session, "control", drop)
+    script = session.transport = Script([action("Open shelf"), action("Open shelf")])
+    assert "uncertain" in run("Open the shelf please")["help"]
+    assert len(script.calls) == 1 and page.evaluate("clicks") == ["open"]
+
+
+def test_redraw_and_restart(trial):
+    page, say, session, _keys, run = trial
+    for attempt in range(2):
+        if attempt:
+            session = say.restart(Script([]))
+        page.reload()
+        page.focus("#draft")
+        page.evaluate("""()=>{
+        for(const btn of [disclose,b])btn.addEventListener("click",()=>{
+          const replacement=btn.cloneNode(true);
+          btn.replaceWith(replacement);
+          setTimeout(()=>replacement.setAttribute(btn.id==="b"?"aria-selected":"aria-expanded","true"),40);
+        })}""")
+        session.transport = Script(
+            [action("Open shelf"), action("Red"), action("Blue"), DONE]
+        )
+        assert run("Open cool colours")["help"] == "Answer shown"
+        assert page.evaluate("clicks") == ["open", "b"]
+        assert page.evaluate("!blue.hidden && red.hidden")
+        page.focus("#disclose")
+        session.transport = Script([action("Red"), DONE])
+        assert run("Open warm colours")["help"] == "Answer shown"
+        assert page.evaluate("clicks") == ["open", "b", "r"]
+
+
+def test_queue_after_navigation(trial):
+    page, say, session, keys, run = trial
+    release = threading.Event()
+
+    def delay(_):
+        release.wait(5)
+        return DONE
+
+    session.transport = Script([delay])
+    say("Help me")
+    say("queued words")
+    page.reload()
+    page.focus("#draft")
+    release.set()
+    run()
+    assert "queued words" in session.drafts
+    assert page.evaluate("(draft.value||draft.innerText)") == "editor-only-content"
+    assert not keys
+
+
+def test_scope_and_capabilities():
+    for op, args in [
+        ("script", {}),
+        ("click", {"target": "v1e0"}),
+        ("press", {"key": "Tab"}),
+        ("run", {"command_id": "unsupported"}),
+    ]:
+        with pytest.raises(haiku.Failure):
+            import dialogue
+
+            dialogue.validate({"operation": op, "args": args}, {}, False)
+    for value in ["secret", "123456", "john@example.test", "api-key", "one time code"]:
+        assert not haiku.safe({"rows": [value]})
+
+
+def test_scroll_and_state(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+    const feed=document.createElement("section");
+    feed.setAttribute("aria-label","Feed");
+    feed.style.cssText="height:35px;overflow:auto";
+    feed.innerHTML="<div style='height:500px'></div>";
+    document.body.append(feed)
+    }""")
+    script = session.transport = Script(
+        [
+            action("Feed", "scroll", dx=0, dy=70),
+            action("Open shelf", "set_state", state=True),
+            action("Open shelf", "set_state", state=True),
+            DONE,
+        ]
+    )
+    assert run("Scroll the feed")["help"] == "Answer shown"
+    assert receipt(script.calls[1])["effect"] == [0, 70]
+    assert receipt(script.calls[3])["status"] == "satisfied"
+    assert page.evaluate("clicks") == ["open"] and not keys
+
+
+def test_key_consent_and_run(trial):
+    _page, _, session, keys, run = trial
+    session.transport = Script(
+        [("act", {"operation": "press", "args": {"key": "Enter"}, "confirm": False})]
+    )
+    assert run("Iris try a shortcut")["state"] == "question"
+    run("No")
+    assert not keys
+    session.transport = Script(
+        [("act", {"operation": "run", "args": {"command_id": "next_tab"}})]
+    )
+    assert run("Next test")["help"] == "Navigation requested"
+
+
+def test_incognito_and_transport(monkeypatch):
+    import controller
+    import dialogue
+
+    session = controller.Session(
+        controller.Store(":memory:"), None, transport=Script([])
+    )
+    with pytest.raises(StopIteration) as stop:
+        next(
+            dialogue.run(
+                session, "Next test", {"scope": "https://one.test", "private": True}
+            )
+        )
+    assert "local" in stop.value.value and not session.transport.calls
+
+    class Offline:
+        status = 503
+
+        def __init__(self, host, timeout):
+            assert host == "api.anthropic.com" and timeout == 30
+
+        def request(self, method, path, body, headers):
+            assert method == "POST" and path == "/v1/messages"
+            assert headers["x-api-key"] == "dummy"
+
+        def getresponse(self):
+            return self
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(haiku.http.client, "HTTPSConnection", Offline)
+    monkeypatch.setattr(haiku, "api_key", lambda: "dummy")
+    with pytest.raises(haiku.Failure, match="503"):
+        haiku.post({})
+
+
+def test_practice_page(lab):  # noqa: F811
+    from trial import PAGE
+
+    page, say, session, keys, _ = lab
+    page.route(
+        "https://one.test/practice",
+        lambda r: r.fulfill(content_type="text/html", body=PAGE),
+    )
+    page.goto("https://one.test/practice")
+    page.focus("textarea")
+    session.boundary = None
+    session.transport = Script(
+        [action("Resources", "set_state", state=True), action("Seed catalogue"), DONE]
+    )
+    say("Open seed catalogue")
+    for _ in range(100):
+        if session.waiting is None:
+            break
+        page.wait_for_timeout(10)
+        say()
+    assert page.is_visible("#seeds") and len(session.transport.calls) == 3 and not keys
+
+
+def test_changed_selection(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("draft.setAttribute('aria-label','Draft')")
+    session.transport = Script([action("Draft", "type", text="Sample")])
+    assert run("Iris edit the text")["state"] == "question"
+    page.evaluate("""()=>{if(draft.isContentEditable)document.getSelection().selectAllChildren(draft);
+                    else draft.select()}""")
+    assert "uncertain" in run("Yes")["help"]
+    assert (
+        page.evaluate("(draft.value||draft.innerText)") == "editor-only-content"
+        and not keys
+    )

@@ -120,6 +120,7 @@ def lab(tmp_path, monkeypatch):
         # Exercise the worker and document protocol without starting the recorder.
         worker.evaluate("()=>{port={postMessage:m=>globalThis.receipt=m}}")
         events = []
+        frames = []
         monkeypatch.setattr(controller, "emit", events.append)
         keys = []
         calls = []
@@ -141,6 +142,7 @@ def lab(tmp_path, monkeypatch):
         def pump():
             while events:
                 msg = events.pop(0)
+                frames.append(msg)
                 if "onset" in msg:
                     worker.evaluate("started=>markOnset(started)", msg["onset"])
                 elif "reset" in msg:
@@ -175,6 +177,20 @@ def lab(tmp_path, monkeypatch):
                 session.report(session.epoch, text)
             return pump()
 
+        def restart(transport):
+            nonlocal session
+            session.control("stop")
+            pump()
+            session.store.db.close()
+            session = controller.Session(
+                controller.Store(tmp_path / "db"), FakeKeyboard(), transport=transport
+            )
+            say.session = session
+            return session
+
+        say.frames = frames
+        say.restart = restart
+        say.session = session
         yield page, say, session, keys, calls
         session.control("stop")
         context.close()

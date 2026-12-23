@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Iris 1 Local Lab",
-  "version": "1.0.0.2",
+  "name": "Iris 1 Haiku Lab",
+  "version": "1.0.0.3",
   "permissions": ["nativeMessaging", "contextMenus"],
   "background": { "service_worker": "worker.js" },
   "action": { "default_title": "Iris 1 · Click to listen" },
@@ -9,7 +9,7 @@
     {
       "matches": ["http://*/*", "https://*/*"],
       "run_at": "document_start",
-      "js": ["adapter.js", "display.js"]
+      "js": ["adapter.js", "tools.js", "display.js"]
     }
   ]
 }

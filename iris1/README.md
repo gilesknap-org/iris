@@ -1,9 +1,9 @@
-# Iris 1 local lab · M2
+# Iris 1 Haiku lab · M3
 
-This Linux trial recognizes speech and acts locally on ordinary HTTP and HTTPS
-pages. It has no model client or network fallback. Unresolved commands get a
-retry hint. Use disposable pages for testing. Enabling the live listener can
-insert text, activate controls and issue real desktop keys.
+This Linux trial recognizes speech locally. Unresolved commands can send
+speech and visible page context to Anthropic. Use disposable pages and
+synthetic text. The live listener can insert text, activate controls and
+issue real desktop keys.
 
 ## Install and start
 
@@ -12,7 +12,7 @@ browser. From this directory run
 
 ```sh
 ./install
-~/.local/share/iris1-m2-lab/start
+~/.local/share/iris1-m3-lab/start
 ```
 
 Set IRIS1_BROWSER to a Chrome for Testing or Chromium executable when running
@@ -22,15 +22,70 @@ downloads and checks about 633 MiB of [Parakeet](https://huggingface.co/csukuang
 and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the lab
 and rerun the installer after editing the code.
 
-The launcher selects the M2 user-data directory. If the browser ignores
+The launcher selects the M3 user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Local Lab. Its profile-local native host
-registration allows only that ID. M2 has its own venv, models, extension
-and SQLite database. Reinstallation keeps M2 data. There is no migration.
+the ID matches and pin Iris 1 Haiku Lab. Its profile-local native host
+registration allows only that ID. M3 has its own venv, models, extension
+and SQLite database. Reinstallation keeps M3 data. There is no migration.
 
-Disconnect M1 and RC2 before listening. Standby still listens. M2 locks out
-a second M2 listener. Switching between builds is manual.
+Disconnect M1, M2 and RC2 before listening. Standby still listens. M3 locks out
+a second M3 listener. Switching between builds is manual.
+
+## First trial
+
+The installed launcher uses a dedicated profile, extension and host
+`org.gilesknap.iris1_m3_lab`. To reproduce the current lab installation
+with the local Chromium build, run these commands here while the lab is idle.
+
+```sh
+CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox \
+IRIS1_BROWSER="$HOME/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome" ./install
+~/.local/share/iris1-m3-lab/venv/bin/python trial.py
+```
+
+Leave the loopback fixture running. In another terminal run
+`~/.local/share/iris1-m3-lab/start`, then open
+[Garden club practice](http://127.0.0.1:18763/) in that window. The page
+has no submit action. Use Ctrl+C in the fixture terminal when finished.
+
+1. After disconnecting other listeners, click the lab icon, leave auto-send
+   off, and focus Notes. Try “Dictate next test”. It should insert locally.
+2. Say “Next test” and “Help me” separately. These can reach Haiku. If it
+   asks for clarification, try “I was writing” and “Yes please”. Only
+   the original words should appear if it chooses dictation. Live responses vary.
+3. Try “Iris describe the news” while the update count changes and “Open
+   the seed catalogue”. Check for the vegetables under Resources. Try
+   “Click Schedule” and “number two” if asked. Review the actual control
+   before consenting. Try “Back”, “Cancel”, “Cancel all”, “Hold on”,
+   “Resume” and a 30-second timeout on separate questions.
+4. Right-click the toolbar icon and enable **Keep this site local only**.
+   “Iris describe the news” should now explain the restriction locally.
+   This setting persists for that origin. Disconnect before switching back.
+
+## Cloud boundary
+
+Only the Python host reads `CLAUDE_API_KEY` from `~/.env` at request time.
+It uses HTTPS to Anthropic Messages with `claude-haiku-5-5`. Missing keys,
+service failures and timeouts appear locally. Each unresolved task starts
+one conversation with original speech, filtered visible rows (up to 250)
+and known navigation commands. Natural replies and verified results can
+follow. Audio, editor contents and local confirmation answers stay local.
+Incognito, disabled origins and protected focus block cloud requests.
+Filtering cannot identify all private material. Disable cloud access on
+private sites. Even prose beginning “Next …” may reach Haiku before
+it decides to dictate. Use “Dictate …” to keep that speech local.
+
+The adapter offers click, focus, set_state, scroll, previewed type, known
+navigation commands and keys when available. An observation replaces old
+handles. Unknown effects end the request, including across document unload.
+An unverified click may have happened. Inspect the page before retrying.
+Each request allows 12 tool calls and each wait lasts at most 30 seconds.
+Stop invalidates pending work and queued speech. A new “Iris, …” command
+or explicit dictation takes priority. Other speech waits in order with
+its original target. Answers belong to the question active at speech onset.
+Use “Recover draft” to retrieve held words before disconnecting. Completed
+effects and data already sent to the service cannot be recalled.
 
 ## Try the controls
 
@@ -40,7 +95,7 @@ a second M2 listener. Switching between builds is manual.
 2. Say “Next tab”, “Previous tab”, “Click Settings”, “Focus Search”,
    “Select Details” or “Toggle Filters”. Named commands try compatible
    visible controls by exact name, whole words, then a clear fuzzy match.
-   Ambiguous targets stay untouched. Numbered choices are deferred to M3.
+   Ambiguous targets can produce numbered choices through Haiku.
 3. “Hide side chat” and “Close side chat” need a named pane with a linked
    disclosure control or native details element. “Toggle side chat” can
    reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
@@ -81,7 +136,7 @@ a second M2 listener. Switching between builds is manual.
    “Back” to decline, or “Wait” and “Resume” to pause and continue within
    30 seconds. Stop invalidates pending steps. Completed effects remain.
 8. Click the icon while awake to disconnect. A lost connection shows !.
-   Click again for a clean session. Close the lab before returning to RC2.
+   Click again for a clean session. Close the M3 window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
 
 ## State and boundaries
 
@@ -104,11 +159,11 @@ VALUES ('https://one.test', 'tab forward', 'next_tab');
 
 ## Checks without a microphone
 
-Use an idle M2 lab after installation. Tests need libespeak-ng.so.1 and
+Use an idle M3 lab after installation. Tests need libespeak-ng.so.1 and
 ffmpeg. From this directory run
 
 ```sh
-python=~/.local/share/iris1-m2-lab/venv/bin/python
+python=~/.local/share/iris1-m3-lab/venv/bin/python
 uv pip install --python "$python" pytest playwright==1.66.1
 "$python" -m playwright install chromium
 "$python" -m pytest -q
@@ -119,5 +174,5 @@ handler. Test hosts substitute pipes for pw-record and fake all keys.
 Synthetic PCM exercises recognition, wake controls and reconnect. Scripted
 speech also crosses the native port. Adapter tests drive the real worker
 and content scripts with a scripted controller boundary, counting calls and
-using original speech for a simulated dictation decision. No live send,
+using scripted Haiku tool calls. Run pytest with --durations=20 for local timing. During the owner trial record call counts, elapsed time and any unexpected effects without logging speech or page text. No live send,
 desktop input, browser history or cloud service is needed.

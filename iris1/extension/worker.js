@@ -46,11 +46,18 @@ function toggle() {
     return;
   }
   display({ state: "starting" });
-  const session = chrome.runtime.connectNative("org.gilesknap.iris1_m2_lab");
+  const session = chrome.runtime.connectNative("org.gilesknap.iris1_m3_lab");
   port = session;
+  refreshSite();
   session.onMessage.addListener((message) => {
     if (session !== port) return;
-    if ("onset" in message) markOnset(message.onset);
+    if ("site" in message) {
+      if (message.site === menuSite)
+        chrome.contextMenus.update("local", {
+          checked: message.disabled,
+          enabled: true,
+        });
+    } else if ("onset" in message) markOnset(message.onset);
     else if ("reset" in message) {
       clearView();
       request = message.reset;
@@ -70,19 +77,58 @@ function toggle() {
 chrome.action.onClicked.addListener(toggle);
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message === "stop") port?.postMessage("stop");
-  if (message === "ready") reply(view());
+  if (message === "ready") {
+    reply(view());
+    refreshSite();
+  }
 });
 
-chrome.runtime.onInstalled.addListener(() =>
+let menuSite;
+async function refreshSite() {
+  menuSite = undefined;
+  if (!port) return;
+  chrome.contextMenus.update("local", { enabled: false });
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    lastFocusedWindow: true,
+  });
+  if (!tab || tab.incognito) return;
+  const site = await chrome.tabs
+    .sendMessage(tab.id, { op: "site" }, { frameId: 0 })
+    .catch(() => null);
+  if (site && port) {
+    menuSite = site;
+    port.postMessage({ site });
+  }
+}
+chrome.tabs.onActivated.addListener(refreshSite);
+chrome.windows.onFocusChanged.addListener(refreshSite);
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: "local",
+    title: "Keep this site local only",
+    contexts: ["action"],
+    type: "checkbox",
+    enabled: false,
+  });
   chrome.contextMenus.create({
     id: "auto",
     title: "Auto-send after two seconds",
     contexts: ["action"],
     type: "checkbox",
     enabled: false,
-  }),
-);
-chrome.contextMenus.onClicked.addListener((info) => {
+  });
+});
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === "local" && port) {
+    const site = await chrome.tabs
+      .sendMessage(tab.id, { op: "site" }, { frameId: 0 })
+      .catch(() => null);
+    if (site && site === menuSite)
+      port?.postMessage({ site, disabled: info.checked });
+    refreshSite();
+  }
   if (info.menuItemId === "auto") port?.postMessage({ auto: info.checked });
 });
 
@@ -120,7 +166,7 @@ function markOnset(started) {
   })().catch(() => null);
   onsets.set(started, binding);
   // Recognition may finish while the following utterance is already starting.
-  if (onsets.size > 2) onsets.delete(onsets.keys().next().value);
+  if (onsets.size > 128) onsets.delete(onsets.keys().next().value);
 }
 
 async function dispatch(session, msg) {
@@ -152,8 +198,8 @@ async function dispatch(session, msg) {
     if (["next_tab", "previous_tab", "back", "forward"].includes(msg.op)) {
       const tabs = await chrome.tabs.query({ windowId: window.id });
       if (
-        ["back", "forward"].includes(msg.op) &&
-        !(await send({ op: "check" }))?.ok
+        (msg.model || ["back", "forward"].includes(msg.op)) &&
+        !(await send({ op: "check", model: msg.model }))?.ok
       )
         return;
       if (
@@ -174,6 +220,9 @@ async function dispatch(session, msg) {
       result = { note: "Navigation requested" };
     } else {
       result = await send(msg);
+      if (msg.op === "capture" && result)
+        result.private = tab.incognito || result.private;
+      if (msg.op === "cloudCheck" && tab.incognito) result = null;
       if (
         result?.expires &&
         (changed > target.started ||

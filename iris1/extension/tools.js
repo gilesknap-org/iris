@@ -1,0 +1,307 @@
+// A fresh observation invalidates the previous handles. No editor values,
+// element IDs, attributes containing URLs, or page scripts leave this adapter.
+let serial = 0,
+  notice;
+const protectedFields =
+  'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
+function protectedFocus() {
+  return (
+    document.activeElement.matches(protectedFields) ||
+    chrome.extension.inIncognitoContext
+  );
+}
+function dismissNotice() {
+  notice?.remove();
+  notice = null;
+}
+// innerText can include aria-hidden descendants or an embedded rich draft.
+function visibleText(el) {
+  if (!visible(el) || el.closest(editors + ",input,select,[contenteditable]"))
+    return "";
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let text = "";
+  for (
+    let node = walker.nextNode();
+    node && text.length < 300;
+    node = walker.nextNode()
+  ) {
+    const parent = node.parentElement;
+    if (
+      visible(parent) &&
+      !parent.closest(editors + ",input,select,[contenteditable]")
+    )
+      text += " " + node.data.trim();
+  }
+  return text.trim().slice(0, 300);
+}
+function modelName(el) {
+  const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
+  const label =
+    ids
+      .map((id) => visibleText(document.getElementById(id)))
+      .join(" ")
+      .trim() ||
+    el.getAttribute("aria-label") ||
+    visibleText(el.labels?.[0]) ||
+    el.getAttribute("placeholder") ||
+    el.title;
+  if (label) return label.slice(0, 300);
+  if (el.matches(editors)) return "Editor";
+  if (el.matches(panes + ",article,nav,[role=group],li"))
+    return visibleText(el.querySelector("h1,h2,h3,[role=heading],summary"));
+  return visibleText(el);
+}
+function destination(el) {
+  const id = el.getAttribute("aria-controls");
+  return id ? document.getElementById(id) : null;
+}
+function stateOf(el) {
+  if (el.matches("input[type=checkbox],input[type=radio]")) return el.checked;
+  if (el.matches("summary")) return el.parentElement.open;
+  const dest = destination(el);
+  if (dest && el.hasAttribute("aria-expanded")) return visible(dest);
+  if (dest && el.hasAttribute("aria-selected"))
+    return visible(dest) && el.getAttribute("aria-selected") === "true";
+  for (const attr of [
+    "aria-expanded",
+    "aria-checked",
+    "aria-selected",
+    "aria-pressed",
+  ])
+    if (el.hasAttribute(attr)) return el.getAttribute(attr) === "true";
+  return null;
+}
+function describe(el) {
+  const parent = el.parentElement?.closest(panes + ",[role=group],li,article");
+  const region = parent ? modelName(parent) : "";
+  const status = parent?.querySelector("[role=status]");
+  const role = el.getAttribute("role") || el.localName;
+  const label = modelName(el);
+  const state = stateOf(el);
+  const operations = [];
+  if (el.matches(controls + "," + editors)) {
+    operations.push("focus");
+    if (
+      !el.matches(editors) &&
+      (!el.matches("a[href]") || ["http:", "https:"].includes(el.protocol))
+    )
+      operations.push("click");
+    if (state !== null && operations.includes("click"))
+      operations.push("set_state");
+  }
+  if (el.matches(editors) && !el.readOnly) operations.push("type");
+  const scrollable =
+    el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+  if (scrollable) operations.push("scroll");
+  const { x, y, width, height } = el.getBoundingClientRect();
+  const dest = destination(el);
+  return {
+    role,
+    label,
+    region,
+    status: visible(status) ? modelName(status) : "",
+    state,
+    focused: document.activeElement === el,
+    bounds: [x, y, width, height].map(Math.round),
+    operations,
+    ...(scrollable
+      ? {
+          scroll: [
+            el.scrollLeft,
+            el.scrollTop,
+            el.scrollWidth,
+            el.scrollHeight,
+          ],
+        }
+      : {}),
+    ...(dest && visible(dest) ? { destination: modelName(dest) } : {}),
+  };
+}
+function modelView() {
+  const view = "v" + ++serial,
+    rows = [];
+  active.handles = new Map();
+  const area = visible(active.modal) ? active.modal : document;
+  const selectors = [
+    controls,
+    editors,
+    panes,
+    "article,nav,h1,h2,h3,p,[role=heading],[role=status],[role=group]",
+  ];
+  for (const el of area.querySelectorAll(selectors.join(","))) {
+    if (
+      !visible(el) ||
+      el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
+      el.parentElement?.closest(editors + ",[contenteditable]")
+    )
+      continue;
+    const row = describe(el);
+    if (!row.label && !row.operations.includes("scroll")) continue;
+    const id = view + "e" + rows.length;
+    active.handles.set(id, {
+      el,
+      row,
+      href: el.href,
+      controls: el.getAttribute("aria-controls"),
+      parent: el.parentElement,
+    });
+    rows.push({ id, ...row });
+    if (rows.length >= 250) break;
+  }
+  return { view, rows };
+}
+function lookup(id) {
+  const h = active.handles?.get(id);
+  if (
+    !h ||
+    !visible(h.el) ||
+    h.el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
+    h.el.parentElement?.closest(editors + ",[contenteditable]")
+  )
+    return;
+  const row = describe(h.el);
+  if (
+    h.href !== h.el.href ||
+    h.controls !== h.el.getAttribute("aria-controls") ||
+    h.parent !== h.el.parentElement ||
+    row.label !== h.row.label ||
+    row.role !== h.row.role ||
+    row.region !== h.row.region
+  )
+    return;
+  return h;
+}
+function showNotice(msg) {
+  dismissNotice();
+  const lines = [msg.text];
+  for (const [i, id] of (msg.ids || []).entries()) {
+    const handle = lookup(id);
+    if (!handle) return {};
+    const r = describe(handle.el);
+    lines.push(
+      i +
+        1 +
+        ". " +
+        [
+          r.label,
+          r.region,
+          r.status,
+          r.role,
+          "at " + r.bounds.slice(0, 2).join(", "),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+    );
+  }
+  notice = document.createElement("div");
+  notice.style.cssText =
+    "all:initial;position:fixed;top:100px;right:12px;z-index:2147483647";
+  const root = notice.attachShadow({ mode: "closed" });
+  const box = document.createElement("section");
+  box.style.cssText =
+    "font:16px/1.5 system-ui;color:white;background:#17273c;padding:14px;max-width:420px;max-height:65vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
+  for (const line of lines) {
+    const item = document.createElement("div");
+    item.textContent = line;
+    item.style.padding = "5px";
+    box.append(item);
+  }
+  root.append(box);
+  document.documentElement.append(notice);
+  active.final = msg.final;
+  return { ok: true };
+}
+chrome.runtime.onMessage.addListener((msg) => {
+  if (["off", "lost", "stopped", "standby", "starting"].includes(msg.state))
+    dismissNotice();
+});
+
+async function modelAct(msg) {
+  const view = active,
+    { operation: op, args } = msg;
+  const handle = lookup(args.target ?? args.field ?? args.region);
+  if (!handle || !describe(handle.el).operations.includes(op))
+    return { status: "no_effect", effect: "Stale target. Observe again." };
+  const el = handle.el;
+  const state = stateOf(el);
+  const desired = op === "set_state" ? args.state : true;
+  const selected = el.matches("[role=tab],[role=option],input[type=radio]");
+  if (
+    (op === "focus" && el === document.activeElement) ||
+    (op === "set_state" && state === desired) ||
+    (op === "click" &&
+      state &&
+      (selected || el.hasAttribute("aria-expanded") || el.matches("summary")))
+  )
+    return { status: "satisfied", effect: "Already in requested state" };
+  if (
+    op === "set_state" &&
+    el.matches("input[type=radio],[role=tab]") &&
+    desired === false
+  )
+    return {
+      status: "no_effect",
+      effect: "Choose a different option instead.",
+    };
+  const review =
+    msg.review ||
+    op === "type" ||
+    (["click", "set_state"].includes(op) && !ordinaryClick(el));
+  const description =
+    op === "type"
+      ? "Type " + args.text
+      : op === "set_state"
+        ? "Set state " + desired
+        : op === "scroll"
+          ? "Scroll " + args.dx + ", " + args.dy
+          : op;
+  if ((review || msg.confirmed) && !consent(el, description, msg.confirmed))
+    return msg.confirmed ? {} : { confirm: true };
+  if (op === "scroll") {
+    const x = el.scrollLeft,
+      y = el.scrollTop;
+    el.scrollBy({ left: args.dx, top: args.dy, behavior: "instant" });
+    return {
+      status:
+        x === el.scrollLeft && y === el.scrollTop ? "no_effect" : "changed",
+      effect: [el.scrollLeft - x, el.scrollTop - y],
+    };
+  }
+  if (op === "focus" || op === "type") {
+    if (el !== document.activeElement) focusEditor(el);
+    if (document.activeElement !== el) return {};
+    if (op === "type" && !(await insert(el, args.text)).inserted) return {};
+    return {
+      status: "changed",
+      effect: op === "focus" ? "Focused" : "Inserted",
+    };
+  }
+  const before = el.getAttribute("aria-controls");
+  const wasVisible = visible(destination(el));
+  const oldURL = location.href;
+  const href = handle.href;
+  el.click();
+  // Check the linked destination, never unrelated status or layout changes.
+  const reached = () => {
+    if (before) {
+      const dest = document.getElementById(before);
+      if (!dest) return false;
+      if (visible(dest) !== desired) return false;
+      if (selected && el.isConnected && stateOf(el) !== desired) return false;
+      if (wasVisible === desired && (!el.isConnected || stateOf(el) === state))
+        return false;
+      return true;
+    }
+    if (href && href !== oldURL && location.href === href) return true;
+    return (
+      el.isConnected &&
+      state !== null &&
+      stateOf(el) === (op === "set_state" ? desired : !state)
+    );
+  };
+  if (!(await settled(reached, view, 1000))) return {};
+  return {
+    status: "changed",
+    effect: before ? "Linked destination verified" : "Target state verified",
+  };
+}

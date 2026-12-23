@@ -33,3 +33,15 @@ class Store:
             "SELECT command FROM aliases WHERE scope=? AND phrase=?", (scope, phrase)
         ).fetchone()
         return row[0] if row else None
+
+    def disabled(self, scope):
+        return self.db.execute(
+            "SELECT value FROM settings WHERE key=?", ("local:" + scope,)
+        ).fetchone() == (1,)
+
+    def disable(self, scope, enabled):
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO settings VALUES (?,?)",
+                ("local:" + scope, int(enabled)),
+            )

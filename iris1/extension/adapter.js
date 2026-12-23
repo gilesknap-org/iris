@@ -428,13 +428,26 @@ function preview(el, action) {
 }
 function consent(el, action, confirmed) {
   const details = preview(el, action);
+  const selection = document.getSelection();
+  const caret =
+    el.isContentEditable && document.activeElement === el
+      ? [
+          selection.anchorNode,
+          selection.anchorOffset,
+          selection.focusNode,
+          selection.focusOffset,
+        ]
+      : [];
   if (confirmed)
     return (
       active.preview?.isConnected &&
       active.approval === details &&
+      active.caret?.length === caret.length &&
+      caret.every((part, i) => part === active.caret[i]) &&
       active.subject === el
     );
   active.approval = details;
+  active.caret = caret;
   active.subject = el;
   highlight(el);
   const host = document.createElement("div");
@@ -484,8 +497,10 @@ function keyCheck(el, msg) {
 }
 function handle(msg) {
   const el = document.activeElement;
+  if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
+      if (!active.final) dismissNotice();
       active.preview?.remove();
       active.highlight?.cancel();
       active = null;
@@ -495,7 +510,7 @@ function handle(msg) {
   if (msg.op === "mark") {
     if (!document.hasFocus() || lastChange > msg.started) return {};
     marks.set(msg.token, { el, url: location.href });
-    if (marks.size > 2) marks.delete(marks.keys().next().value);
+    if (marks.size > 128) marks.delete(marks.keys().next().value);
     return { ok: true };
   }
   if (msg.op === "capture") {
@@ -509,27 +524,63 @@ function handle(msg) {
       lastChange > msg.started
     )
       return {};
+    dismissNotice();
     active = {
       ...observe(),
       token: msg.token,
       el,
       started: msg.started,
+      modelFocus: el,
+      modelRevision: revision,
       url: location.href,
     };
-    return { scope: location.origin, rows: active.rows };
+    return {
+      scope: location.origin,
+      rows: active.rows,
+      private: protectedFocus(),
+    };
   }
   if (!active || active.token !== msg.token) return {};
-  if (msg.op === "effect")
+  if (msg.op === "dismiss") {
+    dismissNotice();
+    return { ok: true };
+  }
+  if (
+    msg.op === "notice" &&
+    active.url === location.href &&
+    document.hasFocus()
+  )
+    return showNotice(msg);
+  if (msg.op === "cloudCheck")
     return {
-      note:
-        el !== active.el || value(el) !== active.before
-          ? "Key effect observed"
-          : "Key sent. Effect unverified.",
+      ok:
+        active.url === location.href &&
+        document.hasFocus() &&
+        !protectedFocus(),
     };
+  if (msg.op === "effect") {
+    const changed =
+      el !== (msg.model ? active.modelFocus : active.el) ||
+      value(el) !== active.before;
+    if (msg.model && changed) {
+      active.modelFocus = el;
+      active.modelRevision = revision;
+      active.preview?.remove();
+    }
+    return {
+      changed,
+      note: changed ? "Key effect observed" : "Key sent. Effect unverified.",
+    };
+  }
+  const model =
+    msg.model || ["observe", "validate", "modelAct"].includes(msg.op);
   if (
     !document.hasFocus() ||
-    active.el !== el ||
-    lastChange > active.started ||
+    (model
+      ? protectedFocus() ||
+        active.modelFocus !== el ||
+        active.modelRevision !== revision
+      : active.el !== el || lastChange > active.started) ||
     active.url !== location.href
   )
     return {};
@@ -545,6 +596,19 @@ function handle(msg) {
     ["insert", "key"].includes(msg.op)
   )
     return {};
+  if (msg.op === "observe") return modelView();
+  if (msg.op === "validate") return { ok: !!lookup(msg.id) };
+  if (msg.op === "modelAct") {
+    const view = active;
+    return modelAct(msg).then((result) => {
+      if (active === view && result.status === "changed") {
+        view.modelFocus = document.activeElement;
+        view.modelRevision = revision;
+        view.preview?.remove();
+      }
+      return result;
+    });
+  }
   if (msg.op === "check") return { ok: true };
   if (msg.op === "main") return requestMain(msg.confirmed);
   if (el === unresolvedEditor && (msg.op === "insert" || msg.key === "Enter"))
@@ -564,13 +628,7 @@ function handle(msg) {
     (target.checked || target.getAttribute("aria-selected") === "true")
   )
     return { note: "Already selected" };
-  const ordinary = target.matches("a[href]")
-    ? !target.matches("[role=button],[onclick],[download]") &&
-      !["", "#"].includes(target.getAttribute("href").trim()) &&
-      ["http:", "https:"].includes(target.protocol)
-    : target.matches(
-        "summary,[role=tab],[role=option],[aria-haspopup]:not([aria-haspopup=false]),[aria-expanded],input[type=radio]",
-      ) && !(target.form && ["submit", "reset"].includes(target.type));
+  const ordinary = ordinaryClick(target);
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
   target.click();
@@ -587,3 +645,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
   reply(result);
 });
+
+function ordinaryClick(target) {
+  return target.matches("a[href]")
+    ? !target.matches("[role=button],[onclick],[download]") &&
+        !["", "#"].includes(target.getAttribute("href").trim()) &&
+        ["http:", "https:"].includes(target.protocol)
+    : target.matches(
+        "summary,[role=tab],[role=option],[aria-haspopup]:not([aria-haspopup=false]),[aria-expanded],input[type=radio]",
+      ) && !(target.form && ["submit", "reset"].includes(target.type));
+}

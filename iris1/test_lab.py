@@ -12,8 +12,8 @@ import pytest
 import controller
 from routing import HELP, route
 
-LAB = Path.home() / ".local/share/iris1-m2-lab"
-HOST = "org.gilesknap.iris1_m2_lab.json"
+LAB = Path.home() / ".local/share/iris1-m3-lab"
+HOST = "org.gilesknap.iris1_m3_lab.json"
 
 
 @pytest.mark.parametrize("awake", [False, True])
@@ -161,7 +161,11 @@ def scripted_input(source, models, generation, report, onset):
 if {scripted!r}:
     controller.speech.listen=scripted_input
     controller.ROOT=controller.Path({str(tmp_path)!r})
-controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard)
+def scripted_model(body):
+    first=len(body["messages"])==1
+    return [dict(type="tool_use",id="trial",name="ask" if first else "dictate",
+                 input=dict(question="Did you mean to write that?") if first else dict())]
+controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
 """)
     host.chmod(0o700)
     registration["path"] = str(host)
@@ -227,6 +231,13 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard)
                 page.wait_for_function(
                     "document.querySelector('textarea').value.includes('local text')"
                 )
+                commands.write(b"Next test\n")
+                expect("question")
+                commands.write(b"Writing please\n")
+                page.wait_for_function(
+                    "document.querySelector('textarea').value.includes('Next test')"
+                )
+                assert "Writing please" not in page.input_value("textarea")
                 worker.evaluate("port.postMessage({auto:true})")
                 for _ in range(100):
                     if worker.evaluate("current.auto"):
