@@ -173,7 +173,7 @@ def tools(keys, rows, addressed=False, remaining=0):
         ),
         tool(
             "complete",
-            "End a successful command silently. Omit message.",
+            "Finish silently after an action, including scrolling, editing, focusing, moving or resizing. Also use when already done. No success message.",
             {"message": string},
         ),
         tool(
@@ -189,7 +189,7 @@ def tools(keys, rows, addressed=False, remaining=0):
         ),
         tool(
             "answer",
-            "Give requested facts only after finding them. Explore collapsed sections first. Never report command results or ask for a reply.",
+            "Read out information the user explicitly asked to hear. Showing, revealing or moving something on screen is a command: end with complete. Never describe what you did. Explore relevant collapsed sections before answering.",
             {"message": string},
             ["message"],
         ),
