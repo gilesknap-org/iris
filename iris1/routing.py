@@ -1,10 +1,13 @@
-"""Local listening controls. Only the matching copy is normalized."""
+"""Local routing and visible target matching. Only the matching copy is normalized."""
 
 import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+
+from virtual_keyboard import KEYS, MODIFIERS
 
 WAKE = re.compile(r"(?:hey )?(iris|irs|virus|hirus|irish|iris's|aris)(?: (.+))?")
-# Keep RC2's restricted aliases for known commands at the M1 handoff.
+# Keep RC2's restricted aliases for known commands.
 FIXED = {
     "show links",
     "dictate here",
@@ -24,6 +27,8 @@ NEW_TAB = re.compile(
 HELP = (
     "Say Iris off or Iris stop for standby. Say Iris, Iris on or Hey Iris to wake. "
     "Try Iris help directly. Stop dismisses Help. Click the listening icon to disconnect."
+    " Hide side chat or Toggle side chat. Focus main editor or Go to main chat to return. "
+    "Dictate …, Recover draft, Send it, Cancel send, Next tab, Press Tab, Click … . "
 )
 
 
@@ -32,33 +37,183 @@ class Result:
     state: str
     transcript: str
     command: str = ""
+    prose: bool = False
 
 
-def route(transcript, awake):
-    words = " ".join(re.findall(r"[\w']+", transcript.lower().replace("’", "'")))
+# Dismissal wording remains a command even before a pane is mounted.
+PANE_NOUNS = {"pane", "panel", "chat"}
+
+BUILTINS = {
+    "next tab": "next_tab",
+    "previous tab": "previous_tab",
+    "cancel send": "cancel",
+    "recover draft": "recover",
+    "main pane": "main",
+    "focus main editor": "main",
+    "return to main chat": "main",
+    "go to main chat": "main",
+    "goto main chat": "main",
+    "switch to main window": "clarify",
+    "that was wrong": "correction",
+}
+STANDALONE = {
+    "cancel": "cancel",
+    "cancel all": "cancel",
+    "wait": "cancel",
+    "hold on": "cancel",
+    "send it": "send",
+    "back": "back",
+    "forward": "forward",
+    "help": "help",
+    "stop": "stopped",
+    "escape": "escape",
+    "undo": "undo",
+    "redo": "redo",
+}
+STARTERS = {
+    "open",
+    "close",
+    "switch",
+    "go",
+    "next",
+    "previous",
+    "click",
+    "select",
+    "focus",
+    "toggle",
+    "press",
+    "hit",
+    "type",
+    "scroll",
+    "show",
+    "list",
+    "resize",
+}
+KEY_NAMES = {key.lower(): key for key in KEYS}
+KEY_NAMES.update({d: "Arrow" + d.capitalize() for d in ("left", "right", "up", "down")})
+KEY_NAMES.update({"return": "Enter", "esc": "Escape", "spacebar": "Space"})
+MODS = {"control": "Ctrl", "ctrl": "Ctrl", "shift": "Shift", "alt": "Alt"}
+
+
+def key_name(words):
+    parts = [p for p in words.split() if p != "plus"]
+    mods = set()
+    while parts and parts[0] in MODS:
+        mods.add(MODS[parts.pop(0)])
+    base = KEY_NAMES.get("".join(parts))
+    if base:
+        return "+".join([m for m in MODIFIERS if m in mods] + [base])
+
+
+def normalize(text):
+    return " ".join(re.findall(r"[\w']+", text.casefold().replace("’", "'")))
+
+
+def route(transcript, awake, alias=lambda phrase: None, pending=False):
+    words = normalize(transcript)
     wake = WAKE.fullmatch(words)
     command = wake[2] if wake else words
+
+    def result(state, value=""):
+        return Result(state, transcript, value)
+
     if re.fullmatch(r"[ia]ris(?:off|loff|lov)", words) or (
         wake and command in ("off", "stop")
     ):
-        return Result("standby", transcript)
+        return result("standby")
     if not awake and not wake:
         return None
     if words == "iris on" or (wake and not command):
-        return Result("listening", transcript)
+        return result("listening")
     if words == "stop":
-        return Result("stopped", transcript)
-    lookup = command.removeprefix("please ")
-    if lookup == "help":
-        return Result("help", transcript)
-    # Recognition variants are not general-purpose addresses in RC2.
+        return result("stopped")
     if (
         wake
         and wake[1] not in ("iris", "irs")
-        and lookup not in FIXED
-        and not NEW_TAB.fullmatch(lookup)
+        and command.removeprefix("please ") not in FIXED | {"help"}
+        and not NEW_TAB.fullmatch(command)
     ):
         if not awake:
             return None
-        command = words
-    return Result("unsupported", transcript, command)
+        wake, command = None, words
+    if command == "dictate" or command.startswith("dictate "):
+        prefix = re.match(
+            r"^\W*(?:(?:hey\W+)?(?:iris|irs)\W+)?dictate\b[,:.?!;]*\s*",
+            transcript,
+            re.IGNORECASE,
+        )
+        if prefix and transcript[prefix.end() :]:
+            return result("insert", transcript[prefix.end() :])
+    if pending:
+        return result("reply", command)
+    if command == "please help":
+        return result("help")
+    action = BUILTINS.get(command) or alias(command) or STANDALONE.get(command)
+    if action:
+        return result(action)
+    verb, _, arg = command.partition(" ")
+    if verb in ("press", "hit") and (key := key_name(arg)):
+        return result("key", key)
+    for prefix, op in (
+        ("go to ", "destination"),
+        ("goto ", "destination"),
+        ("return to ", "destination"),
+        ("hide ", "hide"),
+        ("close ", "close"),
+        ("toggle ", "toggle"),
+        ("click ", "click"),
+        ("focus ", "focus"),
+        ("select ", "select"),
+    ):
+        if command.startswith(prefix):
+            # Unaddressed nonstarters only become commands when resolved.
+            prose = (
+                not wake
+                and prefix in ("return to ", "hide ")
+                and not (prefix == "hide " and command.rsplit(" ", 1)[-1] in PANE_NOUNS)
+            )
+            return Result(op, transcript, command[len(prefix) :], prose)
+    if wake or verb in STARTERS or any(command.startswith(k + " ") for k in STANDALONE):
+        return result("boundary", command)
+    return result("insert", transcript)
+
+
+def match(name, rows, ambiguous=None):
+    """Rows already filtered by compatible role. Never break a tie by DOM order."""
+    target = normalize(name)
+    if not target:
+        return None
+    candidates = [(row, normalize(row["name"])) for row in rows if row["name"]]
+
+    def identity(row):
+        return row.get("id", id(row))
+
+    for test in (lambda n: n == target, lambda n: f" {target} " in f" {n} "):
+        found = {identity(r): r for r, n in candidates if test(n)}
+        if found:
+            return next(iter(found.values())) if len(found) == 1 else ambiguous
+
+    words = target.split()
+    scores = {}
+    for row, n in candidates:
+        tokens = n.split()
+        for i in range(len(tokens) - len(words) + 1):
+            window = tokens[i : i + len(words)]
+            # A changed word prefix or number can reverse meaning or change identity.
+            if any(
+                (a != b and (a.endswith(b) or b.endswith(a)))
+                or re.findall(r"\d+", a) != re.findall(r"\d+", b)
+                or SequenceMatcher(None, a, b).ratio() < 0.84
+                for a, b in zip(words, window, strict=True)
+            ):
+                continue
+            score = SequenceMatcher(None, target, " ".join(window)).ratio()
+            key = identity(row)
+            if score > scores.get(key, (0, None))[0]:
+                scores[key] = (score, row)
+    ranked = sorted(scores.values(), key=lambda pair: pair[0], reverse=True)
+    if not ranked or ranked[0][0] < 0.84:
+        return None
+    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.1:
+        return ambiguous
+    return ranked[0][1]
