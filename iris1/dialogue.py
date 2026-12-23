@@ -190,7 +190,11 @@ def selection_problem(speech, rows, target, action):
     label = " ".join(row.get(k, "") for k in ("label", "text", "tooltip")).casefold()
     # Keep punctuation for filenames. A shared extension isn't a match.
     files = r"(?<![\w.-])[\w-]+(?:\.[\w-]+)+(?![\w.-])"
-    wanted = re.findall(files, speech.casefold().replace(" dot ", ".").rstrip("."))
+    # Keep separately spoken letters together before extracting an identifier.
+    spoken = re.sub(
+        r"(?<= dot )[a-z](?: [a-z])+\b", lambda m: m[0].replace(" ", ""), speech.casefold()
+    )
+    wanted = re.findall(files, spoken.replace(" dot ", ".").rstrip("."))
     offered = re.findall(files, label)
     if wanted and offered:
         if set(wanted).isdisjoint(offered):
@@ -211,6 +215,25 @@ def selection_problem(speech, rows, target, action):
         return
     terms = set(name.split())
     shared = terms & words
+    # A topic embedded in several longer titles cannot identify one of them.
+    if (
+        verb == "open"
+        and row["role"] == "button"
+        and "pressed" not in row
+        and f" {name} " in normalize(row["label"])
+        and any(
+            peer is not row
+            and peer["role"] == "button"
+            and f" {name} " in normalize(peer["label"])
+            for peer in rows.values()
+        )
+        and (panels := haiku.closed_panels(rows.values()))
+    ):
+        return (
+            "Several titles merely mention the destination. Explore the general panel "
+            "or sidebar with set_state true and inspect its view menu. Closed controls: "
+            + ", ".join(panels)
+        )
     if shared and any(
         peer["role"] == row["role"]
         and peer.get("parent") == row.get("parent")
@@ -524,7 +547,7 @@ def run(session, speech, capture):
                 "Click sent. Check the result before repeating it.",
                 code="action_uncertain",
             )
-            if data.get("final_click"):
+            if data.get("final_click") and row.get("pressed") is not False:
                 return "Click issued. Check the result."
             dispatched.add(control)
             receipt["effect"] = (
@@ -558,4 +581,16 @@ def run(session, speech, capture):
         if sent or proposal or data.get("return_dom") or op in ("type", "focus", "scroll"):
             view = haiku.snapshot((yield {"op": "observe"}))
             result = {**result, **view}
+            if sent and row.get("pressed") is False:
+                previous = {r["label"] for r in rows.values() if r.get("popup")}
+                menus = [
+                    r["id"] for r in view["rows"]
+                    if r.get("popup") and r["label"] not in previous
+                ]
+                if menus:
+                    result["new_popup_controls"] = menus
+                    result["next_step"] = (
+                        "Check the active view. If the requested collection is absent, "
+                        "inspect the newly revealed view menu now. Ignore inactive item tabs."
+                    )
     return "Stopped after 12 tool calls. Check the page."

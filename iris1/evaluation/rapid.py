@@ -218,6 +218,8 @@ def test_shadow_selection(lab, filename):  # noqa: F811
 @pytest.mark.parametrize(
     "start,speech",
     [
+        ("closed-busy-remount-chat", "open files"),
+        ("closed-busy-remount-gallery", "open albums"),
         ("closed-busy-chat", "open files"),
         ("closed-busy-chat", "open the files panel on the right"),
         ("closed-busy-gallery", "open albums"),
@@ -238,3 +240,32 @@ def test_reopen(lab, start, speech):  # noqa: F811
     from test_selection import reopen_view
 
     reopen_view(lab, haiku.post, start, speech)
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+@pytest.mark.parametrize("suffix", ["md", "m d"])
+def test_spoken_case(lab, ambiguous, suffix):  # noqa: F811
+    from test_shadow import run
+
+    page, say, _, keys, _ = lab
+    names = ["GUIDE.md", "guide.md" if ambiguous else "notes.md"]
+    items = "".join(
+        f'<button role=treeitem aria-selected=false onclick="this.ariaSelected=true">{name}</button>'
+        for name in names
+    )
+    page.route(
+        "https://one.test/library",
+        lambda r: r.fulfill(
+            content_type="text/html", body=f"<div role=tree>{items}</div>"
+        ),
+    )
+    page.goto("https://one.test/library")
+    session = say.restart(haiku.post)
+    run(page, say, session, "Iris, open guide dot " + suffix)
+    print(ambiguous, session.trace, flush=True)
+    assert not keys and session.error is None
+    assert not any(f.get("op") in ("key", "insert") for f in say.frames)
+    assert session.waiting == ("reply" if ambiguous else None)
+    assert page.locator("[aria-selected=true]").all_text_contents() == (
+        [] if ambiguous else ["GUIDE.md"]
+    )

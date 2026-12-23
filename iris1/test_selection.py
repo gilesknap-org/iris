@@ -140,6 +140,8 @@ def reopen_view(fixture, transport, start, speech):
     start = start.removeprefix("closed-")
     busy = start.startswith("busy-")
     start = start.removeprefix("busy-")
+    remount = start.startswith("remount-")
+    start = start.removeprefix("remount-")
     gallery = start == "gallery"
     view, chooser, item, other = (
         ("Albums", "Add view", "Seascape", "Reviews")
@@ -152,6 +154,8 @@ def reopen_view(fixture, transport, start, speech):
     if combined:
         start = "chat"
     active = {"chat": "Side chat", "active": item}.get(start, other)
+    if remount and not gallery:
+        other = "PR #82"
     tabs = "".join(
         f'<button data-view {role} aria-{state}="{str(title == active).lower()}">{title}</button>'
         f'<button aria-label="Close {title}">×</button>'
@@ -166,6 +170,8 @@ def reopen_view(fixture, transport, start, speech):
         content = "<textarea>Draft</textarea>"
     elif start == "active":
         content = '<div role=tree aria-label="File explorer"><button role=treeitem>notes.md</button></div>'
+    if remount:
+        content = f"<h2>{active}</h2><textarea>Draft</textarea>"
     add = f"""<button id=add aria-haspopup=menu aria-expanded=false
         onclick="choices.hidden=false;this.ariaExpanded=true">{chooser}</button>"""
     layout = (
@@ -186,11 +192,27 @@ def reopen_view(fixture, transport, start, speech):
         <main><button>Discuss {view} selection</button>{clutter}<textarea>Draft</textarea></main>
         <aside hidden id=panel>{layout}</aside>"""
         if busy:
+            activity = (
+                f"Discuss {view} and attachments" if remount else f"Iris, open {view}"
+            )
             layout = f"""
             <nav><button aria-pressed=true>Toggle main sidebar</button>
             <button aria-pressed=true>Toggle thread details panel</button></nav>
-            <article><button aria-expanded=true>Activity: Iris, open {view}</button></article>
+            <article><button aria-expanded=true>Activity: {activity}</button></article>
             {layout}"""
+        if remount:
+            history = "".join(
+                f"<button>Discussion {i} about reviewing earlier changes to "
+                f"{view if i % 10 == 0 else 'the garden'} and project history</button>"
+                for i in range(85)
+            )
+            layout = f"""
+            <nav aria-label="Conversations">{history}</nav>{layout}
+            <button aria-expanded=false aria-haspopup=menu>Choose model</button>
+            <button>Attach files</button>
+            <script>reveal.onclick=()=>{{
+              panel.hidden=false;reveal.ariaPressed=true;reveal.replaceWith(reveal.cloneNode(true))
+            }}</script>"""
     target = (
         '<button role=treeitem id=file aria-selected=false onclick="this.ariaSelected=true">orchid.py</button>'
         if combined
@@ -228,7 +250,9 @@ def reopen_view(fixture, transport, start, speech):
     if start == "active":
         assert page.evaluate("clicks") == [] and not session.actions
         return
-    if busy:
+    if remount:
+        assert session.actions == ["dispatched", "changed", "changed"]
+    elif busy:
         assert session.actions == ["changed"] * 3
     expected = ["reveal"] if closed else []
     assert page.evaluate("clicks") == expected + ["add", "pick"] + (
@@ -244,6 +268,13 @@ def reopen_view(fixture, transport, start, speech):
 @pytest.mark.parametrize(
     "start,toggle,chooser,view",
     [
+        (
+            "closed-busy-remount-chat",
+            "Toggle right panel",
+            "Add panel surface",
+            "Files",
+        ),
+        ("closed-busy-remount-gallery", "Show left sidebar", "Add view", "Albums"),
         ("closed-busy-chat", "Toggle right panel", "Add panel surface", "Files"),
         ("closed-chat", "Toggle right panel", "Add panel surface", "Files"),
         ("closed-gallery", "Show left sidebar", "Add view", "Albums"),
@@ -258,11 +289,38 @@ def test_closed_view(lab, start, toggle, chooser, view):  # noqa: F811
         action(view),
         DONE,
     ]
+    if "remount" in start:
+        from test_dialogue import final_click
+
+        steps[0] = final_click(toggle)
+        steps[:0] = [action(f"Discuss {view} selection"), ("observe", {})]
     if start == "closed-busy-chat":
         steps[:0] = [action("Activity: Iris, open Files"), ("observe", {})]
     script = Script(steps)
     script.disposition = "routine"
     reopen_view(lab, script, start, "open " + view)
+    if "remount" in start:
+        from test_dialogue import receipt
+
+        assert receipt(script.calls[1])["status"].startswith("Not clicked.")
+        result = receipt(script.calls[3])
+        assert result["new_popup_controls"] == [
+            r["id"] for r in result["rows"] if r["label"] == chooser
+        ]
+
+
+def test_spoken_letters():
+    from dialogue import selection_problem
+
+    def problem(speech, label):
+        rows = {"a": {"role": "button", "label": label}}
+        return selection_problem(speech, rows, "a", {})
+
+    assert not problem("Open guide dot m d", "GUIDE.md")
+    assert problem("Open guide dot m d", "guide.m")
+    assert problem("Open guide dot m d", "guide.py")
+    assert not problem("Open a b dot py", "b.py")
+    assert not problem("Open guide dot map", "guide.map")
 
 
 @pytest.mark.parametrize("gallery", [False, True])
