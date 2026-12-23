@@ -228,7 +228,13 @@ restriction to prevent all model calls.
    Right-click the toolbar icon while listening to enable **Auto-send after
    two seconds**. It starts off. Only verified insertion starts the timer. Speech begun before the insertion acknowledgement prevents that timer.
    Editing, leaving, Escape or starting another utterance cancels it.
-   Try “Wait”, “Hold on”, “Cancel send” or “Stop”.
+   “Wait”, “Hold on” and “Cancel send” keep the text. During the delay or
+   afterwards, “Cancel” removes consecutive unchanged dictation at the
+   same caret, leaving surrounding text alone. Moving focus, editing or
+   sending ends that run. “Cancel all” asks before clearing the focused
+   field, including typed text and search queries. Check the highlight
+   and say “Yes” to clear. During a question, either cancellation dismisses
+   the question and leaves the field alone.
 7. For a form action, Haiku approval request, text edit or risky key, review
    the local preview. Say “Yes” or “OK” to approve, “No”, “Cancel” or
    “Back” to decline, or “Wait” and “Resume” to pause and continue within

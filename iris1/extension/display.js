@@ -64,6 +64,8 @@ const topics = {
   drafts: [
     ["Dictate …", "Insert literal words"],
     ["Wait", "Cancel ↵ and keep the draft"],
+    ["Cancel", "Remove unchanged dictation"],
+    ["Cancel all", "Confirm clearing the focused field"],
     ["Recover draft", "Restore unsent words without sending"],
     ["Send it", "Press Enter now"],
   ],
@@ -107,6 +109,9 @@ const quiet = new Set([
   "Answer shown",
   "Cancelled",
   "Auto-send cancelled",
+  "No send pending.",
+  "Dictation removed.",
+  "Field cleared.",
   "Key effect observed",
   "Key sent. Effect unverified.",
   "Navigation requested",
