@@ -9,7 +9,7 @@
     {
       "matches": ["http://*/*", "https://*/*"],
       "run_at": "document_start",
-      "js": ["adapter.js", "tools.js", "panes.js", "display.js"]
+      "js": ["adapter.js", "tools.js", "learning.js", "panes.js", "display.js"]
     }
   ]
 }

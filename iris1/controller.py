@@ -15,6 +15,7 @@ import dialogue
 import haiku
 import speech
 from routing import (
+    Result,
     accepted_wake,
     match,
     normalize,
@@ -51,6 +52,7 @@ class Session:
         self.transport = transport
         self.guide = None
         self.guide_closed = 0
+        self.learning = None
         self.trace = []
         self.queue = []
         self.questions = deque(maxlen=32)
@@ -109,6 +111,7 @@ class Session:
                 "help": note,
                 "trace": list(self.trace),
                 "paused": self.paused,
+                "lesson": self.learning and self.learning[0],
                 "request": self.request,
                 "auto": self.store.auto_send,
                 "screenshots": self.store.screenshots,
@@ -132,7 +135,13 @@ class Session:
             "select",
         )
 
+    def end_lesson(self):
+        self.learning = None
+        self.guide_closed = time.time_ns() // 1000000
+
     def interrupt(self):
+        if self.learning:
+            self.end_lesson()
         self.save_pending()
         self.interrupt_queue()
         self.reset()
@@ -284,6 +293,16 @@ class Session:
                 self.interrupt()
                 self.status(intent.state)
                 return
+            if self.learning:
+                wake = accepted_wake(words)
+                command = wake[2] if wake else words
+                if command in ("cancel", "cancel all"):
+                    self.interrupt()
+                    self.status(note="Cancelled")
+                elif command == "done" and not self.task:
+                    self.reset()
+                    self.start((Result("done", transcript), True, self.started, self.utterance))
+                return
             if intent.state == "reply" or (
                 intent.state == "scroll" and self.waiting == "reply"
             ):
@@ -346,7 +365,9 @@ class Session:
         self.advance(None)
 
     def drain(self):
-        if self.guide is not None:
+        if self.learning:
+            self.queue.clear()
+        elif self.guide is not None:
             self.interrupt_queue()
         elif self.queue:
             self.start(self.queue.pop(0))
@@ -481,6 +502,25 @@ class Session:
         self.timer.daemon = True
         self.timer.start()
 
+    def replay(self, steps):
+        self.route = "learned"
+        start = 0
+        while start < len(steps):
+            action = {"op": "replay", "steps": steps, "start": start}
+            result = yield action
+            if result.get("confirm"):
+                answer = yield {
+                    "op": "reply",
+                    "question": "Review the highlighted action. Say Yes or Cancel.",
+                }
+                if answer not in ("yes", "ok", "okay"):
+                    return "Cancelled"
+                result = yield {**action, "confirmed": True}
+            if result.get("next", 0) <= start:
+                return "Learned control unavailable. Try again."
+            start = result["next"]
+        return ""
+
     def execute(self, initial, awake, started, utterance):
         # A failed capture can still handle Help and retain spoken text.
         # Retain provisional prose if another transcript interrupts capture.
@@ -498,6 +538,28 @@ class Session:
         view = yield capture
         if provisional:
             self.drafts.pop()
+        scope = view.get("scope")
+        if initial.state == "done":
+            lesson, origin, phrase = self.learning
+            result = yield {"op": "finish", "lesson": lesson}
+            self.end_lesson()
+            steps = result.get("steps")
+            if not steps or not haiku.safe(steps) or scope != origin or view.get("private"):
+                return "No steps saved. Try learning again."
+            self.store.learn(origin, phrase, steps)
+            return "Learned " + phrase
+        if initial.state == "learn":
+            phrase = initial.command
+            if not scope or view.get("private") or not haiku.safe(initial.transcript):
+                return "Learning unavailable here."
+            if route("iris " + phrase, True).state != "boundary":
+                return "Choose a phrase outside built-in commands."
+            self.learning = (self.request, scope, phrase)
+            result = yield {"op": "learn", "lesson": self.request, "phrase": phrase}
+            if not result.get("ok"):
+                self.end_lesson()
+                return "Learning unavailable here."
+            return ""
         intent = route(
             initial.transcript,
             awake,
@@ -505,6 +567,14 @@ class Session:
         )
         self.pending_speech = None
         op, arg = intent.state, intent.command
+        if scope and op in ("boundary", "insert"):
+            words = normalize(initial.transcript)
+            wake = accepted_wake(words)
+            phrase = wake[2] if wake else words
+            if not phrase.startswith("dictate ") and (steps := self.store.steps(scope, phrase)):
+                if view.get("private"):
+                    return "Learning unavailable here."
+                return (yield from self.replay(steps))
         if op == "scroll":
             name, direction = scroll_command(arg)
             target = scroll_target(name, view.get("regions", []))

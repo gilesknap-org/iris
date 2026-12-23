@@ -792,6 +792,15 @@ function handle(msg) {
     };
   }
   if (!active || active.token !== msg.token) return {};
+  if (["learn", "finish", "replay"].includes(msg.op)) {
+    if (!document.hasFocus() || protectedFocus()) return {};
+    if (msg.op === "replay") return replay(msg);
+    if (msg.op === "learn") return beginLesson(msg);
+    if (lesson?.id !== msg.lesson) return {};
+    const steps = lesson.steps;
+    discardLesson();
+    return { steps };
+  }
   if (msg.op === "dialogScroll") {
     scrollBox(active.previewBox || noticeBox, msg.direction);
     return {};
@@ -945,6 +954,7 @@ function handle(msg) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (["off", "lost", "starting"].includes(msg.state)) confirmedMain = null;
+  if (msg.state && lesson && msg.lesson !== lesson.id) discardLesson();
   if (!msg.op) return;
   const result = handle(msg);
   if (result instanceof Promise) {

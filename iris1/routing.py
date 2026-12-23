@@ -145,6 +145,8 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
             return result("insert", transcript[prefix.end() :])
     if pending:
         return result("reply", command)
+    if wake and command.startswith("learn "):
+        return result("learn", command[6:])
     if topic := re.fullmatch(
         r"(?:please )?help (?:on )?(voice|drafts|navigation|panes|replies|privacy)",
         command,

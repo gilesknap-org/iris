@@ -1,4 +1,4 @@
-"""Local settings and bounded diagnostic history. No speech or browser observations."""
+"""Local settings and bounded diagnostic history. Learned commands store only phrases and control descriptors."""
 
 import json
 import os
@@ -16,6 +16,8 @@ class Store:
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
             INSERT OR IGNORE INTO settings VALUES ('auto_send',0), ('screenshots',0);
+            CREATE TABLE IF NOT EXISTS routes(scope TEXT, phrase TEXT, steps TEXT NOT NULL,
+                                               PRIMARY KEY(scope,phrase));
             CREATE TABLE IF NOT EXISTS aliases(scope TEXT, phrase TEXT, command TEXT NOT NULL,
                                                PRIMARY KEY(scope,phrase));
         """)
@@ -34,6 +36,19 @@ class Store:
             self.db.execute(
                 "UPDATE settings SET value=? WHERE key='auto_send'", (int(enabled),)
             )
+
+    def learn(self, scope, phrase, steps):
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO routes VALUES (?,?,?)",
+                (scope, phrase, json.dumps(steps)),
+            )
+
+    def steps(self, scope, phrase):
+        row = self.db.execute(
+            "SELECT steps FROM routes WHERE scope=? AND phrase=?", (scope, phrase)
+        ).fetchone()
+        return json.loads(row[0]) if row else None
 
     def alias(self, scope, phrase):
         row = self.db.execute(
