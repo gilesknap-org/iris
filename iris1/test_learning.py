@@ -709,3 +709,34 @@ def test_overflow_opener(lab, layout, phase):  # noqa: F811
             "document.activeElement.localName==='textarea' && scrollY===0"
         )
         assert session.route == "learned" and not keys and not calls
+
+
+@pytest.mark.parametrize("role", ["row", "treeitem"])
+def test_lesson_excludes_drawn_draft(lab, role):  # noqa: F811
+    from test_dialogue import Script
+
+    page, say, _, keys, _ = lab
+    script = Script([("fixed", {})])
+    session = say.restart(script)
+    markup = f"""<div role="{role}" tabindex="0" onclick="document.title='opened'">
+        <span>Library</span><div style="position:relative;height:80px">
+        <textarea style="position:absolute;opacity:0;width:8px"></textarea>
+        <span>draft canary</span></div></div>"""
+    page.evaluate("html=>document.body.innerHTML=html", markup)
+    say("Iris learn open library")
+    page.click("[role] > span")
+    client = page.context.new_cdp_session(page)
+    labels = [
+        node.get("name", {}).get("value", "")
+        for node in client.send("Accessibility.getFullAXTree")["nodes"]
+    ]
+    lesson = next(label for label in labels if "1. Library" in label)
+    assert "canary" not in lesson
+    finish(page, say)
+    assert len(script.calls) == 1 and "canary" not in str(script.calls)
+    steps = session.store.steps("https://one.test", "open library")
+    assert [step["label"] for step in steps] == ["Library"]
+    assert "canary" not in str(steps)
+    page.evaluate("html=>{document.title=''; document.body.innerHTML=html}", markup)
+    say("Iris open library")
+    assert page.title() == "opened" and not keys and len(script.calls) == 1

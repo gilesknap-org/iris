@@ -185,6 +185,7 @@ for (const phase of ["pointerdown", "mousedown", "click"]) {
         lesson.pressed = false;
       }
       if (lesson.pressed) return;
+      drafts = drawnEditors();
       const path = event.composedPath();
       const el =
         path.find((node) => node.matches?.(controls)) ??
@@ -250,6 +251,7 @@ async function replay({ steps, start, confirmed, variant }) {
   const deadline = performance.now() + (start ? 850 : 0);
   do {
     if (view !== active || !document.hasFocus() || protectedFocus()) return {};
+    drafts = drawnEditors();
     // Never jump past a required item to a generic action on the old item.
     const binding = steps.findIndex((step, i) => i >= start && step.variable);
     for (let i = binding < 0 ? steps.length - 1 : binding; i >= start; --i) {
