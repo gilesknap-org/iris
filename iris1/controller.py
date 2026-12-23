@@ -73,12 +73,22 @@ class Session:
             self.drafts.append(self.pending_speech)
             self.pending_speech = None
 
+    def may_need_model(self, intent):
+        return self.boundary is None and intent.state in (
+            "boundary",
+            "click",
+            "toggle",
+            "focus",
+            "destination",
+            "select",
+        )
+
     def interrupt(self):
         self.save_pending()
         for intent, *_ in self.queue:
-            if intent.state == "insert" or intent.prose:
+            if intent.state == "insert" or intent.prose or self.may_need_model(intent):
                 self.drafts.append(
-                    intent.transcript if intent.prose else intent.command
+                    intent.command if intent.state == "insert" else intent.transcript
                 )
         self.queue.clear()
         self.reset()
@@ -300,12 +310,7 @@ class Session:
         provisional = initial.state == "insert" or initial.prose
         if provisional:
             self.drafts.append(initial.transcript if initial.prose else initial.command)
-        if (
-            self.boundary is None
-            and initial.state
-            in ("boundary", "click", "toggle", "focus", "destination", "select")
-            and not provisional
-        ):
+        if not provisional and self.may_need_model(initial):
             self.pending_speech = initial.transcript
         view = yield {"op": "capture", "started": started}
         if provisional:

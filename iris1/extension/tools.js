@@ -14,32 +14,105 @@ function dismissNotice() {
   notice?.remove();
   notice = null;
 }
-function inView(el, rect = el.getBoundingClientRect()) {
-  let left = Math.max(rect.left, 0),
-    top = Math.max(rect.top, 0),
-    right = Math.min(rect.right, innerWidth),
-    bottom = Math.min(rect.bottom, innerHeight);
-  for (
-    let parent = el.parentElement;
-    parent && right > left && bottom > top;
-    parent = parent.parentElement
-  ) {
-    const style = getComputedStyle(parent);
-    const bounds = parent.getBoundingClientRect();
+// Out-of-flow boxes escape overflow between them and their containing block.
+function clipParent(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node.parentElement;
+  const position = getComputedStyle(node).position;
+  if (position === "absolute") return node.offsetParent;
+  if (position !== "fixed") return node.parentElement;
+  if (node.matches(":modal,:popover-open")) return null;
+  for (let p = node.parentElement; p; p = p.parentElement) {
+    const css = getComputedStyle(p);
+    if (
+      css.transform !== "none" ||
+      css.filter !== "none" ||
+      css.perspective !== "none" ||
+      /layout|paint|content|strict/.test(css.contain) ||
+      css.willChange.includes("transform")
+    )
+      return p;
+  }
+  return null;
+}
+
+function clipBox(node) {
+  const box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const root = document.documentElement;
+  for (let p = clipParent(node); p && p !== root; p = clipParent(p)) {
+    // With visible root overflow the body overflow applies to the viewport.
+    if (p === document.body && getComputedStyle(root).overflow === "visible")
+      break;
+    const style = getComputedStyle(p);
+    if (style.overflow === "visible") continue;
+    const bounds = p.getBoundingClientRect();
+    const left = bounds.left + p.clientLeft,
+      top = bounds.top + p.clientTop;
     if (style.overflowX !== "visible") {
-      left = Math.max(left, bounds.left);
-      right = Math.min(right, bounds.right);
+      box.left = Math.max(box.left, left);
+      box.right = Math.min(box.right, left + p.clientWidth);
     }
     if (style.overflowY !== "visible") {
-      top = Math.max(top, bounds.top);
-      bottom = Math.min(bottom, bounds.bottom);
+      box.top = Math.max(box.top, top);
+      box.bottom = Math.min(box.bottom, top + p.clientHeight);
     }
   }
-  return right > left && bottom > top;
+  return box;
+}
+
+function intersects(rect, box) {
+  return (
+    Math.min(rect.right, box.right) > Math.max(rect.left, box.left) &&
+    Math.min(rect.bottom, box.bottom) > Math.max(rect.top, box.top)
+  );
+}
+function inView(el) {
+  const rect = el.getBoundingClientRect();
+  return (
+    rect.bottom > 0 &&
+    rect.right > 0 &&
+    rect.top < innerHeight &&
+    rect.left < innerWidth &&
+    intersects(rect, clipBox(el))
+  );
+}
+
+// Bisect only partially clipped runs. Skip entire invisible prefixes before
+// applying the label budget, even for a single large wrapped text node.
+function clippedText(node, range, limit) {
+  const box = clipBox(node);
+  let text = "";
+  function visit(start, end) {
+    if (start >= end || text.length >= limit) return;
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    const rect = range.getBoundingClientRect();
+    if (!intersects(rect, box)) return;
+    if (
+      end - start === 1 ||
+      (rect.top >= box.top &&
+        rect.bottom <= box.bottom &&
+        rect.left >= box.left &&
+        rect.right <= box.right)
+    ) {
+      text += node.substringData(
+        start,
+        Math.min(end - start, limit - text.length),
+      );
+      return;
+    }
+    const middle = Math.floor((start + end) / 2);
+    visit(start, middle);
+    visit(middle, end);
+  }
+  visit(0, node.length);
+  return text;
 }
 // innerText can include aria-hidden descendants or an embedded rich draft.
 function visibleText(el, omitStatus = false) {
-  if (!visible(el) || el.closest(editors + ",input,select,[contenteditable]"))
+  if (
+    !visible(el) ||
+    el.closest(editors + ",input,select,pre,[contenteditable]")
+  )
     return "";
   const range = document.createRange();
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -52,17 +125,18 @@ function visibleText(el, omitStatus = false) {
     const parent = node.parentElement;
     if (omitStatus && parent.closest("[role=status],time,[aria-live]"))
       continue;
-    range.selectNodeContents(node);
-    if (!inView(node, range.getBoundingClientRect())) continue;
     if (
       visible(parent) &&
-      !parent.closest(editors + ",input,select,[contenteditable]")
-    )
-      text += " " + node.data.trim();
+      !parent.closest(editors + ",input,select,pre,[contenteditable]")
+    ) {
+      const part = clippedText(node, range, 300 - text.length).trim();
+      if (part) text += " " + part;
+    }
   }
   return text.trim().slice(0, 300);
 }
 function modelName(el) {
+  if (el.closest("pre")) return "";
   const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
   const label =
     ids
@@ -79,7 +153,8 @@ function modelName(el) {
     return visibleText(el.querySelector("h1,h2,h3,[role=heading],summary"));
   return visibleText(
     el,
-    !!el.getAttribute("aria-controls") && ordinaryClick(el),
+    el.matches("li,[role=listitem]") ||
+      (!!el.getAttribute("aria-controls") && ordinaryClick(el)),
   );
 }
 function destination(el) {
@@ -163,13 +238,14 @@ function modelView() {
     controls,
     editors,
     panes,
-    "article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,pre,[role=listitem],[role=cell],[role=heading],[role=status],[role=group]",
+    "article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,[role=listitem],[role=cell],[role=heading],[role=status],[role=group]",
   ];
   for (const el of area.querySelectorAll(selectors.join(","))) {
     if (
       !visible(el) ||
       !inView(el) ||
       el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
+      el.closest("pre") ||
       el.parentElement?.closest(editors + ",[contenteditable]")
     )
       continue;
@@ -197,6 +273,7 @@ function lookup(id) {
     !visible(h.el) ||
     !inView(h.el) ||
     h.el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
+    h.el.closest("pre") ||
     h.el.parentElement?.closest(editors + ",[contenteditable]")
   )
     return;

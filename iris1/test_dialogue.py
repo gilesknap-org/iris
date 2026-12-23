@@ -671,10 +671,10 @@ def test_clipped_history(trial):
         "Cost",
         "Free",
         "Footer",
-        "Recipe",
         "Recent entry",
     } <= labels
     assert "editor-only-content" not in json.dumps(rows)
+    assert "Recipe" not in json.dumps(rows)
     assert sum(r["label"] == "Old message" for r in rows) < 4
 
 
@@ -754,3 +754,103 @@ def test_verified_navigation_does_not_redirect_input(trial, finish):
     assert not keys and len(session.transport.calls) == 2
     if finish == DICTATE:
         assert session.drafts == ["Next example"]
+
+
+@pytest.mark.parametrize("layout", ["fixed", "absolute", "scrolled", "dialog"])
+def test_actual_clip_chain(trial, layout):
+    page, _, session, keys, run = trial
+    page.evaluate(
+        """layout=>{
+      const shell=document.createElement("div");
+      document.body.append(shell);
+      const app=document.createElement("article");
+      shell.append(app);
+      app.innerHTML='<button aria-controls=out aria-expanded=false>Show results</button><section id=out hidden>Results</section>';
+      app.firstChild.onclick=()=>{app.lastChild.hidden=false;app.firstChild.setAttribute('aria-expanded','true')};
+      document.body.style.cssText="margin:0;overflow:hidden";
+      if(layout==="dialog"){
+        shell.style.cssText="overflow:hidden;height:8px;width:8px";
+        app.style.cssText="position:fixed;left:120px;top:100px";
+        app.setAttribute("role","dialog");
+      }else if(layout==="scrolled"){
+        document.documentElement.style.height="100%";
+        document.body.style.cssText="height:100%;overflow-x:hidden;margin:0";
+        shell.style.paddingTop="1800px";
+        window.scrollTo(0,document.body.scrollHeight);
+      }else{
+        for(const child of document.body.children)if(child!==shell)child.style.display="none";
+        app.style.cssText="inset:0;position:"+layout;
+      }
+    }""",
+        layout,
+    )
+    page.wait_for_timeout(30)
+    session.transport = Script([action("Show results"), DONE])
+    assert run("Iris display the results")["help"] == "Answer shown"
+    assert page.is_visible("#out") and not keys
+
+
+def test_rendered_editor_and_multiline(trial):
+    page, _, session, _, run = trial
+    page.evaluate(r"""()=>{
+      const history=document.createElement('p');
+      history.style.cssText="height:80px;overflow:auto;white-space:pre-wrap";
+      history.textContent="Clipped first line\n"+"Old line\n".repeat(1000)+"Visible last line";
+      document.body.prepend(history);
+      history.scrollTop=history.scrollHeight;
+      history.insertAdjacentHTML("afterend",'<ul><li>Normal entry<textarea hidden>hidden draft</textarea><pre><span role=status>Rendered draft</span></pre></li></ul>');
+    }""")
+    session.transport = Script([DONE])
+    run("Help me")
+    sent = json.dumps(session.transport.calls)
+    assert "Normal entry" in sent and "Visible last line" in sent
+    for hidden in ("Clipped first line", "hidden draft", "Rendered draft"):
+        assert hidden not in sent
+
+
+@pytest.mark.parametrize("model", [False, True])
+def test_consent_ignores_layout_churn(trial, model):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{list.innerHTML='<article aria-label="Alpha"><button aria-pressed=false>Approve change</button><span role=status>Ready</span></article>';
+        list.querySelector('button').onclick=function(){clicks.push(1);this.setAttribute('aria-pressed','true')}}""")
+    session.transport = Script([action("Approve change"), DONE] if model else [])
+    phrase = "Iris review this change" if model else "Click Approve change"
+    assert run(phrase)["state"] == "question"
+    page.evaluate(
+        """()=>{list.style.marginTop='20px';list.querySelector('span').textContent='Updated'}"""
+    )
+    run("Yes")
+    assert page.evaluate("clicks") == [1] and not keys
+    assert len(session.transport.calls) == (2 if model else 0)
+    session.transport = Script([action("Approve change")] if model else [])
+    assert run(phrase)["state"] == "question"
+    page.evaluate("list.firstChild.setAttribute('aria-label','Beta')")
+    run("Yes")
+    assert page.evaluate("clicks") == [1]
+
+
+@pytest.mark.parametrize("interrupt", ["Stop", "Iris help", "Cancel all"])
+def test_preserve_queued_starters(trial, interrupt):
+    page, say, session, keys, run = trial
+    release = threading.Event()
+
+    def delay(_):
+        release.wait(5)
+        return ASK
+
+    script = session.transport = Script([delay])
+    say("Help me")
+    queued = ["Next week I'm away until Friday", "ordinary words"]
+    for phrase in queued:
+        say(phrase)
+    if interrupt == "Cancel all":
+        release.set()
+        assert run()["state"] == "question"
+    say(interrupt)
+    release.set()
+    page.wait_for_timeout(30)
+    run()
+    assert session.drafts == ["Help me", *queued]
+    assert not session.queue and not keys and len(script.calls) == 1
+    assert all(phrase not in json.dumps(script.calls) for phrase in queued)
+    assert page.evaluate("(draft.value||draft.innerText)") == "editor-only-content"

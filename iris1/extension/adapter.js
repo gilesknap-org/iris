@@ -394,7 +394,7 @@ async function insert(el, text) {
   return { inserted: true };
 }
 
-function preview(el, action, context) {
+function preview(el, action, region) {
   const form = el.form || el.closest("form");
   const fields = form ? [...form.elements] : [el];
   if (el.isContentEditable && !fields.includes(el)) fields.push(el);
@@ -414,7 +414,7 @@ function preview(el, action, context) {
     ]);
   return JSON.stringify([
     action,
-    context,
+    region,
     nameOf(el) || el.tagName,
     el.type,
     el.href,
@@ -432,7 +432,7 @@ function consent(el, action, confirmed) {
   const context = [region, status, "at " + bounds.slice(0, 2).join(", ")]
     .filter(Boolean)
     .join(" · ");
-  const details = preview(el, action, context);
+  const details = preview(el, action, region);
   const selection = document.getSelection();
   const caret =
     el.isContentEditable && document.activeElement === el
