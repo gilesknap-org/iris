@@ -5,7 +5,7 @@ const panes =
   "main,aside,section,details,[role=main],[role=region],[role=complementary],[role=tabpanel]";
 const controls =
   "button,a[href],input,select,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio]";
-const historyOfFocus = new Map();
+const savedRanges = new WeakMap();
 const marks = new Map();
 let active,
   lastChange = performance.timeOrigin,
@@ -45,18 +45,12 @@ function value(el) {
   return el.isContentEditable ? el.innerText : el.value;
 }
 function remember(el) {
-  if (!el.matches?.(editors)) return;
-  historyOfFocus.delete(el);
-  historyOfFocus.set(
-    el,
-    el.isContentEditable
-      ? document.getSelection()?.rangeCount
-        ? document.getSelection().getRangeAt(0).cloneRange()
-        : null
-      : [el.selectionStart, el.selectionEnd],
-  );
-  if (historyOfFocus.size > 20)
-    historyOfFocus.delete(historyOfFocus.keys().next().value);
+  // Inputs and textareas retain their own current selection across focus changes.
+  if (!el.isContentEditable) return;
+  const selection = document.getSelection();
+  if (selection?.rangeCount && el.contains(selection.anchorNode))
+    savedRanges.set(el, selection.getRangeAt(0).cloneRange());
+  else savedRanges.delete(el);
 }
 function changedFocus() {
   lastChange = Date.now();
@@ -111,7 +105,7 @@ function highlight(el) {
   );
 }
 function focusEditor(el) {
-  const saved = document.activeElement !== el && historyOfFocus.get(el);
+  const saved = document.activeElement !== el && savedRanges.get(el);
   el.focus();
   if (document.activeElement !== el)
     return { note: "Could not focus that destination." };
@@ -119,8 +113,7 @@ function focusEditor(el) {
     const selection = document.getSelection();
     selection.removeAllRanges();
     selection.addRange(saved);
-  } else if (Array.isArray(saved) && saved[0] != null)
-    el.setSelectionRange(...saved);
+  }
   unresolvedEditor = null;
   highlight(el);
   return { note: "Focused" };

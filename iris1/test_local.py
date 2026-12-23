@@ -883,3 +883,20 @@ def test_repeat_focus_preserves_live_caret(lab, layout):
     say("Stop")
     assert page.input_value("#editor") == "First sentence.Second."
     assert not keys and not calls
+
+
+@pytest.mark.parametrize("layout", ["one", "two"])
+@pytest.mark.parametrize("command", ["Go to main chat", "Hide side chat"])
+def test_reused_field_keeps_new_draft_selection(lab, layout, command):
+    page, say, session, keys, calls = lab
+    page.goto("https://one.test/" + layout)
+    page.evaluate("editor.focus();editor.select();side.focus()")
+    draft = "Important unsent draft for another conversation"
+    page.evaluate("draft => editor.value = draft", draft)
+    say(command)
+    assert page.evaluate("document.activeElement === editor")
+    session.store.auto_send = True
+    assert say("Dictate hello")["state"] == "countdown"
+    say("Stop")
+    assert page.input_value("#editor") == draft + "hello"
+    assert not keys and not calls
