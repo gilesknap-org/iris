@@ -480,6 +480,7 @@ function consent(el, action, confirmed) {
       .join("\n");
   host.attachShadow({ mode: "closed" }).append(box);
   document.documentElement.append(host);
+  active.previewBox = box;
   active.preview = host;
   return false;
 }
@@ -513,6 +514,7 @@ function handle(msg) {
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
       if (!active.final) dismissNotice();
+      active.release?.();
       active.preview?.remove();
       active.highlight?.cancel();
       active = null;
@@ -536,9 +538,15 @@ function handle(msg) {
       lastChange > msg.started
     )
       return {};
-    dismissNotice();
+    if (
+      msg.scroll !== "ordinary" ||
+      !noticeBox ||
+      noticeBox.scrollHeight <= noticeBox.clientHeight
+    )
+      dismissNotice();
     active = {
       ...observe(),
+      unsupported: new WeakSet(),
       token: msg.token,
       el,
       started: msg.started,
@@ -549,12 +557,17 @@ function handle(msg) {
     };
     active.modelModal = active.modal;
     return {
+      regions: msg.scroll ? scrollRegions() : undefined,
       scope: location.origin,
       rows: active.rows,
       private: protectedFocus(),
     };
   }
   if (!active || active.token !== msg.token) return {};
+  if (msg.op === "dialogScroll") {
+    scrollBox(active.previewBox || noticeBox, msg.direction);
+    return {};
+  }
   if (msg.op === "dismiss") {
     dismissNotice();
     return { ok: true };
@@ -575,6 +588,8 @@ function handle(msg) {
       active.modelModal !== modal)
   )
     return {};
+  if (msg.op === "mask" && msg.view === active.view) return maskPlan();
+  if (msg.op === "shared" && msg.view === active.view) return indicateShare();
   if (msg.op === "notice") return showNotice(msg);
   if (msg.op === "cloudCheck") return { ok: true };
   if (msg.op === "observe") {
@@ -650,6 +665,11 @@ function handle(msg) {
       }
       return result;
     });
+  }
+  if (msg.op === "scroll") {
+    const box = active.regions[msg.target];
+    if (box === noticeBox) active.final = true;
+    return scrollBox(box, msg.direction);
   }
   if (msg.op === "check") return { ok: true };
   if (msg.op === "main") return requestMain(msg.confirmed);

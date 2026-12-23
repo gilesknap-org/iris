@@ -12,8 +12,8 @@ from pathlib import Path
 from store import Store
 
 SOURCE = Path(__file__).resolve().parent
-LAB = Path.home() / ".local/share/iris1-m3-lab"
-HOST = "org.gilesknap.iris1_m3_lab"
+LAB = Path.home() / ".local/share/iris1-combined-lab"
+HOST = "org.gilesknap.iris1_combined_lab"
 
 
 def launcher(path, args):

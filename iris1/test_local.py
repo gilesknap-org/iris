@@ -66,8 +66,10 @@ def test_store(tmp_path):
             "insert into aliases values ('https://one.test','tab forward','next_tab')"
         )
     store.auto_send = True
+    store.screenshots = True
     store.db.close()
     again = controller.Store(db)
+    assert again.screenshots
     assert (
         again.auto_send and again.alias("https://one.test", "tab forward") == "next_tab"
     )
@@ -145,6 +147,8 @@ def lab(tmp_path, monkeypatch):
                 frames.append(msg)
                 if "onset" in msg:
                     worker.evaluate("started=>markOnset(started)", msg["onset"])
+                elif "dialogScroll" in msg:
+                    worker.evaluate("msg=>scrollDialog(msg)", msg)
                 elif "reset" in msg:
                     worker.evaluate("id=>{clearView();request=id}", msg["reset"])
                 elif "op" in msg:

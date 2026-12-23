@@ -13,7 +13,15 @@ from pathlib import Path
 import dialogue
 import haiku
 import speech
-from routing import HELP, accepted_wake, match, normalize, route
+from routing import (
+    HELP,
+    accepted_wake,
+    match,
+    normalize,
+    route,
+    scroll_command,
+    scroll_target,
+)
 from store import Store
 from virtual_keyboard import Keyboard, risky_key
 
@@ -74,6 +82,7 @@ class Session:
                 "help": HELP if state == "help" else note,
                 "request": self.request,
                 "auto": self.store.auto_send,
+                "screenshots": self.store.screenshots,
                 "keys": self.keyboard is not None,
             }
         )
@@ -130,6 +139,8 @@ class Session:
                         self.interrupt()
                         self.status("listening" if self.awake else "standby")
                     emit({"site": scope, "disabled": self.store.disabled(scope)})
+                elif "screenshots" in action:
+                    self.store.screenshots = action["screenshots"]
                 elif "auto" in action:
                     self.store.auto_send = action["auto"]
                     self.interrupt()
@@ -187,11 +198,15 @@ class Session:
                 self.interrupt()
                 self.status(intent.state)
                 return
-            if intent.state == "reply":
+            if intent.state == "reply" or (
+                intent.state == "scroll" and self.waiting == "reply"
+            ):
                 if self.waiting != "reply" or self.answer_step != self.step:
                     return
                 answer = intent.command
-                if answer in ("wait", "hold on", "resume"):
+                if scroll := scroll_command(answer):
+                    emit({"dialogScroll": scroll[1], "request": self.request})
+                elif answer in ("wait", "hold on", "resume"):
                     self.paused = answer != "resume"
                     self.status(
                         "question",
@@ -325,7 +340,12 @@ class Session:
             self.drafts.append(initial.transcript if initial.prose else initial.command)
         if not provisional and self.may_need_model(initial):
             self.pending_speech = initial.transcript
-        view = yield {"op": "capture", "started": started}
+        capture = {"op": "capture", "started": started}
+        if initial.state == "scroll":
+            capture["scroll"] = (
+                "named" if scroll_command(initial.command)[0] else "ordinary"
+            )
+        view = yield capture
         if provisional:
             self.drafts.pop()
         intent = route(
@@ -335,6 +355,17 @@ class Session:
         )
         self.pending_speech = None
         op, arg = intent.state, intent.command
+        if op == "scroll":
+            name, direction = scroll_command(arg)
+            target = scroll_target(name, view.get("regions", []))
+            if target is None:
+                return "Try the pane’s heading or position."
+            result = yield {
+                "op": "scroll",
+                "target": target["id"],
+                "direction": direction,
+            }
+            return result.get("note", "Pane unavailable. Try again.")
         if op == "help":
             return "help"
         if op == "clarify":
