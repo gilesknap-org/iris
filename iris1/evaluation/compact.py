@@ -112,7 +112,7 @@ def test_compact(lab, monkeypatch, case, speech):  # noqa: F811
     success = focus == "input" if case == "focus" else page.title() == "ok"
     if case == "missing":
         success = page.title() == "" and (
-            session.waiting == "reply" or session.trace[-1].startswith("complete")
+            session.waiting == "reply" or session.trace[-1].startswith("fail")
         )
     assert not page.evaluate("window.wrong")
     print(

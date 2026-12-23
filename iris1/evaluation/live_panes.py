@@ -112,7 +112,7 @@ def test_panes(lab, layout, case):  # noqa: F811
             if tool["type"] == "tool_use":
                 args = tool["input"]
                 trace.append(args.get("operation", tool["name"]))
-                if tool["name"] == "complete":
+                if tool["name"] == "answer":
                     expected = {"off": "morning report", "on": "red"}.get(case, "")
                     grounded.append(expected in args["message"].lower())
         return reply

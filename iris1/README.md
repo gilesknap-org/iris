@@ -3,6 +3,12 @@
 Based on local Beta 2 at `985174385c713e9adaf6328a1b43eccdaa4fbc03`.
 Chrome shows the same version (1.0.0.167). Check the extension name and local Git revision.
 
+Commands finish silently. A failure shows one short line for four seconds.
+Dictation is available immediately. Questions and approvals take the next
+reply until answered, cancelled or timed out after 30 seconds. Requested
+answers stay in the current document until Stop, replacement or disconnect.
+Help, questions and lessons take priority while open.
+
 ## Teach a command
 
 Disconnect every other listener first. Use synthetic data in the trial profile.

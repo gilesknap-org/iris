@@ -177,7 +177,11 @@ def test_verbatim(trial):
 def test_privacy_and_failure(trial):
     page, _say, session, keys, run = trial
     script = session.transport = Script(
-        [ASK, haiku.Failure("Haiku unavailable (HTTP 503)."), DONE]
+        [
+            ASK,
+            haiku.Failure("Haiku unavailable (HTTP 503)."),
+            ("answer", {"message": "Club notices"}),
+        ]
     )
     session.store.disable("https://one.test", True)
     run("Help me")
@@ -272,7 +276,7 @@ def test_navigation(trial):
     script = session.transport = Script(
         [action("Open shelf"), action("Blue"), action("Red"), DONE]
     )
-    assert run("Open the warm colours")["help"] == "Answer shown"
+    assert run("Open the warm colours")["help"] == ""
     assert page.evaluate("clicks") == ["open", "b", "r"]
     assert page.evaluate("!shelf.hidden && !red.hidden && blue.hidden")
     page.focus("#disclose")
@@ -436,7 +440,7 @@ def test_preview_edit(trial):
         [action("Draft", "focus"), action("Draft", "type", text="Sample"), DONE]
     )
     assert run("Iris please edit")["state"] == "question"
-    assert run("Okay")["help"] == "Answer shown"
+    assert run("Okay")["help"] == ""
     assert page.evaluate("(draft.value||draft.innerText).includes('Sample')")
     assert len(script.calls) == 3 and "Okay" not in json.dumps(script.calls)
     assert not keys
@@ -478,12 +482,12 @@ def test_redraw_and_restart(trial):
         session.transport = Script(
             [action("Open shelf"), action("Red"), action("Blue"), DONE]
         )
-        assert run("Open cool colours")["help"] == "Answer shown"
+        assert run("Open cool colours")["help"] == ""
         assert page.evaluate("clicks") == ["open", "b"]
         assert page.evaluate("!blue.hidden && red.hidden")
         page.focus("#disclose")
         session.transport = Script([action("Red"), DONE])
-        assert run("Open warm colours")["help"] == "Answer shown"
+        assert run("Open warm colours")["help"] == ""
         assert page.evaluate("clicks") == ["open", "b", "r"]
 
 
@@ -752,7 +756,7 @@ def test_verified_context(trial, change):
     script = session.transport = Script(
         [action("Blue" if change == "outgoing" else "Open shelf"), observe, DONE]
     )
-    assert run("Open cool colours")["help"] == "Answer shown"
+    assert run("Open cool colours")["help"] == ""
     assert len(script.calls) == 3 and not keys
     if change == "modal":
         assert any(r["label"] == "Welcome" for r in receipt(script.calls[-1])["rows"])
@@ -768,7 +772,7 @@ def test_unmounted_close(trial):
         """()=>{shelf.hidden=false;disclose.onclick=()=>{clicks.push('close');shelf.remove()}}"""
     )
     session.transport = Script([action("Open shelf", "set_state", state=False), DONE])
-    assert run("Toggle right pain")["help"] == "Answer shown"
+    assert run("Toggle right pain")["help"] == ""
     assert page.evaluate("clicks") == ["close"] and not keys
 
 
@@ -830,7 +834,7 @@ def test_reconcile_choices(trial):
     release.set()
     assert run()["state"] == "question"
     page.evaluate("list.querySelector('button span').textContent='3'")
-    assert run("one")["help"] == "Answer shown"
+    assert run("one")["help"] == ""
     assert page.evaluate("clicks") == ["West"] and not keys
 
 
@@ -913,7 +917,7 @@ def test_actual_clip_chain(trial, layout):
     )
     page.wait_for_timeout(30)
     session.transport = Script([action("Show results"), DONE])
-    assert run("Iris display the results")["help"] == "Answer shown"
+    assert run("Iris display the results")["help"] == ""
     assert page.is_visible("#out") and not keys
 
 
@@ -1000,7 +1004,7 @@ def test_accessible_control_names(trial):
       list.querySelector('button').onclick=function(){clicks.push(1);this.setAttribute('aria-expanded','true')};
     }""")
     script = session.transport = Script([action("* Notifications"), DONE])
-    assert run("Open my alerts")["help"] == "Answer shown"
+    assert run("Open my alerts")["help"] == ""
     rows = initial(script.calls[0])["rows"]
     labels = {r["label"] for r in rows}
     assert {
@@ -1213,14 +1217,12 @@ def test_standby_from_question(trial, stop):
 
 def test_tool_trace_and_final_question_mark(trial):
     page, _, session, keys, run = trial
-    session.transport = Script(
-        [("complete", {"message": "The heading is Who are we?"})]
-    )
+    session.transport = Script([("answer", {"message": "The heading is Who are we?"})])
     assert run("Iris read the heading")["state"] == "listening"
     assert not session.waiting and not keys
     worker = page.context.service_workers[0]
     title = worker.evaluate("chrome.action.getTitle({})")
-    assert "complete" in title and session.model_calls == 1
+    assert "answer" in title and session.model_calls == 1
     assert "heading" not in title and "trace" not in worker.evaluate("view()")
     session.transport = Script([final_click("Open shelf")])
     assert run("Iris open the shelf")["help"] == ""
@@ -1312,7 +1314,7 @@ def test_named_menu_and_ambiguous_entry(trial):
     session.transport = Script([action("Journeys"), ask, choose, DONE])
     assert run("Iris open the coastal route")["state"] == "question"
     assert page.is_visible("#routes") and page.evaluate("clicks") == []
-    assert run("second")["help"] == "Answer shown"
+    assert run("second")["help"] == ""
     assert page.evaluate("clicks") == [2] and not keys
 
 
@@ -1326,7 +1328,7 @@ def test_invalid_operation_retry(trial):
     session.transport = Script(
         [("act", {"operation": "not_a_tool", "args": {}}), repair, DONE]
     )
-    assert run("Iris, open files")["help"] == "Answer shown"
+    assert run("Iris, open files")["help"] == ""
     assert page.evaluate("clicks") == ["open"] and not keys
     assert "rejected:unknown_operation" in session.trace[0]
 

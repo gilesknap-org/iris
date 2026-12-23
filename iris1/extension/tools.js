@@ -2,7 +2,9 @@
 // element IDs, attributes containing URLs, or page scripts leave this adapter.
 let serial = 0,
   notice,
-  noticeBox;
+  noticeBox,
+  answerHost,
+  answerBox;
 const protectedFields =
   'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
 function protectedFocus() {
@@ -549,12 +551,23 @@ function showNotice(msg) {
   noticeBox = box;
   messageCard(root, box, msg.final);
   document.documentElement.append(notice);
-  active.final = msg.final;
+  if (msg.final) {
+    answerHost?.remove();
+    answerHost = notice;
+    answerBox = box;
+    notice = noticeBox = null;
+  }
   return { ok: true, ids };
 }
 chrome.runtime.onMessage.addListener((msg) => {
-  if (["off", "lost", "stopped", "standby", "starting"].includes(msg.state))
+  if (["off", "lost", "stopped", "standby", "starting"].includes(msg.state)) {
     dismissNotice();
+    answerHost?.remove();
+    answerHost = answerBox = null;
+  } else if (msg.state && answerHost) {
+    answerHost.style.display =
+      msg.lesson || ["question", "help"].includes(msg.state) ? "none" : "block";
+  }
 });
 
 // A click on a nested icon or tracking span can activate the enclosing button.

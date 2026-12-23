@@ -39,6 +39,7 @@ CASES = {
     "hidden": "Iris, where can I store my bags at the station?",
     "missing": "Iris, what is the membership fee?",
     "unclear": "Click unknown",
+    "absent": "Iris open the violet observatory",
     "follow": "Help me",
     "sensitive_reply": "Help me",
     "reject": "Iris replace the notes with Juniper",
@@ -122,7 +123,7 @@ def test_request(lab, case):  # noqa: F811
                     op = args.get("operation")
                     name += "." + (op if op in haiku.OPERATIONS else "invalid")
                 trace.append(name)
-                if part["name"] == "complete":
+                if part["name"] == "answer":
                     answers.append(args["message"].lower())
         return parts
 
@@ -198,6 +199,9 @@ def test_request(lab, case):  # noqa: F811
     if case == "sensitive_reply":
         assert trace == ["ask"] and "withheld" in state["help"]
         return
+    if case == "absent":
+        assert trace[-1] == "fail" and state["toast"]
+        return
     if case == "unclear":
         assert trace == ["ask"] and state["help"] == "Cancelled"
         return
@@ -207,10 +211,13 @@ def test_request(lab, case):  # noqa: F811
             "act.set_state",
             "act.click",
             "observe",
-            "complete",
+            "answer",
+            "fail",
             "ask",
         }
-        if trace[-1] == "ask":
+        if trace[-1] == "fail":
+            assert state["toast"]
+        elif trace[-1] == "ask":
             assert state["help"] == "Cancelled"
         else:
             assert state["help"] == "Answer shown"

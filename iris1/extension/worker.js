@@ -29,6 +29,7 @@ const labels = {
 };
 
 function display({ calls, elapsedMs, trace = [], ...message }) {
+  if (message.toast) message.toastUntil = Date.now() + 4000;
   current = message;
   if (message.screenshots !== undefined)
     chrome.contextMenus.update("screenshots", {
@@ -51,8 +52,7 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
     calls === undefined
       ? ""
       : " · Haiku attempts " + calls + " · " + elapsedMs + " ms";
-  const detail =
-    message.state === "listening" && message.help ? " · " + message.help : "";
+  const detail = message.toast ? " · " + message.toast : "";
   const tools = trace.length ? "\n" + trace.join(" → ") : "";
   chrome.action.setTitle({
     title: "Iris Learning · " + title + detail + tools + timing,

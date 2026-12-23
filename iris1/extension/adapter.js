@@ -421,13 +421,14 @@ async function paneAction(pane, op) {
     (view.main.primary.length === 1 || sameCandidate(view.main, confirmedMain));
   toggle.click();
   if (
+    restore &&
     !(await settled(
       () => (pane.matches("details") ? pane.open : visible(pane)) !== open,
       view,
       1000,
     ))
   )
-    return { note: "Pane change unverified." };
+    return { note: "", status: "dispatched" };
   if (
     restore &&
     active === view &&
@@ -730,7 +731,7 @@ function handle(msg) {
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
-      if (!active.final) dismissNotice();
+      dismissNotice();
       active.release?.();
       active.preview?.remove();
       active.highlight?.cancel();
@@ -765,12 +766,12 @@ function handle(msg) {
       lastChange > msg.started
     )
       return {};
+    dismissNotice();
     if (
-      msg.scroll !== "ordinary" ||
-      !noticeBox ||
-      noticeBox.scrollHeight <= noticeBox.clientHeight
+      msg.scroll === "ordinary" &&
+      answerBox?.scrollHeight > answerBox?.clientHeight
     )
-      dismissNotice();
+      noticeBox = answerBox;
     active = {
       ...observe(),
       unsupported: new WeakSet(),
@@ -893,7 +894,6 @@ function handle(msg) {
   }
   if (msg.op === "scroll") {
     const box = active.regions[msg.target];
-    if (box === noticeBox) active.final = true;
     return scrollBox(box, msg.direction);
   }
   if (msg.op === "check") return { ok: true };

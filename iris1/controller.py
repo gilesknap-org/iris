@@ -44,6 +44,72 @@ def emit(message):
     sys.stdout.buffer.flush()
 
 
+# Diagnostic notes stay local. Only these short, fixed strings reach a toast.
+QUIET = {
+    "",
+    "Inserted",
+    "Focused",
+    "Hidden",
+    "Opened",
+    "Scrolled",
+    "Command saved",
+    "Already selected",
+    "Already hidden",
+    "Answer shown",
+    "Cancelled",
+    "Auto-send cancelled",
+    "No send pending.",
+    "Dictation removed.",
+    "Field cleared.",
+    "Navigation requested",
+    "Click issued. Check the result.",
+    "Already at the limit.",
+    "Field already empty.",
+}
+TOASTS = {
+    "No steps saved. Try learning again.": "No steps saved.",
+    "Page changed. Nothing saved.": "Page changed. Nothing saved.",
+    "Learning unavailable here.": "I can’t learn here.",
+    "Choose a phrase outside built-in commands.": "Choose a different phrase.",
+    "Demonstrate a result to select.": "Show which result to select.",
+    "No saved draft.": "No saved draft.",
+    "No unchanged dictation here.": "No dictation to remove.",
+    "No learned correction available.": "No saved correction.",
+    "Focus an editable field.": "Choose an editor.",
+    "Choose an editor first.": "Choose an editor.",
+    "No unique main editor. Choose an editor before dictating.": "Choose an editor.",
+    "Try the pane’s heading or position.": "Pane not found.",
+    "No safe dismissal available.": "I can’t close that.",
+    "No unique safe dismissal available.": "I can’t close that.",
+    "Learned control unavailable. Try again.": "I couldn’t find that.",
+    "Private or sensitive request. Kept local.": "Kept private.",
+    "Sensitive reply withheld locally.": "Reply kept private.",
+    "Target changed or unavailable. Check the page.": "Target unavailable.",
+    "Timed out. Check the page before retrying.": "Request timed out.",
+    "Insertion unverified. Check the editor, then say Recover draft.": "Check your draft.",
+    "Removal unverified. Check the field.": "Check your draft.",
+    "Key not verified. Check the page.": "Check before repeating.",
+    "Key delivery uncertain.": "Check before repeating.",
+    "Inserted. Keyboard unavailable.": "Keyboard unavailable.",
+    "Keyboard unavailable. Draft retained.": "Keyboard unavailable.",
+    "Page unavailable. Try again.": "Page unavailable.",
+    "Page unavailable or private.": "Page unavailable.",
+    "I couldn’t find that.": "I couldn’t find that.",
+    "I can’t do that.": "I can’t do that.",
+    "That’s blocked.": "That’s blocked.",
+}
+
+
+def failure_toast(note, actions):
+    if note in QUIET:
+        return ""
+    if actions and actions[-1] in ("missing_receipt", "attempted"):
+        return "Interrupted. Check before repeating."
+    if note.startswith("Haiku unavailable"):
+        return "Service unavailable."
+    return TOASTS.get(note, "I couldn’t do that.")
+
+
 class Session:
     """Resume a single local operation only on its matching receipt."""
 
@@ -53,6 +119,7 @@ class Session:
         self.guide = None
         self.guide_closed = 0
         self.learning = None
+        self.actions = []
         self.trace = []
         self.queue = []
         self.questions = deque(maxlen=32)
@@ -108,6 +175,9 @@ class Session:
                 **timing,
                 "state": state,
                 "help": note,
+                "toast": failure_toast(note, self.actions)
+                if state == "listening"
+                else "",
                 "trace": list(self.trace),
                 "paused": self.paused,
                 "lesson": self.learning and self.learning[0],

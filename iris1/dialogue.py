@@ -163,17 +163,24 @@ def run(session, speech, capture):
             return None
         # A malformed direct repeat request still owns the next utterance.
         # Otherwise a spoken reply could become an auto-sent draft.
-        if name == "complete" and re.match(
+        if name in ("answer", "complete") and re.match(
             r"^(?:please )?(?:repeat\b|say .+ again\b|confirm\b|"
             r"(?:which|what|where|when|who|how|would|could|can|do|did|are|is|should|shall)\b.*\?)",
-            data["message"].strip(),
+            data.get("message", "").strip(),
             re.IGNORECASE,
         ):
             name, data = "ask", {"question": data["message"]}
         if name == "complete":
-            if not data["message"].strip():
-                session.pending_speech = None
-                return ""
+            session.pending_speech = None
+            return ""
+        if name == "fail":
+            return {
+                "missing": "I couldn’t find that.",
+                "unsupported": "I can’t do that.",
+                "blocked": "That’s blocked.",
+            }.get(data["reason"], "I can’t do that.")
+        if name == "answer":
+            check(data["message"].strip(), "No answer available.")
             check(
                 (yield {"op": "notice", "text": data["message"], "final": True}).get(
                     "ok"
