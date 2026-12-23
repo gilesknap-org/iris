@@ -11,19 +11,52 @@ let active,
   lastChange = performance.timeOrigin,
   revision = 0;
 
+function focusedElement() {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el;
+}
+
+function parentOf(el) {
+  return el.parentElement || el.getRootNode().host;
+}
+
+function closestAcrossRoots(el, selector) {
+  while (el) {
+    const match = el.closest(selector);
+    if (match) return match;
+    el = el.getRootNode().host;
+  }
+}
+
+// Walk open components in place, including when inspecting a host directly.
+function* descendants(area) {
+  if (area.shadowRoot && area !== panel && area !== share)
+    yield* descendants(area.shadowRoot);
+  for (const el of area.querySelectorAll("*")) {
+    if (el === panel || el === share) continue;
+    yield el;
+    if (el.shadowRoot) yield* descendants(el.shadowRoot);
+  }
+}
+
 function visible(el) {
   return (
     !!el?.isConnected &&
     el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     el.getClientRects().length > 0 &&
-    !el.closest("[hidden],[inert],[aria-hidden=true]")
+    !closestAcrossRoots(el, "[hidden],[inert],[aria-hidden=true]") &&
+    !closestAcrossRoots(
+      el.getRootNode().host,
+      editors + ",pre,select,[contenteditable]," + protectedFields,
+    )
   );
 }
 function nameOf(el) {
   const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
   return (
     ids
-      .map((id) => document.getElementById(id)?.innerText)
+      .map((id) => el.getRootNode().getElementById(id)?.innerText)
       .join(" ")
       .trim() ||
     el.getAttribute("aria-label") ||
@@ -66,7 +99,7 @@ function changedFocus() {
 document.addEventListener(
   "focusout",
   (event) => {
-    remember(event.target);
+    remember(event.composedPath()[0]);
     changedFocus();
   },
   true,
@@ -76,7 +109,8 @@ let confirmedMain, unresolvedEditor;
 const usedPrimary = new WeakSet();
 document.addEventListener(
   "focusin",
-  ({ target }) => {
+  (event) => {
+    const target = event.composedPath()[0];
     changedFocus();
     unresolvedEditor = null;
     if (target.matches?.(editors) && primaryEditor(target))
@@ -87,7 +121,7 @@ document.addEventListener(
 document.addEventListener(
   "click",
   (event) => {
-    if (event.isTrusted && unresolvedEditor?.contains(event.target))
+    if (event.isTrusted && unresolvedEditor?.contains(event.composedPath()[0]))
       unresolvedEditor = null;
   },
   true,
@@ -98,7 +132,8 @@ window.addEventListener("blur", changedFocus);
 window.addEventListener("pageshow", changedFocus);
 document.addEventListener(
   "input",
-  ({ target }) => {
+  (event) => {
+    const target = event.composedPath()[0];
     if (target === draft?.el) draft = null;
     revision++;
   },
@@ -120,9 +155,9 @@ function highlight(el) {
   );
 }
 function focusEditor(el) {
-  const returning = document.activeElement !== el && el.isContentEditable;
+  const returning = focusedElement() !== el && el.isContentEditable;
   el.focus();
-  if (document.activeElement !== el)
+  if (focusedElement() !== el)
     return { note: "Could not focus that destination." };
   if (returning) {
     // A live DOM range can grow across blocks when the page redraws a draft.
@@ -270,7 +305,7 @@ function requestMain(confirmed) {
     };
   }
   const result = focusEditor(el);
-  if (confirmed && document.activeElement === el) confirmedMain = candidate;
+  if (confirmed && focusedElement() === el) confirmedMain = candidate;
   return result;
 }
 
@@ -315,7 +350,8 @@ function observe() {
       if (title && title !== name) add(field, title, ["focus"]);
     }
   }
-  for (const el of area.querySelectorAll(controls + "," + editors)) {
+  for (const el of descendants(area)) {
+    if (!el.matches(controls + "," + editors)) continue;
     if (
       !visible(el) ||
       el.matches(":disabled,[aria-disabled=true],input[type=password]")
@@ -342,7 +378,11 @@ function observe() {
     if (el.matches("[role=tab],[aria-pressed]") && !el.matches(editors)) {
       const text = visibleText(el, { name: true, omitStatus: true });
       if (text && text !== name) {
-        add(el, text, ops.filter((op) => op !== "focus"));
+        add(
+          el,
+          text,
+          ops.filter((op) => op !== "focus"),
+        );
         refs[ids.get(el)].caption = text;
       }
     }
@@ -361,7 +401,7 @@ async function settled(check, view, timeout = 192) {
 
 async function paneAction(pane, op) {
   const view = active;
-  const focused = document.activeElement;
+  const focused = focusedElement();
   const toggle = disclosure(pane);
   const open = pane.matches("details") ? pane.open : visible(pane);
   if (!open && op !== "toggle") return { note: "Already hidden" };
@@ -391,7 +431,7 @@ async function paneAction(pane, op) {
     active === view &&
     document.hasFocus() &&
     location.href === view.url &&
-    [focused, document.body].includes(document.activeElement) &&
+    [focused, document.body].includes(focusedElement()) &&
     sameCandidate(view.main, mainCandidate()) &&
     !document.querySelector(":modal,[role=dialog][aria-modal=true]")
   )
@@ -481,11 +521,7 @@ async function erase(el, all, confirmed) {
   else if (!el.isContentEditable && all) el.select();
   else if (!selectDraft(el, start, end))
     return { note: "Cannot isolate dictation." };
-  if (
-    document.activeElement !== el ||
-    !document.hasFocus() ||
-    fieldText(el) !== text
-  )
+  if (focusedElement() !== el || !document.hasFocus() || fieldText(el) !== text)
     return {};
   draft = null;
   document.execCommand("delete");
@@ -538,7 +574,7 @@ async function insert(el, text, dictation = false) {
   if (
     !handled &&
     value(el) === before &&
-    document.activeElement === el &&
+    focusedElement() === el &&
     document.hasFocus()
   )
     document.execCommand("insertText", false, text);
@@ -555,7 +591,7 @@ async function insert(el, text, dictation = false) {
   if (
     dictation &&
     start != null &&
-    document.activeElement === el &&
+    focusedElement() === el &&
     after === original.slice(0, start) + text + original.slice(start)
   ) {
     const continuing =
@@ -611,7 +647,7 @@ function consent(el, action, confirmed) {
   const details = preview(el, action);
   const selection = document.getSelection();
   const caret =
-    el.isContentEditable && document.activeElement === el
+    el.isContentEditable && focusedElement() === el
       ? [
           selection.anchorNode,
           selection.anchorOffset,
@@ -689,7 +725,7 @@ function keyCheck(el, msg) {
   return { expires: Date.now() + 250 };
 }
 function handle(msg) {
-  const el = document.activeElement;
+  const el = focusedElement();
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
@@ -823,7 +859,7 @@ function handle(msg) {
     return {};
   if (
     visible(modal) &&
-    !modal.contains(el) &&
+    !modal.contains(document.activeElement) &&
     ["insert", "key", "cancel", "clear_field"].includes(msg.op)
   )
     return {};
@@ -834,7 +870,10 @@ function handle(msg) {
   if (msg.op === "modelAct") {
     const view = active;
     return modelAct(msg).then((result) => {
-      if (active === view && ["changed", "dispatched"].includes(result.status)) {
+      if (
+        active === view &&
+        ["changed", "dispatched"].includes(result.status)
+      ) {
         const nextModal = document.querySelector(
           ":modal, [role=dialog][aria-modal=true]:not([hidden])",
         );
@@ -847,7 +886,7 @@ function handle(msg) {
           view.modelModal = nextModal;
         }
         if (msg.operation === "focus" || msg.operation === "type") {
-          view.modelFocus = document.activeElement;
+          view.modelFocus = focusedElement();
           view.modelRevision = revision;
         }
         view.highlight?.cancel();

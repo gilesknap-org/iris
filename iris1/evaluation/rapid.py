@@ -196,3 +196,20 @@ def test_plain_click(lab, multi):  # noqa: F811
             [f.get("operation") for f in say.frames if f.get("op") == "modelAct"],
             flush=True,
         )
+
+
+@pytest.mark.parametrize("filename", [True, False])
+def test_shadow_selection(lab, filename):  # noqa: F811
+    from test_shadow import component, run
+
+    page, say, _, keys, _ = lab
+    component(page, filename)
+    session = say.restart(haiku.post)
+    session.store.auto_send = True
+    goal = "open magnolia dot py" if filename else "open the evening recital"
+    run(page, say, session, "Iris, " + goal)
+    print(goal, session.trace, session.error, flush=True)
+    assert session.error is None and session.waiting is None
+    assert page.title() == "clicked"
+    assert not keys and page.input_value("textarea") == "Unsent draft"
+    assert not any(f.get("op") in ("key", "insert") for f in say.frames)

@@ -7,7 +7,7 @@ const protectedFields =
   'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
 function protectedFocus() {
   return (
-    document.activeElement.matches(protectedFields) ||
+    !!closestAcrossRoots(focusedElement(), protectedFields) ||
     chrome.extension.inIncognitoContext
   );
 }
@@ -17,12 +17,12 @@ function dismissNotice() {
 }
 // Out-of-flow boxes escape overflow between them and their containing block.
 function clipParent(node) {
-  if (node.nodeType === Node.TEXT_NODE) return node.parentElement;
+  if (node.nodeType === Node.TEXT_NODE) return parentOf(node);
   const position = getComputedStyle(node).position;
   if (position === "absolute") return node.offsetParent;
-  if (position !== "fixed") return node.parentElement;
+  if (position !== "fixed") return parentOf(node);
   if (node.matches(":modal,:popover-open")) return null;
-  for (let p = node.parentElement; p; p = p.parentElement) {
+  for (let p = parentOf(node); p; p = parentOf(p)) {
     const css = getComputedStyle(p);
     if (
       css.transform !== "none" ||
@@ -119,7 +119,9 @@ function clippedText(node, range, limit) {
 function visibleText(el, { name = false, omitStatus = false } = {}) {
   if (
     !visible(el) ||
-    el.closest(editors + ",input,select,pre,[contenteditable]")
+    el.closest(
+      editors + ",input,select,pre,[contenteditable]," + protectedFields,
+    )
   )
     return "";
   const range = name ? null : document.createRange();
@@ -135,7 +137,9 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
     if (live && live !== el && el.contains(live)) continue;
     if (
       visible(parent) &&
-      !parent.closest(editors + ",input,select,pre,[contenteditable]")
+      !parent.closest(
+        editors + ",input,select,pre,[contenteditable]," + protectedFields,
+      )
     ) {
       const part = (
         name ? node.data : clippedText(node, range, 300 - text.length)
@@ -151,13 +155,13 @@ const contexts =
 const rowControls =
   "[onclick]:not(label),[role=row][tabindex],[role=row][aria-selected]";
 function modelName(el) {
-  if (el.closest("pre")) return "";
+  if (closestAcrossRoots(el, "pre," + protectedFields)) return "";
   const omitStatus = ordinaryClick(el) || el.matches(contexts);
   const nameOfLabel = (label) => visibleText(label, { name: true, omitStatus });
   const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
   const label =
     ids
-      .map((id) => nameOfLabel(document.getElementById(id)))
+      .map((id) => nameOfLabel(el.getRootNode().getElementById(id)))
       .join(" ")
       .trim() ||
     el.getAttribute("aria-label") ||
@@ -193,11 +197,11 @@ function modelName(el) {
 }
 function destination(el) {
   const id = el.getAttribute("aria-controls");
-  return id ? document.getElementById(id) : null;
+  return id ? el.getRootNode().getElementById(id) : null;
 }
 function stateOf(el) {
   if (el.matches("input[type=checkbox],input[type=radio]")) return el.checked;
-  if (el.matches("summary")) return el.parentElement.open;
+  if (el.matches("summary")) return el.parentElement?.open;
   const dest = destination(el);
   if (dest && el.hasAttribute("aria-expanded")) return visible(dest);
   if (dest && el.hasAttribute("aria-selected"))
@@ -215,7 +219,7 @@ function describe(el) {
   const role = el.getAttribute("role") || el.localName;
   const label = modelName(el);
   // The nearest semantic region and status are display hints only.
-  const parent = el.parentElement?.closest(contexts);
+  const parent = closestAcrossRoots(parentOf(el), contexts);
   const region = parent ? modelName(parent) : "";
   const status =
     el.querySelector("[role=status],time,[aria-live]") ||
@@ -250,7 +254,7 @@ function describe(el) {
     region,
     status: visible(status) && inView(status) ? modelName(status) : "",
     state,
-    focused: document.activeElement === el,
+    focused: focusedElement() === el,
     ...(el.hasAttribute("aria-pressed") ? { pressed: state } : {}),
     ...(el.hasAttribute("aria-haspopup")
       ? { popup: el.getAttribute("aria-haspopup") }
@@ -333,11 +337,12 @@ function modelView({ inspect, more } = {}) {
     "[role],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,label,[title],[aria-label]",
   ].join(",");
   const prose = new Set();
-  for (const el of area.querySelectorAll("*")) {
+  for (const el of descendants(area)) {
     if (
       el.matches("script,style,svg *,[role=none],[role=presentation]") ||
-      el.closest("pre," + protectedFields) ||
-      el.parentElement?.closest(
+      closestAcrossRoots(el, "pre," + protectedFields) ||
+      closestAcrossRoots(
+        parentOf(el),
         editors + ",[contenteditable],select,button,a[href]",
       ) ||
       el.matches(":disabled,[aria-disabled=true]") ||
@@ -354,7 +359,8 @@ function modelView({ inspect, more } = {}) {
       if (
         !el.childElementCount ||
         el.matches("body,html") ||
-        el.parentElement?.closest(
+        closestAcrossRoots(
+          parentOf(el),
           controls + "," + rowControls + ",p,li,label,h1,h2,h3,h4,h5,h6",
         ) ||
         el.querySelector(candidates) ||
@@ -378,8 +384,8 @@ function modelView({ inspect, more } = {}) {
     )
       continue;
     const id = view + "e" + rows.length;
-    let parent = el.parentElement;
-    while (parent && !parents.has(parent)) parent = parent.parentElement;
+    let parent = parentOf(el);
+    while (parent && !parents.has(parent)) parent = parentOf(parent);
     if (parent) row.parent = parents.get(parent);
     parents.set(el, id);
     if (choice?.el === el) selected = id;
@@ -487,8 +493,11 @@ function lookup(id) {
     !visible(h.el) ||
     (!inView(h.el) && (!h.row.offscreen || !reachable(h.el))) ||
     h.el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
-    h.el.closest("pre") ||
-    h.el.parentElement?.closest(editors + ",[contenteditable],button,a[href]")
+    closestAcrossRoots(h.el, "pre," + protectedFields) ||
+    closestAcrossRoots(
+      parentOf(h.el),
+      editors + ",[contenteditable],button,a[href]",
+    )
   )
     return;
   if (
@@ -587,7 +596,7 @@ async function modelAct(msg) {
   const desired = op === "set_state" ? args.state : true;
   const selected = el.matches("[role=tab],[role=option],input[type=radio]");
   if (
-    (op === "focus" && el === document.activeElement) ||
+    (op === "focus" && el === focusedElement()) ||
     (op === "set_state" && state === desired) ||
     (op === "click" &&
       state &&
@@ -641,14 +650,15 @@ async function modelAct(msg) {
     )
       view.temporary = el;
     else if (op === "focus") view.temporary = null;
-    if (el !== document.activeElement) focusEditor(el);
-    if (document.activeElement !== el) return {};
+    if (el !== focusedElement()) focusEditor(el);
+    if (focusedElement() !== el) return {};
     if (op === "type" && !(await insert(el, args.text)).inserted) return {};
     return {
       status: "changed",
       effect: op === "focus" ? "Focused" : "Inserted",
     };
   }
+  const scope = el.getRootNode();
   const before = el.getAttribute("aria-controls");
   const wasVisible = visible(destination(el));
   const oldURL = location.href;
@@ -656,7 +666,7 @@ async function modelAct(msg) {
   // A menu choice can unmount and create a selected view without aria-controls.
   const matchingView = () =>
     [
-      ...document.querySelectorAll("[aria-selected=true],[aria-pressed=true]"),
+      ...scope.querySelectorAll("[aria-selected=true],[aria-pressed=true]"),
     ].some((item) => visible(item) && modelName(item) === handle.row.label);
   const openingView =
     el.matches("[role=menuitem]") && !before && !matchingView();
@@ -664,7 +674,7 @@ async function modelAct(msg) {
   // Check the linked destination, never unrelated status or layout changes.
   const reached = () => {
     if (before) {
-      const dest = document.getElementById(before);
+      const dest = scope.getElementById(before);
       if (!dest) return wasVisible && !desired;
       if (visible(dest) !== desired) return false;
       if (selected && el.isConnected && stateOf(el) !== desired) return false;
@@ -681,7 +691,8 @@ async function modelAct(msg) {
     );
   };
   // A full navigation can unload the document before an asynchronous reply.
-  const immediate = href || (msg.finalClick && !before && state === null && !openingView);
+  const immediate =
+    href || (msg.finalClick && !before && state === null && !openingView);
   if (immediate ? !reached() : !(await settled(reached, view)))
     return { status: "dispatched" };
   return {
