@@ -1,7 +1,8 @@
 // A fresh observation invalidates the previous handles. No editor values,
 // element IDs, attributes containing URLs, or page scripts leave this adapter.
 let serial = 0,
-  notice;
+  notice,
+  noticeBox;
 const protectedFields =
   'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
 function protectedFocus() {
@@ -12,7 +13,7 @@ function protectedFocus() {
 }
 function dismissNotice() {
   notice?.remove();
-  notice = null;
+  notice = noticeBox = null;
 }
 // Out-of-flow boxes escape overflow between them and their containing block.
 function clipParent(node) {
@@ -164,7 +165,10 @@ function modelName(el) {
   if (label) return label.slice(0, 300);
   if (el.matches(editors)) return "Editor";
   const headings = "h1,h2,h3,h4,h5,h6,[role=heading],summary";
-  if (el.matches(panes + ",article,[role=article],nav,[role=group]")) {
+  if (
+    el.matches(panes + ",article,[role=article],nav,[role=group]") ||
+    (el.localName === "div" && verticalPane(el))
+  ) {
     const heading = el.querySelector(headings);
     if (
       heading &&
@@ -225,7 +229,13 @@ function describe(el) {
   const scrollable =
     el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
   if (scrollable) operations.push("scroll");
-  const { x, y, width, height } = el.getBoundingClientRect();
+  if (el.matches(panes + ",article,nav") || verticalPane(el))
+    operations.push("resize");
+  if (typeof PointerEvent === "function") {
+    operations.push("move");
+    if (el.matches("[role=separator]") && !active.unsupported.has(el))
+      operations.push("drag");
+  }
   const dest = destination(el);
   return {
     role,
@@ -235,7 +245,7 @@ function describe(el) {
     state,
     focused: document.activeElement === el,
     ...(el.matches("summary,[aria-expanded]") ? { expanded: state } : {}),
-    bounds: [x, y, width, height].map(Math.round),
+    bounds: bounds(el),
     operations,
     ...(scrollable
       ? {
@@ -257,15 +267,18 @@ function modelView() {
     rows = [];
   const choice = lookup(active.choice);
   let selected;
+  active.view = view;
   active.handles = new Map();
   const area = visible(active.modelModal) ? active.modelModal : document;
   const selectors = [
     controls,
     editors,
     panes,
-    "article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,[role=listitem],[role=cell],[role=heading],[role=status],[role=group]",
+    "[role=separator],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,[role=listitem],[role=cell],[role=heading],[role=status],[role=group]",
   ];
-  for (const el of area.querySelectorAll(selectors.join(","))) {
+  const candidates = selectors.join(",");
+  for (const el of area.querySelectorAll("*")) {
+    if (!el.matches(candidates) && !verticalPane(el)) continue;
     if (
       !visible(el) ||
       !inView(el) ||
@@ -275,7 +288,11 @@ function modelView() {
     )
       continue;
     const row = describe(el);
-    if (!row.label && !row.operations.includes("scroll")) continue;
+    if (
+      !row.label &&
+      !row.operations.some((op) => ["resize", "scroll", "drag"].includes(op))
+    )
+      continue;
     const id = view + "e" + rows.length;
     if (choice?.el === el) selected = id;
     active.handles.set(id, {
@@ -347,6 +364,7 @@ function showNotice(msg) {
     item.style.padding = "5px";
     box.append(item);
   }
+  noticeBox = box;
   root.append(box);
   document.documentElement.append(notice);
   active.final = msg.final;
@@ -360,7 +378,13 @@ chrome.runtime.onMessage.addListener((msg) => {
 async function modelAct(msg) {
   const view = active,
     { operation: op, args } = msg;
-  const handle = lookup(args.target ?? args.field ?? args.region);
+  const handle = lookup(
+    args.target ??
+      args.field ??
+      args.region ??
+      args.from?.target ??
+      args.point?.target,
+  );
   if (!handle || !describe(handle.el).operations.includes(op))
     return { status: "no_effect", effect: "Stale target. Observe again." };
   const el = handle.el;
@@ -395,9 +419,13 @@ async function modelAct(msg) {
         ? "Set state " + desired
         : op === "scroll"
           ? "Scroll " + args.dx + ", " + args.dy
-          : op;
+          : ["move", "resize", "drag"].includes(op)
+            ? op + " " + JSON.stringify(args)
+            : op;
   if ((review || msg.confirmed) && !consent(el, description, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
+  if (op === "resize") return resizePane(el, args);
+  if (op === "drag" || op === "move") return gesture(handle, op, args, view);
   if (op === "scroll") {
     const x = el.scrollLeft,
       y = el.scrollTop;
