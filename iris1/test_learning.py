@@ -540,3 +540,74 @@ def test_numbered_destination(lab, layout):  # noqa: F811
     assert say("Iris open record 153")["state"] == "question"
     say("Cancel")
     assert not page.title() and not keys and session.model_calls == 0
+
+
+@pytest.mark.parametrize(
+    "panel,other",
+    [
+        ('section role="region"', "nav"),
+        ("aside", "main"),
+    ],
+)
+def test_changing_navigation_context(lab, panel, other):  # noqa: F811
+    page, say, session, keys, calls = lab
+    session.store.disable("https://one.test", True)
+    page.route(
+        "**/views",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body=f"""
+        <{panel} aria-label="Collection A" id="panel">
+          <button aria-haspopup="menu" onmousedown="document.title+='M';popup.hidden=false">Add view</button>
+          <div role="menu" id="popup" hidden><button role="menuitem" onclick="document.title+='D'">Documents</button></div>
+        </{panel.split()[0]}>
+        <{other} aria-label="Other"><button aria-haspopup="menu" hidden id="other" onmousedown="document.title+='X'">Add view</button></{other}>
+    """,
+        ),
+    )
+    page.goto("https://one.test/views")
+    say("Iris learn open documents")
+    page.click("#panel button")
+    page.click("[role=menuitem]")
+    say("Done")
+    say("Save")
+    session.store.disable("https://one.test", False)
+    for changed, extra, duplicate, expected in (
+        (True, False, False, "MD"),
+        (True, True, False, "MD"),
+        (False, False, True, "MD"),
+        (True, False, True, ""),
+    ):
+        page.reload()
+        if changed:
+            page.evaluate("panel.ariaLabel='Collection B'")
+        if extra:
+            page.evaluate("other.hidden=false")
+        if duplicate:
+            page.evaluate("""()=>{
+                const clone=panel.cloneNode(true);
+                clone.removeAttribute('id');
+                clone.querySelector('[role=menu]').remove();
+                clone.ariaLabel='Collection C';
+                clone.querySelector('button').onmousedown=()=>document.title+='X';
+                panel.after(clone);
+            }""")
+        result = say("Iris open documents")
+        assert page.title() == expected
+        assert bool(result["toast"]) == (not expected)
+        assert session.route == "learned" and not calls and not keys
+    page.reload()
+    page.evaluate("""panel.ariaLabel='Collection B';popup.ariaLabel='Different menu'""")
+    assert "unavailable" in say("Iris open documents")["help"]
+    assert page.title() == "M"
+
+    # A press opener that has become a submit control cannot use the fallback.
+    page.reload()
+    page.evaluate("""()=>{
+        panel.ariaLabel='Collection B';
+        const form=document.createElement('form');
+        panel.append(form);
+        form.append(panel.querySelector('button'));
+    }""")
+    assert "unavailable" in say("Iris open documents")["help"]
+    assert not page.title() and not keys

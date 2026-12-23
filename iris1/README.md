@@ -40,7 +40,9 @@ For a numbered destination, look for “[number] (title may vary)” at review.
 Say “one hundred and fifty”, “one fifty” or “one five zero” for 150.
 Iris requires one matching label prefix and whole number in the same role
 and region. The following title can change. Re-teach an old fixed command
-to enable this. Other labels, roles and named regions must stay stable. Duplicate,
+to enable this. Intermediate menu openers can survive a region name change.
+When several match, Iris prefers the recorded region, then a unique matching
+region role. Final destinations still require the original context. Duplicate,
 unlabelled or long controls, virtual lists and full page loads can interrupt
 a route. A press-only menu must accept a synthetic mouse or pointer event.
 Stop cancels without undoing clicks. Disconnect and close the trial window

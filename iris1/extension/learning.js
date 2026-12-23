@@ -80,12 +80,14 @@ function spoken(value) {
     .replace(/\b(\w) (?=\w\b)/g, "$1");
 }
 
-function findStep(step) {
+function findStep(step, intermediate = false) {
   const modal = document.querySelector(
     ":modal,[role=dialog][aria-modal=true]:not([hidden])",
   );
   const numeric = "argument" in step && "numberPrefix" in step;
-  let found;
+  const navigation =
+    intermediate && !step.variable && step.role !== "searchbox";
+  const matches = [];
   for (const el of descendants(visible(modal) ? modal : document)) {
     if (
       step.role !== "searchbox" &&
@@ -93,12 +95,7 @@ function findStep(step) {
     )
       continue;
     const candidate = stepFor(el, numeric);
-    if (
-      candidate?.role !== step.role ||
-      (step.context &&
-        JSON.stringify(candidate.context) !== JSON.stringify(step.context))
-    )
-      continue;
+    if (candidate?.role !== step.role) continue;
     if (numeric) {
       const key = step.numberPrefix + step.argument;
       if (
@@ -106,17 +103,45 @@ function findStep(step) {
         !/^(?:$|[\s:–—-])/.test(candidate.label.slice(key.length))
       )
         continue;
-      if (found) return null; // Ambiguous identifier. Do not replay earlier steps.
     } else if (
       "argument" in step
         ? spoken(candidate.label) !== step.argument
         : candidate.label !== step.label
     )
       continue;
-    if (found) return;
-    found = el;
+    matches.push({ el, context: candidate.context });
   }
-  return found;
+  const exact = matches.filter(
+    ({ context }) =>
+      !step.context || JSON.stringify(context) === JSON.stringify(step.context),
+  );
+  if (exact.length === 1) return exact[0].el;
+  if (exact.length > 1) return null;
+  if (!navigation || !matches.length) return;
+
+  // A menu's surrounding region can be named after its current view.
+  // Only ordinary intermediate openers may survive a changed context.
+  const possible =
+    matches.length === 1
+      ? matches
+      : matches.filter(
+          ({ context }) => step.context?.[0] && context[0] === step.context[0],
+        );
+  if (possible.length !== 1) return null;
+  const { el } = possible[0];
+  const subject = activationTarget(el);
+  if (
+    needsReview(el) ||
+    subject.matches("input,textarea,select,[contenteditable]")
+  )
+    return null;
+  return step.phase ||
+    subject.matches(
+      "[aria-haspopup]:not([aria-haspopup=false]),[aria-expanded],summary",
+    ) ||
+    panelToggle(subject, modelName(subject))
+    ? el
+    : null;
 }
 
 function acceptStep(step) {
@@ -217,7 +242,7 @@ async function replay({ steps, start, confirmed, variant }) {
     // Never jump past a required item to a generic action on the old item.
     const binding = steps.findIndex((step, i) => i >= start && step.variable);
     for (let i = binding < 0 ? steps.length - 1 : binding; i >= start; --i) {
-      const el = findStep(steps[i]);
+      const el = findStep(steps[i], i < steps.length - 1);
       if (el === null) return {};
       if (!el) {
         if (
