@@ -955,7 +955,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 function formAction(target) {
-  return target.form && ["submit", "reset", "image"].includes(target.type);
+  // A component's inner button can submit the form around its host.
+  return (
+    ["submit", "reset", "image"].includes(target.type) &&
+    (target.form || closestAcrossRoots(target, "form"))
+  );
 }
 
 // Pressed state alone can also represent a consequential setting.

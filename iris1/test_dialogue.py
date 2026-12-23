@@ -1228,6 +1228,26 @@ def test_split_reply_during_followup(trial):
     assert page.evaluate("draft.value || draft.innerText") == "editor-only-content"
 
 
+@pytest.mark.parametrize("word", ["Cancel", "Cancel all"])
+def test_cancel_during_followup(trial, word):
+    page, say, session, keys, run = trial
+    release = threading.Event()
+
+    def slow(body):
+        release.wait(5)
+        return action("Open shelf")(body)
+
+    session.transport = Script([ASK, slow])
+    run("Iris open files")
+    say("yes")
+    assert say(word)["help"] == "Cancelled"
+    release.set()
+    run()
+    page.wait_for_timeout(100)
+    assert page.evaluate("clicks") == [] and not keys
+    assert word not in session.drafts
+
+
 @pytest.mark.parametrize("stop", ["Iris off", "Iris stop"])
 def test_standby_from_question(trial, stop):
     _, _, session, keys, run = trial
@@ -1460,6 +1480,24 @@ def test_inline_privacy_and_form_activation(trial):
     assert [r["role"] for r in rows if r["label"] == "Continue"] == ["button"]
     run("Cancel")
     assert page.evaluate("clicks") == [] and not keys
+
+
+def test_drawn_editor_text_stays_local(trial):
+    page, _, session, _, run = trial
+    page.evaluate("""()=>{
+      const hidden='<textarea style="position:absolute;opacity:0;width:SIZE;height:1em"></textarea>';
+      const lines='<div><div><span>canary</span> = <span>draft</span></div></div>';
+      list.innerHTML='<div style="position:relative;width:300px;height:80px">'+hidden.replace('SIZE','8px')+lines+'</div>'
+        +'<section style="position:relative;width:300px;height:80px"><div style="position:absolute;top:0">'
+        +hidden.replace('SIZE','0')+'</div>'+lines+'</section>'
+        +'<div><span>Public</span> <em>schedule</em></div>';
+      document.body.insertAdjacentHTML('beforeend',hidden.replace('SIZE','8px'));
+    }""")
+    script = session.transport = Script([DONE])
+    run("Iris describe the page")
+    rows = initial(script.calls[0])["rows"]
+    assert "canary" not in json.dumps(rows)
+    assert any(r["label"] == "Public schedule" for r in rows)
 
 
 def test_above_scrollport(trial):

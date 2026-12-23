@@ -17,7 +17,8 @@ dismisses either view. Speak the next command after dismissal.
 ## Install and start
 
 Use Python 3.11+, uv, curl, PipeWire with /usr/bin/pw-record and a Chromium
-browser. From this directory run
+browser. A C compiler and Linux kernel headers are needed to build evdev.
+Unresolved commands need `CLAUDE_API_KEY` in `~/.env`. From this directory run
 
 ```sh
 ./install
@@ -42,7 +43,8 @@ window and load the unpacked directory printed by the installer. Confirm
 the ID matches and pin Iris 1 Beta. Its profile-local native host
 registration allows only that ID. The beta has its own venv, models, extension
 and SQLite database. Reinstallation keeps its data. Settings and data from
-Beta 1 or other builds are not migrated.
+Beta 1 or other builds are not migrated, so turn on **Keep this site local
+only** again for private sites.
 
 Disconnect any other Iris build before listening, including Beta 1. Standby
 still listens. This build only locks out a second copy of itself. Switching between builds is manual.
@@ -53,6 +55,12 @@ still listens. This build only locks out a second copy of itself. Switching betw
   names shown on the page.
 - “Show me the linked issues” can ask a question or open the wrong item.
   “Open linked items” is more reliable but has also failed.
+- “Click …” can refuse a correct button when your words differ from its
+  label, for example “Click log in” for “Sign in”.
+- Moving the pointer and some paraphrased requests work less well than in
+  Beta 1. “Scroll Notices down” is more reliable than “move Notices down”.
+- “Cancel” after an answer can also remove your latest unchanged dictation.
+  Use Undo in the editor to restore it.
 - Iris can report success when the result is wrong. Check the page.
 - A command without “Iris” in front can be taken as dictation.
 - This build cannot be taught new commands by voice.
@@ -317,7 +325,7 @@ For changes affecting model behaviour, run this separate, paid check from
 with pytest, Playwright and Chromium described above.
 
 ```sh
-IRIS_LIVE=1 "$python" -m pytest -qs evaluation/compact.py evaluation/rapid.py --tb=no
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/compact.py evaluation/rapid.py evaluation/scoped.py --tb=no
 IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live.py --tb=no
 ```
 

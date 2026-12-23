@@ -288,7 +288,10 @@ class Session:
                 intent.state == "scroll" and self.waiting == "reply"
             ):
                 if self.waiting != "reply" or self.answer_step != self.step:
-                    if self.task and self.reply_utterance:
+                    if self.task and intent.command in ("cancel", "cancel all"):
+                        self.interrupt()
+                        self.status(note="Cancelled")
+                    elif self.task and self.reply_utterance:
                         self.drafts.append(transcript)
                     return
                 answer = intent.command

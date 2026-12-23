@@ -113,3 +113,32 @@ def test_shadow_focus(lab):  # noqa: F811
     run(page, say, session, "Iris, open magnolia.py")
     assert len(script.calls) == count
     assert page.title() == "" and not keys
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_component_submit_asks(lab, local):  # noqa: F811
+    page, say, session, keys, _ = lab
+    page.route(
+        "https://one.test/demo",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body="""<form onsubmit="event.preventDefault();document.title='sent'"><x-post></x-post></form>
+            <script>customElements.define('x-post',class extends HTMLElement{
+              static formAssociated=true;
+              constructor(){super();const i=this.attachInternals();
+                const root=this.attachShadow({mode:'open'});
+                root.innerHTML='<button type=submit>Post comment</button>';
+                root.firstChild.onclick=()=>i.form.requestSubmit()}
+            })</script>""",
+        ),
+    )
+    page.goto("https://one.test/demo")
+    if local:
+        say("Click Post comment")
+    else:
+        session = say.restart(Script([action("Post comment"), DONE]))
+        run(page, say, session, "Iris, share my comment")
+    assert session.waiting == "reply" and page.title() == ""
+    say("Yes")
+    say()
+    assert page.title() == "sent" and not keys

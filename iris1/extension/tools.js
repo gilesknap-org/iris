@@ -310,6 +310,26 @@ function reachable(el) {
   return y.bottom + scrollY > 0 && x.right + scrollX > 0;
 }
 
+// Some editors capture keys in a hidden textarea and draw the draft beside it.
+function drawnEditors() {
+  const found = new Set();
+  for (const el of descendants(document)) {
+    if (!el.matches("textarea") || !el.getClientRects().length) continue;
+    const box = el.getBoundingClientRect();
+    if (visible(el) && box.width > 2 && box.height > 2) continue;
+    let p = parentOf(el);
+    // Skip empty wrappers to reach the box that also holds the drawn text.
+    while (p && (p.offsetWidth < 20 || p.offsetHeight < 10)) p = parentOf(p);
+    if (p && !p.matches("body,html")) found.add(p);
+  }
+  return found;
+}
+
+function inDraft(el, drafts) {
+  for (let p = el; p; p = parentOf(p)) if (drafts.has(p)) return true;
+  return false;
+}
+
 function modelView({ inspect, more } = {}) {
   const view = "v" + ++serial,
     rows = [];
@@ -337,6 +357,7 @@ function modelView({ inspect, more } = {}) {
     "[role],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,label,[title],[aria-label]",
   ].join(",");
   const prose = new Set();
+  const drafts = drawnEditors();
   for (const el of descendants(area)) {
     if (
       el.matches("script,style,svg *,[role=none],[role=presentation]") ||
@@ -364,6 +385,7 @@ function modelView({ inspect, more } = {}) {
           controls + "," + rowControls + ",p,li,label,h1,h2,h3,h4,h5,h6",
         ) ||
         el.querySelector(candidates) ||
+        inDraft(el, drafts) ||
         !Array.from(el.childNodes).some((n) =>
           n.nodeType === 3
             ? n.data.trim()
