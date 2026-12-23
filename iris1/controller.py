@@ -251,10 +251,10 @@ class Session:
                 arg = row["id"]
         if op == "boundary":
             if self.boundary(intent.transcript) != "dictate":
-                if intent.state == "main":
+                if intent.state in ("main", "clarify"):
                     # Keep subsequent dictation out of an unresolved editor.
-                    yield {"op": "main"}
-                    return "No unique main editor. Choose an editor before dictating."
+                    result = yield {"op": "main"}
+                    return result.get("note", "Choose an editor before dictating.")
                 if intent.state in ("destination", "focus"):
                     return "No unique focus destination. Try a more specific name."
                 return "Unresolved command. Try a more specific name."
@@ -302,10 +302,13 @@ class Session:
         result = yield action
         confirmed = bool(result.get("confirm"))
         if confirmed:
-            answer = yield {
-                "op": "reply",
-                "question": "Review the highlighted action. Say Yes or Cancel.",
-            }
+            question = "Review the highlighted action. Say Yes or Cancel."
+            if op == "main":
+                question = (
+                    f"Focus the highlighted editor ({result['position']} of {result['count']} in page order)? "
+                    "Say Yes or Cancel."
+                )
+            answer = yield {"op": "reply", "question": question}
             if answer not in ("yes", "ok", "okay"):
                 return "Cancelled"
             result = yield dict(**action, confirmed=True)

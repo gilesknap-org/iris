@@ -46,9 +46,12 @@ a second M2 listener. Switching between builds is manual.
    reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
-   If several editors compete, Iris can return to one that was the only
-   eligible main editor when focused, provided no other candidate has been
-   used. Header and search fields are excluded. If main focus is unresolved,
+   Iris focuses a unique main editor directly. When editors compete, focus
+   history may suggest one. Check the highlighted editor and say “Yes” to
+   focus it or “Cancel” to leave focus alone. Hiding a pane never asks a
+   question. With competing editors, it restores only an editor you confirmed
+   in the same unchanged page context during this session. Header and search
+   fields are excluded. If main focus is unresolved,
    click or focus the intended editor before dictating or sending. Use
    “Recover draft” for speech held back during that ambiguity. A page that
    recreates its editors must preserve its own drafts.

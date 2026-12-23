@@ -695,7 +695,13 @@ def test_established_composer_before_new_file(lab, layout):
     page.goto("https://one.test/" + layout)
     page.evaluate("""editor.focus();editor.setSelectionRange(4,4);file.focus();
         editor.insertAdjacentHTML('afterend','<textarea id=work>file draft</textarea>')""")
-    say("Focus main editor")
+    reply = say("Focus main editor")
+    assert reply["state"] == "question" and "1 of 2" in reply["help"]
+    assert "draft" not in reply["help"]
+    assert page.evaluate(
+        'document.activeElement===file && getComputedStyle(editor).outlineWidth==="4px"'
+    )
+    say("Yes")
     assert page.evaluate("document.activeElement===editor && editor.selectionStart===4")
     page.focus("#side")
     say("Hide side chat")
@@ -716,4 +722,85 @@ def test_header_search_history_is_not_main(lab):
     page.focus("#side")
     say("Hide side chat")
     assert page.evaluate("document.activeElement===editor")
+    assert not keys and not calls
+
+
+@pytest.mark.parametrize("layout", ["one", "two"])
+@pytest.mark.parametrize("kind", ["input", "textarea"])
+def test_first_field_is_only_a_suggestion(lab, layout, kind):
+    page, say, session, keys, calls = lab
+    page.goto("https://one.test/" + layout)
+    session.store.auto_send = True
+    page.evaluate(
+        """kind=>{
+        editor.hidden=true;
+        const first=document.createElement(kind);
+        first.id="first";
+        first.setAttribute("aria-label",kind==="input"?"Filter conversations":"File");
+        first.value="private draft";
+        editor.before(first);first.focus();
+        editor.hidden=false;
+    }""",
+        kind,
+    )
+    for reply in ("Cancel", "Stop"):
+        prompt = say("Go to main chat")
+        assert prompt["state"] == "question" and "1 of 2" in prompt["help"]
+        assert "private" not in prompt["help"]
+        say(reply)
+        assert page.evaluate("document.activeElement===first")
+        say("new words")
+        assert session.drafts[-1] == "new words" and not session.waiting
+        say("Send it")
+        assert page.input_value("#first") == "private draft" and not keys
+    page.focus("#side")
+    assert say("Hide side chat")["state"] != "question"
+    assert page.evaluate(
+        "extra.hidden && document.activeElement!==first && document.activeElement!==editor"
+    )
+    say("after dismissal")
+    assert not session.waiting and session.drafts[-1] == "after dismissal"
+    assert not keys and not calls
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "editor.setAttribute('aria-label','Different field')",
+        "editor.replaceWith(editor.cloneNode(true))",
+        "work.remove()",
+        "editor.parentElement.prepend(work)",
+    ],
+)
+def test_changed_main_confirmation(lab, change):
+    page, say, session, keys, calls = lab
+    page.evaluate("""editor.focus();file.focus();
+        editor.insertAdjacentHTML('afterend','<textarea id=work>other draft</textarea>')""")
+    assert say("Switch to main window")["state"] == "question"
+    prompt = say("Yes")
+    assert prompt["state"] == "question" and "1 of 2" in prompt["help"]
+    assert page.evaluate("document.activeElement===file")
+    page.evaluate(change)
+    assert "Focused" not in say("Yes")["help"]
+    assert page.evaluate("document.activeElement===file")
+    assert not keys and not calls and not session.waiting
+
+
+def test_confirmed_editor_context_changed_before_hide(lab):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = True
+    page.evaluate("""editor.focus();file.focus();
+        editor.insertAdjacentHTML("afterend","<textarea>other draft</textarea>")""")
+    assert say("Switch to main window")["state"] == "question"
+    assert "1 of 2" in say("Yes")["help"]
+    say("Yes")
+    assert page.evaluate("document.activeElement===editor")
+    page.evaluate(
+        """side.focus();editor.parentElement.setAttribute("aria-label","Another conversation")"""
+    )
+    assert say("Hide side chat")["state"] != "question"
+    assert page.evaluate("extra.hidden && document.activeElement!==editor")
+    say("held draft")
+    assert session.drafts == ["held draft"] and not session.waiting
+    assert page.input_value("#editor") == "main draft"
     assert not keys and not calls

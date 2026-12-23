@@ -71,7 +71,7 @@ document.addEventListener(
   true,
 );
 // Caret history alone cannot distinguish a composer from a file editor.
-let establishedMain, unresolvedEditor;
+let establishedMain, confirmedMain, unresolvedEditor;
 const usedPrimary = new WeakSet();
 document.addEventListener(
   "focusin",
@@ -166,13 +166,68 @@ function primaryEditors(fields = editableFields(document)) {
   return landmark.length ? landmark : outside;
 }
 
-function mainEditor(fields) {
+function mainCandidate(fields) {
   const primary = primaryEditors(fields);
-  if (primary.length === 1) return primary[0];
   const used = primary.filter((el) => usedPrimary.has(el));
-  return used.length === 1 && used[0] === establishedMain
-    ? establishedMain
-    : null;
+  const el =
+    primary.length === 1
+      ? primary[0]
+      : used.length === 1 && used[0] === establishedMain
+        ? establishedMain
+        : null;
+  if (!el) return null;
+  const pane = el.closest(panes);
+  return {
+    el,
+    primary,
+    url: location.href,
+    parent: el.parentElement,
+    pane,
+    label: nameOf(el),
+    context: pane ? nameOf(pane) : "",
+  };
+}
+
+// The candidate and the competing fields must still be the ones shown.
+function sameCandidate(a, b) {
+  return (
+    !!a &&
+    !!b &&
+    a.el === b.el &&
+    a.url === b.url &&
+    a.parent === b.parent &&
+    a.pane === b.pane &&
+    a.label === b.label &&
+    a.context === b.context &&
+    a.primary.length === b.primary.length &&
+    a.primary.every((el, i) => el === b.primary[i])
+  );
+}
+
+function requestMain(confirmed) {
+  const candidate = active.main;
+  if (active.el.matches(editors)) unresolvedEditor = active.el;
+  confirmedMain = null;
+  if (!sameCandidate(candidate, mainCandidate()))
+    return {
+      note: "No unique main editor. Choose an editor before dictating.",
+    };
+  const { el, primary } = candidate;
+  if (primary.length > 1 && !confirmed) {
+    const ring = { outline: "4px solid #ff9d00" };
+    active.highlight = el.animate([ring, ring], {
+      duration: 30000,
+      fill: "both",
+    });
+    return {
+      confirm: true,
+      position: primary.indexOf(el) + 1,
+      count: primary.length,
+    };
+  }
+  const result = focusEditor(el);
+  if (confirmed && document.activeElement === el) confirmedMain = candidate;
+  return result;
 }
 
 function observe() {
@@ -195,8 +250,8 @@ function observe() {
   const fields = editableFields(area);
   const paneButtons = new Set();
 
-  const main = area === document ? mainEditor(fields) : null;
-  if (main) add(main, "main", ["main"]);
+  const main = area === document ? mainCandidate(fields) : null;
+  if (main) add(main.el, "main", ["main"]);
   for (const pane of area.querySelectorAll(panes)) {
     const button = disclosure(pane);
     const name = nameOf(pane) || (button && nameOf(button));
@@ -264,8 +319,9 @@ async function paneAction(pane, op) {
   const restore =
     open &&
     pane.contains(document.activeElement) &&
-    active.main &&
-    !pane.contains(active.main);
+    view.main &&
+    !pane.contains(view.main.el) &&
+    (view.main.primary.length === 1 || sameCandidate(view.main, confirmedMain));
   toggle.click();
   if (
     !(await settled(
@@ -281,10 +337,10 @@ async function paneAction(pane, op) {
     document.hasFocus() &&
     location.href === view.url &&
     [focused, document.body].includes(document.activeElement) &&
-    mainEditor() === view.main &&
+    sameCandidate(view.main, mainCandidate()) &&
     !document.querySelector(":modal,[role=dialog][aria-modal=true]")
   )
-    return focusEditor(view.main);
+    return focusEditor(view.main.el);
   return { note: open ? "Hidden" : "Opened" };
 }
 
@@ -435,6 +491,7 @@ function handle(msg) {
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
       active.preview?.remove();
+      active.highlight?.cancel();
       active = null;
     }
     return;
@@ -493,14 +550,7 @@ function handle(msg) {
   )
     return {};
   if (msg.op === "check") return { ok: true };
-  if (msg.op === "main") {
-    if (active.main && active.main === mainEditor())
-      return focusEditor(active.main);
-    if (el.matches(editors)) unresolvedEditor = el;
-    return {
-      note: "No unique main editor. Choose an editor before dictating.",
-    };
-  }
+  if (msg.op === "main") return requestMain(msg.confirmed);
   if (el === unresolvedEditor && (msg.op === "insert" || msg.key === "Enter"))
     return { note: "Choose an editor first." };
   if (msg.op === "insert") return insert(el, msg.text);
@@ -532,6 +582,7 @@ function handle(msg) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (["off", "lost", "starting"].includes(msg.state)) confirmedMain = null;
   if (!msg.op) return;
   const result = handle(msg);
   if (result instanceof Promise) {
