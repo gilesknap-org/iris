@@ -132,3 +132,37 @@ def test_link_ties_stay_in_the_requested_group():
     }
     assert tied_items("Open the winter map", rows, "a") == ["a", "b"]
     assert tied_items("Open the winter map North", rows, "a") == ["a"]
+
+
+@pytest.mark.parametrize(
+    "spoken,label,local",
+    [
+        ("the coastal guide under Maps", "Coastal guide", False),
+        ("Coastal guide", "Coastal guide", True),
+        ("Coastal guide", "View coastal guide", False),
+    ],
+)
+def test_quoted_click(lab, spoken, label, local):  # noqa: F811
+    from test_dialogue import DONE, Script, action
+
+    page, say, _, keys, _ = lab
+    phrase = "Iris, click " + spoken
+    page.route(
+        "https://one.test/maps",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body=f"""<meta charset=utf-8><button id=note>Yesterday someone said “{phrase}”. Did it work?</button>
+            <article aria-label="Maps"><a href="#guide" id=guide>{label}</a></article>
+            <script>window.clicks=[];document.onclick=e=>clicks.push(e.target.id)</script>""",
+        ),
+    )
+    page.goto("https://one.test/maps")
+    script = Script([action(label), DONE])
+    session = say.restart(script)
+    say(phrase)
+    while session.waiting in ("network", "browser"):
+        page.wait_for_timeout(10)
+        say()
+    assert bool(script.calls) != local
+    assert page.evaluate("clicks") == ["guide"] and not keys
+    assert page.evaluate("location.hash") == "#guide"

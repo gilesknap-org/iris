@@ -22,6 +22,18 @@ def checkout(monkeypatch):
 @pytest.mark.parametrize(
     "phrase,pane,label,expected",
     [
+        (
+            "Click the winter map link in trail guides",
+            "Trail guides",
+            "Winter map",
+            "first",
+        ),
+        (
+            "Please open issue one hundred and fifty under Linked Issues",
+            "Linked issues",
+            "Issue #150",
+            "first",
+        ),
         ("Click issue 150", "Linked issues", "Issue #150", "first"),
         (
             "Click issue one hundred and fifty under Linked Issues",
@@ -55,6 +67,11 @@ def test_scoped_links(lab, phrase, pane, label, expected):  # noqa: F811
     sidebar = f"""<nav aria-label="Sidebar">
         <button id=outside>{label} North research thread</button>
         <button id=wrong>{label} North backlog</button></nav>"""
+    if phrase.startswith(("Click issue one", "Click the winter", "Please open")):
+        for offset, size in [(489, 1177), (120, 325)]:
+            update = ("Notes from our meeting. " * 22)[:offset] + f" Iris, {phrase}. "
+            text = (update + "We discussed the results. " * 50)[:size]
+            sidebar += f'<button id="mention{size}">{text}</button>'
     peers = (
         '<a href="#wrong">Issue #85 One garden</a><a href="#wrong">Issue #131 One hill</a>'
         if pane == "Linked issues"
@@ -92,7 +109,13 @@ def test_scoped_links(lab, phrase, pane, label, expected):  # noqa: F811
         while session.waiting in ("network", "browser"):
             page.wait_for_timeout(25)
             say()
-        print(phrase, session.trace, session.error, page.evaluate("clicks"), flush=True)
+        print(
+            session.route,
+            session.trace,
+            session.error,
+            page.evaluate("clicks"),
+            flush=True,
+        )
         assert not keys and page.input_value("textarea") == "Draft"
         assert not any(f.get("op") in ("key", "insert") for f in say.frames)
         assert session.error is None

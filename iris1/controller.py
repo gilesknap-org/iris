@@ -557,6 +557,12 @@ class Session:
                 ):
                     compatible = [r for r in compatible if "toggle" not in r["ops"]]
             row = match(arg, compatible, ambiguous=False)
+            if op == "click" and row:
+                # A longer label quoting the whole command may just be discussing it.
+                label = normalize(row["name"])
+                command = f"click {arg}"
+                if label != command and f" {command} " in f" {label} ":
+                    row = None
             # A repeated dismissal must still be safe after unmount.
             dismissal = (view.get("scope"), arg)
             if op in ("hide", "close") and row:
