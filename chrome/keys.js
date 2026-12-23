@@ -184,7 +184,7 @@ async function requestConfirmation(target, words, connected, onClear) {
       const host = document.createElement("div");
       host.popover = "manual";
       host.style.cssText =
-        "all:initial;position:fixed;inset:15px 0 auto;margin:auto;max-width:90vw;width:fit-content;padding:18px;background:#241d40;color:white;font:16px system-ui;border-radius:12px";
+        "all:initial;position:fixed;inset:15px 0 auto;margin:0 auto;box-sizing:border-box;width:min(440px,92vw);max-height:calc(100dvh - 30px);display:flex;flex-direction:column;padding:12px 16px;overflow-wrap:anywhere;background:#241d40;color:white;font:16px/1.5 system-ui;border-radius:12px";
       const shadow = host.attachShadow({ mode: "closed" });
       const abort = new AbortController();
       const url = location.href,
@@ -210,13 +210,15 @@ async function requestConfirmation(target, words, connected, onClear) {
       host.setAttribute("role", "alert");
       host.setAttribute("aria-label", label);
       const message = document.createElement("div");
-      message.textContent = label;
-      message.style.fontWeight = "600";
+      message.textContent = "Confirm · " + label;
+      message.style.cssText = "font-weight:700;color:#ffcf70;overflow:auto;margin-bottom:8px";
       shadow.append(message);
       const hint = document.createElement("div");
       hint.textContent = "Say Yes or No within 10 seconds.";
-      hint.style.cssText = "font-size:14px;color:#ded9fc;margin:5px 0 14px";
-      shadow.append(hint);
+      hint.style.cssText = "flex:none;margin-top:24px;border-top:1px solid #aaa1c9;padding-top:8px;font-weight:700";
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex;flex:none";
+      shadow.append(actions, hint);
       for (const name of ["Yes", "No"]) {
         const button = document.createElement("button");
         button.textContent = name;
@@ -229,7 +231,7 @@ async function requestConfirmation(target, words, connected, onClear) {
             chrome.runtime.sendMessage({ approve: id });
           else close(id);
         };
-        shadow.append(button);
+        actions.append(button);
       }
       document.body.append(host);
       host.showPopover();

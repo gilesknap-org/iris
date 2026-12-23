@@ -1,0 +1,533 @@
+#!/usr/bin/env -S uv run --isolated --no-project --with playwright==1.66.1 python
+"""Exercise conversation turns and route replay in disposable Chromium."""
+
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+CHROME = Path(__file__).parent / "chrome"
+PANEL = """
+<textarea>Unsent draft</textarea>
+<button aria-pressed="false" onclick="this.ariaPressed=true;pane.hidden=false;document.title+='P'">Toggle right panel</button>
+<aside id="pane" aria-label="Workspace panel" hidden>
+  <div id="strip" hidden>
+    <button aria-label="Close Atlas">×</button>
+    <button aria-pressed="true">Atlas</button>
+  </div>
+  <button id="pick" aria-haspopup="menu" aria-controls="choices" aria-expanded="false"
+    onclick="this.ariaExpanded=true;choices.hidden=false;document.title+='M'">Add panel surface</button>
+</aside>
+<div role="menu" id="choices" hidden>
+  <button role="menuitem" onclick="choices.hidden=true;pick.ariaExpanded=false;strip.hidden=false;document.title+='A'">Atlas</button>
+</div>
+"""
+DRAWER = """
+<button aria-expanded="false" aria-controls="tools"
+  onclick="this.ariaExpanded=true;tools.hidden=false;document.title+='D'">Show tools drawer</button>
+<footer role="tablist" hidden id="tools">
+  <button role="tab" aria-selected="false"
+    onclick="this.ariaSelected=true;document.title+='T'">Forecast</button>
+</footer>
+"""
+
+
+class Conversation(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def start(self, layout=PANEL, intent="atlas", correction=None, panel=False):
+        page = self.browser.new_page()
+        page.set_default_timeout(2000)
+        self.addCleanup(page.close)
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html", body=layout))
+        page.goto("https://fixture.test/")
+        for script in ("page", "navigation", "conversation"):
+            page.add_script_tag(path=CHROME / (script + ".js"))
+        if panel:
+            page.clock.install()
+            page.add_style_tag(content="body {padding-top: 300px}")
+        page.evaluate("""([intent, correction, panel]) => {
+          if (panel) {
+            const attach = Element.prototype.attachShadow;
+            Element.prototype.attachShadow = function(options) {
+              return window.panelRoot = attach.call(this, options);
+            };
+          }
+          window.scope = {origin: location.origin, application: "", command: "open " + intent};
+          window.calls = [];
+          window.messages = [];
+          window.results = [];
+          window.valid = true;
+          window.model = () => ["ask", "", "Which view?"];
+          const scan = () => pageCommand("open " + intent, "route");
+          const session = {scope, route: {}, intent};
+          if (correction !== null) {
+            session.correction = correction;
+            scope.command = "open my board";
+          }
+          window.chat = (panel ? teachingPanel : teachingConversation)(session, {
+            live: () => valid,
+            scan,
+            ask(data, context) { calls.push(data); return model(data, context) },
+            render(message, review) { messages.push({message, review}) },
+            close(result) { results.push(result) }
+          });
+          if (panel) (window.irisPage ||= {}).learning = chat;
+          window.say = text => chat.answer(text, Date.now());
+          document.addEventListener("click", event => {
+            if (event.isTrusted && event.target !== chat.host) chat.observe(scan().find(item => item.el === event.target));
+          }, {capture: true, signal: chat.signal});
+        }""", [intent, correction, panel])
+        return page
+
+    def click_panel(self, page, label):
+        x, y = page.evaluate("""label => {
+          const el = [...panelRoot.querySelectorAll('button')].find(el => el.textContent === label);
+          const r = el.getBoundingClientRect();
+          return [r.x + r.width / 2, r.y + r.height / 2];
+        }""", label)
+        page.mouse.click(x, y)
+
+    def test_theme_words_in_paired_view_title(self):
+        page = self.start(PANEL.replace("Atlas", "Dark mode spec"))
+        page.evaluate("""() => {
+          pane.hidden = strip.hidden = false;
+          pane.insertAdjacentHTML("beforeend", '<button aria-pressed="false">Dark mode</button>');
+        }""")
+        steps = page.evaluate('pageCommand("open atlas", "route").map(item => item.step)')
+        self.assertIn(["view", "button", "dark mode spec"], steps)
+        self.assertFalse(any(step[-1] == "dark mode" for step in steps))
+
+    def test_grouped_view_with_theme_words(self):
+        page = self.start("""
+            <aside aria-label="Workspace panel"><div role="group" aria-label="Open a view">
+              <button>Dark mode spec</button><button>Atlas</button>
+              <button aria-pressed="false">Dark mode</button>
+            </div></aside>""", "forecast")
+        steps = page.evaluate('pageCommand("open forecast", "route").map(item => item.step)')
+        self.assertIn(["group", "button", "dark mode spec"], steps)
+        self.assertFalse(any(step[-1] == "dark mode" for step in steps))
+
+    def test_unpressed_hide_is_not_a_collapsed_pane(self):
+        page = self.start("""
+            <button aria-pressed="false" aria-controls="side"
+                onclick="document.title+='X';side.hidden=!side.hidden;this.ariaPressed=side.hidden">
+              Hide sidebar
+            </button>
+            <aside id="side" aria-label="Sidebar">Visible content</aside>""")
+        for words in ("open sidebar", "show sidebar", "bring up the sidebar"):
+            result = page.evaluate("""words => {
+              if (!words.startsWith("bring")) return pageCommand(words, "probe");
+              const first = pageCommand(words, "probe", null, null, false, null, null, "context");
+              const key = Object.keys(first.rows).find(k => first.rows[k].label === "Hide sidebar");
+              return pageCommand(words, "probe", ["open", key, ""]);
+            }""", words)
+            self.assertEqual(page.title(), "", words)
+            self.assertTrue(page.locator("aside").is_visible())
+            self.assertIn("already open", result["text"])
+        for words in ("turn on sidebar", "turn off sidebar"):
+            result = page.evaluate('words => pageCommand(words, "probe")', words)
+            self.assertIn("unknown", result["error"])
+            self.assertEqual(page.title(), "")
+
+    def test_contextual_close_never_opens_a_sidebar(self):
+        for expanded in ("false", "true"):
+            page = self.start(f"""<button aria-expanded="{expanded}" onclick="document.title+='X'">Sidebar</button>""")
+            for words in ("turn the sidebar off", "dismiss the sidebar", "minimize the sidebar",
+                          "minimise the sidebar", "shut the sidebar", "put the sidebar away"):
+                result = page.evaluate("""words => {
+                  const first = pageCommand(words, "probe", null, null, false, null, null, "context");
+                  const key = Object.keys(first.rows).find(k => first.rows[k].label === "Sidebar");
+                  return pageCommand(words, "probe", ["open", key, ""]);
+                }""", words)
+                self.assertIn("turn off", result["error"])
+                self.assertEqual(page.title(), "")
+
+    def test_panel_review_and_cleanup(self):
+        page = self.start(DRAWER, "forecast", panel=True)
+        self.assertEqual(page.evaluate("chat.host.getBoundingClientRect().top"), 12)
+        self.assertEqual(page.evaluate("getComputedStyle(panelRoot.lastChild).marginTop"), "24px")
+        self.assertIn("watching for clicks", page.evaluate("panelRoot.textContent"))
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_role("tab").click()
+        page.wait_for_function("chat.reviewing")
+        self.assertIn("Confirm", page.evaluate("panelRoot.textContent"))
+        self.assertNotIn("watching", page.evaluate("panelRoot.textContent"))
+        page.evaluate("panelRoot.querySelector('button').click()")
+        self.assertEqual(page.evaluate("results"), [])
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate("panelRoot.activeElement.textContent"), "Yes")
+        page.keyboard.press("Enter")
+        self.assertEqual(page.evaluate("results[0].intent"), "forecast")
+        self.assertTrue(page.evaluate("chat.signal.aborted && !chat.host.isConnected"))
+
+    def visual_prompt(self):
+        page = self.start(panel=True)
+        page.evaluate("""() => {
+          window.captures = [];
+          model = async (data, visual) => {
+            if (!data.requestVisual) return ["visual"];
+            window.visual = visual;
+            if (await visual.approve() && await visual.capturing())
+              captures.push(panelRoot.textContent);
+            return ["ask", "", "Which view?"];
+          };
+          say("the other view");
+        }""")
+        page.wait_for_function("panelRoot.textContent.includes('Share once')")
+        return page
+
+    def test_reopen_only_same_chooser(self):
+        for change in ("same", "replaced", "retargeted", "changed on open"):
+            page = self.start(panel=True)
+            page.get_by_text("Toggle right panel").click()
+            page.locator("#pick").click()
+            page.evaluate("""change => {
+              choices.hidden = true;
+              pick.ariaExpanded = false;
+              if (change === "replaced") pick.replaceWith(pick.cloneNode(true));
+              if (change === "retargeted") pick.setAttribute("aria-controls", "elsewhere");
+              if (change === "changed on open") {
+                pick.removeAttribute("aria-controls");
+                pick.onclick = () => {
+                  const menu = choices;
+                  menu.id = "different";
+                  pick.setAttribute("aria-controls", menu.id);
+                  pick.ariaExpanded = true;
+                  menu.hidden = false;
+                };
+              }
+              model = () => ["review"];
+            }""", change)
+            page.locator("#pick").click()
+            if change == "changed on open":
+                page.get_by_role("menuitem").click()
+            if change == "same":
+                page.get_by_role("menuitem").click()
+                page.wait_for_function("chat.reviewing")
+                self.assertEqual(page.evaluate("results"), [])
+                page.evaluate("say('yes')")
+                self.assertEqual(page.evaluate("results[0].save.map(step => step[0])"),
+                                 ["pane", "chooser", "menu"])
+            else:
+                self.assertEqual(page.evaluate("results"), [{"reason": "Control or view did not match"}])
+            page.close()
+
+    def test_trusted_one_shot_image_consent(self):
+        page = self.visual_prompt()
+        page.evaluate("panelRoot.querySelector('button:last-child').click()")
+        self.assertTrue(page.evaluate("panelRoot.textContent.includes('Share once')"))
+        self.click_panel(page, "Share once")
+        page.wait_for_function("panelRoot.textContent.includes('Which view?')")
+        self.assertIn("Capturing screenshot", page.evaluate("captures[0]"))
+        self.assertFalse(page.evaluate("visual.capturing()"))
+        page.evaluate("say('again')")
+        page.wait_for_function("panelRoot.textContent.includes('Share once')")
+        self.click_panel(page, "Skip")
+        page.wait_for_function("panelRoot.textContent.includes('Which view?')")
+        self.assertEqual(page.evaluate("captures.length"), 1)
+
+    def test_capture_interrupted_before_paint(self):
+        page = self.visual_prompt()
+        page.evaluate("window.requestAnimationFrame = fn => { window.paint = fn }; void 0")
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate("panelRoot.activeElement.textContent"), "Skip")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        self.assertIn("Capturing screenshot", page.evaluate("panelRoot.textContent"))
+        page.evaluate("chat.interrupt(); paint(); paint()")
+        self.assertFalse(page.evaluate("visual.active()"))
+        self.assertEqual(page.evaluate("captures"), [])
+
+    def test_confirmation_timeout(self):
+        page = self.start(DRAWER, "forecast", panel=True)
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_role("tab").click()
+        page.wait_for_function("chat.reviewing")
+        page.clock.fast_forward(11000)
+        page.evaluate("chat.interrupt()")
+        page.clock.fast_forward(2000)
+        page.evaluate("say('yes')")
+        self.assertEqual(page.evaluate("results"), [{"reason": "Teaching timed out"}])
+        self.assertTrue(page.evaluate("chat.signal.aborted && !chat.host.isConnected"))
+
+    def test_pending_consent_superseded(self):
+        for action in ("speech", "click"):
+            page = self.visual_prompt()
+            page.evaluate("model = () => ['ask', '', 'New question']; void 0")
+            if action == "speech":
+                page.evaluate("chat.interrupt(); say('another view')")
+            else:
+                page.get_by_text("Toggle right panel").click()
+            page.wait_for_function("panelRoot.textContent.includes('New question')")
+            self.assertFalse(page.evaluate("visual.active()"))
+            self.assertEqual(page.evaluate("captures"), [])
+            self.assertNotIn("Share once", page.evaluate("panelRoot.textContent"))
+            page.keyboard.press("Escape")
+            self.assertTrue(page.evaluate("chat.signal.aborted"))
+            page.close()
+
+    def test_spoken_correction_replaces_rejected_destination(self):
+        page = self.start(DRAWER, "weather", panel=True)
+        page.evaluate("""() => {
+          tools.insertAdjacentHTML("beforeend",
+            '<button role="tab" aria-selected="false" onclick="this.ariaSelected=true;document.title+=1">Rain</button>');
+          model = data => data.steps.length === 2 ? ["review"] : ["suggest", "0"];
+        }""")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_text("Rain").click()
+        page.wait_for_function("chat.reviewing")
+        page.evaluate("say('No, I meant Forecast')")
+        page.wait_for_function("panelRoot.textContent.includes('Can you click')")
+        self.assertEqual(page.evaluate("calls.at(-1).controls"), [["tab", "tab", "forecast"]])
+        self.assertEqual(page.evaluate("results"), [])
+        page.get_by_text("Forecast").click()
+        page.wait_for_function("chat.reviewing")
+        self.assertNotIn("rain", page.evaluate("panelRoot.textContent"))
+        page.evaluate("say('yes')")
+        self.assertEqual(page.evaluate("results[0].save.map(step => step[2])"),
+                         ["show tools drawer", "forecast"])
+        self.assertEqual(page.title(), "D1T")
+
+    def test_change_tab_before_review(self):
+        for same_list in (True, False):
+            page = self.start(DRAWER, "weather", panel=True)
+            page.evaluate("""same => {
+              const list = same ? tools : document.body.appendChild(document.createElement("div"));
+              list.role = "tablist";
+              list.insertAdjacentHTML("beforeend",
+                '<button role="tab" aria-selected="false" onclick="this.ariaSelected=true;document.title+=1">Rain</button>');
+              model = () => new Promise(resolve => window.release = resolve);
+            }""", same_list)
+            page.get_by_text("Show tools drawer").click()
+            page.get_by_text("Rain").click()
+            page.wait_for_function("calls.at(-1)?.steps.at(-1)[2] === 'rain'")
+            page.evaluate("model = () => ['review']; void 0")
+            page.get_by_text("Forecast").click()
+            page.evaluate("release(['review'])")
+            if same_list:
+                page.wait_for_function("chat.reviewing")
+                self.assertNotIn("rain", page.evaluate("panelRoot.textContent"))
+                self.assertEqual(page.evaluate("results"), [])
+                page.evaluate("say('yes')")
+                self.assertEqual(page.evaluate("results[0].save.map(step => step[2])"),
+                                 ["show tools drawer", "forecast"])
+            else:
+                self.assertEqual(page.evaluate("results"), [{"reason": "Control or view did not match"}])
+            self.assertEqual(page.title(), "D1T")
+            page.close()
+
+    def test_refresh_waits_for_new_controls(self):
+        page = self.start(DRAWER, "weather")
+        page.evaluate("""() => {
+          model = data => {
+            if (data.followUp) return ["suggest", "0"];
+            setTimeout(() => { tools.hidden = false; document.querySelector("button").ariaExpanded = true }, 150);
+            return ["refresh"];
+          };
+          say("the next tab");
+        }""")
+        page.wait_for_function("messages.at(-1).message.includes('forecast')")
+        self.assertEqual(page.evaluate("calls.length"), 2)
+
+    def test_speech_onset_renews_inactivity_only(self):
+        page = self.start(panel=True)
+        page.clock.fast_forward(27000)
+        page.evaluate("chat.interrupt()")
+        page.clock.fast_forward(4000)
+        page.evaluate("say('a new view')")
+        page.wait_for_function("panelRoot.textContent.includes('Which view?')")
+        self.assertEqual(page.evaluate("results"), [])
+        page.evaluate("chat.interrupt(); say('')")
+        page.clock.fast_forward(500)
+        self.assertEqual(page.evaluate("calls.length"), 1)
+        page.evaluate("say('no')")
+        page.wait_for_function("calls.at(-1).turns.at(-1).user === 'no'")
+        self.assertEqual(page.evaluate("results"), [])
+
+    def test_panel_exit_and_expiry(self):
+        for event in ("pagehide", "timeout"):
+            page = self.visual_prompt()
+            if event == "timeout":
+                page.clock.fast_forward(31000)
+            else:
+                page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+            self.assertTrue(page.evaluate("chat.signal.aborted && !chat.host.isConnected"))
+            self.assertFalse(page.evaluate("visual.active()"))
+            self.assertEqual(page.evaluate("captures"), [])
+            self.assertEqual(page.evaluate("results.length"), 1)
+            page.close()
+
+    def test_teaching_screenshot_preferences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            extension = shutil.copytree(CHROME, Path(tmp) / "extension")
+            with self.pw.chromium.launch_persistent_context(
+                Path(tmp) / "profile", channel="chromium", headless=True,
+                env=dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/config"),
+                args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}",
+                      "--disable-background-networking"],
+            ) as ctx:
+                worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+                page = ctx.new_page()
+                page.goto(worker.evaluate('chrome.runtime.getURL("diagnostics.html")'))
+                page.evaluate("""() => {
+                  window.allowed = false;
+                  window.requests = [];
+                  chrome.permissions.request = async access => {
+                    requests.push(access);
+                    return allowed;
+                  };
+                  chrome.permissions.contains = async () => allowed;
+                }""")
+                mode = page.locator("#teachingScreenshots")
+                self.assertEqual(mode.input_value(), "never")
+
+                def choose(value, expected):
+                    mode.select_option(value)
+                    page.wait_for_function("""async expected =>
+                      !teachingMode.disabled && teachingMode.value === expected &&
+                      (await chrome.storage.local.get("teachingScreenshots")).teachingScreenshots === expected
+                    """, arg=expected, timeout=3000)
+
+                choose("always", "never")
+                self.assertIn("denied", page.locator("#teachingPermission").inner_text())
+                page.evaluate("allowed = true")
+                page.locator("#screenshots").check()
+                page.wait_for_function("async () => (await chrome.storage.local.get('screenshots')).screenshots === true")
+                self.assertEqual(page.evaluate("teachingScreenshotMode()"), "never")
+                choose("on-demand", "on-demand")
+                for requested in (False, True):
+                    for approved in (False, True):
+                        shared = page.evaluate("""async ([requested, approved]) =>
+                          shareTeachingImage(await teachingScreenshotMode(), requested, approved)
+                        """, [requested, approved])
+                        self.assertEqual(shared, requested and approved)
+                choose("always", "always")
+                self.assertTrue(page.evaluate("async () => shareTeachingImage(await teachingScreenshotMode())"))
+                page.evaluate("allowed = false")
+                self.assertEqual(page.evaluate("teachingScreenshotMode()"), "never")
+                choose("never", "never")
+                self.assertEqual(page.evaluate("requests"), [{"origins": ["<all_urls>"]}] * 4)
+                self.assertTrue(page.evaluate("async () => (await chrome.storage.local.get('screenshots')).screenshots"))
+                for value in (True, "on-demand", "unknown", None):
+                    self.assertFalse(page.evaluate("mode => shareTeachingImage(mode, true, false)", value))
+
+    def test_interleaved_and_replay(self):
+        page = self.start(intent="maps")
+        page.locator("textarea").focus()
+        page.evaluate("model = () => new Promise(resolve => window.release = resolve); void 0")
+        page.get_by_text("Toggle right panel").click()
+        page.wait_for_function("calls.length === 1")
+        page.evaluate("""() => {
+          model = data => data.steps.length === 3 ? ["review"] : ["suggest", "0"];
+          say("the menu for adding views");
+        }""")
+        page.wait_for_function("messages.at(-1).message.includes('add panel surface')")
+        page.locator("#pick").click()
+        page.get_by_role("menuitem").click()
+        page.wait_for_function("messages.at(-1).review")
+        page.evaluate("release(['ask', '', 'stale']); chat.answer('yes', 0)")
+        self.assertTrue(page.evaluate("messages.at(-1).review"))
+        self.assertEqual(page.evaluate("results"), [])
+        self.assertEqual(page.title(), "PMA")
+        self.assertNotIn("Unsent draft", str(page.evaluate("calls")))
+        self.assertEqual(page.locator("textarea").input_value(), "Unsent draft")
+        self.assertIn({"user": "the menu for adding views"}, page.evaluate("calls.at(-1).turns"))
+        page.evaluate("say('Yes.'); say('yes')")
+        (result,) = page.evaluate("results")
+        page.reload()
+        for script in ("page", "navigation"):
+            page.add_script_tag(path=CHROME / (script + ".js"))
+        self.assertEqual(result["intent"], "atlas")
+        replay = page.evaluate("""({save, intent}) => navigation(1, {
+          origin: location.origin, application: "", command: "open maps"
+        }, {intent, steps:save})""", result)
+        self.assertEqual(replay, {"text": "Opened atlas"})
+        self.assertEqual(page.title(), "PMA")
+
+    def test_speech_first_refusal(self):
+        page = self.start(DRAWER, "forecast", "")
+        page.evaluate("say('look inside the drawer')")
+        page.wait_for_function("messages.length === 2")
+        page.get_by_text("Show tools drawer").click()
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_role("tab").click()
+        page.wait_for_function("messages.at(-1).review")
+        summary = page.evaluate("messages.at(-1).message")
+        self.assertIn("Replace “open my board”", summary)
+        self.assertIn("open forecast", summary)
+        page.evaluate("say('no'); say('yes')")
+        self.assertEqual(page.evaluate("results"), [{"reason": "declined"}])
+
+    def test_correction_confirmation_returns_proposed_intent(self):
+        page = self.start(DRAWER, "forecast", "")
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Show tools drawer").click()
+        page.get_by_role("tab").click()
+        page.wait_for_function("messages.at(-1).review")
+        page.evaluate("say('yes')")
+        self.assertEqual(page.evaluate("results[0].intent"), "forecast")
+        self.assertEqual(page.evaluate("scope.command"), "open my board")
+        self.assertEqual(page.title(), "DT")
+
+    def test_outage_and_cancel(self):
+        page = self.start()
+        page.evaluate("model = () => Promise.reject(Error()); say('help')")
+        page.wait_for_function("messages.at(-1).message.includes('Retry')")
+        page.evaluate("model = () => ['ask', '', 'Which one?']; say('Retry')")
+        page.wait_for_function("messages.at(-1).message === 'Which one?'")
+        page.get_by_text("Toggle right panel").click()
+        page.evaluate("say('Cancel'); say('yes')")
+        self.assertEqual(page.evaluate("results"), [{}])
+
+    def test_visual_request_after_click_without_image(self):
+        page = self.start()
+        page.evaluate("""() => {
+          model = data => data.requestVisual
+            ? ["ask", "", "Which panel control?"]
+            : ["visual"];
+        }""")
+        page.get_by_text("Toggle right panel").click()
+        page.wait_for_function("messages.at(-1).message === 'Which panel control?'")
+        first, followup = page.evaluate("calls")
+        self.assertFalse(first["requestVisual"])
+        self.assertTrue(followup["requestVisual"])
+        self.assertIn(["chooser", "button", "add panel surface"], followup["controls"])
+        self.assertNotIn("image", followup)
+        self.assertEqual(page.title(), "P")
+
+    def test_model_cannot_save_or_review_an_incomplete_route(self):
+        page = self.start()
+        page.evaluate("model = () => ['review']; void 0")
+        page.get_by_text("Toggle right panel").click()
+        page.wait_for_function("messages.at(-1).message.includes('Retry')")
+        page.evaluate("model = () => ['save']; say('yes')")
+        page.wait_for_function("calls.length === 2")
+        self.assertEqual(page.evaluate("results"), [])
+        self.assertFalse(page.evaluate("messages.at(-1).review"))
+
+    def test_expiry_during_reply(self):
+        page = self.start()
+        page.evaluate("model = () => new Promise(r => window.release = r); say('hello')")
+        page.wait_for_function("calls.length === 1")
+        page.evaluate("valid = false; release(['ask', '', 'Too late'])")
+        page.wait_for_function("results.length === 1")
+        self.assertEqual(page.evaluate("messages.length"), 1)
+        self.assertNotIn("save", page.evaluate("results[0]"))
+
+
+if __name__ == "__main__":
+    unittest.main()

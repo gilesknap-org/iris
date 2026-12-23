@@ -60,6 +60,18 @@
   Iris keeps no image copies. If capture fails, Iris sends visible page text alone.
   <span id="permission" role="status"></span>
 </p>
+<p>
+  <label for="teachingScreenshots">Send visible tab screenshots to Anthropic while teaching Iris</label>
+  <select id="teachingScreenshots">
+    <option value="never">Never</option>
+    <option value="on-demand">On demand</option>
+    <option value="always">Always</option>
+  </select><br>
+  On demand asks you before sharing each screenshot Haiku requests. Always shares
+  a fresh screenshot on each eligible teaching turn. These settings are separate
+  from navigation and lists. The same privacy risks and Chrome permission apply.
+  <span id="teachingPermission" role="status"></span>
+</p>
 <p><label><input type="checkbox" id="chime" /> Play a quiet tone for confirmation prompts</label></p>
 <p>
   <label
@@ -81,4 +93,5 @@
 <button id="clear">Clear history</button>
 <p id="state" role="status"></p>
 <main></main>
+<script src="teaching-visual.js"></script>
 <script src="diagnostics.js"></script>

@@ -679,11 +679,24 @@ function editorAction(
         draft.recoveryOnly = true;
     },
     finish(action, token) {
+      function cancelRefusal(fallback) {
+        // Cancel all targets the focused field, which may differ from the draft.
+        const capture = globalThis.irisCaret;
+        if (
+          capture?.id === token &&
+          globalThis.irisKeys?.sameTarget(token) &&
+          capture.el === document.activeElement &&
+          !fieldProblem(capture.el)
+        )
+          return "Focus or caret moved. To clear the entire field, say Cancel all, then confirm";
+        return fallback;
+      }
       const reason = draft.check();
       if (reason) {
-        if (reason === "focus changed" || reason === "caret changed")
+        if (reason === "focus changed" || reason === "caret changed") {
           draft.pause(reason);
-        else draft.cancel(reason);
+          if (action === "erase") return cancelRefusal(reason);
+        } else draft.cancel(reason);
         return reason;
       }
       if (action === "now" && !globalThis.irisKeys?.valid(token))
@@ -692,7 +705,7 @@ function editorAction(
       if (problem) return problem;
       if (action === "erase") {
         if (draft.recoveryOnly)
-          return "Focus or caret moved. Review and remove text manually";
+          return cancelRefusal("Focus or caret moved. Review and remove text manually");
         if (!field && !wholeDraft) {
           // Only select the verified dictation, never the surrounding rich text.
           // Rendered line breaks or embedded objects can make offsets ambiguous.
@@ -924,28 +937,4 @@ async function inspectEditor(tab, started) {
     reason: frame.result.reason,
     target: { tabId: tab.id, documentIds: [frame.documentId] },
   };
-}
-
-function isBrowserCommand(command) {
-  if (!command) return false;
-  if (
-    /^(?:set focus (?:to|on)|switch \w+ to) |^add .+ (?:panel|pane) to .+ (?:panel|pane)$/.test(
-      command,
-    )
-  )
-    return true;
-  // Other relative navigation is a command when a short noun follows.
-  if (/^(next|previous) [a-z]+$/.test(command)) return true;
-  return (
-    /^scroll (?:up|down|to top|to bottom)$|^(?:the )?(?:first|second|third|fourth|fifth)(?: one)?$/.test(
-      command,
-    ) ||
-    (/^(?:open|click|select|focus|turn on|turn off|switch to|go to|jump to|take me to|expand|toggle) /.test(
-      command,
-    ) &&
-      command.split(" ").length <= 10 &&
-      !/\b(and|then|because|explain|implement|fix|write|change)\b/.test(
-        command,
-      ))
-  );
 }

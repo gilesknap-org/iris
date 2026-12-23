@@ -16,6 +16,7 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 import haiku
+from routing import navigation_plan
 
 
 def host_request():
@@ -69,11 +70,29 @@ def host_failures():
             return json.loads(output[4:])
 
     assert send(message(action)) == ["open", "1", ""]
+    miss = {"outcome": "miss", "attempted": False, "addressed": True}
+    for observation in [
+        {}, dict(miss, attempted=True),
+        *(dict(miss, outcome=name) for name in ("blocked", "interrupted", "uncertain", "acted")),
+    ]:
+        assert send(None, dict(request, observation=observation), calls=0)[0] == "stop"
+    empty = dict(request, rows={}, observation=dict(miss, addressed=False, teachable=True))
+    assert send(None, empty, calls=0)[0] == "stop"
+    assert send(message(action), dict(request, observation=miss)) == ["open", "1", ""]
     # The page supplies the refusal for a known but disabled control.
     blocked = dict(request, rows={"1": {"label": "Delete all", "navigable": False}})
     assert send(message(action), blocked) == ["open", "1", ""]
     clarification = ["clarify", "", "Which group?"]
     assert send(message(json.dumps([clarification])), dict(request, choices=True)) == clarification
+    addressed = dict(request, observation=dict(miss, teachable=False))
+    assert send(message(json.dumps([clarification])), addressed) == ["ask", "", "Which group?"]
+    for reply in (["clarify", "1,2", "Which group?"], ["clarify", "", "No match"],
+                  ["clarify", "", "Do you approve?"]):
+        assert send(message(json.dumps([reply])), addressed) == reply
+    followup = dict(request, destination="the first")
+    for verb in ("ask", "yes", "approve", "send", "teach", "point", "answer"):
+        reply = send(message(json.dumps([[verb, "1", ""]])), followup)
+        assert reply[0] == "clarify" and "Invalid model reply" in reply[2]
     for response, reason in [
         ("private", "Invalid API response"),
         ('{"content":{}}', "Invalid API response"),
@@ -182,14 +201,15 @@ def run(ctx):
 
     def case(command, proposal, expected="", image=True, count=1):
         page.evaluate("document.title = ''")
+        route = navigation_plan(command, local_on_learned_miss=False)
         start = time.monotonic()
-        result = worker.evaluate("""async ([command, answer]) => {
+        result = worker.evaluate("""async ([command, route, answer]) => {
             globalThis.proposal = answer;
             calls = 0;
             visual = false;
-            const message = await navigate(command, null, () => true).catch(e => e.message);
+            const message = await navigate(command, route, null, () => true).catch(e => e.message);
             return [message, calls, visual];
-        }""", [command, proposal])
+        }""", [command, route, proposal])
         elapsed = (time.monotonic() - start) * 1000
         if command.startswith("list "):
             assert "1. North\n2. South" in result[0], result

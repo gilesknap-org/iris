@@ -5,6 +5,7 @@ importScripts(
   "history.js",
   "navigation.js",
   "routes.js",
+  "teaching-visual.js",
 );
 // A distinct toolbar symbol when both voice extensions are pinned.
 const icon = new OffscreenCanvas(32, 32);
@@ -26,6 +27,7 @@ let dialogue;
 function clearDialogue() {
   if (!dialogue) return;
   const { target, id } = dialogue;
+  clearTimeout(dialogue.timer);
   dialogue = null;
   chrome.scripting
     .executeScript({
@@ -119,7 +121,7 @@ chrome.runtime.onMessage.addListener(({ cancelledDraft, reason }, sender) => {
     sender.tab?.id === pending.target.tabId
   ) {
     interruptSend(reason);
-    feedback("OK", draftFeedback(reason, "countdown"));
+    feedback("OK", draftFeedback(reason, "countdown"), {}, null, "cancelled");
   }
 });
 function interruptSend(reason = "microphone stopped") {
@@ -151,7 +153,8 @@ async function feedback(
     );
   const color =
     badge === "!" ? "#963021" : badge === "?" ? "#995900" : "#126451";
-  status(badge, message + ". " + help, color);
+  const fullMessage = context.retryHint ? message + "\n" + context.retryHint : message;
+  status(badge, fullMessage + (context.retryHint ? " " : ". ") + help, color);
   try {
     if (log) log.entry.display = "toolbar";
     if (context.keepNotice) return;
@@ -173,6 +176,8 @@ async function feedback(
         badge === "OK" && !context.answer,
         context.responseId ?? null,
         !!context.responseId && !context.answer,
+        badge !== "OK" ? "error" : context.answer || outcome === "cancelled" ? "info" : "success",
+        context.retryHint ?? null,
       ],
     });
     if (log && notice?.result) log.entry.display = "toast";
@@ -180,7 +185,7 @@ async function feedback(
     // Chrome blocks injection on restricted pages and during some navigations.
     // The toolbar still carries the result.
   } finally {
-    log?.finish(outcome, message);
+    log?.finish(outcome, fullMessage);
   }
 }
 
@@ -261,7 +266,7 @@ function toggle() {
   let retained;
   let interrupted = false;
   let answering;
-  let choosing, teaching, replyStart;
+  let choosing, teaching, replyStart, recent;
   let lastInsertion = 0,
     onset = 0;
   port.onMessage.addListener(
@@ -274,11 +279,14 @@ function toggle() {
       speechStart,
       phrase,
       draft,
+      interaction,
       unmatched,
       check,
       transcript,
       addressed,
       aliasPhrase,
+      localAlias,
+      routes,
     }) => {
       if (listener !== port) return;
       if (keyResult) return settleKey(keyResult);
@@ -289,19 +297,20 @@ function toggle() {
         if (editor) interruptSend("missing recognition");
         replyStart = speechStart ?? Date.now();
         teaching =
-          replyStart <= Math.max(learningClosed, promptEnded, readingUntil)
+          replyStart <= learningClosed
             ? "closed"
             : learning;
         if (teaching) {
           editor = null;
-          return status("MIC", "Listening for a learning reply");
+          if (teaching === learning) finishLearning(teaching, null, replyStart);
+          return status("MIC", "Listening for a teaching reply");
         }
-        // The deadline is for starting a reply, not finishing recognition.
+        // Numbered choices pause during speech. Free-form replies have a hard deadline.
         if (dialogue && (speechStart ?? Date.now()) >= dialogue.expires)
           clearDialogue();
         choosing = dialogue;
         if (choosing) {
-          clearTimeout(choosing.timer);
+          if (!choosing.followup) clearTimeout(choosing.timer);
           editor = null;
           interruptSend("choosing a destination");
           return status("MIC", "Listening for a destination or Cancel");
@@ -324,7 +333,7 @@ function toggle() {
       const start = editor;
       editor = null;
       const paused = pending;
-      const resume = paused && start && (filler || (unmatched && transcript === ""));
+      const resume = interaction && paused && start && (filler || interaction.noise);
       if (!resume) interruptSend("speech detected");
       // Recognition can finish before Chrome returns the insertion result.
       // Wait for it to establish both eligibility and continuation ownership.
@@ -347,26 +356,42 @@ function toggle() {
         status("ON", "Listening");
         return log?.finish("cancelled", "Draft kept. " + (reason || paused.stopped));
       }
-      if (filler) {
+      const menu = choosing || dialogue;
+      if (teaching && teaching === learning && interaction && (filler || interaction.noise || interaction.wakeAlias)) {
+        const session = teaching;
+        teaching = null;
+        await finishLearning(session, "", replyStart);
+        if (session === learning) status(interaction.noise ? "OK" : "ON", "Learning");
+        return;
+      }
+      // Reasserting listening must leave a pending reply available.
+      const keepPrompt = interaction?.wakeAlias && (menu || learning || confirmation);
+      if (keepPrompt || filler || (interaction?.noise && menu?.followup) ||
+          (!interaction && awake === undefined && !ready)) {
         // Restore any paused choice deadline.
-        if (choosing && choosing === dialogue) offerDialogue(choosing);
+        if (choosing && choosing === dialogue && !choosing.followup) offerDialogue(choosing);
         teaching = choosing = answering = null;
+        if (menu?.processing) {
+          if (menu === dialogue) clearDialogue();
+          return feedback("?", "Clarification interrupted. Repeat the request", { active, target: menu.target });
+        }
+        if (!interaction)
+          return status("?", "Restart the microphone and repeat the request");
         return status("ON", "Listening");
       }
+      const previous = recent;
+      if (!interaction?.noise) recent = null;
       if ((teaching || learning) && awake === undefined && !ready) {
         const session = teaching;
         teaching = null;
         if (session && session === learning) {
-          const word =
-            (phrase || draft) &&
-            transcript
-              ?.trim()
-              .toLowerCase()
-              .replace(/[.!?]+$/, "");
-          // Empty VAD segments are noise. Dictation escapes and other
-          // nonempty transcripts must still dismiss the prompt.
-          if (transcript !== "" || phrase !== "")
-            await finishLearning(session, word || "", replyStart);
+          // Explicit dictation has no phrase and may already have lost its
+          // prefix. It must never confirm a save or reach the editor.
+          if (!interaction.noise && transcript) {
+            if ((!phrase && !draft) || sensitive.test(transcript))
+              cancelLearning("Reply withheld");
+            else await finishLearning(session, interaction.cancelChoice ? "cancel" : transcript, replyStart);
+          }
           if (session === learning) status("OK", "Learning");
         } else status("OK", "Learning reply ignored");
         return;
@@ -377,21 +402,11 @@ function toggle() {
         answering = null;
         if (awake === undefined && !ready) {
           if (!confirmation) return status("OK", "Confirmation cancelled");
-          // Match the complete utterance, before command prefixes or dictation escapes.
-          const reply = transcript
-            ?.trim()
-            .toLowerCase()
-            .replace(/[.!?]+$/, "");
-          if (
-            prompt !== confirmation ||
-            (!phrase && !draft) ||
-            !["yes", "no", "cancel", "back"].includes(reply)
-          )
+          if (prompt !== confirmation || typeof interaction.confirm !== "boolean")
             return status("OK", confirmation.question + " Say Yes or No");
-          return answerConfirmation(reply === "yes");
+          return answerConfirmation(interaction.confirm);
         }
       }
-      const menu = choosing || dialogue;
       choosing = null;
       const fromStandby = standby;
       standby = awake === false;
@@ -412,17 +427,17 @@ function toggle() {
           );
         return status("ON", result + ". " + help);
       }
-      const log = logEntry(transcript, command);
+      // Keep both the correction request and its replies out of diagnostics.
+      // An “I mean” reply can arrive after the prompt has closed.
+      const privateReply = interaction.correct || (!menu && interaction.destination);
+      const log = privateReply ? null : logEntry(transcript, command);
       if (menu) {
         const context = { active, target: menu.target };
-        const cancel = /^(cancel|back|never mind|nevermind|stop)$/.test(
-          aliasPhrase || phrase || draft,
-        );
         try {
           if (log) log.entry.stage = "destination choice";
           if (menu !== dialogue)
             return feedback("?", "Choices closed", context, log, "cancelled");
-          if (cancel) {
+          if (interaction.cancelChoice) {
             clearDialogue();
             return feedback(
               "OK",
@@ -431,6 +446,14 @@ function toggle() {
               log,
               "cancelled",
             );
+          }
+          if (menu.followup) {
+            const answer = interaction.destination;
+            if (!answer || sensitive.test(transcript) || sensitive.test(answer)) {
+              clearDialogue();
+              return feedback("?", "Clarification cancelled. Repeat the request.", context, log, "cancelled");
+            }
+            return await clarifyDestination(menu, answer, context, log);
           }
           const [frame] = await chrome.scripting.executeScript({
             target: menu.target,
@@ -460,7 +483,9 @@ function toggle() {
           clearDialogue();
           return feedback(
             "?",
-            "Choices expired or page changed. Ask for a new list.",
+            menu.followup
+              ? "Clarification interrupted. Check the page before trying again."
+              : "Choices expired or page changed. Ask for a new list.",
             context,
             log,
             "cancelled",
@@ -486,8 +511,7 @@ function toggle() {
         (parseKey(aliasPhrase) ||
           ((target.mode === "hints" || aliasPhrase.startsWith("click ")) &&
             hintLetters(aliasPhrase)) ||
-          historyDirection.test(aliasPhrase) ||
-          localReply.test(aliasPhrase))
+          localAlias)
       ) {
         phrase = aliasPhrase;
         addressed = true;
@@ -498,7 +522,7 @@ function toggle() {
         const word = phrase || draft || (transcript ? "unsupported" : "");
         const hint =
           hintLetters(phrase) ||
-          (["back", "cancel", "escape"].includes(word) ? "cancel" : "repeat");
+          (interaction.cancelHint ? "cancel" : "repeat");
         const [frame] = await chrome.scripting
           .executeScript({
             target: target.target,
@@ -525,6 +549,7 @@ function toggle() {
         status("OK", "Help");
         return log?.finish("completed", "Help");
       }
+      if (interaction.correct) return askCorrection(previous, target, active);
       if (check) {
         retained = null;
         return feedback(
@@ -549,13 +574,11 @@ function toggle() {
           ? "Empty follow-up. Draft kept"
           : "Missing recognition. Draft kept");
       }
-      if (/^(press|hit) enter$/.test(phrase)) draft = "now";
-      // Addressed controls arrive as phrases. Only accept holds this way.
-      const hold = draft || (interrupted && addressed && phrase);
-      if (["wait", "hold on", "cancel send"].includes(hold))
+      const draftAction = interaction.draft;
+      if (draftAction === "hold" || (draftAction === "holdInterrupted" && interrupted))
         return feedback("OK", "Draft kept", { active }, log, "cancelled");
-      if (draft) {
-        if (draft === "cancel all") {
+      if (["clear", "explicit", "erase", "now"].includes(draftAction)) {
+        if (draftAction === "clear") {
           const saved = retained;
           if (target.mode !== "editable")
             return feedback(
@@ -591,16 +614,16 @@ function toggle() {
           }
         }
         const saved = retained;
-        const erase = draft === "cancel";
+        const erase = draftAction === "erase";
         let reason;
-        if (draft === "send it") {
+        if (draftAction === "explicit") {
           reason = await finishDraft(target, "explicit", active);
         } else if (!saved || saved.used) {
           reason = "No unchanged draft available for that action";
         } else if (saved.target.documentIds[0] !== target.target?.documentIds[0]) {
           reason = "Draft destination changed";
         } else {
-          reason = await finishDraft(saved, erase ? "erase" : "now", active, target.id);
+          reason = await finishDraft(saved, draftAction, active, target.id);
         }
         if (
           !reason &&
@@ -627,35 +650,97 @@ function toggle() {
         if (!active()) return log?.finish(outcome, message);
         return feedback(reason ? "?" : "OK", message, { active }, log, outcome);
       }
-      const focus = command?.match(
-        /^(?:set focus (?:to|on)|focus(?: on)?) (?:the )?(.+)$/,
-      );
-      const dictate =
-        !addressed &&
-        transcript &&
-        !isBrowserCommand(command) &&
-        (!command ||
-          ["editable", "preferred", "missing", "sole", "blocked"].includes(
-            target.mode,
-          ));
-      const context = {
-        active,
-        localOnly: target.learnedMiss && !addressed && !isBrowserCommand(command),
-      };
+      const context = { active, addressed: !!addressed && !aliasPhrase };
       try {
         let result;
         const chord = phrase && parseKey(phrase);
-        // Long requests can exceed the page-command limit. The explicit
-        // “dictate” escape omits phrase, so it still inserts literal text.
-        const direction = phrase?.match(historyDirection)?.[1];
-        if (direction || newTabRequest.test(phrase)) {
+        // Apply the host's ordered alternatives only after prompt ownership
+        // and draft controls. Never retry another route after execution.
+        const route = routes?.find(
+          (r) => (!r.whenShortcut || chord) && (!r.modes || r.modes.includes(target.mode)),
+        );
+        if (!route) throw Error("Restart the microphone and repeat the request");
+        context.localOnly = target.learnedMiss && route.localOnLearnedMiss;
+        const { action, direction } = route;
+        const standbyWake = fromStandby && !start;
+        let session;
+        // Eligibility follows dispatch so command-shaped dictation never qualifies.
+        context.retainCorrection = target.mode !== "blocked";
+        context.correctable = !context.localOnly &&
+          !sensitive.test(transcript) && !sensitive.test(phrase) &&
+          (route.lookupPhrase || (action === "navigate" && !route.scope &&
+            /^(?:click|open|show|switch to|choose|select|view|go to|jump to|take me to) [a-z]+(?: [a-z]+){0,7}$/.test(phrase)));
+        context.correctionOnly = context.correctable && !route.lookupPhrase && !route.lookupIntent;
+        let lookupTarget = target.target;
+        if (route.lookupPhrase && context.correctable && !lookupTarget && standbyWake) {
+          const tabId = await focusedWebTabId({ optional: action === "question" });
+          if (tabId !== undefined) lookupTarget = { tabId };
+        }
+        if (route.lookupPhrase && context.correctable && lookupTarget) {
+          // Standby can replay known wording. Leave target.id absent for
+          // proposals that require a speech-onset capture.
+          if (!active()) return superseded();
+          context.checkPhrase = !!start && !fromStandby && !paused;
+          const optional = { ...context, target: lookupTarget };
+          session = await lookupNavigation(phrase, null, optional, crypto.randomUUID());
+          if (!active()) return superseded();
+          if (session) {
+            context.originalScope = optional.originalScope;
+            if (session.route.steps || session.route.builtin || action === "question" || phrase.startsWith("scroll "))
+              context.target = session.target;
+            else context.lookupDocument = session.target.documentIds[0];
+          }
+          if (session?.route.commands) {
+            const commands = session.route.commands.filter(name => !sensitive.test(name));
+            const focusValid = async () => {
+              const [frame] = await chrome.scripting.executeScript({
+                target: session.target,
+                func: (id) => globalThis.irisKeys?.valid(id),
+                args: [target.id],
+              });
+              return frame?.result === true;
+            };
+            context.assist = { commands, focusValid, select: async selected => {
+              if (!commands.includes(selected)) throw Error("Unknown command");
+              const proposal = await chrome.runtime.sendNativeMessage(navigationHost, {
+                ...session.scope, lookupPhrase: true, selected,
+              });
+              if (!proposal?.proposal) throw Error("Command unavailable. Try the original command.");
+              if (!await focusValid()) throw Error("Focus changed. Repeat the request.");
+              if (!active()) return;
+              session.route = proposal;
+              session.scope.command = proposal.command;
+              delete context.assist;
+              return execute();
+            }};
+          }
+        }
+        async function execute() {
+          if (session.route.steps) {
+            if (await focusedWebTabId() !== session.target.tabId) throw Error("Tab changed");
+            if (!active()) return;
+            return runNavigation(session, context, active);
+          }
+          const { command, builtin, proposal } = session.route;
+          context.verify = !!proposal;
+          let completed;
+          try {
+            completed = await navigate(command, builtin, port, active, log?.entry, context);
+            return completed;
+          } finally {
+            if (completed || session.route.binding) interpretation(context, session.route);
+          }
+        }
+        if (session?.route.steps || session?.route.builtin) {
+          result = await execute();
+        } else if (action === "browser") {
           if (log) log.entry.stage = "browser";
           const destination = direction ? undefined : newTabDestination(transcript);
           if (destination === null)
             return feedback(
               "?",
-              "Repeat the full command. Say “open a new browser tab” alone or add a domain like example dot org",
-              context,
+              "Repeat the full command.",
+              { ...context, retryHint: "Say “open a new browser tab” alone or add a domain like example dot org." },
               log,
               "clarification",
             );
@@ -688,7 +773,7 @@ function toggle() {
             result = "Opened a new browser tab";
           }
           context.keepNotice = true;
-        } else if (addressed && /^close pop ?up$/.test(command)) {
+        } else if (action === "dismiss") {
           if (!target.target) throw Error("Focus the popup first");
           context.target = target.target;
           const [frame] = await chrome.scripting.executeScript({
@@ -699,12 +784,7 @@ function toggle() {
           if (!frame?.result?.text)
             throw Error(frame?.result?.error || "Popup changed. Try again.");
           result = frame.result.text;
-        } else if (command === "help" || (addressed && command === "show links")) {
-          result = await navigate(command, port, active, log?.entry, context);
-        } else if (
-          addressed &&
-          ["dictate here", "clear dictation target"].includes(command)
-        ) {
+        } else if (action === "preference") {
           if (!target.site) throw Error("Focus a web page first");
           if (command === "dictate here") {
             const [frame] = await chrome.scripting.executeScript({
@@ -723,7 +803,7 @@ function toggle() {
             await chrome.storage.local.remove(target.site);
             result = "Dictation target cleared";
           }
-        } else if (chord) {
+        } else if (action === "shortcut") {
           if (chord.action) {
             context.keepNotice = true;
             result = await requestConfirmation(
@@ -732,43 +812,51 @@ function toggle() {
               () => listener === port && !standby,
             );
           } else result = await shortcut(target, phrase, active);
-        } else if (focus && (addressed || isBrowserCommand(command))) {
+        } else if (action === "focus") {
           if (!target.target) throw Error("Focus a web page first");
           const [frame] = await chrome.scripting.executeScript({
             target: target.target,
             func: editorAction,
-            args: [target.id, null, false, focus[1]],
+            args: [target.id, null, false, route.label],
           });
           if (frame?.result !== true)
             throw Error(frame?.result || "Focus changed");
-          result = "Focused " + focus[1];
-        } else if (addressed && !aliasPhrase && phrase && generalQuestion(command, phrase)) {
+          result = "Focused " + route.label;
+        } else if (action === "question" || (context.assist && phrase.startsWith("scroll "))) {
           if (sensitive.test(transcript) || sensitive.test(phrase))
             throw Error("Sensitive request withheld");
-          if (!command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
+          if (!context.assist && !command && /\b(this|the|my|current) (page|screen|site|website)\b/.test(phrase))
             throw Error("Try asking “What is on this page?” or “Summarize this page”");
-          context.target = target.target;
-          if (log) {
-            log.entry.route = "Haiku";
-            log.entry.stage = "model";
-          }
-          status("AI", "Asking Haiku", "#5941a8");
-          const reply = await chrome.runtime.sendNativeMessage(
-            "org.gilesknap.iris.haiku",
-            { question: transcript },
-          );
+          context.target ??= target.target;
+          const assist = await context.assist?.focusValid() ? context.assist : null;
           if (!active()) return superseded();
-          if (reply?.[0] === "clarify") throw Error(reply[2]);
-          if (
-            reply?.[0] !== "answer" ||
-            typeof reply[2] !== "string" ||
-            !reply[2].trim()
-          )
-            throw Error("No answer from Haiku. Please try again");
-          context.answer = true;
-          context.responseId = crypto.randomUUID();
-          return feedback("OK", reply[2].trim().slice(0, 500), context, log);
-        } else if (dictate) {
+          result = action === "question" && session && (assist || !context.assist)
+            ? await navigate(phrase, { contextual: true }, port, active, log?.entry, context)
+            : null;
+          if (!active()) return superseded();
+          if (result === null) {
+            if (log) {
+              log.entry.route = "Haiku";
+              log.entry.stage = "model";
+            }
+            status("AI", "Asking Haiku", "#5941a8");
+            const reply = await chrome.runtime.sendNativeMessage(
+              "org.gilesknap.iris.haiku",
+              assist ? { command: transcript, commands: assist.commands } : { question: transcript },
+            );
+            if (!active()) return superseded();
+            if (reply?.[0] === "clarify") throw Error(reply[2] || "Please clarify the command.");
+            if (assist && reply?.[0] === "command") {
+              result = await assist.select(reply[1]);
+            } else {
+              if (reply?.[0] !== "answer" || typeof reply[2] !== "string" || !reply[2].trim())
+                throw Error("No answer from Haiku. Please try again");
+              context.answer = true;
+              context.responseId = crypto.randomUUID();
+              return feedback("OK", reply[2].trim().slice(0, 500), context, log);
+            }
+          }
+        } else if (action === "dictate") {
           context.target = target.target;
           if (log) {
             log.entry.route = "dictation";
@@ -872,17 +960,26 @@ function toggle() {
             if (!active() || pending !== target) return superseded();
             return countdown(target, active, log);
           } else result = "Inserted dictation. " + schedule;
+        } else if (action === "navigate") {
+          result = await navigate(command, route, port, active, log?.entry, context);
         } else {
-          if (unmatched || !command)
-            throw Error(
-              transcript
-                ? "No matching Iris command"
-                : "No speech recognized. Please repeat",
-            );
-          result = await navigate(command, port, active, log?.entry, context);
+          throw Error(
+            transcript ? "No matching Iris command" : "No speech recognized. Please repeat",
+          );
         }
         if (!result) return superseded();
-        if (active() && context.dialogue) offerDialogue(context.dialogue);
+        if (active() && session?.route.proposal) {
+          const saved = await chrome.runtime.sendNativeMessage(navigationHost, {
+            ...session.scope, command: phrase, lookupPhrase: true, selected: session.route.command,
+            verified: session.route.proposal,
+          }).catch(() => {});
+          if (context.interpretation) context.interpretation.binding = saved?.binding;
+        }
+        if (active() && context.dialogue) {
+          offerDialogue(context.dialogue);
+          if (context.dialogue.followup)
+            return feedback("?", result, context, log, "clarification");
+        }
         const outcome = result.startsWith("Draft kept")
           ? "cancelled"
           : "completed";
@@ -900,17 +997,18 @@ function toggle() {
           log,
           clarification ? "clarification" : "not completed",
         );
+      } finally {
+        if (active() && context.interpretation) {
+          recent = { ...context.interpretation, expires: Date.now() + 30000 };
+          setTimeout(() => {
+            if (recent && Date.now() >= recent.expires) recent = null;
+          }, 30000);
+        }
       }
     },
   );
 }
 chrome.action.onClicked.addListener(toggle);
-
-const historyDirection = /^(?:go )?(back|forward)$/;
-const localReply =
-  /^(wait|hold on|cancel( all| send)?|send it|back|close|escape|yes|no|never mind|nevermind|(?:number |option )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))$/;
-const newTabRequest =
-  /^(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: |$)/;
 
 // Speech normalization removes punctuation. Only navigate when the original
 // suffix names a single host. Never reconstruct a URL from stripped words.
@@ -938,43 +1036,12 @@ function newTabDestination(transcript) {
   return "https://" + host;
 }
 
-// Keep explicit page questions and polite commands on the page route.
-// Decide before pageCommand builds any visible rows.
-function generalQuestion(command, phrase) {
-  if (!command) {
-    // A stray wake word must not send intended dictation to Haiku.
-    if (/^dictate\b/.test(phrase)) return false;
-    // Standalone draft controls and late dialog replies stay local.
-    return !localReply.test(phrase);
-  }
-  const request = command.replace(/^(can|could) you (please )?/, "");
-  // Page references take priority over general descriptions and questions.
-  if (
-    /^(describe|summari[sz]e) (page|screen|site|website)$/.test(request) ||
-    /\b(is|are) (available|unread|enabled|disabled|open|checked|missing|active)$/.test(request) ||
-    /\b(this|these|selected|highlighted|needs? (my )?(review|attention)|waiting for (my |your )?input)\b/.test(request) ||
-    /\b((this|the|my|current) (page|screen|site|website)|on screen|can you see|do you see|what am i looking at|what can i click|what's visible|is visible$|are visible$)\b/.test(command) ||
-    /\b(^(?:is|are) there|which|what(?! is | are )|this|the|my|current|these|those|any|how many|^describe|^summari[sz]e) (\w+ ){0,3}(buttons?|controls?|links?|panes?|panels?|tabs?|windows?|threads?|menus?|dialogs?|sidebar|fields?|search box)\b/.test(request)
-  )
-    return false;
-
-  if (/^find (me )?(a |an )?(synonym|antonym|rhyme|word|translation) (for|of|that) /.test(request))
-    return true;
-  if (/^(describe|summari[sz]e) /.test(request))
-    return !/^(describe|summari[sz]e) (the|my|visible|open|current|all|unread) /.test(request);
-
-  // Preserve the existing page grammar, including polite action requests.
-  if (request !== command)
-    return !/^(open|show|list|switch|click|select|choose|find|read|scroll|focus|set focus|go|navigate|take|jump|expand|toggle|view|turn on|turn off|add|give me (a |the )?list) /.test(request);
-  return /^(which|what|what's|where|where's|who|how|is|are|do|does|tell) /.test(command);
-}
-
 // captureVisibleTab addresses a window. Discard even a brief switch away and
 // back, and bind both privacy scans to the document that supplied the rows.
-async function navigationImage(tab, target, command, id, request, active) {
-  const enabled = async () =>
+async function navigationImage(tab, target, command, id, request, active, authorization) {
+  const enabled = authorization || (async () =>
     (await chrome.storage.local.get("screenshots")).screenshots === true &&
-    await chrome.permissions.contains({ origins: ["<all_urls>"] });
+    await chrome.permissions.contains({ origins: ["<all_urls>"] }));
   if (!await enabled()) return;
   let switched = false;
   const activation = (info) => {
@@ -1024,8 +1091,66 @@ function mapPoint(reply, image) {
   return ["clarify", "", "Please name a visible control."];
 }
 
+async function focusedWebTabId({ optional = false } = {}) {
+  const win = await chrome.windows.getLastFocused({ populate: true });
+  const tab = win.tabs.find((tab) => tab.active);
+  if (!win.focused || !/^https?:/.test(tab?.url || "")) {
+    if (optional) return undefined;
+    throw Error("Focus a web page first");
+  }
+  return tab.id;
+}
+
+async function clarifyDestination(menu, destination, context, log) {
+  const { target, command, id } = menu;
+  async function inspect(reply) {
+    const tab = await chrome.tabs.get(target.tabId);
+    if (!tab.active || !context.active() || dialogue !== menu || Date.now() >= menu.expires)
+      throw Error();
+    // Consume before a possible click. Navigation can close the original document.
+    if (reply[0] !== "resume") {
+      clearTimeout(menu.timer);
+      dialogue = null;
+    }
+    const [frame] = await chrome.scripting.executeScript({
+      target, func: pageCommand, args: [command, id, reply],
+    });
+    if (!context.active() || !frame?.result) throw Error();
+    return frame.result;
+  }
+  // Resume consumes the page prompt. New speech supersedes this attempt.
+  menu.processing = true;
+  const { rows } = await inspect(["resume", "", destination]);
+  if (!rows || dialogue !== menu) throw Error();
+  if (log) {
+    log.entry.route = "Haiku";
+    log.entry.stage = "model";
+    log.entry.visibleRows = Object.keys(rows).length;
+  }
+  status("AI", "Checking the destination", "#5941a8");
+  const reply = await chrome.runtime.sendNativeMessage(
+    "org.gilesknap.iris.haiku", { command, destination, rows },
+  );
+  if (!context.active()) return log?.finish("superseded", "New speech");
+  if (reply[0] !== "open" && reply[0] !== "clarify") throw Error();
+  if (log) {
+    if (!reply[2]?.startsWith("Haiku unavailable"))
+      log.entry.stage = "page response";
+    log.entry.proposal = reply[0];
+  }
+  const result = await inspect(reply);
+  if (log && result.category) log.entry.category = result.category;
+  if (result.numbered) context.numbered = true;
+  context.retryHint = result.retryHint;
+  context.answer = result.answer;
+  if (result.prompt || result.answer) context.responseId = id;
+  if (result.error) return feedback("?", result.error, context, log, "not completed");
+  return feedback("OK", result.text, context, log);
+}
+
 async function navigate(
   command,
+  { tabOffset, scope, lookupIntent, lookupPhrase, contextual },
   port,
   active = () => listener === port,
   trace,
@@ -1037,37 +1162,35 @@ async function navigate(
   const tabs = await chrome.tabs.query({ windowId: win.id });
   const tab = tabs.find((t) => t.active);
   if (!tab || !active()) throw Error("Window changed");
-  if (["next tab", "previous tab"].includes(command)) {
-    const target = tabs.find(
-      (t) => t.index === tab.index + (command === "next tab" ? 1 : -1),
-    );
+  if (context.target) {
+    if (context.target.tabId !== tab.id) throw Error("Tab changed");
+    const [frame] = await chrome.scripting.executeScript({
+      target: context.target,
+      func: () => document.hasFocus(),
+    });
+    if (!active() || !frame?.result) throw Error("Focus changed");
+  }
+  if (tabOffset) {
+    const target = tabs.find((t) => t.index === tab.index + tabOffset);
     if (!target) throw Error("No adjacent tab");
     await chrome.tabs.update(target.id, { active: true });
+    context.selectedTab = target.id;
+    if (context.verify) {
+      const [selected] = await chrome.tabs.query({ lastFocusedWindow: true, active: true });
+      if (selected?.id !== target.id || !(await chrome.windows.get(win.id)).focused)
+        throw Error("Tab changed");
+    }
     return command;
   }
   if (!/^https?:/.test(tab.url || "")) throw Error("Focus a web page first");
-  context.target = { tabId: tab.id };
+  context.target ??= { tabId: tab.id };
   if (trace) trace.stage = "page";
   const id = crypto.randomUUID();
-  let scope = command
-    .match(
-      /^(?:can you |could you )?(?:list|(?:give me|show(?: me)?) (?:a |the )?list of) (?:the )?(?:visible )?(.+)$/,
-    )?.[1]
-    .replace(
-      / (?:that )?i (?:can|could) (?:switch to|open|go to|navigate to|choose from|select)$/,
-      "",
-    );
-  if (!scope) {
-    // Match a singular list name to a plural region or role.
-    scope = command.match(
-      /^(?:can you |could you )?show (?:me )?(?:the |a )?(?:visible )?(.+) list$/,
-    )?.[1];
-    if (scope && !scope.endsWith("s")) scope += "s";
-  }
-  const request = scope ? { scope } : null;
+  const request = context.verify ? { verifyScroll: true } : scope ? { scope } : null;
   function response(result) {
-    if (result.answer || result.prompt) context.responseId = id;
+    if (result.answer || result.prompt || result.followup) context.responseId = id;
     if (result.numbered) context.numbered = true;
+    context.retryHint = result.retryHint;
     if (result.error) throw Error(result.error);
     if (result.dialogue)
       context.dialogue = {
@@ -1076,11 +1199,28 @@ async function navigate(
         target: context.target,
         windowId: win.id,
         expires: result.dialogue,
+        followup: result.followup,
       };
     context.answer = result.answer;
     return result.text;
   }
-  const session = scope ? null : await lookupNavigation(command, context, id);
+  // An optional correction miss must leave ordinary page targeting alone.
+  // Only a saved hit replays in the lookup document.
+  const optional = context.correctionOnly ? { ...context } : null;
+  if (optional) {
+    const saved = await lookupNavigation(command, null, optional, id).catch(() => null);
+    if (!active()) return;
+    if (saved?.route.steps) {
+      if (await focusedWebTabId() !== saved.target.tabId) throw Error("Tab changed");
+      if (!active()) return;
+      context.target = saved.target;
+      context.originalScope = optional.originalScope;
+      return runNavigation(saved, context, active);
+    }
+  }
+  const session = lookupIntent && !context.localOnly
+    ? await lookupNavigation(command, lookupIntent, context, id)
+    : null;
   if (!active()) return;
   const stored = session?.route.steps;
   if (stored) {
@@ -1090,14 +1230,29 @@ async function navigate(
     // resolution (including links), never a model call on replay.
     session.route = {};
   }
+  // Keep the existing visible destination matcher, preserving the actual
+  // request for the model, correction scope and vocabulary.
+  const visible = context.addressed ? command.replace(/^take me to /, "go to ") : command;
   let [first] = await chrome.scripting.executeScript({
     target: context.target,
     func: pageCommand,
-    args: [command, id, null, request],
+    args: [visible, id, null, request, false, null, false, contextual ? "context" : !!lookupPhrase],
   });
   if (!active()) return;
   if (!first?.result) throw Error("Page unavailable or focus changed");
+  if (contextual && first.result.outcome === "context-free") return null;
+  if (first.documentId && optional?.target.documentIds?.[0] === first.documentId)
+    context.originalScope = optional.originalScope;
+  if (context.lookupDocument && context.lookupDocument !== first.documentId) {
+    delete context.assist;
+    if (!session) delete context.originalScope;
+  }
   context.target.documentIds = [first.documentId];
+  if (context.verify) {
+    if (!first.result.scrolled) throw Error(first.result.error || "Could not verify scrolling");
+    return response(first.result);
+  }
+  const attempted = first.result.outcome === "acted";
   if (first.result.reveal) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     if (!active()) return;
@@ -1105,7 +1260,7 @@ async function navigate(
     [first] = await chrome.scripting.executeScript({
       target: context.target,
       func: pageCommand,
-      args: [command, id, null, null, true],
+      args: [visible, id, null, null, true],
     });
     if (!first?.result || !active())
       throw Error("Pane changed. Please repeat the request");
@@ -1126,33 +1281,51 @@ async function navigate(
       return invite();
     return response(first.result);
   }
+  if (context.assist && attempted && !teachable)
+    throw Error("Could not verify navigation. Check the visible destination.");
   if (stored) {
     if (teachable) return invite();
     throw Error("Navigation changed. Check the visible destination.");
   }
   if (context.localOnly)
     throw Error("Focus the intended editor or say Iris before a page request");
-  if (trace) {
-    trace.route = "Haiku";
-    trace.stage = "model";
-    trace.visibleRows = Object.keys(first.result.rows).length;
+  const observation = first.result.navigation && !request && {
+    outcome: first.result.outcome,
+    attempted,
+    addressed: context.addressed,
+    teachable: !!teachable,
+  };
+  const visibleRows = Object.keys(first.result.rows).length;
+  // With no candidates and no explicit wake word, send only local
+  // routing metadata. Never capture pixels or include speech in that case.
+  const includePage = visibleRows > 0 || context.addressed;
+  if (includePage) {
+    status("AI", "Asking Haiku about the visible page", "#5941a8");
+    if (trace) {
+      trace.route = "Haiku";
+      trace.stage = "model";
+      trace.visibleRows = visibleRows;
+    }
   }
-  status("AI", "Asking Haiku about the visible page", "#5941a8");
-  const image = first.result.navigation
+  const assist = observation?.outcome === "miss" && !attempted &&
+    await context.assist?.focusValid() ? context.assist : null;
+  if (!active()) return;
+  const image = first.result.navigation && visibleRows > 0
     ? await navigationImage(tab, context.target, command, id, request, active).catch(() => undefined)
     : undefined;
   if (!active()) return;
   let reply = await chrome.runtime.sendNativeMessage(
     "org.gilesknap.iris.haiku",
     {
-      command,
+      ...(includePage && { command, application: first.result.application }),
+      ...(observation && { observation }),
+      ...(assist && { commands: assist.commands }),
       choices: !!request,
       rows: first.result.rows,
       ...(image && { image }),
-      application: first.result.application,
     },
   ).catch((error) => {
-    if (!teachable) throw error;
+    if (!teachable && !observation) throw error;
     return ["clarify", "", "Haiku unavailable. Check the Iris native host."];
   });
   if (!active()) return;
@@ -1173,26 +1346,24 @@ async function navigate(
   const [last] = await chrome.scripting.executeScript({
     target: { tabId: tab.id, documentIds: [first.documentId] },
     func: pageCommand,
-    args: [command, id, reply, request, false, null, !!image],
+    // Validate the original page without activating a control for a command selection.
+    args: [command, id, reply[0] === "command" ? ["stop", "", ""] : reply, request, false, null, !!image],
   }).catch(() => []);
   if (!last?.result)
     throw Error("Original page unavailable. Check the tab and repeat the request.");
   if (trace && last.result.category) trace.category = last.result.category;
   if (!active()) return;
   if (last.result.category === "page-interrupted") return response(last.result);
-  if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable")) {
-    // Only show fixed recovery guidance, never arbitrary host/model text.
-    if (context.navigationUnavailable) throw Error(navigationSetup);
-    const reason = reply[2];
-    session.route.outage = "Haiku unavailable. " + (
-      reason.includes("CLAUDE_API_KEY") ? "Check CLAUDE_API_KEY in ~/.env." :
-      reason.includes("rate limit") ? "Rate limit reached. Try again shortly." :
-      reason.includes("native host") ? "Check the Iris native host." :
-      "Try again later or use an exact label."
-    );
-    if (declined.has(JSON.stringify(session.scope))) throw Error(session.route.outage);
-    return invite();
+  if (assist && reply[0] === "command" && last.result.outcome === "validated")
+    return assist.select(reply[1]);
+  if (reply[0] === "stop") {
+    if (!includePage && teachable && !attempted) return invite();
+    throw Error(reply[2]);
   }
+  if (teachable && reply[0] === "clarify" && reply[2]?.startsWith("Haiku unavailable"))
+    throw Error(last.result.error + " Repeat the request to retry.");
   if (teachable && last.result.category === "destination-hidden") return invite();
+  if (!last.result.error && !last.result.dialogue && ["open", "point"].includes(reply[0]))
+    interpretation(context, { pageAction: true, command: reply[0] === "open" ? "open a suggested control" : "click a suggested point" });
   return response(last.result);
 }
