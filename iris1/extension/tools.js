@@ -116,6 +116,7 @@ function clippedText(node, range, limit) {
 // innerText can include aria-hidden descendants or an embedded rich draft.
 // A visible control can have a one-pixel label or an ellipsized name.
 // Only page content needs character-level clipping.
+let drafts = new Set(); // Refreshed once for each model view.
 function visibleText(el, { name = false, omitStatus = false } = {}) {
   if (
     !visible(el) ||
@@ -137,6 +138,7 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
     if (live && live !== el && el.contains(live)) continue;
     if (
       visible(parent) &&
+      !inDraft(parent, el) &&
       !parent.closest(
         editors + ",input,select,pre,[contenteditable]," + protectedFields,
       )
@@ -325,8 +327,11 @@ function drawnEditors() {
   return found;
 }
 
-function inDraft(el, drafts) {
-  for (let p = el; p; p = parentOf(p)) if (drafts.has(p)) return true;
+function inDraft(el, end) {
+  for (let p = el; p; p = parentOf(p)) {
+    if (drafts.has(p)) return true;
+    if (p === end) break;
+  }
   return false;
 }
 
@@ -357,7 +362,7 @@ function modelView({ inspect, more } = {}) {
     "[role],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,label,[title],[aria-label]",
   ].join(",");
   const prose = new Set();
-  const drafts = drawnEditors();
+  drafts = drawnEditors();
   for (const el of descendants(area)) {
     if (
       el.matches("script,style,svg *,[role=none],[role=presentation]") ||
@@ -385,7 +390,7 @@ function modelView({ inspect, more } = {}) {
           controls + "," + rowControls + ",p,li,label,h1,h2,h3,h4,h5,h6",
         ) ||
         el.querySelector(candidates) ||
-        inDraft(el, drafts) ||
+        inDraft(el) ||
         !Array.from(el.childNodes).some((n) =>
           n.nodeType === 3
             ? n.data.trim()

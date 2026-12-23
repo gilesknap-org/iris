@@ -1235,7 +1235,7 @@ def test_cancel_during_followup(trial, word):
 
     def slow(body):
         release.wait(5)
-        return action("Open shelf")(body)
+        return action("Open shelf")({"messages": body["messages"][:1]})
 
     session.transport = Script([ASK, slow])
     run("Iris open files")
@@ -1490,6 +1490,8 @@ def test_drawn_editor_text_stays_local(trial):
       list.innerHTML='<div style="position:relative;width:300px;height:80px">'+hidden.replace('SIZE','8px')+lines+'</div>'
         +'<section style="position:relative;width:300px;height:80px"><div style="position:absolute;top:0">'
         +hidden.replace('SIZE','0')+'</div>'+lines+'</section>'
+        +['<div role=document><b>Settings</b>BOX</div>','<ul><li>BOX</li></ul>','<table><tr><td>BOX</td></tr></table>']
+          .map(x=>x.replace('BOX','<div style="position:relative;width:300px;height:80px">'+hidden.replace('SIZE','8px')+lines+'</div>')).join('')
         +'<div><span>Public</span> <em>schedule</em></div>';
       document.body.insertAdjacentHTML('beforeend',hidden.replace('SIZE','8px'));
     }""")
@@ -1498,6 +1500,7 @@ def test_drawn_editor_text_stays_local(trial):
     rows = initial(script.calls[0])["rows"]
     assert "canary" not in json.dumps(rows)
     assert any(r["label"] == "Public schedule" for r in rows)
+    assert any(r["label"] == "Settings" for r in rows)
 
 
 def test_above_scrollport(trial):

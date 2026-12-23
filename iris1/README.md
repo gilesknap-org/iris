@@ -57,8 +57,10 @@ still listens. This build only locks out a second copy of itself. Switching betw
   “Open linked items” is more reliable but has also failed.
 - “Click …” can refuse a correct button when your words differ from its
   label, for example “Click log in” for “Sign in”.
-- Moving the pointer and some paraphrased requests work less well than in
-  Beta 1. “Scroll Notices down” is more reliable than “move Notices down”.
+- Moving the pointer usually fails, and some paraphrased requests work less
+  well than in Beta 1. Say “Scroll Notices down”, not “move Notices down”.
+- Iris can open a section to answer a question, then finish without showing
+  the answer. Ask again once the section is open.
 - “Cancel” after an answer can also remove your latest unchanged dictation.
   Use Undo in the editor to restore it.
 - Iris can report success when the result is wrong. Check the page.
