@@ -938,15 +938,38 @@ def test_numbered_live_links(trial, replace_href):
         "article-group",
         "article-label",
         "article-text",
+        "name-button",
+        "table-button",
+        "inner-group",
+        "name-role",
+        "card-heading",
+        "card-text",
+        "section-text",
+        "nested-section",
+        "text-group",
+        "live-name",
+        "alt-name",
     ],
 )
 def test_reused_row_invalidates_consent(trial, layout):
-    page, _, session, keys, run = trial
+    page, say, session, keys, run = trial
     page.evaluate(
         """layout => {
       const rows = ["Alpha", "Beta"].map(name => {
         const label = '<span class="identity">' + name + '</span>';
-        const button = '<button aria-pressed="false">Delete</button>';
+        const button = '<button class="remove" aria-pressed="false">Delete</button>';
+        const nameButton='<button class="identity">'+name+'</button>';
+        if(layout==="name-button")return '<li>'+nameButton+button+'</li>';
+        if(layout==="table-button")return '<tr><td>'+nameButton+'</td><td>'+button+'</td></tr>';
+        if(layout==="inner-group")return '<li><div role="group">'+label+button+'</div></li>';
+        if(layout==="name-role")return '<div role="listitem"><div role="button">'+label+'</div>'+button+'</div>';
+        if(layout==="card-heading")return '<div><h3>'+label+'</h3>'+button+'</div>';
+        if(layout==="card-text")return '<div><p>'+label+'</p>'+button+'</div>';
+        if(layout==="section-text")return '<section><p>'+label+'</p>'+button+'</section>';
+        if(layout==="nested-section")return '<article><section><p>'+label+'</p></section>'+button+'</article>';
+        if(layout==="text-group")return '<div role="group">'+label+button+'</div>';
+        if(layout==="live-name")return '<li><span aria-live="polite">'+label+'</span>'+button+'</li>';
+        if(layout==="alt-name")return '<li><img class="identity" alt="'+name+'">'+button+'</li>';
         const actions='<ul><li>'+button+'</li></ul>';
         const group='<div role="group" aria-label="Actions">'+button+'</div>';
         if(layout==="table-actions")return '<tr><th>'+label+'</th><td>'+actions+'</td></tr>';
@@ -962,8 +985,14 @@ def test_reused_row_invalidates_consent(trial, layout):
       list.innerHTML = layout.startsWith("table") ? '<table>'+rows+'</table>' :
         layout.startsWith("article") ? rows :
         layout === "grid" ? '<div role="grid">'+rows+'</div>' : '<ul aria-live="polite">'+rows+'</ul>';
-      list.querySelectorAll("button").forEach((button,index)=>{
-        button.insertAdjacentHTML("afterend",'<span role="status">Ready</span>');
+      window.renameItem=name=>{
+        const field=list.querySelector('.identity');
+        if(!field)list.firstChild.setAttribute('aria-label',name);
+        else if(field.matches('img'))field.alt=name;
+        else field.textContent=name;
+      };
+      list.querySelectorAll(".remove").forEach((button,index)=>{
+        button.insertAdjacentHTML("afterend",'<span role="status">Ready</span><time>Now</time>');
         button.onclick=()=>{clicks.push(index);button.setAttribute("aria-pressed","true")};
       });
     }""",
@@ -993,12 +1022,23 @@ def test_reused_row_invalidates_consent(trial, layout):
     assert page.evaluate(
         "window.find('Alpha · Ready') || window.find('Alpha · Actions · Ready')"
     )
-    if layout == "article-label":
-        page.evaluate("list.firstChild.setAttribute('aria-label','Gamma')")
-    else:
-        page.evaluate("list.querySelector('.identity').textContent='Gamma'")
+    page.evaluate("renameItem('Gamma')")
     run("Yes")
     assert not page.evaluate("clicks") and not keys
+
+    release = threading.Event()
+
+    def delayed(body):
+        release.wait(5)
+        return choose(body)
+
+    script = session.transport = Script([ask, delayed, DONE])
+    assert run("Click Delete")["state"] == "question"
+    say("one")
+    page.evaluate("renameItem('Alpha')")
+    release.set()
+    run()
+    assert not page.evaluate("clicks") and not session.waiting
 
     session.transport = Script([ask, choose, DONE])
     assert run("Click Delete")["state"] == "question"
@@ -1006,6 +1046,19 @@ def test_reused_row_invalidates_consent(trial, layout):
     page.evaluate("list.querySelectorAll('[role=status]')[1].textContent='Updated'")
     assert run("Yes")["help"] == "Answer shown"
     assert page.evaluate("clicks") == [1] and not keys
+
+    # Leave one local match. Reuse its nodes, then retry with just display changes.
+    page.evaluate("list.querySelectorAll('.remove')[1].remove();clicks.length=0")
+    session.transport = Script([])
+    assert run("Click Delete")["state"] == "question"
+    page.evaluate("renameItem('Gamma')")
+    run("Yes")
+    assert not page.evaluate("clicks")
+    assert run("Click Delete")["state"] == "question"
+    page.evaluate("""()=>{list.style.marginTop='20px';list.querySelector('time').textContent='Later';
+        list.querySelector('[role=status]').textContent='Updated'}""")
+    run("Yes")
+    assert page.evaluate("clicks") == [0] and not session.transport.calls and not keys
 
 
 def test_live_only_link_names(trial):
@@ -1020,3 +1073,25 @@ def test_live_only_link_names(trial):
         for row in initial(session.transport.calls[0])["rows"]
         if row["role"] == "a"
     ] == ["Tuesday", "Pending"]
+
+
+def test_private_card_text_stays_local(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+      list.innerHTML=['Local first','Local second'].map(name=>'<div><span>'+name+'</span><button>Remove entry</button><pre>Rendered note</pre><textarea hidden>Hidden note</textarea></div>').join('');
+      list.onclick=()=>clicks.push('clicked');
+    }""")
+
+    def ask(body):
+        ids = [r["id"] for r in initial(body)["rows"] if r["label"] == "Remove entry"]
+        return "ask", {"question": "Which entry?", "choices": ids}
+
+    script = session.transport = Script([ask, choose])
+    assert run("Click Remove entry")["state"] == "question"
+    assert page.evaluate("window.find('1. Remove entry · Local first')")
+    assert run("one")["state"] == "question"
+    page.evaluate("list.querySelector('span').textContent='Local replacement'")
+    run("Yes")
+    assert not page.evaluate("clicks") and not keys
+    for value in ("Local first", "Local second", "Rendered note", "Hidden note"):
+        assert value not in json.dumps(script.calls)

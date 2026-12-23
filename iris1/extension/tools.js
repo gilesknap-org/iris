@@ -220,25 +220,97 @@ function stateOf(el) {
     if (el.hasAttribute(attr)) return el.getAttribute(attr) === "true";
   return null;
 }
+// Inspect the other branches of a small item, never the action itself.
+// Keep unstructured text local. Only labels and visible semantic content
+// already eligible for the model can contribute to a shared description.
+function neighbors(parent, branch, label) {
+  const local = [],
+    shared = [];
+  const range = document.createRange();
+  // Bound work per control when a wrapper holds a whole page or a long list.
+  let remaining = 64;
+  const skip =
+    editors +
+    ",input,select,pre,[contenteditable],[role=status],time,ul,ol,table,[role=list],[role=grid]";
+  function visit(node) {
+    if (node === branch) return;
+    if (--remaining < 0) return false;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const owner = node.parentElement;
+      if (!visible(owner) || !node.data.trim()) return;
+      const text = clippedText(node, range, 300).trim();
+      if (!text) return;
+      local.push(text);
+      if (
+        owner.closest(
+          "p,th,td,li,[role=listitem],[role=cell],h1,h2,h3,h4,h5,h6,[role=heading],[role=group],[aria-live]",
+        )
+      )
+        shared.push(text);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE || node.matches(skip)) return;
+    if (node.matches(controls + ",img[alt]")) {
+      if (!visible(node) || !inView(node)) return;
+      const name = node.matches("img")
+        ? node.alt.slice(0, 300)
+        : modelName(node);
+      if (name === label) return false;
+      if (name) {
+        local.push(name);
+        shared.push(name);
+      }
+      return;
+    }
+    for (const child of node.childNodes)
+      if (visit(child) === false) return false;
+  }
+  // Repeated actions in sibling branches belong to different items.
+  for (const child of parent.childNodes)
+    if (visit(child) === false) return null;
+  return { local, shared };
+}
+
 function describe(el, ancestorNames) {
   const role = el.getAttribute("role") || el.localName;
   const label = modelName(el);
-  // Use the same outer-to-inner identity for choices, previews and lookup.
   const names = [];
   let status = el.querySelector("[role=status],time,[aria-live]");
+  let nearby;
   for (
-    let parent = el.parentElement?.closest(contexts);
-    parent;
-    parent = parent.parentElement?.closest(contexts)
+    let branch = el;
+    branch.parentElement && branch.parentElement !== document.body;
+    branch = branch.parentElement
   ) {
-    const name = ancestorNames?.get(parent) ?? modelName(parent);
-    ancestorNames?.set(parent, name);
-    if (name && name !== label && !names.includes(name)) names.unshift(name);
-    if (!status && (parent.matches(items) || parent === el.parentElement))
+    const parent = branch.parentElement;
+    const semantic = parent.matches(contexts);
+    if (!semantic && !parent.matches("div,td,[role=cell]")) continue;
+    if (!status && (semantic || parent === el.parentElement))
       status = parent.querySelector("[role=status]");
-    if (parent.matches("main,[role=main]")) break;
+    const name = semantic
+      ? (ancestorNames?.get(parent) ?? modelName(parent))
+      : "";
+    if (semantic) ancestorNames?.set(parent, name);
+    if (name && name !== label && !names.includes(name)) names.unshift(name);
+    if (parent.matches("main,[role=main],aside,[role=complementary]")) break;
+    if (
+      el.matches(controls) &&
+      !el.matches(editors) &&
+      !ordinaryClick(el) &&
+      !nearby &&
+      (!name || parent.matches(items + ",[role=group]"))
+    ) {
+      const found = neighbors(parent, branch, label);
+      if (!found) break;
+      if (found.local.length) nearby = found;
+    }
+    if (parent.matches(items) && (nearby || name)) break;
+    if (nearby && !parent.parentElement?.closest(items)) break;
   }
-  const region = names.join(" · ");
+  const combine = (parts) =>
+    [...new Set([...(parts || []), ...names])].join(" · ");
+  const region = combine(nearby?.shared);
+  const identity = combine(nearby?.local);
   const state = stateOf(el);
   const operations = [];
   if (el.matches(controls + "," + editors)) {
@@ -261,6 +333,7 @@ function describe(el, ancestorNames) {
     role,
     label,
     region,
+    identity,
     status: visible(status) && inView(status) ? modelName(status) : "",
     state,
     focused: document.activeElement === el,
@@ -316,7 +389,8 @@ function modelView() {
       controls: el.getAttribute("aria-controls"),
       parent: el.parentElement,
     });
-    rows.push({ id, ...row });
+    const { identity, ...publicRow } = row;
+    rows.push({ id, ...publicRow });
     if (rows.length >= 250) break;
   }
   active.choice = selected;
@@ -340,6 +414,7 @@ function lookup(id) {
     h.parent !== h.el.parentElement ||
     row.label !== h.row.label ||
     row.role !== h.row.role ||
+    row.identity !== h.row.identity ||
     row.region !== h.row.region
   )
     return;
@@ -360,7 +435,7 @@ function showNotice(msg) {
         ". " +
         [
           r.label,
-          r.region,
+          r.identity,
           r.status,
           r.role,
           "at " + r.bounds.slice(0, 2).join(", "),

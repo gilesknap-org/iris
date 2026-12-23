@@ -428,7 +428,7 @@ function preview(el, action, region) {
   ]);
 }
 function consent(el, action, confirmed) {
-  const { region, status, bounds } = describe(el);
+  const { identity: region, status, bounds } = describe(el);
   const context = [region, status, "at " + bounds.slice(0, 2).join(", ")]
     .filter(Boolean)
     .join(" · ");
