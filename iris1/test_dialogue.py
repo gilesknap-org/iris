@@ -926,21 +926,46 @@ def test_numbered_live_links(trial, replace_href):
     assert len(script.calls) == (1 if replace_href else 3) and not keys
 
 
-@pytest.mark.parametrize("layout", ["list", "table", "grid"])
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "list",
+        "table",
+        "grid",
+        "table-actions",
+        "nested-list",
+        "article-list",
+        "article-group",
+        "article-label",
+        "article-text",
+    ],
+)
 def test_reused_row_invalidates_consent(trial, layout):
     page, _, session, keys, run = trial
     page.evaluate(
         """layout => {
       const rows = ["Alpha", "Beta"].map(name => {
         const label = '<span class="identity">' + name + '</span>';
-        const button = '<button>Delete</button>';
+        const button = '<button aria-pressed="false">Delete</button>';
+        const actions='<ul><li>'+button+'</li></ul>';
+        const group='<div role="group" aria-label="Actions">'+button+'</div>';
+        if(layout==="table-actions")return '<tr><th>'+label+'</th><td>'+actions+'</td></tr>';
+        if(layout==="nested-list")return '<li>'+label+actions+'</li>';
+        if(layout==="article-list")return '<article><h3>'+label+'</h3>'+actions+'</article>';
+        if(layout==="article-group")return '<article><h3>'+label+'</h3>'+group+'</article>';
+        if(layout==="article-label")return '<article aria-label="'+name+'">'+group+'</article>';
+        if(layout==="article-text")return '<article><p>'+label+'</p><pre>private draft</pre><textarea hidden>hidden draft</textarea>'+group+'</article>';
         if (layout === "table") return '<tr><th>'+label+'</th><td>'+button+'</td></tr>';
         if (layout === "grid") return '<div role="row"><div role="cell">'+label+'</div><div role="cell"><div role="group" aria-label="Actions">'+button+'</div></div></div>';
         return '<li>'+label+button+'</li>';
       }).join("");
-      list.innerHTML = layout === "table" ? '<table>'+rows+'</table>' :
+      list.innerHTML = layout.startsWith("table") ? '<table>'+rows+'</table>' :
+        layout.startsWith("article") ? rows :
         layout === "grid" ? '<div role="grid">'+rows+'</div>' : '<ul aria-live="polite">'+rows+'</ul>';
-      list.onclick = () => clicks.push("clicked");
+      list.querySelectorAll("button").forEach((button,index)=>{
+        button.insertAdjacentHTML("afterend",'<span role="status">Ready</span>');
+        button.onclick=()=>{clicks.push(index);button.setAttribute("aria-pressed","true")};
+      });
     }""",
         layout,
     )
@@ -953,15 +978,45 @@ def test_reused_row_invalidates_consent(trial, layout):
         ]
         return "ask", {"question": "Which row?", "choices": [r["id"] for r in targets]}
 
-    script = session.transport = Script([ask, choose, DONE])
+    script = session.transport = Script([ask, choose])
     assert run("Click Delete")["state"] == "question"
-    assert run("one")["state"] == "question"
-    page.evaluate("list.querySelector('.identity').textContent='Gamma'")
-    run("Yes")
-    assert not page.evaluate("clicks") and not keys
     regions = [
         r["region"]
         for r in initial(script.calls[0])["rows"]
         if r["label"] == "Delete" and "click" in r["operations"]
     ]
     assert len(regions) == 2 and "Alpha" in regions[0] and "Beta" in regions[1]
+    assert "draft" not in json.dumps(regions) and "Delete" not in "".join(regions)
+    assert page.evaluate("window.find('1. Delete · Alpha')")
+    assert page.evaluate("window.find('2. Delete · Beta')")
+    assert run("one")["state"] == "question"
+    assert page.evaluate(
+        "window.find('Alpha · Ready') || window.find('Alpha · Actions · Ready')"
+    )
+    if layout == "article-label":
+        page.evaluate("list.firstChild.setAttribute('aria-label','Gamma')")
+    else:
+        page.evaluate("list.querySelector('.identity').textContent='Gamma'")
+    run("Yes")
+    assert not page.evaluate("clicks") and not keys
+
+    session.transport = Script([ask, choose, DONE])
+    assert run("Click Delete")["state"] == "question"
+    assert run("two")["state"] == "question"
+    page.evaluate("list.querySelectorAll('[role=status]')[1].textContent='Updated'")
+    assert run("Yes")["help"] == "Answer shown"
+    assert page.evaluate("clicks") == [1] and not keys
+
+
+def test_live_only_link_names(trial):
+    page, _, session, _, run = trial
+    page.evaluate(
+        """()=>{list.innerHTML='<a href="#date"><time>Tuesday</time></a><a href="#status"><span aria-live="polite">Pending</span></a>'}"""
+    )
+    session.transport = Script([DONE])
+    run("Help me")
+    assert [
+        row["label"]
+        for row in initial(session.transport.calls[0])["rows"]
+        if row["role"] == "a"
+    ] == ["Tuesday", "Pending"]
