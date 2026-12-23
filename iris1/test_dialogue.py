@@ -899,6 +899,7 @@ def test_accessible_control_names(trial):
 def test_numbered_live_links(trial, replace_href):
     page, _, session, keys, run = trial
     page.evaluate("""()=>{
+      list.setAttribute("aria-live","polite");
       list.innerHTML=['One','Two'].map(n=>'<a href="#'+n+'"><span>Planning '+n+'</span> <span role=status>Working 1s</span></a><br>').join('');
       list.addEventListener('click',event=>clicks.push(event.target.closest('a').hash));
     }""")
@@ -923,3 +924,44 @@ def test_numbered_live_links(trial, replace_href):
     assert page.evaluate("clicks") == ([] if replace_href else ["#Two"])
     assert page.evaluate("location.hash") == ("" if replace_href else "#Two")
     assert len(script.calls) == (1 if replace_href else 3) and not keys
+
+
+@pytest.mark.parametrize("layout", ["list", "table", "grid"])
+def test_reused_row_invalidates_consent(trial, layout):
+    page, _, session, keys, run = trial
+    page.evaluate(
+        """layout => {
+      const rows = ["Alpha", "Beta"].map(name => {
+        const label = '<span class="identity">' + name + '</span>';
+        const button = '<button>Delete</button>';
+        if (layout === "table") return '<tr><th>'+label+'</th><td>'+button+'</td></tr>';
+        if (layout === "grid") return '<div role="row"><div role="cell">'+label+'</div><div role="cell"><div role="group" aria-label="Actions">'+button+'</div></div></div>';
+        return '<li>'+label+button+'</li>';
+      }).join("");
+      list.innerHTML = layout === "table" ? '<table>'+rows+'</table>' :
+        layout === "grid" ? '<div role="grid">'+rows+'</div>' : '<ul aria-live="polite">'+rows+'</ul>';
+      list.onclick = () => clicks.push("clicked");
+    }""",
+        layout,
+    )
+
+    def ask(body):
+        targets = [
+            r
+            for r in initial(body)["rows"]
+            if r["label"] == "Delete" and "click" in r["operations"]
+        ]
+        return "ask", {"question": "Which row?", "choices": [r["id"] for r in targets]}
+
+    script = session.transport = Script([ask, choose, DONE])
+    assert run("Click Delete")["state"] == "question"
+    assert run("one")["state"] == "question"
+    page.evaluate("list.querySelector('.identity').textContent='Gamma'")
+    run("Yes")
+    assert not page.evaluate("clicks") and not keys
+    regions = [
+        r["region"]
+        for r in initial(script.calls[0])["rows"]
+        if r["label"] == "Delete" and "click" in r["operations"]
+    ]
+    assert len(regions) == 2 and "Alpha" in regions[0] and "Beta" in regions[1]

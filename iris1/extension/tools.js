@@ -130,8 +130,8 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
     node = walker.nextNode()
   ) {
     const parent = node.parentElement;
-    if (omitStatus && parent.closest("[role=status],time,[aria-live]"))
-      continue;
+    const live = omitStatus && parent.closest("[role=status],time,[aria-live]");
+    if (live && live !== el && el.contains(live)) continue;
     if (
       visible(parent) &&
       !parent.closest(editors + ",input,select,pre,[contenteditable]")
@@ -144,9 +144,10 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
   }
   return text.trim().slice(0, 300);
 }
+const itemRows = "li,[role=listitem],tr,[role=row]";
 function modelName(el) {
   if (el.closest("pre")) return "";
-  const omitStatus = ordinaryClick(el) || el.matches("li,[role=listitem]");
+  const omitStatus = ordinaryClick(el) || el.matches(itemRows);
   const nameOfLabel = (label) => visibleText(label, { name: true, omitStatus });
   const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
   const label =
@@ -189,8 +190,17 @@ function stateOf(el) {
   return null;
 }
 function describe(el) {
-  const parent = el.parentElement?.closest(panes + ",[role=group],li,article");
-  const region = parent ? modelName(parent) : "";
+  const parent = el.parentElement?.closest(
+    panes + ",[role=group],article," + itemRows,
+  );
+  // An action group can have the same name in every row.
+  const row = el.parentElement?.closest(itemRows);
+  const region = [
+    row && row !== parent && modelName(row),
+    parent && modelName(parent),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const status =
     el.querySelector("[role=status],time,[aria-live]") ||
     parent?.querySelector("[role=status]");
