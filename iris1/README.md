@@ -1,6 +1,6 @@
-# Iris 1.0.0 Beta 2
+# Iris 1.0.0 Beta 3 (v1.0.0-beta.3)
 
-Chrome shows this build as version 1.0.0.167.
+Chrome shows this build as version 1.0.0.168.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
