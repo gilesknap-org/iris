@@ -148,7 +148,8 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
 const contexts =
   panes +
   ",[role=group],article,[role=article],li,[role=listitem],tr,[role=row]";
-const rowControls = "[onclick],[role=row][tabindex],[role=row][aria-selected]";
+const rowControls =
+  "[onclick]:not(label),[role=row][tabindex],[role=row][aria-selected]";
 function modelName(el) {
   if (el.closest("pre")) return "";
   const omitStatus = ordinaryClick(el) || el.matches(contexts);
@@ -277,18 +278,32 @@ function describe(el) {
 function reachable(el) {
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height) return false;
-  for (let p = clipParent(el); p; p = clipParent(p)) {
+  let x = rect,
+    y = rect;
+  for (let p = el; p; p = clipParent(p)) {
     const css = getComputedStyle(p);
-    const box = p.getBoundingClientRect();
-    if (
-      (/hidden|clip/.test(css.overflowY) &&
-        (rect.bottom <= box.top || rect.top >= box.bottom)) ||
-      (/hidden|clip/.test(css.overflowX) &&
-        (rect.right <= box.left || rect.left >= box.right))
-    )
-      return false;
+    if (p !== el && p !== document.scrollingElement) {
+      const box = p.getBoundingClientRect();
+      if (
+        (/hidden|clip/.test(css.overflowY) &&
+          (y.bottom <= box.top || y.top >= box.bottom)) ||
+        (/hidden|clip/.test(css.overflowX) &&
+          (x.right <= box.left || x.left >= box.right))
+      )
+        return false;
+      // A scrollable ancestor can bring its children into its own box.
+      if (/auto|scroll/.test(css.overflowY)) y = box;
+      if (/auto|scroll/.test(css.overflowX)) x = box;
+    }
+    if (css.position === "fixed" && !clipParent(p))
+      return (
+        y.bottom > 0 &&
+        y.top < innerHeight &&
+        x.right > 0 &&
+        x.left < innerWidth
+      );
   }
-  return rect.bottom + scrollY > 0 && rect.right + scrollX > 0;
+  return y.bottom + scrollY > 0 && x.right + scrollX > 0;
 }
 
 function modelView({ inspect, more } = {}) {
@@ -302,7 +317,7 @@ function modelView({ inspect, more } = {}) {
       : null;
   const start = more ? active.continuation?.start : 0;
   if (start === undefined || (inspect && !root) || (root && !visible(root)))
-    return {};
+    return modelView();
   active.continuation = null;
   let selected;
   active.view = view;
@@ -321,18 +336,29 @@ function modelView({ inspect, more } = {}) {
     if (
       el.matches("script,style,svg *,[role=none],[role=presentation]") ||
       el.closest("pre," + protectedFields) ||
-      el.parentElement?.closest(editors + ",[contenteditable],select") ||
+      el.parentElement?.closest(
+        editors + ",[contenteditable],select,button,a[href]",
+      ) ||
       el.matches(":disabled,[aria-disabled=true]") ||
       !visible(el)
     )
       continue;
     if (!el.matches(candidates) && !verticalPane(el)) {
+      // Screen inline prose as a unit. Splitting a credential label and
+      // its value across formatting spans must not expose the value alone.
       if (
-        !Array.from(el.childNodes).some(
-          (n) => n.nodeType === 3 && n.data.trim(),
-        ) ||
+        getComputedStyle(el).display === "inline" ||
+        el.matches("body,html") ||
         el.parentElement?.closest(
           controls + "," + rowControls + ",p,li,label,h1,h2,h3,h4,h5,h6",
+        ) ||
+        !Array.from(el.childNodes).some((n) =>
+          n.nodeType === 3
+            ? n.data.trim()
+            : n.nodeType === 1 &&
+              getComputedStyle(n).display === "inline" &&
+              !n.matches(candidates) &&
+              visible(n),
         )
       )
         continue;
@@ -439,7 +465,7 @@ function lookup(id) {
     (!inView(h.el) && (!h.row.offscreen || !reachable(h.el))) ||
     h.el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
     h.el.closest("pre") ||
-    h.el.parentElement?.closest(editors + ",[contenteditable]")
+    h.el.parentElement?.closest(editors + ",[contenteditable],button,a[href]")
   )
     return;
   if (
