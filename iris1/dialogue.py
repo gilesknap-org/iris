@@ -164,7 +164,8 @@ def run(session, speech, capture):
         # A malformed direct repeat request still owns the next utterance.
         # Otherwise a spoken reply could become an auto-sent draft.
         if name == "complete" and re.match(
-            r"^(?:please )?(?:repeat\b|say .+ again\b|confirm\b)",
+            r"^(?:please )?(?:repeat\b|say .+ again\b|confirm\b|"
+            r"(?:which|what|where|when|who|how|would|could|can|do|did|are|is|should|shall)\b.*\?)",
             data["message"].strip(),
             re.IGNORECASE,
         ):

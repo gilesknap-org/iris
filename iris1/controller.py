@@ -288,6 +288,8 @@ class Session:
                 return
             was_awake = self.awake
             self.awake = intent.state != "standby"
+            if self.learning and intent.state == "listening":
+                return  # The wake word may arrive separately from Done or Save.
             if intent.state in ("standby", "stopped", "listening"):
                 self.interrupt()
                 self.status(intent.state)
@@ -700,10 +702,11 @@ class Session:
                     rows = [r for r in rows if normalize(r["name"]) == arg]
                 op = "focus"
             compatible = [r for r in rows if op in r["ops"]]
-            if intent.state == "focus":
-                # A pane toggle can share its name with the writing destination.
-                if any(r["field"] and normalize(r["name"]) == arg for r in compatible):
-                    compatible = [r for r in compatible if "toggle" not in r["ops"]]
+            # A pane toggle can share its name with the writing destination.
+            if intent.state == "focus" and any(
+                r["field"] and normalize(r["name"]) == arg for r in compatible
+            ):
+                compatible = [r for r in compatible if "toggle" not in r["ops"]]
             row = match(arg, compatible, ambiguous=False)
             if op == "click" and row:
                 # A longer label quoting the whole command may just be discussing it.

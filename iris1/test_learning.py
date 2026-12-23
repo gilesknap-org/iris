@@ -269,3 +269,25 @@ def test_search(lab):  # noqa: F811
     )
     search_demo(lab, script)
     assert "arbitrary draft" not in str(script.calls)
+
+
+def test_split_wake_and_nested_submission(lab):  # noqa: F811
+    page, say, session, keys, _ = lab
+    session.store.auto_send = True
+    session.store.disable("https://one.test", True)
+    page.evaluate("""()=>document.body.innerHTML=`
+      <form onsubmit="event.preventDefault();document.title+='sent'">
+       <textarea>draft</textarea>
+       <button><span onclick="void 0">Continue</span></button>
+      </form>`""")
+    say("Iris learn finish order")
+    page.click("span")
+    page.focus("textarea")
+    say("Iris")
+    assert say("Done")["state"] == "question"
+    say("Iris")
+    say("Save")
+    assert say("Iris finish order")["state"] == "question"
+    say("No")
+    assert page.title() == "sent" and page.input_value("textarea") == "draft"
+    assert not keys and not any(f.get("op") == "insert" for f in say.frames)

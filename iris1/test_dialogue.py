@@ -1154,14 +1154,18 @@ def test_explicit_shortcuts(trial):
         assert keys == expected + ["Ctrl+V"]
 
 
-def test_solicited_repeat(trial):
+@pytest.mark.parametrize(
+    "message",
+    ["Please repeat your request.", "Could you repeat that?", "Which one do you mean?"],
+)
+def test_solicited_repeat(trial, message):
     page, say, session, keys, run = trial
     session.store.auto_send = True
     session.transport = Script(
         [
             ("ask", {"question": "Command or dictation?"}),
             ("ask", {"question": "Shall I open the shelf?"}),
-            ("complete", {"message": "Please repeat your request."}),
+            ("complete", {"message": message}),
             ("observe", {}),
             action("Open shelf"),
             DONE,

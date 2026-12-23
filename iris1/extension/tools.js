@@ -557,7 +557,13 @@ chrome.runtime.onMessage.addListener((msg) => {
     dismissNotice();
 });
 
+// A click on a nested icon or tracking span can activate the enclosing button.
+function activationTarget(el) {
+  return closestAcrossRoots(el, "button,input,a[href]") || el;
+}
+
 function needsReview(el) {
+  el = activationTarget(el);
   return (
     formAction(el) ||
     /\b(send|submit|delete|remove|erase|discard|publish|buy|pay|reset|clear|destroy)\b/i.test(
@@ -635,7 +641,13 @@ async function modelAct(msg) {
           : ["move", "resize", "drag"].includes(op)
             ? op + " " + JSON.stringify(args)
             : op;
-  if ((review || msg.confirmed) && !consent(el, description, msg.confirmed))
+  const subject = ["click", "set_state"].includes(op)
+    ? activationTarget(el)
+    : el;
+  if (
+    (review || msg.confirmed) &&
+    !consent(subject, description, msg.confirmed)
+  )
     return msg.confirmed ? {} : { confirm: true };
   if (op === "resize") return resizePane(el, args);
   if (op === "drag" || op === "move") return gesture(handle, op, args, view);

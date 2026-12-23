@@ -35,11 +35,13 @@ function stepFor(el) {
   if (
     !el ||
     !visible(el) ||
+    el.matches(":disabled,[aria-disabled=true]") ||
+    (el.matches("a[href]") && !["http:", "https:"].includes(el.protocol)) ||
     !el.matches(controls + "," + rowControls) ||
     (!search &&
       el.matches(
         editors +
-          ",:disabled,[aria-disabled=true],select,input:not([type=button],[type=submit],[type=checkbox],[type=radio])",
+          ",select,input:not([type=button],[type=submit],[type=checkbox],[type=radio])",
       )) ||
     closestAcrossRoots(el, protectedFields + ",[contenteditable],pre")
   )
@@ -142,9 +144,10 @@ for (const phase of ["pointerdown", "mousedown", "click"]) {
         lesson.pressed = false;
       }
       if (lesson.pressed) return;
-      const el = event
-        .composedPath()
-        .find((node) => node.matches?.(controls + "," + rowControls));
+      const path = event.composedPath();
+      const el =
+        path.find((node) => node.matches?.(controls)) ??
+        path.find((node) => node.matches?.(rowControls));
       const step = stepFor(el);
       if (step?.role === "searchbox") return;
       if (!step || findStep(step) !== el) {
@@ -213,7 +216,8 @@ async function replay({ steps, start, confirmed }) {
           return { next: i + 1 };
         continue;
       }
-      if (confirmed && view.subject !== el) return {};
+      const subject = activationTarget(el);
+      if (confirmed && view.subject !== subject) return {};
       if (steps[i].role === "searchbox") {
         const query = steps[i].query;
         if (!query || el.value || el.readOnly) return {};
@@ -234,7 +238,7 @@ async function replay({ steps, start, confirmed }) {
       )
         return { next: i + 1 };
       if (confirmed || needsReview(el)) {
-        if (!consent(el, "click", confirmed))
+        if (!consent(subject, "click", confirmed))
           return confirmed ? {} : { confirm: true };
       }
       const phase = steps[i].phase;

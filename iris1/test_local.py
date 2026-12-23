@@ -139,8 +139,14 @@ def lab(tmp_path, monkeypatch):
             if text == "Next week I’m away":
                 return "dictate"
 
+        def offline(_):
+            raise AssertionError("Unexpected live request")
+
         session = controller.Session(
-            controller.Store(tmp_path / "db"), FakeKeyboard(), boundary
+            controller.Store(tmp_path / "db"),
+            FakeKeyboard(),
+            boundary,
+            transport=offline,
         )
 
         def pump():
