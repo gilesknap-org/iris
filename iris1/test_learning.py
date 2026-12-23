@@ -619,6 +619,7 @@ def test_changing_navigation_context(lab, panel, other):  # noqa: F811
 def test_overflow_opener(lab, layout, phase):  # noqa: F811
     page, say, session, keys, calls = lab
     session.store.disable("https://one.test", True)
+    strip_role = "tablist" if layout == "nav" else "toolbar"
     page.route(
         "**/strip",
         lambda r: r.fulfill(
@@ -632,7 +633,7 @@ def test_overflow_opener(lab, layout, phase):  # noqa: F811
           #cover {{ position:absolute; top:0; right:0; width:80px; height:40px }}
         </style>
         <{layout} aria-label="Collection">
-        <header><div id=strip role="{'tablist' if layout=='nav' else 'toolbar'}">
+        <header><div id=strip role="{strip_role}">
           <button role=tab>Early</button>
           <button id=trigger aria-haspopup=menu>Browse</button>
           <button role=tab>Later</button>
