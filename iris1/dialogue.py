@@ -208,6 +208,8 @@ def run(session, speech, capture):
             session.pending_speech = None
             return "Answer shown"
         if name == "observe":
+            if "inspect" in data and data["inspect"] not in rows:
+                data = {}
             view = haiku.snapshot((yield {"op": "observe", **data}))
             if selected:
                 selected = view.get("selected")

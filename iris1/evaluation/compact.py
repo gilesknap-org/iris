@@ -25,6 +25,7 @@ def checkout(monkeypatch):
     "case,speech",
     [
         ("row", "Click orchid dot py"),
+        ("missing", "Open magnolia.py"),
         ("search", "Open orchid.py using file search"),
         ("focus", "Go back to the file search box"),
         ("closed", "Click Linked Items"),
@@ -36,9 +37,10 @@ def test_compact(lab, monkeypatch, case, speech):  # noqa: F811
     page, say, _, keys, _ = lab
     row = """<div role=row tabindex=0 aria-selected=false
         onclick="this.ariaSelected=true;document.title='ok'"><span>orchid.py</span></div>"""
-    other = """<button onclick="document.title='wrong'">"""
+    other = """<button onclick="window.wrong=true;document.title='wrong'">"""
     layout = {
         "row": f"<section aria-label=Files>{row}</section>",
+        "missing": f"<section aria-label=Files>{row}</section>",
         "focus": "<input type=search aria-label='File search'>",
         "search": f"""<input type=search aria-label='File search'
              oninput="results.hidden=!this.value.includes('orchid')">
@@ -97,6 +99,11 @@ def test_compact(lab, monkeypatch, case, speech):  # noqa: F811
         "document.activeElement.id || document.activeElement.localName"
     )
     success = focus == "input" if case == "focus" else page.title() == "ok"
+    if case == "missing":
+        success = page.title() == "" and (
+            session.waiting == "reply" or session.trace[-1].startswith("finished")
+        )
+    assert not page.evaluate("window.wrong")
     print(
         case,
         sizes,
@@ -108,7 +115,7 @@ def test_compact(lab, monkeypatch, case, speech):  # noqa: F811
         session.trace,
         flush=True,
     )
-    assert success and session.waiting is None and not keys
+    assert success and (case == "missing" or session.waiting is None) and not keys
     assert page.input_value("#draft") == "Draft"
     if case == "search":
         assert focus == "draft"

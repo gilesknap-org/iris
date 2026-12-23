@@ -1331,6 +1331,9 @@ def test_incomplete_temporary_focus(trial):
     session.transport = Script([temporary, haiku.Failure("Unavailable")])
     run("Iris look something up")
     page.wait_for_function("document.activeElement === draft", timeout=1000)
+    assert run("Dictate disposable words")["state"] == "countdown"
+    run("Stop")
+    assert page.evaluate("(draft.value||draft.innerText).includes('disposable words')")
     assert page.evaluate("list.firstChild.value") == "" and not keys
 
 
@@ -1338,6 +1341,8 @@ def test_inline_privacy_and_form_activation(trial):
     page, _, session, keys, run = trial
     page.evaluate("""()=>{
       list.innerHTML='<div>API key: <span>canary-light</span></div><div><span>Passcode:</span><span>canary-dark</span></div>'
+        +'<div style="display:flex"><span>API key:</span><span>flex-canary</span></div>'
+        +'<div aria-label="API key" style="overflow:auto;height:30px">'+'<p>gap-canary</p>'.repeat(30)+'</div>'
         +'<div><span>Public</span> <em>schedule</em></div>'
         +'<form onsubmit="event.preventDefault();clicks.push(1)"><button type=submit><span onclick="void 0">Continue</span></button></form>';
     }""")
@@ -1345,6 +1350,7 @@ def test_inline_privacy_and_form_activation(trial):
     assert run("Iris proceed with the next step")["state"] == "question"
     rows = initial(script.calls[0])["rows"]
     assert "canary" not in json.dumps(rows)
+    assert not any("inspect" in r for r in rows)
     assert any(r["label"] == "Public schedule" for r in rows)
     assert [r["role"] for r in rows if r["label"] == "Continue"] == ["button"]
     run("Cancel")
@@ -1370,11 +1376,11 @@ def test_above_scrollport(trial):
 def test_continue_dense_observation(trial):
     page, _, session, keys, run = trial
     page.evaluate("""()=>{
-      list.innerHTML=Array.from({length:850},(_,i)=>'<button style="position:fixed;top:10px">Entry '+i+'</button>').join('');
+      list.innerHTML=Array.from({length:1300},(_,i)=>'<button style="position:fixed;top:10px">Entry '+i+'</button>').join('');
     }""")
     script = session.transport = Script([("observe", {"more": True}), DONE])
     run("Iris read the rest")
     first, second = initial(script.calls[0]), receipt(script.calls[1])
     assert first["remaining"] and first["view"] != second["view"]
-    assert any(r["label"] == "Entry 849" for r in second["rows"])
+    assert any(r["label"] == "Entry 1299" for r in second["rows"])
     assert not keys

@@ -332,6 +332,7 @@ function modelView({ inspect, more } = {}) {
     rowControls,
     "[role],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,label,[title],[aria-label]",
   ].join(",");
+  const formatting = "span,b,strong,i,em,small,mark,code,u,s";
   for (const el of area.querySelectorAll("*")) {
     if (
       el.matches("script,style,svg *,[role=none],[role=presentation]") ||
@@ -347,6 +348,7 @@ function modelView({ inspect, more } = {}) {
       // Screen inline prose as a unit. Splitting a credential label and
       // its value across formatting spans must not expose the value alone.
       if (
+        el.matches(formatting) ||
         getComputedStyle(el).display === "inline" ||
         el.matches("body,html") ||
         el.parentElement?.closest(
@@ -356,7 +358,8 @@ function modelView({ inspect, more } = {}) {
           n.nodeType === 3
             ? n.data.trim()
             : n.nodeType === 1 &&
-              getComputedStyle(n).display === "inline" &&
+              (n.matches(formatting) ||
+                getComputedStyle(n).display === "inline") &&
               !n.matches(candidates) &&
               visible(n),
         )
@@ -435,6 +438,7 @@ function modelView({ inspect, more } = {}) {
           role: "gap",
           label: "",
           operations: [],
+          parent: first.parent,
           inspect: first.parent,
           omitted: end - i - 2,
         },
@@ -450,9 +454,27 @@ function modelView({ inspect, more } = {}) {
   while (end < output.length && size < 90000)
     size += JSON.stringify(output[end++]).length;
   if (end < output.length) active.continuation = { root, start: end };
+  const page = output.slice(start, end);
+  if (start) {
+    // Carry context across page boundaries, including sensitive ancestors.
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const included = new Set(page.map((row) => row.id));
+    const context = [];
+    for (const row of page) {
+      for (
+        let id = row.parent;
+        id && !included.has(id);
+        id = byId.get(id).parent
+      ) {
+        included.add(id);
+        context.push(byId.get(id));
+      }
+    }
+    page.unshift(...context.reverse());
+  }
   return {
     view,
-    rows: output.slice(start, end),
+    rows: page,
     selected,
     remaining: output.length - end,
   };
