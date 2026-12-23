@@ -30,7 +30,7 @@ function beginLesson({ lesson: id, phrase }) {
   return { ok: true };
 }
 
-function stepFor(el) {
+function stepFor(el, numericReplay = false) {
   const search = el?.matches("input[type=search],input[role=searchbox]");
   if (
     !el ||
@@ -47,7 +47,14 @@ function stepFor(el) {
   )
     return;
   const label = modelName(el).trim().replace(/\s+/g, " ");
-  if (!label || label.length > 100 || (search && label === "Editor")) return;
+  // Keep the teaching limit. A long local title still counts when
+  // checking whether a numeric identifier is unique during replay.
+  if (
+    !label ||
+    (!numericReplay && label.length > 100) ||
+    (search && label === "Editor")
+  )
+    return;
   const parent = closestAcrossRoots(
     parentOf(el),
     "nav,aside,main,ul,ol,[role=tree],[role=menu],[role=listbox],[role=tabpanel],[role=tablist],[role=group],[role=region]",
@@ -77,6 +84,7 @@ function findStep(step) {
   const modal = document.querySelector(
     ":modal,[role=dialog][aria-modal=true]:not([hidden])",
   );
+  const numeric = "argument" in step && "numberPrefix" in step;
   let found;
   for (const el of descendants(visible(modal) ? modal : document)) {
     if (
@@ -84,14 +92,14 @@ function findStep(step) {
       (el.getAttribute("role") || el.localName) !== step.role
     )
       continue;
-    const candidate = stepFor(el);
+    const candidate = stepFor(el, numeric);
     if (
       candidate?.role !== step.role ||
       (step.context &&
         JSON.stringify(candidate.context) !== JSON.stringify(step.context))
     )
       continue;
-    if ("argument" in step && "numberPrefix" in step) {
+    if (numeric) {
       const key = step.numberPrefix + step.argument;
       if (
         !candidate.label.startsWith(key) ||

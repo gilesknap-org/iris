@@ -533,6 +533,9 @@ def test_numbered_destination(lab, layout):  # noqa: F811
     assert page.title() == "Record #150: Updated"
     page.evaluate("document.title='';dest.textContent='Record #150: Other'")
     assert "unavailable" in say("Iris open record 150")["help"]
+    page.evaluate("dest.textContent='Record #150: '+ 'Long title '.repeat(12)")
+    assert "unavailable" in say("Iris open record 150")["help"]
+    assert not page.title()
     page.evaluate("dest.textContent='Record #153: Delete item'")
     assert say("Iris open record 153")["state"] == "question"
     say("Cancel")
