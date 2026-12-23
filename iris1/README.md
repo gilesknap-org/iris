@@ -71,6 +71,10 @@ and browser actions, and excludes initial speech recognition and queue time.
 At a question the figures show progress so far. Local commands show zero
 attempts. Record these figures manually. Iris keeps no statistics history.
 
+If the item changes while Iris waits for confirmation, check the target
+and ask again. Iris ignores updates marked as status or time by the page.
+An unmarked counter can look like a changed item and prevent confirmation.
+
 ## Cloud boundary
 
 Only the Python host reads `CLAUDE_API_KEY` from `~/.env` at request time.

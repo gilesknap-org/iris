@@ -957,6 +957,8 @@ def test_numbered_live_links(trial, replace_href):
         "table-multi",
         "large-icon",
         "timed-meeting",
+        "table-action-first",
+        "action-first",
     ],
 )
 def test_reused_row_invalidates_consent(trial, layout):
@@ -968,6 +970,8 @@ def test_reused_row_invalidates_consent(trial, layout):
         const button = '<button class="remove" aria-pressed="false">Delete</button>';
         const nameButton='<button class="identity">'+name+'</button>';
         const menu='<div><button>Edit</button>'+button+'</div>';
+        if(layout==="table-action-first")return '<tr><td>'+button+'</td><td>'+label+'</td></tr>';
+        if(layout==="action-first")return '<li>'+button+label+'</li>';
         if(layout==="timed-meeting")return '<div><h3 class="identity">Meeting '+(name==="Alpha"?"10:30":"11:30")+'</h3>'+menu+'</div>';
         if(layout==="card-actions")return '<div><h3>'+label+'</h3>'+menu+'</div>';
         if(layout==="section-actions")return '<section><h3>'+label+'</h3>'+menu+'</section>';
@@ -1124,11 +1128,11 @@ def test_private_card_text_stays_local(trial):
 @pytest.mark.parametrize(
     ("before", "after"), [("Job 12", "Job 13"), ("Meeting 10:30", "Meeting 11:30")]
 )
-def test_ticking_neighbors(trial, counter, before, after):
+def test_ticking_status(trial, counter, before, after):
     page, _, session, keys, run = trial
     page.evaluate(
         """kind=>{
-      list.innerHTML='<div><h3></h3><div><button aria-pressed=false>Pause</button><span></span><p></p></div></div>';
+      list.innerHTML='<div><h3></h3><div><button aria-pressed=false>Pause</button><span role="status"></span><p role="status"></p></div></div>';
       const button=list.querySelector('button');
       button.onclick=()=>{clicks.push(1);button.setAttribute("aria-pressed",button.getAttribute("aria-pressed")==="false")};
       let n=0;

@@ -229,25 +229,14 @@ function neighbors(parent, branch, label) {
     shared = [];
   const range = document.createRange();
   let remaining = 64;
-  let afterAction = false;
   const skip =
     editors +
     ",input,select,pre,[contenteditable],[role=status],time,ul,ol,table,[role=list],[role=grid],svg";
   function visit(node) {
-    if (node === branch) {
-      afterAction = true;
-      return;
-    }
+    if (node === branch) return;
     if (node.nodeType === Node.TEXT_NODE) {
       const owner = node.parentElement;
       if (!node.data.trim() || !visible(owner)) return;
-      // Unlabelled trailing text is often progress. Keep leading item text
-      // and explicit names on either side verbatim, including digits and times.
-      if (
-        afterAction &&
-        !owner.closest("label,th,[role=rowheader],[aria-live]")
-      )
-        return;
       const text = clippedText(node, range, 300).trim();
       if (!text) return;
       local.push(text);
