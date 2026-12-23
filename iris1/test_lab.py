@@ -271,7 +271,7 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
                         node.get("name", {}).get("value", "") for node in nodes
                     )
                     if needle in text:
-                        return text
+                        return " ".join(text.split())
                     page.wait_for_timeout(25)
                 pytest.fail("Missing learned command")
 
