@@ -111,7 +111,7 @@ function highlight(el) {
   );
 }
 function focusEditor(el) {
-  const saved = historyOfFocus.get(el);
+  const saved = document.activeElement !== el && historyOfFocus.get(el);
   el.focus();
   if (document.activeElement !== el)
     return { note: "Could not focus that destination." };

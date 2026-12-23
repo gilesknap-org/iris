@@ -866,3 +866,20 @@ def test_competing_editors_at_load(lab, layout):
         "editor.value==='draft' && query.value==='unchanged' && side.value==='side draft'"
     )
     assert not keys and not calls
+
+
+@pytest.mark.parametrize("layout", ["one", "two"])
+def test_repeat_focus_preserves_live_caret(lab, layout):
+    page, say, session, keys, calls = lab
+    page.goto("https://one.test/" + layout)
+    page.evaluate("editor.focus();editor.select()")
+    say("Go to side chat")
+    say("Go to main chat")
+    say("Dictate First sentence.")
+    assert page.input_value("#editor") == "First sentence."
+    say("Go to main chat")
+    session.store.auto_send = True
+    assert say("Dictate Second.")["state"] == "countdown"
+    say("Stop")
+    assert page.input_value("#editor") == "First sentence.Second."
+    assert not keys and not calls
