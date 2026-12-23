@@ -206,3 +206,36 @@ speech also crosses the native port. Adapter tests drive the real worker
 and content scripts with a scripted controller boundary, counting calls and
 using scripted Haiku tool calls. Run pytest with --durations=20 for local timing. During the owner trial record call counts, elapsed time and any unexpected effects without logging speech or page text. No live send,
 desktop input, browser history or cloud service is needed.
+
+## Local live evaluation
+
+For changes affecting model behaviour, run this separate, paid check from
+`iris1` on the candidate after the offline checks. Use the Python environment
+with pytest, Playwright and Chromium described above.
+
+```sh
+IRIS_LIVE=1 python -m pytest -qs evaluation/live.py --tb=no
+```
+
+Default pytest discovery excludes this file even when credentials and
+`IRIS_LIVE` are present. The explicit command uses the checkout's extension,
+the normal Messages transport and synthetic speech. Each case starts a new
+headless Chromium profile with intercepted pages, a disposable store and
+a fake keyboard. No listener or practice server is needed.
+
+Read each output line as case name, tool sequence, API times in milliseconds
+and total request milliseconds including simulated replies. Empty sequences
+are expected for literal dictation, shortcut, local-only and sensitive input.
+Service failures count as incomplete live validation. Re-run a case with
+`-k catalogue` for example. Report variability and inspect the actual effect
+before attributing a miss to the model. Answer checks look for key facts and
+can miss paraphrases. The transport returns content only, so this check
+cannot report billed cost.
+
+The live cases cover questions, hidden controls, corrections, choices,
+clarification, dictation, cancellation, edits, focus, keys, navigation and
+scrolling. Timeout invokes the controller's expiry callback. Scripted tests
+remain responsible for specific failure responses, unavailable credentials,
+stale handles, lost receipts, queues, forced tool sequences, private contexts,
+form consent and auto-send. Keep these deterministic. Never exercise real
+submission, desktop keys, owner speech or an existing browser profile here.
