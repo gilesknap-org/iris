@@ -138,6 +138,8 @@ def reopen_view(fixture, transport, start, speech):
     page, say, _, keys, _ = fixture
     closed = start.startswith("closed-")
     start = start.removeprefix("closed-")
+    busy = start.startswith("busy-")
+    start = start.removeprefix("busy-")
     gallery = start == "gallery"
     view, chooser, item, other = (
         ("Albums", "Add view", "Seascape", "Reviews")
@@ -151,7 +153,7 @@ def reopen_view(fixture, transport, start, speech):
         start = "chat"
     active = {"chat": "Side chat", "active": item}.get(start, other)
     tabs = "".join(
-        f'<button {role} aria-{state}="{str(title == active).lower()}">{title}</button>'
+        f'<button data-view {role} aria-{state}="{str(title == active).lower()}">{title}</button>'
         f'<button aria-label="Close {title}">×</button>'
         for title in (
             [item, other, "Sunrise"]
@@ -183,6 +185,12 @@ def reopen_view(fixture, transport, start, speech):
         <button aria-pressed=false>Toggle details pane</button></header>
         <main><button>Discuss {view} selection</button>{clutter}<textarea>Draft</textarea></main>
         <aside hidden id=panel>{layout}</aside>"""
+        if busy:
+            layout = f"""
+            <nav><button aria-pressed=true>Toggle main sidebar</button>
+            <button aria-pressed=true>Toggle thread details panel</button></nav>
+            <article><button aria-expanded=true>Activity: Iris, open {view}</button></article>
+            {layout}"""
     target = (
         '<button role=treeitem id=file aria-selected=false onclick="this.ariaSelected=true">orchid.py</button>'
         if combined
@@ -193,14 +201,14 @@ def reopen_view(fixture, transport, start, speech):
         <button role=menuitem id=pick onclick="choose()">{view}</button>
         <button role=menuitem>Search</button>
       </div>
-      <section hidden id=result><button {role} aria-{state}=true>{view}</button>
+      <section hidden id=result><button data-view {role} aria-{state}=true>{view}</button>
         <div role=tree><button role=treeitem>{item}</button>{target}</div></section>
     <button>Send</button>
     <script>
     window.clicks=[];
     document.addEventListener('click',e=>clicks.push(e.target.id || e.target.textContent),true);
     function choose(){{
-      document.querySelector('[aria-{state}=true]:not(#reveal)').setAttribute('aria-{state}',false);
+      document.querySelector('[data-view][aria-{state}=true]').setAttribute('aria-{state}',false);
       prior.hidden=choices.hidden=true;add.ariaExpanded=false;result.hidden=false;
     }}</script>"""
     page.route(
@@ -220,6 +228,8 @@ def reopen_view(fixture, transport, start, speech):
     if start == "active":
         assert page.evaluate("clicks") == [] and not session.actions
         return
+    if busy:
+        assert session.actions == ["changed"] * 3
     expected = ["reveal"] if closed else []
     assert page.evaluate("clicks") == expected + ["add", "pick"] + (
         ["file"] if combined else []
@@ -228,14 +238,13 @@ def reopen_view(fixture, transport, start, speech):
         assert page.get_attribute("#file", "aria-selected") == "true"
     assert session.trace[-1].startswith("routine")
     assert page.is_visible("#result [role=tree]")
-    assert page.locator(f"[aria-{state}=true]:not(#reveal)").all_text_contents() == [
-        view
-    ]
+    assert page.locator(f"[data-view][aria-{state}=true]").all_text_contents() == [view]
 
 
 @pytest.mark.parametrize(
     "start,toggle,chooser,view",
     [
+        ("closed-busy-chat", "Toggle right panel", "Add panel surface", "Files"),
         ("closed-chat", "Toggle right panel", "Add panel surface", "Files"),
         ("closed-gallery", "Show left sidebar", "Add view", "Albums"),
     ],
@@ -243,9 +252,15 @@ def reopen_view(fixture, transport, start, speech):
 def test_closed_view(lab, start, toggle, chooser, view):  # noqa: F811
     from test_dialogue import DONE, Script, action
 
-    script = Script(
-        [action(toggle, "set_state", state=True), action(chooser), action(view), DONE]
-    )
+    steps = [
+        action(toggle, "set_state", state=True),
+        action(chooser),
+        action(view),
+        DONE,
+    ]
+    if start == "closed-busy-chat":
+        steps[:0] = [action("Activity: Iris, open Files"), ("observe", {})]
+    script = Script(steps)
     script.disposition = "routine"
     reopen_view(lab, script, start, "open " + view)
 

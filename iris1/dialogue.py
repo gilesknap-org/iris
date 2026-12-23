@@ -178,6 +178,13 @@ def selection_problem(speech, rows, target, action):
         return
     verb, name = command.groups()
     row = rows[target]
+    if verb == "open" and row.get("expanded"):
+        title = normalize(row["label"])
+        if f" {request} " in f"{title} ":
+            return (
+                "An already expanded disclosure quotes the request. Ignore that history. "
+                "Use set_state true on the off general-purpose side panel or sidebar, never a specialized tool. Inspect its add/view menu."
+            )
     if verb == "open" and row.get("pressed") and not action["args"].get("state"):
         return "This control is already pressed. Check which view it identifies. If the requested view is absent, inspect the menu for adding views."
     label = " ".join(row.get(k, "") for k in ("label", "text", "tooltip")).casefold()

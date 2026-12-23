@@ -248,8 +248,9 @@ class Conversation:
                 "If the view is absent, inspect the add/view menu before asking. "
                 "Verify the chosen view became active before reporting success."
             )
-            if not any(
-                r.get("pressed") or (r.get("role") == "tab" and r.get("state"))
+            if any(
+                r.get("pressed") is False
+                and re.search(r"\b(panel|pane|sidebar)\b", r["label"], re.IGNORECASE)
                 for r in view["rows"]
             ):
                 guidance += (
