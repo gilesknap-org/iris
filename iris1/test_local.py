@@ -904,19 +904,21 @@ def test_reused_field_keeps_new_draft_selection(lab, layout, command):
 
 @pytest.mark.parametrize("layout", ["one", "two"])
 @pytest.mark.parametrize("command", ["Go to main chat", "Hide side chat"])
-def test_rich_selection_belongs_to_draft(lab, layout, command):
+@pytest.mark.parametrize("away", ["#side", "#item"])
+def test_rich_selection_belongs_to_draft(lab, layout, command, away):
     page, say, session, keys, calls = lab
     page.goto("https://one.test/" + layout)
     page.evaluate("""() => {
       editor.outerHTML = '<div id="rich" contenteditable="true"><p>First</p><p>Last</p></div>';
+      extra.insertAdjacentHTML("beforeend", '<button id="item">File</button>');
       rich.focus();
       getSelection().setBaseAndExtent(rich.firstChild.firstChild, 0, rich.lastChild.firstChild, 4);
-      side.focus();
     }""")
+    page.click(away)
     say("Go to main chat")
     assert page.evaluate("getSelection().toString().split(/\\s+/)") == ["First", "Last"]
+    page.click(away)
     page.evaluate("""() => {
-      side.focus();
       rich.firstChild.firstChild.nodeValue = 'Important unsent line';
       rich.lastChild.textContent = 'Last line';
     }""")
@@ -925,8 +927,5 @@ def test_rich_selection_belongs_to_draft(lab, layout, command):
     session.store.auto_send = True
     assert say("Dictate hello")["state"] == "countdown"
     say("Stop")
-    assert (
-        page.text_content("#rich").replace("hello", "")
-        == "Important unsent lineLast line"
-    )
+    assert page.text_content("#rich") == "Important unsent lineLast linehello"
     assert not keys and not calls

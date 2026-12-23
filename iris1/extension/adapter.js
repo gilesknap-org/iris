@@ -121,6 +121,9 @@ function focusEditor(el) {
     const selection = document.getSelection();
     selection.removeAllRanges();
     selection.addRange(saved.range);
+  } else if (saved) {
+    // A button can leave Chrome's own selection spanning the replacement draft.
+    document.getSelection().collapse(el, el.childNodes.length);
   }
   unresolvedEditor = null;
   highlight(el);
