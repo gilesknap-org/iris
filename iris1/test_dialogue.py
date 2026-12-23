@@ -1342,6 +1342,7 @@ def test_inline_privacy_and_form_activation(trial):
     page.evaluate("""()=>{
       list.innerHTML='<div>API key: <span>canary-light</span></div><div><span>Passcode:</span><span>canary-dark</span></div>'
         +'<div style="display:flex"><span>API key:</span><span>flex-canary</span></div>'
+        +'<div style="display:flex"><div>API key:</div><div>block-canary</div></div>'
         +'<div aria-label="API key" style="overflow:auto;height:30px">'+'<p>gap-canary</p>'.repeat(30)+'</div>'
         +'<div><span>Public</span> <em>schedule</em></div>'
         +'<form onsubmit="event.preventDefault();clicks.push(1)"><button type=submit><span onclick="void 0">Continue</span></button></form>';

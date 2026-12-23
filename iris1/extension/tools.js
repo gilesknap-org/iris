@@ -332,7 +332,7 @@ function modelView({ inspect, more } = {}) {
     rowControls,
     "[role],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,label,[title],[aria-label]",
   ].join(",");
-  const formatting = "span,b,strong,i,em,small,mark,code,u,s";
+  const prose = new Set();
   for (const el of area.querySelectorAll("*")) {
     if (
       el.matches("script,style,svg *,[role=none],[role=presentation]") ||
@@ -345,26 +345,27 @@ function modelView({ inspect, more } = {}) {
     )
       continue;
     if (!el.matches(candidates) && !verticalPane(el)) {
-      // Screen inline prose as a unit. Splitting a credential label and
-      // its value across formatting spans must not expose the value alone.
+      // Expose an anonymous prose block once, never individual fragments.
+      // CSS can turn a label and its value into separate flex/grid items.
+      if (prose.has(el.parentElement)) {
+        prose.add(el);
+        continue;
+      }
       if (
-        el.matches(formatting) ||
-        getComputedStyle(el).display === "inline" ||
+        !el.childElementCount ||
         el.matches("body,html") ||
         el.parentElement?.closest(
           controls + "," + rowControls + ",p,li,label,h1,h2,h3,h4,h5,h6",
         ) ||
+        el.querySelector(candidates) ||
         !Array.from(el.childNodes).some((n) =>
           n.nodeType === 3
             ? n.data.trim()
-            : n.nodeType === 1 &&
-              (n.matches(formatting) ||
-                getComputedStyle(n).display === "inline") &&
-              !n.matches(candidates) &&
-              visible(n),
+            : n.nodeType === 1 && !n.childElementCount && visible(n),
         )
       )
         continue;
+      prose.add(el);
     }
     const offscreen = !inView(el);
     if (offscreen && !reachable(el)) continue;
