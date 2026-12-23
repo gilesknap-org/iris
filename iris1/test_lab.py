@@ -12,8 +12,8 @@ import pytest
 import controller
 from routing import HELP, route
 
-LAB = Path.home() / ".local/share/iris1-m3-lab"
-HOST = "org.gilesknap.iris1_m3_lab.json"
+LAB = Path.home() / ".local/share/iris1-combined-lab"
+HOST = "org.gilesknap.iris1_combined_lab.json"
 
 
 @pytest.mark.parametrize("awake", [False, True])
@@ -81,7 +81,7 @@ def test_defaults():
             assert path.read_bytes() == (LAB / path.relative_to(source)).read_bytes()
 
     manifest = json.loads((LAB / "extension/manifest.json").read_text())
-    assert manifest["permissions"] == ["nativeMessaging", "contextMenus"]
+    assert manifest["permissions"] == ["nativeMessaging", "contextMenus", "activeTab"]
     assert not manifest.get("optional_permissions")
     with sqlite3.connect(f"file:{LAB}/iris.sqlite3?mode=ro", uri=True) as db:
         assert set(db.execute("select name from sqlite_master where type='table'")) == {
@@ -90,6 +90,7 @@ def test_defaults():
         }
     fresh = controller.Store(":memory:")
     assert not fresh.auto_send
+    assert not fresh.screenshots
     assert not fresh.db.execute("select * from aliases").fetchall()
 
 

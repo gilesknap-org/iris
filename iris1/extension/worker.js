@@ -1,3 +1,18 @@
+// A distinct toolbar symbol when both voice extensions are pinned.
+const icon = new OffscreenCanvas(32, 32);
+const pen = icon.getContext("2d");
+for (const [radius, color] of [
+  [16, "#4430a0"],
+  [11, "#83ede1"],
+  [6, "#231548"],
+]) {
+  pen.beginPath();
+  pen.arc(16, 16, radius, 0, 2 * Math.PI);
+  pen.fillStyle = color;
+  pen.fill();
+}
+chrome.action.setIcon({ imageData: pen.getImageData(0, 0, 32, 32) });
+
 let port;
 let current = { state: "off" };
 const labels = {
@@ -14,6 +29,11 @@ const labels = {
 
 function display({ calls, elapsedMs, ...message }) {
   current = message;
+  if (message.screenshots !== undefined)
+    chrome.contextMenus.update("screenshots", {
+      checked: message.screenshots,
+      enabled: true,
+    });
   if (message.auto !== undefined)
     chrome.contextMenus.update("auto", {
       checked: message.auto,
@@ -21,6 +41,7 @@ function display({ calls, elapsedMs, ...message }) {
     });
   if (["lost", "off", "starting"].includes(message.state)) {
     clearView();
+    chrome.contextMenus.update("screenshots", { enabled: false });
     chrome.contextMenus.update("auto", { enabled: false });
   }
   const [text, title] = labels[message.state];
@@ -50,7 +71,7 @@ function toggle() {
     return;
   }
   display({ state: "starting" });
-  const session = chrome.runtime.connectNative("org.gilesknap.iris1_m3_lab");
+  const session = chrome.runtime.connectNative("org.gilesknap.iris1_combined_lab");
   port = session;
   refreshSite();
   session.onMessage.addListener((message) => {
@@ -61,7 +82,8 @@ function toggle() {
           checked: message.disabled,
           enabled: true,
         });
-    } else if ("onset" in message) markOnset(message.onset);
+    } else if (message.dialogScroll) scrollDialog(message);
+    else if ("onset" in message) markOnset(message.onset);
     else if ("reset" in message) {
       clearView();
       request = message.reset;
@@ -117,6 +139,13 @@ chrome.runtime.onInstalled.addListener(() => {
     enabled: false,
   });
   chrome.contextMenus.create({
+    id: "screenshots",
+    title: "Allow masked screenshots for Haiku",
+    contexts: ["action"],
+    type: "checkbox",
+    enabled: false,
+  });
+  chrome.contextMenus.create({
     id: "auto",
     title: "Auto-send after two seconds",
     contexts: ["action"],
@@ -132,6 +161,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (site && site === menuSite)
       port?.postMessage({ site, disabled: info.checked });
     refreshSite();
+  }
+  if (info.menuItemId === "screenshots" && port) {
+    current.screenshots = info.checked;
+    port.postMessage({ screenshots: info.checked });
   }
   if (info.menuItemId === "auto") port?.postMessage({ auto: info.checked });
 });
@@ -199,7 +232,16 @@ async function dispatch(session, msg) {
         { ...data, token: target.token },
         { frameId: 0 },
       );
-    if (["next_tab", "previous_tab", "back", "forward"].includes(msg.op)) {
+    if (msg.op === "screenshot") {
+      result = await screenshot(
+        tab,
+        msg,
+        send,
+        () => valid() && current.screenshots && changed <= target.started,
+      );
+    } else if (
+      ["next_tab", "previous_tab", "back", "forward"].includes(msg.op)
+    ) {
       const tabs = await chrome.tabs.query({ windowId: window.id });
       if (
         (msg.model || ["back", "forward"].includes(msg.op)) &&
@@ -239,4 +281,71 @@ async function dispatch(session, msg) {
   } finally {
     if (valid()) session.postMessage({ step: msg.step, result });
   }
+}
+
+function scrollDialog(message) {
+  if (viewTab && message.request === request)
+    return chrome.tabs
+      .sendMessage(
+        viewTab.id,
+        {
+          op: "dialogScroll",
+          token: viewTab.token,
+          direction: message.dialogScroll,
+        },
+        { frameId: 0 },
+      )
+      .catch(() => {});
+}
+
+// No tabs or permanent host permission. A URL is visible here only while
+// Chrome grants access to this tab. captureVisibleTab enforces the grant too.
+async function screenshot(tab, msg, send, valid) {
+  const permitted = async () => {
+    const now = await chrome.tabs.get(tab.id);
+    return (
+      valid() &&
+      now.active &&
+      !now.incognito &&
+      now.url &&
+      new URL(now.url).origin === msg.scope
+    );
+  };
+  const plan = () => send({ op: "mask", model: true, view: msg.view });
+  if (!(await permitted())) return;
+  const before = await plan();
+  if (!before?.masks || !(await permitted())) return;
+  const url = await chrome.tabs.captureVisibleTab(tab.windowId, {
+    format: "png",
+  });
+  if (
+    !(await permitted()) ||
+    JSON.stringify(before) !== JSON.stringify(await plan())
+  )
+    return;
+  const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+  const scale = bitmap.width / before.width;
+  if (Math.abs(bitmap.height - before.height * scale) > 2) {
+    bitmap.close();
+    return;
+  }
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  ctx.scale(scale, scale);
+  for (const [x, y, w, h] of before.masks)
+    ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+  const bytes = new Uint8Array(
+    await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
+  );
+  // Leave room for the JSON envelope under the native host’s 1 MiB limit.
+  if (4 * Math.ceil(bytes.length / 3) > 1024 * 1024 - 4096) return;
+  if (
+    !(await permitted()) ||
+    !(await send({ op: "shared", model: true, view: msg.view }))?.ok ||
+    !valid()
+  )
+    return;
+  return { view: msg.view, scale, image: bytes.toBase64() };
 }

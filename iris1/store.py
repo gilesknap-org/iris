@@ -45,3 +45,16 @@ class Store:
                 "INSERT OR REPLACE INTO settings VALUES (?,?)",
                 ("local:" + scope, int(enabled)),
             )
+
+    @property
+    def screenshots(self):
+        return self.db.execute(
+            "SELECT value FROM settings WHERE key='screenshots'"
+        ).fetchone() == (1,)
+
+    @screenshots.setter
+    def screenshots(self, enabled):
+        with self.db:
+            self.db.execute(
+                "UPDATE settings SET value=? WHERE key='screenshots'", (int(enabled),)
+            )

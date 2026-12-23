@@ -48,7 +48,17 @@ def check(ok, message="Invalid Haiku request. Nothing further attempted."):
 
 def validate(action, rows, keys):
     op, args = action["operation"], action["args"]
-    check(op in haiku.OPERATIONS and set(args) == set(haiku.OPERATIONS[op].split(",")))
+
+    def number(value):
+        return type(value) in (int, float) and math.isfinite(value)
+
+    if op == "resize":
+        check({"target"} < args.keys() <= {"target", "width", "height"})
+        check(all(number(v) and v > 0 for k, v in args.items() if k != "target"))
+    else:
+        check(
+            op in haiku.OPERATIONS and set(args) == set(haiku.OPERATIONS[op].split(","))
+        )
     if op == "run":
         check(args["command_id"] in haiku.COMMANDS)
     elif op == "press":
@@ -56,7 +66,17 @@ def validate(action, rows, keys):
             keys and isinstance(args["key"], str) and key_name(normalize(args["key"]))
         )
     else:
-        target = args.get("target", args.get("field", args.get("region")))
+        if op in ("move", "drag"):
+            for key, point in args.items():
+                check(
+                    isinstance(point, dict)
+                    and set(point)
+                    == ({"x", "y"} if key == "to" else {"x", "y", "target"})
+                )
+                check(number(point["x"]) and number(point["y"]))
+            target = args["point" if op == "move" else "from"]["target"]
+        else:
+            target = args.get("target", args.get("field", args.get("region")))
         check(
             target in rows and op in rows[target]["operations"],
             "Unavailable or stale target.",
@@ -90,6 +110,7 @@ def run(session, speech, capture):
     view = haiku.snapshot((yield {"op": "observe"}))
     conversation = haiku.Conversation(speech, view, keys, session.transport)
     result = selected = None
+    refused = {"status": "Screenshot unavailable. Use observe."}
     for _ in range(12):
         rows = {row["id"]: row for row in view["rows"]}
         check(
@@ -97,11 +118,20 @@ def run(session, speech, capture):
             and not session.store.disabled(scope),
             "Page unavailable or private.",
         )
+        if result and "image" in result and not session.store.screenshots:
+            result = refused
         name, data = yield {
             "op": "network",
             "conversation": conversation,
             "result": result,
         }
+        if name == "screenshot":
+            result = refused
+            if session.store.screenshots and not session.store.disabled(scope):
+                result = (
+                    yield {"op": "screenshot", "scope": scope, "view": view["view"]}
+                ) or refused
+            continue
         if name == "dictate":
             return None
         if name == "complete":

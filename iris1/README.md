@@ -1,4 +1,4 @@
-# Iris 1 Haiku lab · M3
+# Iris 1 Combined Lab · 1.0.0.5
 
 This Linux trial recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -12,7 +12,7 @@ browser. From this directory run
 
 ```sh
 ./install
-~/.local/share/iris1-m3-lab/start
+~/.local/share/iris1-combined-lab/start
 ```
 
 Set IRIS1_BROWSER to a Chrome for Testing or Chromium executable when running
@@ -22,30 +22,35 @@ downloads and checks about 633 MiB of [Parakeet](https://huggingface.co/csukuang
 and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the lab
 and rerun the installer after editing the code.
 
-The launcher selects the M3 user-data directory. If the browser ignores
+The combined lab lives under `~/.local/share/iris1-combined-lab/`. It keeps
+`profile/`, `extension/`, `venv/`, `models/` and `iris.sqlite3` there. The
+purple and turquoise icon matches RC2. Check the extension name and lab
+window before connecting.
+
+The launcher selects the combined user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Haiku Lab. Its profile-local native host
-registration allows only that ID. M3 has its own venv, models, extension
-and SQLite database. Reinstallation keeps M3 data. There is no migration.
+the ID matches and pin Iris 1 Combined Lab. Its profile-local native host
+registration allows only that ID. The combined lab has its own venv, models, extension
+and SQLite database. Reinstallation keeps combined lab data. There is no migration.
 
-Disconnect M1, M2 and RC2 before listening. Standby still listens. M3 locks out
-a second M3 listener. Switching between builds is manual.
+Disconnect M1, M2, M3, M4 and RC2 before listening. Standby still listens. This lab locks out
+a second combined lab listener. Switching between builds is manual.
 
 ## First trial
 
 The installed launcher uses a dedicated profile, extension and host
-`org.gilesknap.iris1_m3_lab`. To reproduce the current lab installation
+`org.gilesknap.iris1_combined_lab`. To reproduce the current lab installation
 with the local Chromium build, run these commands here while the lab is idle.
 
 ```sh
 CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox \
 IRIS1_BROWSER="$HOME/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome" ./install
-~/.local/share/iris1-m3-lab/venv/bin/python trial.py
+~/.local/share/iris1-combined-lab/venv/bin/python trial.py
 ```
 
 Leave the loopback fixture running. In another terminal run
-`~/.local/share/iris1-m3-lab/start`, then open
+`~/.local/share/iris1-combined-lab/start`, then open
 [Garden club practice](http://127.0.0.1:18763/) in that window. The page
 has no submit action. Use Ctrl+C in the fixture terminal when finished.
 
@@ -114,6 +119,46 @@ its original target. Answers belong to the question active at speech onset.
 Use “Recover draft” to retrieve held words before disconnecting. Completed
 effects and data already sent to the service cannot be recalled.
 
+## Panes and optional vision
+
+“Scroll down”, “Scroll to top” and “Scroll to the bottom” use the largest
+visible vertical scrolling region, falling back to the document. Try
+“Scroll the right pane up”, “Scroll the sidebar to the bottom” or
+“Scroll Notices down”. Iris uses headings, accessible names, landmarks and
+the horizontal third containing the pane’s centre. Missing or competing
+matches give a retry hint. A limit stops that pane. Focus and selection
+stay put. A question or review takes priority over page scrolling.
+A completed answer takes an unqualified scroll only if the answer overflows.
+Try “Scroll Notices pane down” or “Scroll the main conversation down”.
+An exact name takes precedence over a generic description.
+
+For “Resize the right pane”, Haiku can request CSS width or height changes.
+Iris measures the result and restores an ineffective inline override.
+A page with an accessible separator may also accept a synthetic pointer
+drag. Iris reports the separator and adjacent elements’ bounds. A move
+delivers a pointer event to the specified element. Synthetic events cannot
+move the desktop pointer or reproduce native hover. Pages that require
+trusted input or use custom drag handles may need manual adjustment.
+Iris does not learn resize preferences in this build.
+
+**Allow masked screenshots for Haiku** in the toolbar context menu starts
+off. Enabling it persists across tasks and restarts. Each capture requires
+a model request and Chrome’s temporary activeTab grant for the current
+page. Clicking the toolbar icon to connect on that page grants access.
+When access is absent, layout changes during capture or Chrome limits
+capture frequency, Haiku can continue using the DOM. Iris also declines
+out-of-flow generated text and images too large for the native connection
+(1 MiB including base64 encoding and message overhead). Uncheck the option
+during a task to refuse subsequent requests.
+
+A counted indicator appears for each share. The worker masks text runs,
+editors, frames and media locally, leaving layout and colours visible.
+The model receives a PNG with view ID and pixels per CSS pixel on the
+next call only. Iris does not save images or include them in subsequent
+conversation history. Masking cannot guarantee privacy on arbitrary
+dynamic pages. Keep sharing off for private material and use the site
+restriction to prevent all model calls.
+
 ## Try the controls
 
 1. Click the toolbar icon and wait for ON. Say “Help”, then “Stop” or click
@@ -147,7 +192,8 @@ effects and data already sent to the service cannot be recalled.
    text beginning with commands. “Dictate stop” inserts “stop”. On failed
    or uncertain insertion, check the editor first, then focus a safe editor
    and say “Recover draft”. This also recovers speech interrupted during capture, newest first. Recovery never starts auto-send.
-   Disconnecting clears recovery data.
+   Recovery data exists only in the current session. Disconnecting or
+   losing the connection clears it. Reconnecting starts with no held drafts.
 5. “Press Tab”, “Hit B”, “Press Control C”, “Escape”, “Undo” and “Redo”
    request a key. Bare “Tab”, “B” and “Control C” are prose unless mapped.
    Ordinary shortcuts such as Ctrl+A, Ctrl+F, Ctrl+V and navigation keys
@@ -166,7 +212,7 @@ effects and data already sent to the service cannot be recalled.
    “Back” to decline, or “Wait” and “Resume” to pause and continue within
    30 seconds. Stop invalidates pending steps. Completed effects remain.
 8. Click the icon while awake to disconnect. A lost connection shows !.
-   Click again for a clean session. Close the M3 window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
+   Click again for a clean session. Close the combined window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
 
 ## State and boundaries
 
@@ -189,11 +235,11 @@ VALUES ('https://one.test', 'tab forward', 'next_tab');
 
 ## Checks without a microphone
 
-Use an idle M3 lab after installation. Tests need libespeak-ng.so.1 and
+Use an idle combined lab after installation. Tests need libespeak-ng.so.1 and
 ffmpeg. From this directory run
 
 ```sh
-python=~/.local/share/iris1-m3-lab/venv/bin/python
+python=~/.local/share/iris1-combined-lab/venv/bin/python
 uv pip install --python "$python" pytest playwright==1.66.1
 "$python" -m playwright install chromium
 "$python" -m pytest -q
@@ -204,5 +250,53 @@ handler. Test hosts substitute pipes for pw-record and fake all keys.
 Synthetic PCM exercises recognition, wake controls and reconnect. Scripted
 speech also crosses the native port. Adapter tests drive the real worker
 and content scripts with a scripted controller boundary, counting calls and
-using scripted Haiku tool calls. Run pytest with --durations=20 for local timing. During the owner trial record call counts, elapsed time and any unexpected effects without logging speech or page text. No live send,
+using scripted Haiku tool calls. Vision tests substitute the tab grant and a solid synthetic frame and check the masked pixels. Run pytest with --durations=20 for local timing. During the owner trial record call counts, elapsed time and any unexpected effects without logging speech or page text. No live send,
 desktop input, browser history or cloud service is needed.
+
+## Local live evaluation
+
+For changes affecting model behaviour, run this separate, paid check from
+`iris1` on the candidate after the offline checks. Use the Python environment
+with pytest, Playwright and Chromium described above.
+
+```sh
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live.py --tb=no
+```
+
+Default pytest discovery excludes this file even when credentials and
+`IRIS_LIVE` are present. The explicit command uses the checkout's extension,
+the normal Messages transport and synthetic speech. Each case starts a new
+headless Chromium profile with intercepted pages, a disposable store and
+a fake keyboard. No listener or practice server is needed.
+
+Read each output line as case name, tool sequence, API times in milliseconds
+and total request milliseconds including simulated replies. Empty sequences
+are expected for literal dictation, shortcut, local-only and sensitive input.
+Service failures count as incomplete live validation. Re-run a case with
+`-k catalogue` for example. Report variability and inspect the actual effect
+before attributing a miss to the model. Answer checks look for key facts and
+can miss paraphrases. The transport returns content only, so this check
+cannot report billed cost.
+
+The live cases cover questions, hidden controls, corrections, choices,
+clarification, dictation, cancellation, edits, focus, keys, navigation and
+scrolling. Timeout invokes the controller's expiry callback. Scripted tests
+remain responsible for specific failure responses, unavailable credentials,
+stale handles, lost receipts, queues, forced tool sequences, private contexts,
+form consent and auto-send. Keep these deterministic. Never exercise real
+submission, desktop keys, owner speech or an existing browser profile here.
+
+### Live pane evaluation
+
+From this directory, explicitly opt in to paid Haiku calls with
+
+```sh
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live_panes.py
+```
+
+This command uses the checkout, disposable Chromium profiles, synthetic
+speech transcripts, intercepted pages, fake keys and a generated red frame.
+Haiku receives the synthetic requests, filtered observations and requested
+masked image. The runner reports tool names, elapsed seconds and measured
+effects. Default pytest discovery excludes this file. The runner also skips
+without the opt-in, even with a configured key.

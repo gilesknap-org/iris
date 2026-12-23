@@ -28,6 +28,7 @@ HELP = (
     "Say Iris off or Iris stop for standby. Say Iris, Iris on or Hey Iris to wake. "
     "Try Iris help directly. Stop dismisses Help. Click the listening icon to disconnect."
     " Hide side chat or Toggle side chat. Focus main editor or Go to main chat to return. "
+    "Scroll down or Scroll the right pane to the bottom. "
     "Dictate …, Recover draft, Send it, Cancel send, Next tab, Press Tab, Click … . "
 )
 
@@ -157,6 +158,8 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
     if action:
         return result(action)
     verb, _, arg = command.partition(" ")
+    if verb == "scroll" and scroll_command(command):
+        return result("scroll", command)
     if verb in ("press", "hit") and (key := key_name(arg)):
         return result("key", key)
     for prefix, op in (
@@ -222,3 +225,37 @@ def match(name, rows, ambiguous=None):
     if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.1:
         return ambiguous
     return ranked[0][1]
+
+
+def scroll_command(words):
+    found = re.fullmatch(
+        r"scroll (?:the )?(?:(.+?) )??(up|down|(?:to (?:the )?)?(?:top|bottom))", words
+    )
+    if found:
+        return found[1] or "", found[2].split()[-1]
+
+
+def scroll_target(name, rows):
+    if not name:
+        return max(rows, key=lambda row: row["area"], default=None)
+
+    def exact(label):
+        return [row for row in rows if label in map(normalize, row["names"])]
+
+    matches = exact(name)
+    if not matches:
+        name = re.sub(r" (?:pane|panel|column|conversation)$", "", name)
+        matches = exact(name)
+    if not matches:
+        position = re.fullmatch(r"(left|right|middle|center)(?: hand)?", name)
+        if position:
+            side = "middle" if position[1] == "center" else position[1]
+            matches = [r for r in rows if r["side"] == side]
+        else:
+            matches = [
+                r
+                for r in rows
+                if any(f" {name} " in f" {normalize(n)} " for n in r["names"])
+            ]
+    if len(matches) == 1:
+        return matches[0]
