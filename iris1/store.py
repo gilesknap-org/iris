@@ -40,8 +40,9 @@ def binding(phrase, steps, proposal):
 NUMBER_WORD = re.compile(
     r"zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
     r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|"
-    r"sixty|seventy|eighty|ninety|hundred|thousand|million|billion|trillion|"
-    r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|[a-z]+(?:teenth|tieth)"
+    r"sixty|seventy|eighty|ninety|"
+    r"(?:hundred|thousand|million|billion|trillion)(?:th)?|[a-z]+(?:teenth|tieth)|"
+    r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth"
 )
 
 
