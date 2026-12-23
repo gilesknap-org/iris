@@ -339,14 +339,30 @@ def test_timeout_and_override(trial):
     assert not keys
 
 
-def test_auto_after_answer(trial):
-    _page, _say, session, keys, run = trial
+@pytest.mark.parametrize("command", ["Stop", "Cancel"])
+def test_auto_after_answer(trial, command):
+    page, _say, session, keys, run = trial
     session.store.auto_send = True
     session.transport = Script([ASK, DICTATE])
     run("Next test")
     assert run("Yes please")["state"] == "countdown"
-    run("Stop")
+    run(command)
+    if command == "Cancel":
+        assert page.evaluate("draft.value || draft.innerText") == "editor-only-content"
     assert not keys and not session.timer
+
+
+def test_late_cancel_does_not_erase(trial):
+    page, say, session, keys, run = trial
+    run("Dictate flowers")
+    before = page.evaluate("draft.value || draft.innerText")
+    assert run("Cancel all")["state"] == "question"
+    session.onset(session.epoch, time.time_ns() // 1000000)
+    session.timeout(session.step)
+    session.report(session.epoch, "Iris cancel")
+    say()
+    assert page.evaluate("draft.value || draft.innerText") == before
+    assert not keys and not session.waiting
 
 
 def test_limit(trial):

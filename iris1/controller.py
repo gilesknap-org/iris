@@ -60,6 +60,7 @@ class Session:
         self.epoch = self.request = self.step = 0
         self.awake = True
         self.started = 0
+        self.busy_at_onset = False
         self.request_start = None
         self.model_calls = 0
         self.utterance = 0
@@ -217,6 +218,7 @@ class Session:
         with self.lock:
             if epoch == self.epoch:
                 self.started = started
+                self.busy_at_onset = bool(self.task and not self.auto_pending)
                 self.utterance += 1
                 self.answer_step = next(
                     (
@@ -256,7 +258,9 @@ class Session:
             if self.guide is not None and intent.state not in ("standby", "stopped"):
                 wake = accepted_wake(words)
                 command = wake[2] if wake else words
-                if command == "cancel" or (command == "back" and not self.guide):
+                if command in ("cancel", "cancel all") or (
+                    command == "back" and not self.guide
+                ):
                     self.reset()
                     self.status()
                 else:
@@ -302,6 +306,17 @@ class Session:
                 elif not self.paused:
                     self.reply_utterance = self.utterance
                     self.advance(transcript if self.natural else answer)
+                return
+            # A wake-prefixed cancellation or speech during a model call
+            # belongs to the active task, never to a subsequent editor.
+            if intent.state in ("cancel", "clear_field") and (
+                self.task or self.busy_at_onset or self.answer_step is not None
+            ):
+                if not self.task:
+                    self.status(note="Task already ended.")
+                    return
+                self.interrupt()
+                self.status(note="Cancelled")
                 return
             entry = (intent, was_awake, self.started, self.utterance)
             if self.task and not fresh:
@@ -438,6 +453,8 @@ class Session:
                 self.open_question(self.step + 1)
             if self.waiting in (
                 "modelAct",
+                "cancel",
+                "clear_field",
                 "insert",
                 "key",
                 "click",
@@ -502,11 +519,10 @@ class Session:
             if answer not in ("yes", "ok", "okay"):
                 return "Cancelled"
             op = "main"
-        if op in ("cancel", "correction"):
-            return {
-                "cancel": "Cancelled",
-                "correction": "No learned correction available.",
-            }[op]
+        if op == "hold":
+            return "No send pending."
+        if op == "correction":
+            return "No learned correction available."
         if op == "recover":
             if not self.drafts:
                 return "No saved draft."
@@ -583,6 +599,7 @@ class Session:
                 return "Inserted"
             if not self.keyboard:
                 return "Inserted. Keyboard unavailable."
+            self.close_question()
             self.auto_pending = True
             yield {"op": "countdown"}
             op = "auto"
@@ -608,6 +625,8 @@ class Session:
         confirmed = bool(result.get("confirm"))
         if confirmed:
             question = "Review the highlighted action. Say Yes or Cancel."
+            if op == "clear_field":
+                question = "Clear the entire highlighted field? Say Yes or Cancel."
             if op == "main":
                 question = (
                     f"Focus the highlighted editor ({result['position']} of {result['count']} in page order)? "

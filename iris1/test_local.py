@@ -1009,3 +1009,69 @@ def test_trial_display(lab):
     assert worker.evaluate(badge) == "ON"
     assert not keys and "practice" in page.input_value("#editor")
     assert not status.count()
+
+
+@pytest.mark.parametrize("rich", [False, True])
+def test_cancel_dictation(lab, rich):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = True
+    if rich:
+        page.evaluate("""editor.outerHTML =
+            '<article contenteditable=true id=editor><p>main draft</p></article>'""")
+    page.focus("#editor")
+    page.evaluate("""editor.isContentEditable
+        ? getSelection().collapse(editor.firstChild.firstChild, 4)
+        : editor.setSelectionRange(4,4)""")
+
+    def read():
+        return page.evaluate("editor.value ?? editor.textContent")
+
+    assert say("Dictate first")["state"] == "countdown"
+    assert say("Wait")["state"] == "listening"
+    assert read() == "mainfirst draft"
+    assert say("Dictate second")["state"] == "countdown"
+    assert say("Cancel")["help"] == "Dictation removed."
+    assert read() == "main draft"
+    assert "No unchanged" in say("Cancel")["help"]
+    say("Dictate third")
+    say("Hold on")
+    assert say("Cancel")["help"] == "Dictation removed."
+    assert read() == "main draft"
+    say("Dictate more")
+    page.keyboard.type("edit")
+    edited = read()
+    assert "No unchanged" in say("Cancel")["help"]
+    assert read() == edited
+    say("Dictate last")
+    saved = read()
+    page.focus("#side")
+    say("Cancel")
+    assert read() == saved and page.input_value("#side") == "side draft"
+    assert not keys and not calls
+
+
+def test_cancel_search(lab):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = True
+    page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+        '<form onsubmit="event.preventDefault();this.dataset.done=1"><input type=search id=query value=seed></form>');
+        query.focus();query.setSelectionRange(4,4)""")
+    say("Dictate words")
+    assert say("Cancel all")["state"] == "question"
+    say("Cancel")
+    assert page.input_value("#query") == "seedwords"
+    say("Cancel all")
+    page.fill("#query", "changed")
+    say("Yes")
+    assert page.input_value("#query") == "changed"
+    say("Cancel all")
+    page.focus("#side")
+    say("Yes")
+    assert page.input_value("#side") == "side draft"
+    page.focus("#query")
+    assert say("Cancel all")["state"] == "question"
+    assert say("Yes")["help"] == "Field cleared."
+    assert page.input_value("#query") == ""
+    assert "empty" in say("Cancel all")["help"]
+    assert not page.locator("form[data-done]").count()
+    assert not keys and not calls

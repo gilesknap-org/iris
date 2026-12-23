@@ -59,6 +59,7 @@ function remember(el) {
   else savedCarets.delete(el);
 }
 function changedFocus() {
+  draft = null;
   lastChange = Date.now();
   revision++;
 }
@@ -95,10 +96,18 @@ window.addEventListener("popstate", changedFocus);
 window.addEventListener("hashchange", changedFocus);
 window.addEventListener("blur", changedFocus);
 window.addEventListener("pageshow", changedFocus);
-document.addEventListener("input", () => revision++, true);
+document.addEventListener(
+  "input",
+  ({ target }) => {
+    if (target === draft?.el) draft = null;
+    revision++;
+  },
+  true,
+);
 document.addEventListener(
   "keydown",
   (event) => {
+    if (event.key === "Enter") draft = null;
     if (event.key === "Escape") revision++;
   },
   true,
@@ -342,7 +351,105 @@ async function paneAction(pane, op) {
   return { note: open ? "Hidden" : "Opened" };
 }
 
-async function insert(el, text) {
+// Keep only the uninterrupted run of verified dictation in this document.
+// Text offsets exclude rich-editor markup and placeholder line breaks.
+let draft;
+function fieldText(el) {
+  return el.isContentEditable ? el.textContent : el.value;
+}
+function insertionStart(el) {
+  if (!el.isContentEditable) return el.selectionStart;
+  const selection = document.getSelection();
+  if (!selection.rangeCount || !el.contains(selection.anchorNode)) return null;
+  const prefix = document.createRange();
+  prefix.selectNodeContents(el);
+  const range = selection.getRangeAt(0);
+  prefix.setEnd(range.startContainer, range.startOffset);
+  return prefix.toString().length;
+}
+
+function selectDraft(el, start, end) {
+  const rangeStart = start,
+    rangeEnd = end;
+  if (!el.isContentEditable) {
+    el.setSelectionRange(start, end);
+    return true;
+  }
+  const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node; (node = nodes.nextNode());) {
+    if (start >= 0 && start < node.length) range.setStart(node, start);
+    if (end <= node.length) {
+      range.setEnd(node, end);
+      if (
+        range.cloneContents().querySelector("br,img,[contenteditable]") ||
+        range.toString() !== el.textContent.slice(rangeStart, rangeEnd)
+      )
+        return false;
+      const selection = document.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return true;
+    }
+    start -= node.length;
+    end -= node.length;
+  }
+  return false;
+}
+
+async function erase(el, all, confirmed) {
+  const view = active;
+  if (
+    !visible(el) ||
+    !el.matches(editors) ||
+    el.matches(":disabled,[readonly]")
+  )
+    return { note: "Focus an editable field." };
+  const text = fieldText(el);
+  if (!text) return { note: "Field already empty." };
+  let start = 0,
+    end = text.length;
+  if (all) {
+    if (!confirmed) {
+      view.clearText = text;
+      view.clearRevision = revision;
+      const ring = { outline: "4px solid #ff9d00" };
+      view.highlight = el.animate([ring, ring], {
+        duration: 30000,
+        fill: "both",
+      });
+      return { confirm: true };
+    }
+    if (text !== view.clearText || revision !== view.clearRevision)
+      return { note: "Field changed. Try again." };
+  } else {
+    if (draft?.el !== el || draft.url !== location.href || draft.after !== text)
+      return { note: "No unchanged dictation here." };
+    ({ start, end } = draft);
+  }
+  const expected = text.slice(0, start) + text.slice(end);
+  if (el.isContentEditable && all)
+    document.getSelection().selectAllChildren(el);
+  else if (!el.isContentEditable && all) el.select();
+  else if (!selectDraft(el, start, end))
+    return { note: "Cannot isolate dictation." };
+  if (
+    document.activeElement !== el ||
+    !document.hasFocus() ||
+    fieldText(el) !== text
+  )
+    return {};
+  draft = null;
+  document.execCommand("delete");
+  if (!(await settled(() => visible(el) && fieldText(el) === expected, view)))
+    return { note: "Removal unverified. Check the field." };
+  return {
+    status: "changed",
+    note: all ? "Field cleared." : "Dictation removed.",
+  };
+}
+
+async function insert(el, text, dictation = false) {
   const view = active;
   if (
     !visible(el) ||
@@ -351,6 +458,10 @@ async function insert(el, text) {
   )
     return {};
   const before = value(el);
+  const original = fieldText(el);
+  const start = insertionStart(el);
+  const prior = draft;
+  draft = null;
   let expected;
   if (!el.isContentEditable && el.selectionStart != null)
     expected =
@@ -392,6 +503,26 @@ async function insert(el, text) {
       : after !== before && after.includes(text);
   }, view);
   if (!verified || active !== view) return {};
+  const after = fieldText(el);
+  if (
+    dictation &&
+    start != null &&
+    document.activeElement === el &&
+    after === original.slice(0, start) + text + original.slice(start)
+  ) {
+    const continuing =
+      prior?.el === el &&
+      prior.url === location.href &&
+      prior.after === original &&
+      prior.end === start;
+    draft = {
+      el,
+      url: view.url,
+      after,
+      start: continuing ? prior.start : start,
+      end: start + text.length,
+    };
+  }
   view.inserted = { revision: baseline, after: value(el) };
   return { inserted: true };
 }
@@ -506,6 +637,7 @@ function keyCheck(el, msg) {
       return msg.confirmed ? {} : { confirm: true };
   }
   active.before = value(el);
+  if (msg.key === "Enter") draft = null;
   return { expires: Date.now() + 250 };
 }
 function handle(msg) {
@@ -644,7 +776,7 @@ function handle(msg) {
   if (
     visible(modal) &&
     !modal.contains(el) &&
-    ["insert", "key"].includes(msg.op)
+    ["insert", "key", "cancel", "clear_field"].includes(msg.op)
   )
     return {};
   if (msg.op === "validate") {
@@ -683,9 +815,15 @@ function handle(msg) {
   }
   if (msg.op === "check") return { ok: true };
   if (msg.op === "main") return requestMain(msg.confirmed);
-  if (el === unresolvedEditor && (msg.op === "insert" || msg.key === "Enter"))
+  if (
+    el === unresolvedEditor &&
+    (["insert", "cancel", "clear_field"].includes(msg.op) ||
+      msg.key === "Enter")
+  )
     return { note: "Choose an editor first." };
-  if (msg.op === "insert") return insert(el, msg.text);
+  if (msg.op === "cancel" || msg.op === "clear_field")
+    return erase(el, msg.op === "clear_field", msg.confirmed);
+  if (msg.op === "insert") return insert(el, msg.text, true);
   if (msg.op === "key") return keyCheck(el, msg);
   const ref = active.refs[msg.target];
   if (!ref || !ref.el.isConnected || nameOf(ref.el) !== ref.label) return {};

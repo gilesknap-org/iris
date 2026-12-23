@@ -40,7 +40,7 @@ PANE_NOUNS = {"pane", "panel", "chat"}
 BUILTINS = {
     "next tab": "next_tab",
     "previous tab": "previous_tab",
-    "cancel send": "cancel",
+    "cancel send": "hold",
     "recover draft": "recover",
     "main pane": "main",
     "focus main editor": "main",
@@ -52,9 +52,9 @@ BUILTINS = {
 }
 STANDALONE = {
     "cancel": "cancel",
-    "cancel all": "cancel",
-    "wait": "cancel",
-    "hold on": "cancel",
+    "cancel all": "clear_field",
+    "wait": "hold",
+    "hold on": "hold",
     "send it": "send",
     "back": "back",
     "forward": "forward",
