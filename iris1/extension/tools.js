@@ -43,7 +43,12 @@ function clipBox(node) {
     if (p === document.body && getComputedStyle(root).overflow === "visible")
       break;
     const style = getComputedStyle(p);
-    if (style.overflow === "visible") continue;
+    if (
+      style.overflow === "visible" ||
+      style.display === "inline" ||
+      style.display === "contents"
+    )
+      continue;
     const bounds = p.getBoundingClientRect();
     const left = bounds.left + p.clientLeft,
       top = bounds.top + p.clientTop;
@@ -108,13 +113,15 @@ function clippedText(node, range, limit) {
   return text;
 }
 // innerText can include aria-hidden descendants or an embedded rich draft.
-function visibleText(el, omitStatus = false) {
+// A visible control can have a one-pixel label or an ellipsized name.
+// Only page content needs character-level clipping.
+function visibleText(el, { name = false, omitStatus = false } = {}) {
   if (
     !visible(el) ||
     el.closest(editors + ",input,select,pre,[contenteditable]")
   )
     return "";
-  const range = document.createRange();
+  const range = name ? null : document.createRange();
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let text = "";
   for (
@@ -129,7 +136,9 @@ function visibleText(el, omitStatus = false) {
       visible(parent) &&
       !parent.closest(editors + ",input,select,pre,[contenteditable]")
     ) {
-      const part = clippedText(node, range, 300 - text.length).trim();
+      const part = (
+        name ? node.data : clippedText(node, range, 300 - text.length)
+      ).trim();
       if (part) text += " " + part;
     }
   }
@@ -137,25 +146,27 @@ function visibleText(el, omitStatus = false) {
 }
 function modelName(el) {
   if (el.closest("pre")) return "";
+  const omitStatus = ordinaryClick(el) || el.matches("li,[role=listitem]");
+  const nameOfLabel = (label) => visibleText(label, { name: true, omitStatus });
   const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
   const label =
     ids
-      .map((id) => visibleText(document.getElementById(id)))
+      .map((id) => nameOfLabel(document.getElementById(id)))
       .join(" ")
       .trim() ||
     el.getAttribute("aria-label") ||
-    visibleText(el.labels?.[0]) ||
+    nameOfLabel(el.labels?.[0]) ||
     el.getAttribute("placeholder") ||
     el.title;
   if (label) return label.slice(0, 300);
   if (el.matches(editors)) return "Editor";
-  if (el.matches(panes + ",article,nav,[role=group]"))
-    return visibleText(el.querySelector("h1,h2,h3,[role=heading],summary"));
-  return visibleText(
-    el,
-    el.matches("li,[role=listitem]") ||
-      (!!el.getAttribute("aria-controls") && ordinaryClick(el)),
-  );
+  const headings = "h1,h2,h3,h4,h5,h6,[role=heading],summary";
+  if (el.matches(panes + ",article,nav,[role=group]")) {
+    const heading = el.querySelector(headings);
+    return heading && inView(heading) ? nameOfLabel(heading) : "";
+  }
+  if (el.matches(controls + "," + headings)) return nameOfLabel(el);
+  return visibleText(el, { omitStatus });
 }
 function destination(el) {
   const id = el.getAttribute("aria-controls");

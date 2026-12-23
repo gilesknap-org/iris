@@ -226,17 +226,33 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
         page.goto("https://one.test/")
         if scripted:
             page.focus("textarea")
+
+            def expect_timing(count):
+                for _ in range(100):
+                    title = worker.evaluate("chrome.action.getTitle({})")
+                    if f"Haiku attempts {count} · " in title:
+                        assert title.endswith(" ms") and int(title.split()[-2]) >= 0
+                        assert worker.evaluate(
+                            "!('calls' in view()) && !('elapsedMs' in view())"
+                        )
+                        return
+                    page.wait_for_timeout(25)
+                pytest.fail("Missing request timing")
+
             with start(b"") as commands:
                 commands.write(b"Dictate local text\n")
                 page.wait_for_function(
                     "document.querySelector('textarea').value.includes('local text')"
                 )
+                expect_timing(0)
                 commands.write(b"Next test\n")
                 expect("question")
+                expect_timing(1)
                 commands.write(b"Writing please\n")
                 page.wait_for_function(
                     "document.querySelector('textarea').value.includes('Next test')"
                 )
+                expect_timing(2)
                 assert "Writing please" not in page.input_value("textarea")
                 worker.evaluate("port.postMessage({auto:true})")
                 for _ in range(100):

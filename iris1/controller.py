@@ -49,6 +49,8 @@ class Session:
         self.epoch = self.request = self.step = 0
         self.awake = True
         self.started = 0
+        self.request_start = None
+        self.model_calls = 0
         self.utterance = 0
         self.answer_step = None
         self.auto_pending = False
@@ -58,8 +60,17 @@ class Session:
         self.paused = False
 
     def status(self, state="listening", note=""):
+        timing = {}
+        if self.request_start is not None:
+            timing = {
+                "calls": self.model_calls,
+                "elapsedMs": round((time.monotonic() - self.request_start) * 1000),
+            }
+            if self.task is None:
+                self.request_start = None
         emit(
             {
+                **timing,
                 "state": state,
                 "help": HELP if state == "help" else note,
                 "request": self.request,
@@ -211,6 +222,8 @@ class Session:
             self.start(entry)
 
     def start(self, entry):
+        self.request_start = time.monotonic()
+        self.model_calls = 0
         self.task = self.execute(*entry)
         self.advance(None)
 
@@ -287,6 +300,7 @@ class Session:
             self.question = action["question"]
             self.status("question", self.question)
         elif self.waiting == "network":
+            self.model_calls += 1
             threading.Thread(
                 target=self.network,
                 args=(self.step, action["conversation"], action["result"]),

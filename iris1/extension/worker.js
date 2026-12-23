@@ -12,7 +12,7 @@ const labels = {
   lost: ["!", "Disconnected · Click to retry"],
 };
 
-function display(message) {
+function display({ calls, elapsedMs, ...message }) {
   current = message;
   if (message.auto !== undefined)
     chrome.contextMenus.update("auto", {
@@ -25,7 +25,11 @@ function display(message) {
   }
   const [text, title] = labels[message.state];
   chrome.action.setBadgeText({ text });
-  chrome.action.setTitle({ title: "Iris 1 · " + title });
+  const timing =
+    calls === undefined
+      ? ""
+      : " · Haiku attempts " + calls + " · " + elapsedMs + " ms";
+  chrome.action.setTitle({ title: "Iris 1 · " + title + timing });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
       chrome.tabs.sendMessage(tab.id, view()).catch(() => {}); // Restricted pages

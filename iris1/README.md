@@ -63,6 +63,14 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
    “Iris describe the news” should now explain the restriction locally.
    This setting persists for that origin. Disconnect before switching back.
 
+After each request, hover over the pinned Iris icon before starting the next
+one. A tooltip such as **Haiku attempts 2 · 1840 ms** shows the number of
+model calls attempted (including failures) and elapsed time since Iris began
+processing the recognized request. This includes waiting for your answers
+and browser actions, and excludes initial speech recognition and queue time.
+At a question the figures show progress so far. Local commands show zero
+attempts. Record these figures manually. Iris keeps no statistics history.
+
 ## Cloud boundary
 
 Only the Python host reads `CLAUDE_API_KEY` from `~/.env` at request time.

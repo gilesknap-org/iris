@@ -854,3 +854,72 @@ def test_preserve_queued_starters(trial, interrupt):
     assert not session.queue and not keys and len(script.calls) == 1
     assert all(phrase not in json.dumps(script.calls) for phrase in queued)
     assert page.evaluate("(draft.value||draft.innerText)") == "editor-only-content"
+
+
+def test_accessible_control_names(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+      list.innerHTML=`<style>
+      .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+      .short{display:block;width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      </style>
+      <section><h4 class=short>Activity and updates</h4>
+      <button aria-expanded=false>* <span class=sr>Notifications</span><span aria-hidden=true>Excluded</span><span hidden>Invisible</span></button>
+      <label class=sr for=destination>Destination city</label><input id=destination value="Unshared draft">
+      <span class=sr id=method>Transport method</span><button aria-labelledby=method>?</button>
+      <span style="display:contents;overflow:hidden"><span style="overflow:hidden"><a href="#local">Local link</a></span></span>
+      <a class=short href="#autumn">Community planning session autumn</a>
+      <a class=short href="#spring">Community planning session spring</a></section>`;
+      list.querySelector('button').onclick=function(){clicks.push(1);this.setAttribute('aria-expanded','true')};
+    }""")
+    script = session.transport = Script([action("* Notifications"), DONE])
+    assert run("Open my alerts")["help"] == "Answer shown"
+    rows = initial(script.calls[0])["rows"]
+    labels = {r["label"] for r in rows}
+    assert {
+        "* Notifications",
+        "Destination city",
+        "Transport method",
+        "Local link",
+        "Community planning session spring",
+        "Community planning session autumn",
+    } <= labels
+    assert any(
+        r["label"] == "* Notifications" and r["region"] == "Activity and updates"
+        for r in rows
+    )
+    assert not any(
+        s in json.dumps(script.calls)
+        for s in ("Excluded", "Invisible", "Unshared draft")
+    )
+    assert page.evaluate("clicks") == [1] and not keys
+
+
+@pytest.mark.parametrize("replace_href", [False, True])
+def test_numbered_live_links(trial, replace_href):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+      list.innerHTML=['One','Two'].map(n=>'<a href="#'+n+'"><span>Planning '+n+'</span> <span role=status>Working 1s</span></a><br>').join('');
+      list.addEventListener('click',event=>clicks.push(event.target.closest('a').hash));
+    }""")
+
+    def links(body):
+        ids = [r["id"] for r in initial(body)["rows"] if r["role"] == "a"]
+        return "ask", {"question": "Which meeting?", "choices": ids}
+
+    script = session.transport = Script([links, choose, DONE])
+    assert run("Open the planning meeting")["state"] == "question"
+    assert [
+        (r["label"], r["status"])
+        for r in initial(script.calls[0])["rows"]
+        if r["role"] == "a"
+    ] == [("Planning One", "Working 1s"), ("Planning Two", "Working 1s")]
+    page.evaluate(
+        """()=>{for(const s of list.querySelectorAll('[role=status]'))s.textContent='Working 2s'}"""
+    )
+    if replace_href:
+        page.evaluate("list.querySelectorAll('a')[1].href='#different'")
+    run("two")
+    assert page.evaluate("clicks") == ([] if replace_href else ["#Two"])
+    assert page.evaluate("location.hash") == ("" if replace_href else "#Two")
+    assert len(script.calls) == (1 if replace_href else 3) and not keys
