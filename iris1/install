@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Install into an independent Linux Chrome for Testing user-data directory."""
+
+import hashlib
+import json
+import os
+import shlex
+import shutil
+import sqlite3
+import subprocess
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parent
+LAB = Path.home() / ".local/share/iris1-lab"
+HOST = "org.gilesknap.iris1_lab"
+
+
+def launcher(path, args):
+    path.write_text("#!/bin/sh\nexec " + shlex.join(map(str, args)) + " 2>/dev/null\n")
+    path.chmod(0o700)
+
+
+def install(lab):
+    os.umask(0o077)
+    models = lab / "models"
+    models.mkdir(parents=True, exist_ok=True)
+    for line in (SOURCE / "models.sha256").read_text().splitlines():
+        digest, name = line.split()
+        model = models / name
+        if not model.exists():
+            repo = (
+                "vad/resolve/main"
+                if name == "silero_vad.onnx"
+                else "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114"
+            )
+            url = f"https://huggingface.co/csukuangfj/{repo}/{name}"
+            temp = models / (name + ".part")
+            subprocess.run(
+                ["curl", "-qfsSL", "--retry", "2", url, "-o", temp], check=True
+            )
+            temp.replace(model)
+        with model.open("rb") as source:
+            if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+                raise SystemExit(f"Bad checksum. Remove {model} and retry.")
+
+    python = lab / "venv/bin/python"
+    if not python.exists():
+        subprocess.run(["uv", "venv", "-p", "3.12", lab / "venv"], check=True)
+    subprocess.run(
+        [
+            "uv",
+            "pip",
+            "install",
+            "--python",
+            python,
+            "numpy==2.5.5",
+            "sherpa-onnx==2.0.4",
+        ],
+        check=True,
+    )
+
+    for name in ("controller.py", "routing.py", "speech.py"):
+        shutil.copyfile(SOURCE / name, lab / name)
+    extension = lab / "extension"
+    shutil.copytree(SOURCE / "extension", extension, dirs_exist_ok=True)
+    # Chromium derives an unpacked extension ID from its absolute path.
+    digest = hashlib.sha256(bytes(extension)).hexdigest()[:32]
+    identity = "".join(chr(97 + int(c, 16)) for c in digest)
+    profile = lab / "profile"
+    hosts = profile / "NativeMessagingHosts"
+    hosts.mkdir(parents=True, exist_ok=True)
+    launcher(lab / "host", [python, "-E", "-s", lab / "controller.py"])
+    manifest = {
+        "name": HOST,
+        "description": "Iris 1 Lab",
+        "path": str(lab / "host"),
+        "type": "stdio",
+        "allowed_origins": [f"chrome-extension://{identity}/"],
+    }
+    (hosts / (HOST + ".json")).write_text(json.dumps(manifest))
+    settings = lab / "settings.json"
+    if not settings.exists():
+        settings.write_text(json.dumps({"auto_send": False, "screenshots": False}))
+    sqlite3.connect(lab / "iris.sqlite3").close()
+    browser = os.environ.get("IRIS1_BROWSER", "google-chrome")
+    command = [browser]
+    if sandbox := os.environ.get("CHROME_DEVEL_SANDBOX"):
+        command = ["env", f"CHROME_DEVEL_SANDBOX={sandbox}", browser]
+    launcher(
+        lab / "start",
+        [
+            *command,
+            f"--user-data-dir={profile}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-sync",
+            f"--load-extension={extension}",
+            "about:blank",
+        ],
+    )
+    print(f"Launch {lab}/start\nLoad unpacked {extension} if needed\nID {identity}")
+
+
+if __name__ == "__main__":
+    install(LAB)
