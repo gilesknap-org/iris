@@ -680,8 +680,10 @@ async function modelAct(msg) {
       stateOf(el) === (op === "set_state" ? desired : !state)
     );
   };
-  if (!(await settled(reached, view, 1000)))
-    return { status: "clicked_unverified" };
+  // A full navigation can unload the document before an asynchronous reply.
+  const immediate = href || (msg.finalClick && !before && state === null && !openingView);
+  if (immediate ? !reached() : !(await settled(reached, view)))
+    return { status: "dispatched" };
   return {
     status: "changed",
     effect: before ? "Linked destination verified" : "Target state verified",

@@ -1,4 +1,4 @@
-# Iris 1 Rapid 150 · 1.0.0.153
+# Iris 1 Rapid 150 · 1.0.0.154
 
 This Linux trial recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -88,9 +88,9 @@ with model timings, calls including the final check, action receipts,
 outcome and fixed error codes. Elapsed milliseconds include reply waits
 and browser work, excluding recognition and queue time. An empty actions
 list means no tracked action was dispatched. A preview awaits confirmation,
-satisfied means no change was needed, and clicked_unverified means a click
-ran without a verified result. An unverified or missing receipt cannot
-establish whether an effect occurred. Check the page before retrying.
+satisfied means no change was needed, and dispatched means the browser
+called click without verifying its effect. A missing_receipt (no reply),
+empty_receipt (empty object) or unverified result cannot establish delivery.
 No speech, arguments, page content, URLs, images or credentials are logged.
 
 **Use disposable data for this trial.** An explicit “Click …” with one
@@ -132,8 +132,11 @@ it decides to dictate. Use “Dictate …” to keep that speech local.
 
 The adapter offers click, focus, set_state, scroll, previewed type, known
 navigation commands and keys when available. An observation replaces old
-handles. Unknown effects end the request, including across document unload.
-An unverified click may have happened. Inspect the page before retrying.
+handles. Haiku can mark a final navigation click for a quiet finish on
+dispatch. Otherwise an unverified dispatch returns fresh rows for the next
+step. Iris suppresses repeat clicks on the same role and name within
+that request. Missing receipts and unverified reviewed actions stop the
+request. Check the page before repeating a consequential action.
 Each request allows 12 conversation steps and each wait lasts at most 30 seconds.
 Before displaying a final message, a separate Haiku call checks that message
 alone for an invitation to reply. It may keep the question open or suppress

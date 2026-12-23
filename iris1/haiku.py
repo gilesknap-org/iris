@@ -158,6 +158,10 @@ def tools(keys, rows, addressed=False, remaining=0):
                     },
                     "additionalProperties": False,
                 },
+                "final_click": {
+                    "type": "boolean",
+                    "description": "Set true only for a final click to open an ordinary destination with no state. A pressed view is already open. Use set_state true when available. Omit for consequential actions, exploration, further steps or questions.",
+                },
                 "return_dom": boolean,
                 "temporary": boolean,
                 "confirm": boolean,

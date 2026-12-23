@@ -156,6 +156,7 @@ def run(session, speech, capture):
     conversation = haiku.Conversation(speech, view, keys, session.transport)
     result = selected = None
     changed = clarified = retried = False
+    dispatched = set()
     refused = {"status": "Screenshot unavailable. Use observe."}
     for _ in range(12):
         rows = {row["id"]: row for row in view["rows"] if "id" in row}
@@ -312,6 +313,12 @@ def run(session, speech, capture):
             check(target == selected, "Choice changed. Try again.")
             selected = None
         op, args = data["operation"], data["args"]
+        if op in ("click", "set_state"):
+            # IDs change on every observation, including a redraw of the same button.
+            row = rows[target]
+            control = (row["role"], normalize(row["label"]))
+            if control in dispatched:
+                return "Click issued. Check the result."
         if op == "run":
             if data.get("confirm"):
                 answer = yield {
@@ -341,6 +348,8 @@ def run(session, speech, capture):
                 "review": data.get("confirm", False),
                 "temporary": data.get("temporary", False),
             }
+        if op in ("click", "set_state") and data.get("final_click"):
+            action["finalClick"] = True
         pending = session.pending_speech
         session.pending_speech = None
         receipt = yield action
@@ -366,9 +375,29 @@ def run(session, speech, capture):
             receipt = yield {"op": "effect", "model": True}
             if receipt.get("changed"):
                 receipt = {"status": "changed", "effect": "Focus or content changed"}
+        sent = receipt.get("status") == "dispatched" and op in ("click", "set_state")
+        if sent:
+            check(
+                not confirmed
+                and not re.match(
+                    r"^(send|submit|delete|duplicate)\b", normalize(row["label"])
+                ),
+                "Click sent. Check the result before repeating it.",
+                code="action_uncertain",
+            )
+            if data.get("final_click"):
+                return "Click issued. Check the result."
+            dispatched.add(control)
+            receipt["effect"] = (
+                "Click sent once. Effect unknown. Never repeat it. Inspect these fresh "
+                "rows and continue the task. If still loading, observe again. "
+                "Without evidence report only that the click was sent."
+            )
         check(
-            receipt.get("status") in ("changed", "satisfied", "no_effect"),
-            "Action outcome uncertain. Check the page before retrying.",
+            sent or receipt.get("status") in ("changed", "satisfied", "no_effect"),
+            "Click delivery uncertain. Check the page before retrying."
+            if op in ("click", "set_state")
+            else "Action outcome uncertain. Check the page before retrying.",
             code="action_uncertain",
         )
         changed = receipt["status"] == "changed"
@@ -379,9 +408,15 @@ def run(session, speech, capture):
             result = {
                 **receipt,
                 "user_selected_target": target,
-                "selection": "The user disambiguated the proposal. Only this chosen target was acted on.",
+                "selection": "The user resolved the ambiguity before dispatch.",
             }
-        if proposal or data.get("return_dom") or op in ("type", "focus", "scroll"):
+            if (sent or changed) and proposal["args"]["target"] != target:
+                result["selection"] = {
+                    "proposed_target_not_executed": proposal["args"]["target"],
+                    "user_chose_and_browser_acted_on": rows[target]["label"],
+                    "reason": "The user resolved the ambiguity before dispatch. Only the chosen row received the action.",
+                }
+        if sent or proposal or data.get("return_dom") or op in ("type", "focus", "scroll"):
             view = haiku.snapshot((yield {"op": "observe"}))
             result = {**result, **view}
     return "Stopped after 12 tool calls. Check the page."

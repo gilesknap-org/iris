@@ -211,6 +211,91 @@ def test_privacy_and_failure(trial):
     )
 
 
+def final_click(label):
+    def call(body):
+        name, data = action(label)(body)
+        return name, {**data, "final_click": True}
+
+    return call
+
+
+def test_disambiguated_receipt(trial):
+    page, _, session, _, run = trial
+    page.evaluate("""()=>{
+        list.innerHTML = ["East", "West"].map(place =>
+          `<button role=option aria-selected=false>Market ${place}</button>`).join("");
+        list.onclick=e=>{clicks.push(e.target.textContent);e.target.ariaSelected=true};
+    }""")
+    script = session.transport = Script([action("Market East"), DONE])
+    assert run("Iris open the market")["state"] == "question"
+    run("number two")
+    assert page.evaluate("clicks") == ["Market West"]
+    result = receipt(script.calls[1])
+    assert result["selection"]["user_chose_and_browser_acted_on"] == "Market West"
+    assert (
+        result["selection"]["proposed_target_not_executed"]
+        != result["user_selected_target"]
+    )
+
+
+def test_plain_dispatch(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+        list.innerHTML='<article><h2>Overview</h2><button>Explore</button></article>';
+        list.onclick=()=>{
+            clicks.push('once');
+            list.querySelector('h2').textContent+=' updated';
+            list.innerHTML=list.innerHTML;
+        };
+    }""")
+    session.transport = Script([final_click("Explore")])
+    assert run("Iris open the explorer")["help"] == "Click issued. Check the result."
+    assert session.actions == ["dispatched"] and session.error is None
+    assert page.evaluate("clicks.splice(0)") == ["once"]
+    script = session.transport = Script(
+        [action("Explore"), ("observe", {}), action("Explore")]
+    )
+    run("Iris find a new view")
+    assert receipt(script.calls[1])["status"] == "dispatched"
+    assert page.evaluate("clicks") == ["once"] and not keys
+    assert session.actions == ["dispatched"]
+
+
+def test_delayed_dispatch(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+        list.innerHTML='<button>Explore</button>';
+        list.firstChild.onclick=()=>{clicks.push('once');setTimeout(()=>shelf.hidden=false,90)};
+    }""")
+
+    def explore(body):
+        name, data = action("Explore")(body)
+        return name, {**data, "return_dom": False}
+
+    session.transport = Script([explore, action("Blue"), DONE])
+    run("Iris explore then show blue")
+    assert page.evaluate("clicks") == ["once", "b"] and not keys
+    assert session.actions == ["dispatched", "changed"]
+
+
+def test_reviewed_dispatch(trial):
+    page, _, session, keys, run = trial
+    session.transport = Script([final_click("Proceed")])
+    assert run("Iris submit this form")["state"] == "question"
+    assert "before repeating" in run("Yes")["help"]
+    assert page.evaluate("document.forms[0].dataset.done") == "1"
+    assert session.actions == ["preview", "dispatched"] and not keys
+
+
+def test_link_dispatch(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""list.innerHTML='<a href="/two">Explore</a>'""")
+    session.transport = Script([final_click("Explore")])
+    run("Iris open the explorer")
+    page.wait_for_url("https://one.test/two", timeout=2000)
+    assert session.actions == ["dispatched"] and session.error is None and not keys
+
+
 def test_navigation(trial):
     page, _say, session, keys, run = trial
     script = session.transport = Script(
@@ -227,8 +312,9 @@ def test_navigation(trial):
     assert len(script.calls) == 4
     page.evaluate("()=>{b.onclick=()=>{clicks.push('wrong');shared.hidden=false}}")
     session.transport = Script([action("Blue"), DONE])
-    assert "uncertain" in run("Open cool colours")["help"]
-    assert len(session.transport.calls) == 1 and not keys
+    run("Open cool colours")
+    assert receipt(session.transport.calls[1])["status"] == "dispatched"
+    assert page.evaluate("clicks") == ["open", "b", "r", "wrong"] and not keys
 
 
 def choices(body):
@@ -385,7 +471,8 @@ def test_preview_edit(trial):
     assert not keys
 
 
-def test_lost_ack(trial, monkeypatch):
+@pytest.mark.parametrize("lost", [None, {}])
+def test_lost_ack(trial, monkeypatch, lost):
     page, _say, session, _keys, run = trial
     original = session.control
 
@@ -394,13 +481,14 @@ def test_lost_ack(trial, monkeypatch):
             isinstance(msg, dict)
             and (msg.get("result") or {}).get("status") == "changed"
         ):
-            msg["result"] = None
+            msg["result"] = lost
         original(msg)
 
     monkeypatch.setattr(session, "control", drop)
     script = session.transport = Script([action("Open shelf"), action("Open shelf")])
     assert "uncertain" in run("Open the shelf please")["help"]
     assert len(script.calls) == 1 and page.evaluate("clicks") == ["open"]
+    assert session.actions == ["missing_receipt" if lost is None else "empty_receipt"]
 
 
 def test_redraw_and_restart(trial):
@@ -1036,7 +1124,7 @@ def test_explicit_clicks_and_form_actions(trial):
     assert page.evaluate("clicks") == ["Delete record", "Send message"]
     assert not session.transport.calls and not keys
     session.transport = Script([action("Delete record"), DONE])
-    assert run("Iris remove this record")["state"] != "question"
+    assert "before repeating" in run("Iris remove this record")["help"]
     assert page.evaluate("clicks.splice(2)") == ["Delete record"]
     session.transport = Script([action("Delete record", confirm=True)])
     assert run("Iris remove this record")["state"] == "question"

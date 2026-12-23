@@ -161,3 +161,38 @@ def test_surface(lab, pane, items, start):  # noqa: F811
         run(f"Iris open the garden costs {noun}")
     assert page.locator("[aria-selected=true]").all_text_contents() == [items[1]]
     assert session.waiting is None
+
+
+@pytest.mark.parametrize("multi", [False, True])
+def test_plain_click(lab, multi):  # noqa: F811
+    page, say, _, keys, _ = lab
+    page.route(
+        "https://one.test/plain",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body="""<nav><button onclick="clicks++;setTimeout(()=>panel.hidden=false,90)">Linked Items</button></nav>
+            <article hidden id=panel><h2>Linked Items</h2>
+            <button aria-pressed=false onclick="this.ariaPressed=true">Garden plan</button></article>
+            <script>window.clicks=0</script>""",
+        ),
+    )
+    page.goto("https://one.test/plain")
+    session = say.restart(haiku.post)
+    try:
+        say("Iris open linked items" + (" then select Garden plan" if multi else ""))
+        while session.waiting in ("network", "browser"):
+            page.wait_for_timeout(25)
+            say()
+        page.wait_for_timeout(120)
+        assert page.evaluate("clicks") == 1 and page.is_visible("#panel")
+        assert (page.get_attribute("#panel button", "aria-pressed") == "true") == multi
+        assert session.error is None and session.waiting is None and not keys
+    finally:
+        print(
+            multi,
+            session.trace,
+            session.actions,
+            session.error,
+            [f.get("operation") for f in say.frames if f.get("op") == "modelAct"],
+            flush=True,
+        )

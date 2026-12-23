@@ -81,6 +81,7 @@ class Session:
             if self.task is None or state == "question":
                 outcome = {
                     "Action verified": "verified",
+                    "Click issued. Check the result.": "dispatched",
                     "Answer shown": "answered",
                     "Inserted": "inserted",
                     "Cancelled": "cancelled",
@@ -196,10 +197,14 @@ class Session:
                                 "changed",
                                 "satisfied",
                                 "no_effect",
-                                "clicked_unverified",
+                                "dispatched",
                             )
                             else "inserted"
                             if result.get("inserted")
+                            else "missing_receipt"
+                            if action.get("result") is None
+                            else "empty_receipt"
+                            if not result
                             else "unverified"
                         )
                     self.advance(result)
@@ -438,6 +443,7 @@ class Session:
                 "changed",
                 "satisfied",
                 "no_effect",
+                "dispatched",
             ):
                 self.trace[-1] += " " + result["status"]
             threading.Thread(

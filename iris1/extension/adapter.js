@@ -786,11 +786,11 @@ function handle(msg) {
   if (msg.op === "modelAct") {
     const view = active;
     return modelAct(msg).then((result) => {
-      if (active === view && result.status === "changed") {
+      if (active === view && ["changed", "dispatched"].includes(result.status)) {
         const nextModal = document.querySelector(
           ":modal, [role=dialog][aria-modal=true]:not([hidden])",
         );
-        // A verified navigation permits another observation, not reuse of
+        // A dispatched click permits another observation, not reuse of
         // controls or implicit keystrokes from the preceding view.
         if (view.modelURL !== location.href || view.modelModal !== nextModal) {
           view.handles.clear();
