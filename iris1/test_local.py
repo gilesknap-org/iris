@@ -1,13 +1,15 @@
 """Scripted local controller with real Chromium adapter. No desktop input."""
 
 import time
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
 
 import controller
 from routing import match, route
-from test_lab import LAB
+
+LAB = Path(__file__).resolve().parent
 
 
 def test_order():
@@ -137,8 +139,14 @@ def lab(tmp_path, monkeypatch):
             if text == "Next week I’m away":
                 return "dictate"
 
+        def offline(_):
+            raise AssertionError("Unexpected live request")
+
         session = controller.Session(
-            controller.Store(tmp_path / "db"), FakeKeyboard(), boundary
+            controller.Store(tmp_path / "db"),
+            FakeKeyboard(),
+            boundary,
+            transport=offline,
         )
 
         def pump():
@@ -989,7 +997,7 @@ def test_trial_display(lab):
         height = 800 / zoom
         say("Iris help")
         status.get_by_text("Help drafts", exact=True).wait_for()
-        assert status.locator("article").count() == 6
+        assert status.locator("article").count() == 7
         box = status.bounding_box()
         assert box["width"] > 500 and box["y"] + box["height"] <= height
         say("Help drafts")

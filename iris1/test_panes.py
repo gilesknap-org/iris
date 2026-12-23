@@ -41,7 +41,11 @@ def test_independent_scroll(trial, left):  # noqa: F811
         )
 
     script = session.transport = Script(
-        [DONE, DONE, ("complete", {"message": "Long answer " * 300})]
+        [
+            ("answer", {"message": "Short"}),
+            ("answer", {"message": "Short"}),
+            ("answer", {"message": "Long answer " * 300}),
+        ]
     )
     assert run("Iris describe this")["help"] == "Answer shown"
     run("Scroll down")
@@ -80,6 +84,11 @@ def test_independent_scroll(trial, left):  # noqa: F811
     ]:
         assert "heading" in run(phrase)["help"]
         check(0)
+    # Named scrolling leaves the answer open. Ordinary scrolling still
+    # belongs to that overflowing answer until the user dismisses it.
+    run("Scroll down")
+    check(0)
+    run("Stop")
     run("Scroll down")
     check(0, 200)
     run("Scroll to the top")
@@ -221,7 +230,7 @@ def test_requested_images(trial):  # noqa: F811
         session.control({"screenshots": enabled})
         session.status()
         script = session.transport = Script([shot, observe, DONE])
-        assert run("Iris inspect this")["help"] == "Answer shown"
+        assert run("Iris inspect this")["help"] == ""
         assert "unavailable" in receipt(script.calls[1])["status"]
         assert receipt(script.calls[2])["rows"]
         assert worker.evaluate("captures") == 0
@@ -232,7 +241,7 @@ def test_requested_images(trial):  # noqa: F811
         return shot
 
     script = session.transport = Script([shot, shot, disable, observe, DONE])
-    assert run("Iris inspect this")["help"] == "Answer shown"
+    assert run("Iris inspect this")["help"] == ""
     assert worker.evaluate("captures") == 2
     assert page.get_by_text("Sharing masked screenshot 2").is_visible()
     for call in script.calls[1:3]:
@@ -305,7 +314,7 @@ def test_image_refusal(trial, reason):  # noqa: F811
         }""")
     session.drafts.append("held words")
     script = session.transport = Script([("screenshot", {}), ("observe", {}), DONE])
-    assert run("Iris inspect this")["help"] == "Answer shown"
+    assert run("Iris inspect this")["help"] == ""
     assert worker.evaluate("captures") == int(reason == "size")
     assert "unavailable" in receipt(script.calls[1])["status"]
     assert receipt(script.calls[2])["rows"]

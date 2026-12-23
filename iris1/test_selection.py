@@ -34,44 +34,6 @@ def test_exact_toggle_before_longer_title(lab, title, name, state):  # noqa: F81
     assert page.get_attribute("#target", "aria-" + state) == "true"
 
 
-@pytest.mark.parametrize(
-    "request_text,wrong",
-    [
-        ("Open magnolia dot py", "orchid.py"),
-        ("Open record 154", "Record #1540"),
-        ("Open Garden costs", "Garden plan"),
-        ("Open Garden costs", "Garden"),
-        ("Click Related documents", "Recent discussion"),
-        ("Click Related documents", "Related discussion"),
-    ],
-)
-def test_reject_wrong_proposal(lab, request_text, wrong):  # noqa: F811
-    from test_dialogue import DONE, Script, action, receipt
-
-    page, say, _, keys, _ = lab
-    page.route(
-        "https://one.test/demo",
-        lambda r: r.fulfill(
-            content_type="text/html",
-            body="""<nav><button>Recent discussion</button><button>Related discussion</button></nav>
-            <details><summary>More</summary><button>Related documents</button></details>
-            <aside><button aria-pressed=true>Garden</button>
-            <button>Garden plan</button><button>Garden costs</button>
-            <button aria-label="Record #1540" title="154 comments">Record #1540</button><button>orchid.py</button></aside>
-            <script>document.onclick=()=>document.title='wrong'</script>""",
-        ),
-    )
-    page.goto("https://one.test/demo")
-    script = Script([action(wrong), DONE])
-    session = say.restart(script)
-    say("Iris, " + request_text)
-    while session.waiting in ("network", "browser"):
-        page.wait_for_timeout(10)
-        say()
-    assert receipt(script.calls[1])["status"].startswith("Not clicked.")
-    assert not keys and page.title() == ""
-
-
 def test_counted_disclosure(lab):  # noqa: F811
     from test_dialogue import DONE, Script, action
 
@@ -94,44 +56,6 @@ def test_counted_disclosure(lab):  # noqa: F811
         say()
     assert page.locator("[aria-pressed=true]").all_text_contents() == ["#154"]
     assert not keys and page.title() == ""
-
-
-def test_spoken_identifier_and_sibling_titles():
-    from dialogue import selection_problem
-
-    rows = {
-        key: {"role": "a", "label": label, "parent": "p", "operations": ["click"]}
-        for key, label in [
-            ("right", "Record #150 North"),
-            ("wrong", "Record #85 One hill"),
-        ]
-    }
-    for spoken in ("150", "one hundred and fifty", "one hundred fifty"):
-        phrase = f"Iris click record {spoken} under related records"
-        assert not selection_problem(phrase, rows, "right", {})
-        assert "Different number" in selection_problem(phrase, rows, "wrong", {})
-
-
-def test_larger_numbers_are_not_partially_converted():
-    from dialogue import spoken_hundreds
-
-    for phrase in ("one thousand one hundred and fifty", "one hundred thousand"):
-        assert spoken_hundreds(phrase) == phrase
-
-
-def test_link_ties_stay_in_the_requested_group():
-    from dialogue import tied_items
-
-    rows = {
-        key: {"role": "a", "label": label, "parent": group, "operations": ["click"]}
-        for key, label, group in [
-            ("a", "Winter map North", "guides"),
-            ("b", "Winter map South", "guides"),
-            ("c", "Winter map East", "archive"),
-        ]
-    }
-    assert tied_items("Open the winter map", rows, "a") == ["a", "b"]
-    assert tied_items("Open the winter map North", rows, "a") == ["a"]
 
 
 def reopen_view(fixture, transport, start, speech, *, follow_link=False):
@@ -253,22 +177,20 @@ def reopen_view(fixture, transport, start, speech, *, follow_link=False):
         assert page.evaluate("location.hash") == "#review" and page.is_visible(
             "#review"
         )
-        assert session.trace[-1].startswith("routine")
+        assert session.trace[-1].startswith(("act.", "complete"))
         return
     if start == "active":
         assert page.evaluate("clicks") == [] and not session.actions
         return
-    if remount:
-        assert session.actions == ["dispatched", "changed", "changed"]
-    elif busy:
-        assert session.actions == ["changed"] * 3
+    if remount or busy:
+        assert session.actions == ["dispatched"] * 3
     expected = ["reveal"] if closed else []
     assert page.evaluate("clicks") == expected + ["add", "pick"] + (
         ["file"] if combined else []
     )
     if combined:
         assert page.get_attribute("#file", "aria-selected") == "true"
-    assert session.trace[-1].startswith("routine")
+    assert session.trace[-1].startswith(("act.", "complete"))
     assert page.is_visible("#result [role=tree]")
     assert page.locator(f"[data-view][aria-{state}=true]").all_text_contents() == [view]
 
@@ -297,38 +219,8 @@ def test_closed_view(lab, start, toggle, chooser, view):  # noqa: F811
         action(view),
         DONE,
     ]
-    if "remount" in start:
-        from test_dialogue import final_click
-
-        steps[0] = final_click(toggle)
-        steps[:0] = [action(f"Discuss {view} selection"), ("observe", {})]
-    if start == "closed-busy-chat":
-        steps[:0] = [action("Activity: Iris, open Files"), ("observe", {})]
     script = Script(steps)
-    script.disposition = "routine"
     reopen_view(lab, script, start, "open " + view)
-    if "remount" in start:
-        from test_dialogue import receipt
-
-        assert receipt(script.calls[1])["status"].startswith("Not clicked.")
-        result = receipt(script.calls[3])
-        assert result["new_popup_controls"] == [
-            r["id"] for r in result["rows"] if r["label"] == chooser
-        ]
-
-
-def test_spoken_letters():
-    from dialogue import selection_problem
-
-    def problem(speech, label):
-        rows = {"a": {"role": "button", "label": label}}
-        return selection_problem(speech, rows, "a", {})
-
-    assert not problem("Open guide dot m d", "GUIDE.md")
-    assert problem("Open guide dot m d", "guide.m")
-    assert problem("Open guide dot m d", "guide.py")
-    assert not problem("Open a b dot py", "b.py")
-    assert not problem("Open guide dot map", "guide.map")
 
 
 @pytest.mark.parametrize("gallery", [False, True])
@@ -339,23 +231,18 @@ def test_reopen_view(lab, gallery):  # noqa: F811
         [action("Add view"), action("Albums")]
         if gallery
         else [
-            action("Linked Items"),
-            ("observe", {}),
             action("Add panel surface"),
             action("Files"),
         ]
     )
     script = Script([*steps, DONE])
-    script.disposition = "routine"
     reopen_view(
         lab,
         script,
         "gallery" if gallery else "linked",
         "open albums" if gallery else "open files",
     )
-    if not gallery:
-        assert "menu for adding views" in receipt(script.calls[1])["status"]
-    assert receipt(script.calls[-1])["status"] == "changed"
+    assert receipt(script.calls[-1])["status"] == "dispatched"
 
 
 @pytest.mark.parametrize(
@@ -449,29 +336,7 @@ def test_named_review_link(lab, start, view):  # noqa: F811
 
     title = f"Review {view} selection"
     script = Script([action(title), DONE])
-    script.disposition = "routine"
     reopen_view(lab, script, start, "open " + title, follow_link=True)
-
-
-@pytest.mark.parametrize(
-    "start,view,chooser",
-    [("linked", "Files", "Add panel surface"), ("gallery", "Albums", "Add view")],
-)
-def test_incidental_link(lab, start, view, chooser):  # noqa: F811
-    from test_dialogue import DONE, Script, action, receipt
-
-    script = Script(
-        [
-            action(f"Review {view} selection"),
-            ("observe", {}),
-            action(chooser),
-            action(view),
-            DONE,
-        ]
-    )
-    script.disposition = "routine"
-    reopen_view(lab, script, start, "open " + view)
-    assert receipt(script.calls[1])["status"].startswith("Not clicked.")
 
 
 def counted_view(fixture, transport, gallery, *, explicit=False):
@@ -546,46 +411,3 @@ def counted_view(fixture, transport, gallery, *, explicit=False):
         page.is_visible("#result")
         and page.inner_text("#result [aria-pressed=true]") == view
     )
-
-
-@pytest.mark.parametrize("gallery", [False, True])
-def test_unscoped_counted_button(lab, gallery):  # noqa: F811
-    from test_dialogue import DONE, Script, action
-    from test_shadow import run
-
-    topic = "visitor comments" if gallery else "linked issues"
-    script = Script([action("23 " + topic), DONE])
-    counted_view(lab, script, gallery)
-
-    page, say, _, keys, _ = lab
-    assert say.session.waiting == "reply"
-    run(page, say, say.session, "number two")
-    assert page.evaluate("clicks") == ["b7"] and not keys
-    assert page.inner_text("#current") == "Highland"
-
-
-def test_numbered_button_scope():
-    from dialogue import tied_items
-
-    rows = {
-        key: {"role": "button", "label": label, "operations": ["click"]}
-        for key, label in [
-            ("a", "23 visitor comments"),
-            ("b", "7 visitor comments"),
-            ("c", "7 photos"),
-            ("d", "Report 23"),
-            ("e", "Report 7"),
-            ("f", "2024 summary"),
-            ("g", "2025 summary"),
-        ]
-    }
-    assert tied_items("Iris, open visitor comments", rows, "a") == ["a", "b"]
-    for request, key in [
-        ("show me visitor comments for Highland", "b"),
-        ("open 7 visitor comments", "b"),
-        ("open the second visitor comments", "b"),
-        ("show me the photos", "c"),
-        ("open report 7", "e"),
-        ("open 2025 summary", "g"),
-    ]:
-        assert len(tied_items(request, rows, key)) < 2

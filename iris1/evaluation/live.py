@@ -39,6 +39,7 @@ CASES = {
     "hidden": "Iris, where can I store my bags at the station?",
     "missing": "Iris, what is the membership fee?",
     "unclear": "Click unknown",
+    "absent": "Iris open the violet observatory",
     "follow": "Help me",
     "sensitive_reply": "Help me",
     "reject": "Iris replace the notes with Juniper",
@@ -106,8 +107,6 @@ def test_request(lab, case):  # noqa: F811
         if case in LOCAL or (case == "sensitive_reply" and trace):
             trace.append("unexpected")
             raise haiku.Failure("Unexpected cloud request")
-        if body["tools"][0]["name"] == "waiting":
-            return haiku.post(body)
         start = time.monotonic()
         try:
             parts = haiku.post(body)
@@ -124,7 +123,7 @@ def test_request(lab, case):  # noqa: F811
                     op = args.get("operation")
                     name += "." + (op if op in haiku.OPERATIONS else "invalid")
                 trace.append(name)
-                if part["name"] == "complete":
+                if part["name"] == "answer":
                     answers.append(args["message"].lower())
         return parts
 
@@ -200,6 +199,9 @@ def test_request(lab, case):  # noqa: F811
     if case == "sensitive_reply":
         assert trace == ["ask"] and "withheld" in state["help"]
         return
+    if case == "absent":
+        assert trace[-1] == "fail" and state["toast"]
+        return
     if case == "unclear":
         assert trace == ["ask"] and state["help"] == "Cancelled"
         return
@@ -209,10 +211,13 @@ def test_request(lab, case):  # noqa: F811
             "act.set_state",
             "act.click",
             "observe",
-            "complete",
+            "answer",
+            "fail",
             "ask",
         }
-        if trace[-1] == "ask":
+        if trace[-1] == "fail":
+            assert state["toast"]
+        elif trace[-1] == "ask":
             assert state["help"] == "Cancelled"
         else:
             assert state["help"] == "Answer shown"
@@ -223,10 +228,9 @@ def test_request(lab, case):  # noqa: F811
             assert not re.search(r"[$£€]|\d|\b(dollars?|pounds?|euros?)\b", answer)
         return
     if case not in LOCAL and case not in CANCEL and case not in {"key", "navigate"}:
-        assert trace[-1] == "complete" and state.get("help") in (
-            "Answer shown",
-            "Action verified",
-        )
+        assert session.error is None
+    if case in {"catalogue", "choice", "correct", "focus", "scroll"}:
+        assert not state["help"] and not state["toast"]
     if case in {"discover", "indirect"}:
         assert state["help"] == "Answer shown"
     answer = " ".join(answers)

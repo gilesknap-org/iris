@@ -1,6 +1,57 @@
-# Iris 1.0.0 Beta 2
+# Iris 1.0.0 Beta 3 (v1.0.0-beta.3)
 
-Chrome shows this build as version 1.0.0.167.
+Chrome shows this build as version 1.0.0.168.
+
+Commands finish silently. A failure shows one short line for four seconds.
+Dictation is available immediately. Questions and approvals take the next
+reply until answered, cancelled or timed out after 30 seconds. Requested
+answers stay in the current document until Stop, replacement or disconnect.
+Help, questions and lessons take priority while open.
+
+## Learned commands
+
+Say “Iris help learned commands” directly or say “Learned commands” in
+Help. The list is local to this site. Say the whole phrase, replacing
+[number] or [value] with your own words. Examples use invented values.
+Say “Next” or “Previous” to scroll, “Back” for all topics or “Stop” to
+close Help before using a command.
+
+## Teach a command
+
+Say “Iris learn open files”, then click the controls in order. Watch the
+top-centre strip for accepted steps. Stay in one document. Say “Iris done”.
+Iris asks Haiku once to interpret the phrase and recorded roles and labels.
+No page snapshot, editor text or search contents accompany that request.
+A local-only site or unavailable service gets a fixed command instead.
+
+Check the interpretation. Say “Save”, “Save as fixed”, “Retry” to demonstrate
+again or “Cancel” to keep the previous route. Save replaces the exact phrase
+on this origin. After restarting, say “Iris open files”. Replay uses no model.
+It starts at the furthest available step and briefly waits for later controls.
+Active toggles are skipped. A missing control stops replay. Check the result
+yourself. Use “Dictate …” to insert a phrase literally.
+
+For a variable, teach “Iris learn open file README dot M D” and select
+README.md. Look for “open file [value]” before saving. Try “Iris open file
+PLAN dot M D”. One trailing value may occur in several control names.
+An exact phrase wins over a template. After both miss, an addressed
+“Iris open …” or “Iris show …” may match one unique learned navigation
+route with open/opened, show/showed or an added or missing final s on a
+word. Numbers and template arguments stay unchanged. Say the exact phrase
+for searches, ordinary buttons and reviewed actions. A dedicated search input can be
+demonstrated by typing, then selecting the result. On replay only an empty
+search field can receive the spoken query, with approval. Fixed commands
+omit search typing. Iris never captures the query from the editor.
+For a numbered destination, look for “[number] (title may vary)” at review.
+Say “one hundred and fifty”, “one fifty” or “one five zero” for 150.
+Iris requires one matching label prefix and whole number in the same role
+and region. The following title can change. Re-teach an old fixed command
+to enable this. Intermediate menu openers can survive a region name change.
+When several match, Iris prefers the recorded region, then a unique matching
+region role. Final destinations still require the original context. Duplicate,
+unlabelled or long controls, virtual lists and full page loads can interrupt
+a route. A press-only menu must accept a synthetic mouse or pointer event.
+Stop cancels without undoing clicks.
 
 This Linux beta recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -65,7 +116,6 @@ still listens. This build only locks out a second copy of itself. Switching betw
   Use Undo in the editor to restore it.
 - Iris can report success when the result is wrong. Check the page.
 - A command without “Iris” in front can be taken as dictation.
-- This build cannot be taught new commands by voice.
 
 ## First trial
 
@@ -108,7 +158,7 @@ tail -n 12 ~/.local/share/iris1-beta/turns.jsonl
 ```
 
 The owner-only file contains UTC time, build, route, ordered tool names
-with model timings, calls including the final check, action receipts,
+with model timings, call counts, action receipts,
 outcome and fixed error codes. Elapsed milliseconds include reply waits
 and browser work, excluding recognition and queue time. An empty actions
 list means no tracked action was dispatched. A preview awaits confirmation,
@@ -147,7 +197,7 @@ and a count. Haiku can inspect that subtree, page through large observations
 or scroll a virtual list. Offscreen actions scroll and recheck the target.
 A rejected target or operation gets one correction before dispatch.
 Temporary search focus returns to the original visible editor on the same
-page if the search field still has focus when the turn ends. Natural replies and verified results can
+page if the search field still has focus when the turn ends. Natural replies and tool receipts can
 follow. Audio, editor contents and local confirmation answers stay local.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
@@ -157,16 +207,12 @@ it decides to dictate. Use “Dictate …” to keep that speech local.
 The adapter offers click, focus, set_state, scroll, previewed type, known
 navigation commands and keys when available. An observation replaces old
 handles. Haiku can mark a final navigation click for a quiet finish on
-dispatch. Otherwise an unverified dispatch returns fresh rows for the next
-step. Iris suppresses repeat clicks on the same role and name within
-that request. Missing receipts and unverified reviewed actions stop the
+dispatch. Intermediate actions can request fresh rows for the next step. Iris suppresses repeat clicks on the same role and name within
+that request. Missing receipts and reviewed clicks stop the
 request. Check the page before repeating a consequential action.
 Each request allows 12 conversation steps and each wait lasts at most 30 seconds.
-Before displaying a final message, a separate Haiku call checks that message
-alone for an invitation to reply. It may keep the question open or suppress
-a routine success after a verified change. This adds latency and can make
-mistakes. Check the footer before speaking. Only answer when Iris says it
-is waiting. Auto-send starts off. Leave it off until you trust the results.
+Haiku uses ask to request speech. Final answers close the dialogue immediately.
+Only answer when Iris says it is waiting. Leave auto-send off during trials.
 Stop invalidates pending work and queued speech. A new “Iris, …” command
 or explicit dictation takes priority. Other speech waits in order with
 its original target. Answers belong to the question active at speech onset.
@@ -279,7 +325,7 @@ restriction to prevent all model calls.
    “Back” to decline, or “Wait” and “Resume” to pause and continue within
    30 seconds. Stop invalidates pending steps. Completed effects remain.
 8. Click the icon while awake to disconnect. A lost connection shows !.
-   Click again for a clean session. Close the trial window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
+   Click again for a clean session.
 
 ## State and boundaries
 
@@ -290,10 +336,10 @@ values used to validate actions stay in the document. The last check and
 delivery of a Linux key cannot be atomic. A missing acknowledgement never
 triggers an automatic retry.
 
-Only settings and scoped exact aliases persist in iris.sqlite3. Tests seed
+Settings, scoped aliases, learned phrases, templates and semantic steps persist in iris.sqlite3. Tests seed
 an alias in a disposable database and reopen it before selecting another
 tab. To try that mapping in an idle lab, use the intended origin in place
-of the fixture origin below. This is manual seeding. Learning is deferred.
+of the fixture origin below. This is manual seeding.
 
 ```sql
 INSERT INTO aliases(scope, phrase, command)
@@ -327,7 +373,7 @@ For changes affecting model behaviour, run this separate, paid check from
 with pytest, Playwright and Chromium described above.
 
 ```sh
-IRIS_LIVE=1 "$python" -m pytest -qs evaluation/compact.py evaluation/rapid.py evaluation/scoped.py --tb=no
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/learning.py evaluation/scoped.py evaluation/compact.py evaluation/rapid.py --tb=no
 IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live.py --tb=no
 ```
 

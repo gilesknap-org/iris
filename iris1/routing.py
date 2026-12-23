@@ -145,8 +145,10 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
             return result("insert", transcript[prefix.end() :])
     if pending:
         return result("reply", command)
+    if wake and command.startswith("learn "):
+        return result("learn", command[6:])
     if topic := re.fullmatch(
-        r"(?:please )?help (?:on )?(voice|drafts|navigation|panes|replies|privacy)",
+        r"(?:please )?help (?:on )?(voice|drafts|navigation|panes|replies|privacy|learned commands)",
         command,
     ):
         return result("help", topic[1])
@@ -156,12 +158,12 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
     if action:
         return result(action)
     verb, _, arg = command.partition(" ")
-    if switch := re.fullmatch(r"switch (?:from .+? )?to (?:the )?(.+)", command):
-        if not {"thread", "tab", "window"}.intersection(command.split()):
-            target = switch[1]
-            if target in ("main chat", "main pane", "main editor"):
-                return result("main")
-            return result("switch", target)
+    switch = re.fullmatch(r"switch (?:from .+? )?to (?:the )?(.+)", command)
+    if switch and not {"thread", "tab", "window"}.intersection(command.split()):
+        target = switch[1]
+        if target in ("main chat", "main pane", "main editor"):
+            return result("main")
+        return result("switch", target)
     if verb == "scroll" and scroll_command(command):
         return result("scroll", command)
     if verb in ("press", "hit") and (key := key_name(arg)):

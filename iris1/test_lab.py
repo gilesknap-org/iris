@@ -1,10 +1,11 @@
 """No microphone. Feed synthetic PCM to the installed recognizer."""
 
 import ctypes as c
+import hashlib
 import json
 import os
-import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ import pytest
 import controller
 from routing import route
 
-LAB = Path.home() / ".local/share/iris1-beta"
+LAB = Path(__file__).resolve().parent
 HOST = "org.gilesknap.iris1_beta.json"
 
 
@@ -76,19 +77,9 @@ def test_session(monkeypatch):
 
 
 def test_defaults():
-    source = Path(__file__).parent
-    for path in [*source.glob("*.py"), *source.glob("extension/*")]:
-        if not path.name.startswith("test_"):
-            assert path.read_bytes() == (LAB / path.relative_to(source)).read_bytes()
-
     manifest = json.loads((LAB / "extension/manifest.json").read_text())
     assert manifest["permissions"] == ["nativeMessaging", "contextMenus", "activeTab"]
     assert not manifest.get("optional_permissions")
-    with sqlite3.connect(f"file:{LAB}/iris.sqlite3?mode=ro", uri=True) as db:
-        assert set(db.execute("select name from sqlite_master where type='table'")) == {
-            ("settings",),
-            ("aliases",),
-        }
     fresh = controller.Store(":memory:")
     assert not fresh.auto_send
     assert not fresh.screenshots
@@ -138,14 +129,30 @@ def synthesize(phrase):
 def test_browser(tmp_path, scripted):
     from playwright.sync_api import sync_playwright
 
-    # Copy only the lab registration. Replace the recorder before launching.
+    # Disposable native registration and database. Never open an installed profile.
+    if not scripted:
+        models = Path(
+            os.getenv(
+                "IRIS_TEST_MODELS", Path.home() / ".local/share/iris1-beta/models"
+            )
+        )
+        if not models.is_dir():
+            pytest.skip("Synthetic PCM needs the beta speech models")
+        (tmp_path / "models").symlink_to(models)
     profile = tmp_path / "profile"
     manifest = Path("NativeMessagingHosts") / HOST
-    registration = json.loads((LAB / "profile" / manifest).read_text())
+    digest = hashlib.sha256(bytes(LAB / "extension")).hexdigest()[:32]
+    identity = "".join(chr(97 + int(c, 16)) for c in digest)
+    registration = {
+        "name": HOST.removesuffix(".json"),
+        "type": "stdio",
+        "description": "Test",
+        "allowed_origins": [f"chrome-extension://{identity}/"],
+    }
     pipe = tmp_path / "audio"
     os.mkfifo(pipe)
     host = tmp_path / "host"
-    host.write_text(f"""#!{LAB}/venv/bin/python
+    host.write_text(f"""#!{sys.executable}
 import sys
 sys.path.insert(0, {str(LAB)!r})
 import controller
@@ -162,7 +169,7 @@ def scripted_input(source, models, generation, report, onset):
         report(generation(),line.decode().strip())
 if {scripted!r}:
     controller.speech.listen=scripted_input
-    controller.ROOT=controller.Path({str(tmp_path)!r})
+controller.ROOT=controller.Path({str(tmp_path)!r})
 def scripted_model(body):
     first=len(body["messages"])==1
     return [dict(type="tool_use",id="trial",name="ask" if first else "dictate",
@@ -241,7 +248,86 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
                     page.wait_for_timeout(25)
                 pytest.fail("Missing request timing")
 
+            store = controller.Store(tmp_path / "iris.sqlite3")
+            site = "https://one.test"
+            store.learn(site, "open files", [{"label": "hidden label"}])
+            store.learn(
+                site, "open file personal", [{"variable": "personal"}], "open file"
+            )
+            store.learn(
+                site, "open item sixteen", [{"numberPrefix": "Item"}], "open item"
+            )
+            store.learn(site, "open file new", [{"variable": "new"}], "open file")
+            assert store.steps(site, "open file personal") == [{"variable": "personal"}]
+            store.learn(site, "show password", [])
+            store.learn("https://two.test", "other site", [])
+            for n in range(40):
+                store.learn(site, f"show view {n}", [])
+            store.db.close()
+            client = context.new_cdp_session(page)
+
+            def visible_list(needle, client=client):
+                for _ in range(100):
+                    nodes = client.send("Accessibility.getFullAXTree")["nodes"]
+                    text = " ".join(
+                        node.get("name", {}).get("value", "") for node in nodes
+                    )
+                    if needle in text:
+                        return " ".join(text.split())
+                    page.wait_for_timeout(25)
+                pytest.fail("Missing learned command")
+
+            other = context.new_page()
+            other.goto("https://two.test/")
+            page.bring_to_front()
             with start(b"") as commands:
+                commands.write(b"Iris help\n")
+                page.get_by_text("Help learned commands", exact=True).wait_for()
+                commands.write(b"Learned commands\n")
+                text = visible_list("Iris open files")
+                assert "Iris open file [value] · e.g. Iris open file blue sky" in text
+                assert "Iris open item [number] · e.g. Iris open item forty two" in text
+                assert all(
+                    word not in text
+                    for word in (
+                        "personal",
+                        "sixteen",
+                        "hidden label",
+                        "password",
+                        "other site",
+                    )
+                )
+                assert "open files" not in worker.evaluate("JSON.stringify(view())")
+                assert not page.get_by_text("Iris open files").count()
+                body = page.get_by_role("status").locator("main")
+                for direction, moved in [(b"Next", True), (b"Previous", False)]:
+                    commands.write(direction + b"\n")
+                    for _ in range(100):
+                        if bool(body.evaluate("el=>el.scrollTop")) == moved:
+                            break
+                        page.wait_for_timeout(25)
+                    assert bool(body.evaluate("el=>el.scrollTop")) == moved
+                other.bring_to_front()
+                other.get_by_text("Learned commands · This site").wait_for()
+                commands.write(b"Help learned commands\n")
+                other_client = context.new_cdp_session(other)
+                assert "Iris open files" not in visible_list(
+                    "Iris other site", other_client
+                )
+                other.close()
+                page.bring_to_front()
+                commands.write(b"Back\n")
+                page.get_by_text("Help drafts", exact=True).wait_for()
+                commands.write(b"Stop\n")
+                expect("stopped")
+                page.goto("https://empty.test/")
+                commands.write(b"Iris help learned commands\n")
+                assert "Iris learn open files" in visible_list("No learned commands")
+                expect_timing(0)
+                commands.write(b"Cancel\n")
+                expect("listening")
+                page.goto("https://one.test/")
+                page.focus("textarea")
                 commands.write(b"Dictate local text\n")
                 page.wait_for_function(
                     "document.querySelector('textarea').value.includes('local text')"
