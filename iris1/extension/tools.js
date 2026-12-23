@@ -2,7 +2,9 @@
 // element IDs, attributes containing URLs, or page scripts leave this adapter.
 let serial = 0,
   notice,
-  noticeBox;
+  noticeBox,
+  answerHost,
+  answerBox;
 const protectedFields =
   'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
 function protectedFocus() {
@@ -576,13 +578,39 @@ function showNotice(msg) {
   noticeBox = box;
   messageCard(root, box, msg.final);
   document.documentElement.append(notice);
-  active.final = msg.final;
+  if (msg.final) {
+    answerHost?.remove();
+    answerHost = notice;
+    answerBox = box;
+    notice = noticeBox = null;
+  }
   return { ok: true, ids };
 }
 chrome.runtime.onMessage.addListener((msg) => {
-  if (["off", "lost", "stopped", "standby", "starting"].includes(msg.state))
+  if (["off", "lost", "stopped", "standby", "starting"].includes(msg.state)) {
     dismissNotice();
+    answerHost?.remove();
+    answerHost = answerBox = null;
+  } else if (msg.state && answerHost) {
+    answerHost.style.display =
+      msg.lesson || ["question", "help"].includes(msg.state) ? "none" : "block";
+  }
 });
+
+// A click on a nested icon or tracking span can activate the enclosing button.
+function activationTarget(el) {
+  return closestAcrossRoots(el, "button,input,a[href]") || el;
+}
+
+function needsReview(el) {
+  el = activationTarget(el);
+  return (
+    formAction(el) ||
+    /\b(send|submit|delete|remove|erase|discard|publish|buy|pay|reset|clear|destroy)\b/i.test(
+      modelName(el),
+    )
+  );
+}
 
 async function modelAct(msg) {
   const view = active,
@@ -642,7 +670,7 @@ async function modelAct(msg) {
   const review =
     msg.review ||
     op === "type" ||
-    (["click", "set_state"].includes(op) && formAction(el));
+    (["click", "set_state"].includes(op) && needsReview(el));
   const description =
     op === "type"
       ? "Type " + args.text
@@ -653,7 +681,13 @@ async function modelAct(msg) {
           : ["move", "resize", "drag"].includes(op)
             ? op + " " + JSON.stringify(args)
             : op;
-  if ((review || msg.confirmed) && !consent(el, description, msg.confirmed))
+  const subject = ["click", "set_state"].includes(op)
+    ? activationTarget(el)
+    : el;
+  if (
+    (review || msg.confirmed) &&
+    !consent(subject, description, msg.confirmed)
+  )
     return msg.confirmed ? {} : { confirm: true };
   if (op === "resize") return resizePane(el, args);
   if (op === "drag" || op === "move") return gesture(handle, op, args, view);
@@ -685,45 +719,9 @@ async function modelAct(msg) {
       effect: op === "focus" ? "Focused" : "Inserted",
     };
   }
-  const scope = el.getRootNode();
-  const before = el.getAttribute("aria-controls");
-  const wasVisible = visible(destination(el));
-  const oldURL = location.href;
-  const href = handle.href;
-  // A menu choice can unmount and create a selected view without aria-controls.
-  const matchingView = () =>
-    [
-      ...scope.querySelectorAll("[aria-selected=true],[aria-pressed=true]"),
-    ].some((item) => visible(item) && modelName(item) === handle.row.label);
-  const openingView =
-    el.matches("[role=menuitem]") && !before && !matchingView();
   el.click();
-  // Check the linked destination, never unrelated status or layout changes.
-  const reached = () => {
-    if (before) {
-      const dest = scope.getElementById(before);
-      if (!dest) return wasVisible && !desired;
-      if (visible(dest) !== desired) return false;
-      if (selected && el.isConnected && stateOf(el) !== desired) return false;
-      if (wasVisible === desired && (!el.isConnected || stateOf(el) === state))
-        return false;
-      return true;
-    }
-    if (openingView && !visible(el) && matchingView()) return true;
-    if (href && href !== oldURL && location.href === href) return true;
-    return (
-      el.isConnected &&
-      state !== null &&
-      stateOf(el) === (op === "set_state" ? desired : !state)
-    );
-  };
-  // A full navigation can unload the document before an asynchronous reply.
-  const immediate =
-    href || (msg.finalClick && !before && state === null && !openingView);
-  if (immediate ? !reached() : !(await settled(reached, view)))
-    return { status: "dispatched" };
-  return {
-    status: "changed",
-    effect: before ? "Linked destination verified" : "Target state verified",
-  };
+  // Give intermediate controls a chance to mount before the next observation.
+  if (msg.more && !msg.confirmed)
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  return { status: "dispatched" };
 }

@@ -421,13 +421,14 @@ async function paneAction(pane, op) {
     (view.main.primary.length === 1 || sameCandidate(view.main, confirmedMain));
   toggle.click();
   if (
+    restore &&
     !(await settled(
       () => (pane.matches("details") ? pane.open : visible(pane)) !== open,
       view,
       1000,
     ))
   )
-    return { note: "Pane change unverified." };
+    return { note: "", status: "dispatched" };
   if (
     restore &&
     active === view &&
@@ -722,7 +723,6 @@ function keyCheck(el, msg) {
     if (!consent(el, "Press " + msg.key, msg.confirmed))
       return msg.confirmed ? {} : { confirm: true };
   }
-  active.before = value(el);
   if (msg.key === "Enter") draft = null;
   return { expires: Date.now() + 250 };
 }
@@ -731,7 +731,7 @@ function handle(msg) {
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
-      if (!active.final) dismissNotice();
+      dismissNotice();
       active.release?.();
       active.preview?.remove();
       active.highlight?.cancel();
@@ -766,12 +766,12 @@ function handle(msg) {
       lastChange > msg.started
     )
       return {};
+    dismissNotice();
     if (
-      msg.scroll !== "ordinary" ||
-      !noticeBox ||
-      noticeBox.scrollHeight <= noticeBox.clientHeight
+      msg.scroll === "ordinary" &&
+      answerBox?.scrollHeight > answerBox?.clientHeight
     )
-      dismissNotice();
+      noticeBox = answerBox;
     active = {
       ...observe(),
       unsupported: new WeakSet(),
@@ -792,6 +792,15 @@ function handle(msg) {
     };
   }
   if (!active || active.token !== msg.token) return {};
+  if (["learn", "finish", "interpret", "replay"].includes(msg.op)) {
+    if (!document.hasFocus() || protectedFocus()) return {};
+    if (msg.op === "replay") return replay(msg);
+    if (msg.op === "learn") return beginLesson(msg);
+    if (lesson?.id !== msg.lesson) return {};
+    lesson.finished = true;
+    lesson.box.textContent = msg.text || "Interpreting recorded steps…";
+    return msg.op === "interpret" ? { ok: true } : { steps: lesson.steps };
+  }
   if (msg.op === "dialogScroll") {
     scrollBox(active.previewBox || noticeBox, msg.direction);
     return {};
@@ -824,20 +833,6 @@ function handle(msg) {
     active.observedFocus = el;
     active.observedRevision = revision;
     return modelView(msg);
-  }
-  if (msg.op === "effect") {
-    const changed =
-      el !== (msg.model ? active.modelFocus : active.el) ||
-      value(el) !== active.before;
-    if (msg.model && changed) {
-      active.modelFocus = el;
-      active.modelRevision = revision;
-      active.preview?.remove();
-    }
-    return {
-      changed,
-      note: changed ? "Key effect observed" : "Key sent. Effect unverified.",
-    };
   }
   if (!document.hasFocus()) return {};
   if (model) {
@@ -899,7 +894,6 @@ function handle(msg) {
   }
   if (msg.op === "scroll") {
     const box = active.regions[msg.target];
-    if (box === noticeBox) active.final = true;
     return scrollBox(box, msg.direction);
   }
   if (msg.op === "check") return { ok: true };
@@ -945,6 +939,7 @@ function handle(msg) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (["off", "lost", "starting"].includes(msg.state)) confirmedMain = null;
+  if (msg.state && lesson && msg.lesson !== lesson.id) discardLesson();
   if (!msg.op) return;
   const result = handle(msg);
   if (result instanceof Promise) {

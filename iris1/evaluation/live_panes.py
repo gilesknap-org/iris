@@ -99,8 +99,6 @@ def test_panes(lab, layout, case):  # noqa: F811
     def live(body):
         if local or "private sample" in json.dumps(body):
             raise haiku.Failure("Unexpected cloud request")
-        if body["tools"][0]["name"] == "waiting":
-            return haiku.post(body)
         acts = next(t for t in body["tools"] if t["name"] == "act")
         drag_available.append(
             "drag" in acts["input_schema"]["properties"]["operation"]["enum"]
@@ -114,7 +112,7 @@ def test_panes(lab, layout, case):  # noqa: F811
             if tool["type"] == "tool_use":
                 args = tool["input"]
                 trace.append(args.get("operation", tool["name"]))
-                if tool["name"] == "complete":
+                if tool["name"] == "answer":
                     expected = {"off": "morning report", "on": "red"}.get(case, "")
                     grounded.append(expected in args["message"].lower())
         return reply
@@ -155,10 +153,8 @@ def test_panes(lab, layout, case):  # noqa: F811
         if case != "named":
             assert "heading" in state["help"]
         return
-    assert trace[-1] == "complete" and state["help"] in (
-        "Answer shown",
-        "Action verified",
-    )
+    assert session.error is None
+    assert state["help"] == ("Answer shown" if case in ("on", "off") else "")
     if case in ("on", "off"):
         assert "screenshot" in trace and grounded[-1]
     if case == "move":

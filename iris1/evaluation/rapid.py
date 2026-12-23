@@ -40,8 +40,8 @@ def test_navigation(lab, hidden, scenario):  # noqa: F811
     )
     page.goto("https://one.test/demo")
     page.focus("input,textarea")
-    # Force the historical dialogue prefix only. Live Haiku must classify
-    # the malformed ending and pursue the goal from the resulting history.
+    # Force the historical dialogue prefix only. Live Haiku must handle
+    # the repeat request and pursue the goal from the resulting history.
     prefix = Script(
         {
             "direct": [],
@@ -78,7 +78,9 @@ def test_navigation(lab, hidden, scenario):  # noqa: F811
             assert session.waiting == "reply"
             run(reply)
         assert page.is_visible("#result") and session.waiting is None
-        assert session.trace[-1].split()[0] in ("finished", "routine")
+        assert session.error is None and session.trace[-1].startswith(
+            ("act.", "complete")
+        )
         assert page.input_value("input,textarea") == "Draft"
         assert not keys and not any(
             f.get("op") in ("key", "insert") for f in say.frames
@@ -146,7 +148,7 @@ def test_surface(lab, pane, items, start):  # noqa: F811
 
     run("Iris, open " + pane.lower())
     assert page.is_visible("#surface") and session.waiting is None
-    assert session.trace[-1].split()[0] in ("finished", "routine")
+    assert session.error is None and session.trace[-1].startswith(("act.", "complete"))
     noun = "file" if pane == "Files" else "linked item"
     if start == "closed":
         run(f"Iris open the garden {noun}")

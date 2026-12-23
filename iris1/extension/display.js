@@ -96,37 +96,43 @@ const topics = {
   ],
 };
 
-const quiet = new Set([
-  "",
-  "Inserted",
-  "Focused",
-  "Hidden",
-  "Opened",
-  "Scrolled",
-  "Action verified",
-  "Already selected",
-  "Already hidden",
-  "Answer shown",
-  "Cancelled",
-  "Auto-send cancelled",
-  "No send pending.",
-  "Dictation removed.",
-  "Field cleared.",
-  "Key effect observed",
-  "Key sent. Effect unverified.",
-  "Navigation requested",
-  "Click issued. Check the result.",
-]);
+// Each timer owns just its own node. A ready message cannot restart its lifetime.
+let toast;
+function showToast(text, until) {
+  toast?.remove();
+  const remaining = until - Date.now();
+  if (!text || !(remaining > 0)) return;
+  const host = document.createElement("div");
+  toast = host;
+  host.style.cssText =
+    "all:initial;position:fixed;bottom:10px;left:8px;z-index:2147483647;pointer-events:none";
+  const line = document.createElement("div");
+  line.setAttribute("role", "status");
+  line.style.cssText =
+    "background:#17273c;color:white;border-radius:8px;padding:8px;white-space:nowrap;font:16px system-ui";
+  line.textContent = text;
+  host.attachShadow({ mode: "open" }).append(line);
+  document.documentElement.append(host);
+  if (host.offsetWidth > innerWidth - 16)
+    line.style.fontSize =
+      Math.max(
+        1,
+        Math.floor((16 * (innerWidth - 32)) / (host.offsetWidth - 16)),
+      ) + "px";
+  setTimeout(() => host.remove(), remaining);
+}
+
 const section = root.querySelector("section");
 const body = root.querySelector("main");
 
-function show({ state, help = "", paused }) {
+function show({ state, help = "", paused, toast, toastUntil }) {
   if (!state) return;
+  showToast(toast, toastUntil);
   const guide = state === "help";
   const waiting = state === "question";
   if (waiting && !paused && (notice || active?.preview?.isConnected))
     return panel.remove();
-  const warning = state === "listening" && !quiet.has(help);
+  if (!guide && !waiting) return panel.remove();
   body.replaceChildren();
   section.classList.toggle("wide", guide && !help);
   section.style.setProperty(
@@ -135,11 +141,7 @@ function show({ state, help = "", paused }) {
   );
   root.querySelector("header").textContent = guide
     ? "Iris 1 Beta · Help"
-    : waiting
-      ? "Waiting for you"
-      : warning
-        ? "Check before continuing"
-        : "";
+    : "Waiting for you";
   const footer = root.querySelector("footer");
   footer.textContent = "";
   if (guide) {
@@ -161,23 +163,27 @@ function show({ state, help = "", paused }) {
     footer.textContent = help
       ? "Say Back for all topics, or Stop or Cancel to dismiss."
       : "Say Help drafts or another topic. Back, Stop or Cancel dismisses Help.";
-  } else if (waiting || warning) {
+  } else {
     body.textContent = help;
-    footer.textContent = waiting
-      ? paused
-        ? "Say Resume or Cancel."
-        : "Speak your reply or say Cancel."
-      : "Finished · Dictation resumed. Check the page before retrying.";
-  } else return panel.remove();
+    footer.textContent = paused
+      ? "Say Resume or Cancel."
+      : "Speak your reply or say Cancel.";
+  }
   if (!panel.isConnected) document.documentElement.append(panel);
 }
 
+let displayRevision = 0;
 chrome.runtime.onMessage.addListener((message) => {
-  if (message.state) show(message);
+  if (message.state) {
+    displayRevision++;
+    show(message);
+  }
 });
-window.addEventListener("pageshow", () =>
-  chrome.runtime.sendMessage("ready").then(show),
-);
+window.addEventListener("pageshow", async () => {
+  const revision = ++displayRevision;
+  const message = await chrome.runtime.sendMessage("ready");
+  if (revision === displayRevision) show(message);
+});
 
 // Keep the share indicator independent of listening and dialogue updates.
 let shares = 0,
@@ -242,6 +248,7 @@ function maskPlan() {
           protectedFields +
             ",input,select,textarea,[contenteditable],[role=textbox],pre,canvas,video,img,svg,object,embed,[aria-hidden=true]",
         ) ||
+        el === answerHost ||
         el === notice ||
         el === active.preview
       )

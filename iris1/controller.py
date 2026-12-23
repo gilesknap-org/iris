@@ -15,6 +15,7 @@ import dialogue
 import haiku
 import speech
 from routing import (
+    Result,
     accepted_wake,
     match,
     normalize,
@@ -22,7 +23,7 @@ from routing import (
     scroll_command,
     scroll_target,
 )
-from store import Store
+from store import Store, binding, number_argument, number_prefix
 from virtual_keyboard import Keyboard, risky_key
 
 ROOT = Path(__file__).resolve().parent
@@ -43,6 +44,72 @@ def emit(message):
     sys.stdout.buffer.flush()
 
 
+# Diagnostic notes stay local. Only these short, fixed strings reach a toast.
+QUIET = {
+    "",
+    "Inserted",
+    "Focused",
+    "Hidden",
+    "Opened",
+    "Scrolled",
+    "Command saved",
+    "Already selected",
+    "Already hidden",
+    "Answer shown",
+    "Cancelled",
+    "Auto-send cancelled",
+    "No send pending.",
+    "Dictation removed.",
+    "Field cleared.",
+    "Navigation requested",
+    "Click issued. Check the result.",
+    "Already at the limit.",
+    "Field already empty.",
+}
+TOASTS = {
+    "No steps saved. Try learning again.": "No steps saved.",
+    "Page changed. Nothing saved.": "Page changed. Nothing saved.",
+    "Learning unavailable here.": "I can’t learn here.",
+    "Choose a phrase outside built-in commands.": "Choose a different phrase.",
+    "Demonstrate a result to select.": "Show which result to select.",
+    "No saved draft.": "No saved draft.",
+    "No unchanged dictation here.": "No dictation to remove.",
+    "No learned correction available.": "No saved correction.",
+    "Focus an editable field.": "Choose an editor.",
+    "Choose an editor first.": "Choose an editor.",
+    "No unique main editor. Choose an editor before dictating.": "Choose an editor.",
+    "Try the pane’s heading or position.": "Pane not found.",
+    "No safe dismissal available.": "I can’t close that.",
+    "No unique safe dismissal available.": "I can’t close that.",
+    "Learned control unavailable. Try again.": "I couldn’t find that.",
+    "Private or sensitive request. Kept local.": "Kept private.",
+    "Sensitive reply withheld locally.": "Reply kept private.",
+    "Target changed or unavailable. Check the page.": "Target unavailable.",
+    "Timed out. Check the page before retrying.": "Request timed out.",
+    "Insertion unverified. Check the editor, then say Recover draft.": "Check your draft.",
+    "Removal unverified. Check the field.": "Check your draft.",
+    "Key not verified. Check the page.": "Check before repeating.",
+    "Key delivery uncertain.": "Check before repeating.",
+    "Inserted. Keyboard unavailable.": "Keyboard unavailable.",
+    "Keyboard unavailable. Draft retained.": "Keyboard unavailable.",
+    "Page unavailable. Try again.": "Page unavailable.",
+    "Page unavailable or private.": "Page unavailable.",
+    "I couldn’t find that.": "I couldn’t find that.",
+    "I can’t do that.": "I can’t do that.",
+    "That’s blocked.": "That’s blocked.",
+}
+
+
+def failure_toast(note, actions):
+    if note in QUIET:
+        return ""
+    if actions and actions[-1] in ("missing_receipt", "attempted"):
+        return "Interrupted. Check before repeating."
+    if note.startswith("Haiku unavailable"):
+        return "Service unavailable."
+    return TOASTS.get(note, "I couldn’t do that.")
+
+
 class Session:
     """Resume a single local operation only on its matching receipt."""
 
@@ -51,6 +118,8 @@ class Session:
         self.transport = transport
         self.guide = None
         self.guide_closed = 0
+        self.learning = None
+        self.actions = []
         self.trace = []
         self.queue = []
         self.questions = deque(maxlen=32)
@@ -80,7 +149,6 @@ class Session:
             }
             if self.task is None or state == "question":
                 outcome = {
-                    "Action verified": "verified",
                     "Click issued. Check the result.": "dispatched",
                     "Answer shown": "answered",
                     "Inserted": "inserted",
@@ -107,8 +175,12 @@ class Session:
                 **timing,
                 "state": state,
                 "help": note,
+                "toast": failure_toast(note, self.actions)
+                if state == "listening"
+                else "",
                 "trace": list(self.trace),
                 "paused": self.paused,
+                "lesson": self.learning and self.learning[0],
                 "request": self.request,
                 "auto": self.store.auto_send,
                 "screenshots": self.store.screenshots,
@@ -132,7 +204,13 @@ class Session:
             "select",
         )
 
+    def end_lesson(self):
+        self.learning = None
+        self.guide_closed = time.time_ns() // 1000000
+
     def interrupt(self):
+        if self.learning:
+            self.end_lesson()
         self.save_pending()
         self.interrupt_queue()
         self.reset()
@@ -280,9 +358,32 @@ class Session:
                 return
             was_awake = self.awake
             self.awake = intent.state != "standby"
+            if self.learning and intent.state == "listening":
+                return  # The wake word may arrive separately from Done or Save.
             if intent.state in ("standby", "stopped", "listening"):
                 self.interrupt()
                 self.status(intent.state)
+                return
+            if self.learning:
+                wake = accepted_wake(words)
+                command = wake[2] if wake else words
+                if command in ("cancel", "cancel all"):
+                    self.interrupt()
+                    self.status(note="Cancelled")
+                elif self.waiting == "reply" and self.answer_step == self.step:
+                    if command in (
+                        "save",
+                        "yes",
+                        "save as fixed",
+                        "retry",
+                        "retry teaching",
+                    ):
+                        self.advance(command)
+                elif command == "done" and not self.task:
+                    self.reset()
+                    self.start(
+                        (Result("done", transcript), True, self.started, self.utterance)
+                    )
                 return
             if intent.state == "reply" or (
                 intent.state == "scroll" and self.waiting == "reply"
@@ -349,7 +450,9 @@ class Session:
         self.advance(None)
 
     def drain(self):
-        if self.guide is not None:
+        if self.learning:
+            self.queue.clear()
+        elif self.guide is not None:
             self.interrupt_queue()
         elif self.queue:
             self.start(self.queue.pop(0))
@@ -386,9 +489,13 @@ class Session:
         with self.lock:
             if step != self.step or not self.task:
                 return
-            if self.waiting == "countdown":
+            if self.learning and self.waiting == "network":
+                self.advance(("unavailable", {}))
+            elif self.waiting == "countdown":
                 self.advance(None)
             else:
+                if self.learning:
+                    self.end_lesson()
                 self.reset()
                 self.status(note="Timed out. Check the page before retrying.")
                 self.drain()
@@ -412,6 +519,8 @@ class Session:
             OSError,
             OverflowError,
         ) as exc:
+            if self.learning:
+                self.end_lesson()
             self.error = (
                 exc.code if isinstance(exc, haiku.Failure) else "invalid_action"
             )
@@ -463,6 +572,7 @@ class Session:
                 self.open_question(self.step + 1)
             if self.waiting in (
                 "modelAct",
+                "replay",
                 "cancel",
                 "clear_field",
                 "insert",
@@ -484,6 +594,100 @@ class Session:
         self.timer.daemon = True
         self.timer.start()
 
+    def replay(self, steps, variant=False):
+        self.route = "learned"
+        start = 0
+        while start < len(steps):
+            action = {
+                "op": "replay",
+                "steps": steps,
+                "start": start,
+                "variant": variant,
+            }
+            result = yield action
+            if result.get("confirm"):
+                answer = yield {
+                    "op": "reply",
+                    "question": "Review the highlighted action. Say Yes or Cancel.",
+                }
+                if answer not in ("yes", "ok", "okay"):
+                    return "Cancelled"
+                result = yield {**action, "confirmed": True}
+            if result.get("next", 0) <= start:
+                return "Learned control unavailable. Try again."
+            start = result["next"]
+        return ""
+
+    def finish_lesson(self, view, scope):
+        lesson, origin, phrase = self.learning
+        result = yield {"op": "finish", "lesson": lesson}
+        steps = result.get("steps")
+        if not steps or not haiku.safe(steps) or scope != origin or view.get("private"):
+            self.end_lesson()
+            return "No steps saved. Try learning again."
+        proposal = {}
+        name = "local"
+        if not self.store.disabled(origin) and (yield {"op": "cloudCheck"}).get("ok"):
+            name, proposal = yield {
+                "op": "network",
+                "conversation": haiku.Lesson(phrase, steps, self.transport),
+                "result": None,
+            }
+        prefix = binding(phrase, steps, proposal)
+        if not any(s["role"] != "searchbox" for s in steps):
+            self.end_lesson()
+            return "Demonstrate a result to select."
+        interpretation = "Fixed command: " + phrase
+        if prefix:
+            argument = phrase[len(prefix) + 1 :]
+            digits = number_argument(argument)
+            labels = []
+            for i, (step, part) in enumerate(zip(steps, proposal["values"])):
+                label = step["label"]
+                if step["role"] == "searchbox" and any(proposal["values"][i + 1 :]):
+                    step["query"] = argument
+                    label = "Search [value]"
+                elif part:
+                    start = number_prefix(label, part, digits)
+                    if start is not None:
+                        label = start + "[number] (title may vary)"
+                    else:
+                        label = label.replace(part, "[value]")
+                labels.append(label)
+            interpretation = prefix + " [value] → " + " → ".join(labels)
+        elif name != "fixed":
+            interpretation = "Local fallback · " + interpretation
+        shown = yield {"op": "interpret", "lesson": lesson, "text": interpretation}
+        if not shown.get("ok"):
+            self.end_lesson()
+            return "Page changed. Nothing saved."
+        answer = yield {
+            "op": "reply",
+            "question": "Say Save, Save as fixed, Retry or Cancel.",
+        }
+        if answer.startswith("retry"):
+            result = yield {"op": "learn", "lesson": lesson, "phrase": phrase}
+            if result.get("ok"):
+                return ""
+            self.end_lesson()
+            return "Learning unavailable here."
+        self.end_lesson()
+        if answer == "save as fixed":
+            prefix = None
+        if prefix:
+            for step, part in zip(steps, proposal["values"]):
+                if part:
+                    step["variable"] = part
+                    if (
+                        start := number_prefix(step["label"], part, digits)
+                    ) is not None:
+                        step["numberPrefix"] = start
+        steps = [
+            s for s in steps if s["role"] != "searchbox" or (prefix and s.get("query"))
+        ]
+        self.store.learn(origin, phrase, steps, prefix)
+        return "Command saved"
+
     def execute(self, initial, awake, started, utterance):
         # A failed capture can still handle Help and retain spoken text.
         # Retain provisional prose if another transcript interrupts capture.
@@ -501,6 +705,21 @@ class Session:
         view = yield capture
         if provisional:
             self.drafts.pop()
+        scope = view.get("scope")
+        if initial.state == "done":
+            return (yield from self.finish_lesson(view, scope))
+        if initial.state == "learn":
+            phrase = initial.command
+            if not scope or view.get("private") or not haiku.safe(initial.transcript):
+                return "Learning unavailable here."
+            if route("iris " + phrase, True).state != "boundary":
+                return "Choose a phrase outside built-in commands."
+            self.learning = (self.request, scope, phrase)
+            result = yield {"op": "learn", "lesson": self.request, "phrase": phrase}
+            if not result.get("ok"):
+                self.end_lesson()
+                return "Learning unavailable here."
+            return ""
         intent = route(
             initial.transcript,
             awake,
@@ -508,6 +727,21 @@ class Session:
         )
         self.pending_speech = None
         op, arg = intent.state, intent.command
+        if scope and op in ("boundary", "insert"):
+            words = normalize(initial.transcript)
+            wake = accepted_wake(words)
+            phrase = wake[2] if wake else words
+            if not phrase.startswith("dictate "):
+                steps = self.store.steps(scope, phrase)
+                variant = steps is None and bool(wake) and op == "boundary"
+                if variant:
+                    steps = self.store.navigation_variant(scope, phrase)
+                if steps == []:
+                    return "Learned control unavailable. Try again."
+                if steps:
+                    if view.get("private") or not haiku.safe(steps):
+                        return "Learning unavailable here."
+                    return (yield from self.replay(steps, variant))
         if op == "scroll":
             name, direction = scroll_command(arg)
             target = scroll_target(name, view.get("regions", []))
@@ -558,12 +792,11 @@ class Session:
                     rows = [r for r in rows if normalize(r["name"]) == arg]
                 op = "focus"
             compatible = [r for r in rows if op in r["ops"]]
-            if intent.state == "focus":
-                # A pane toggle can share its name with the writing destination.
-                if any(
-                    r["field"] and normalize(r["name"]) == arg for r in compatible
-                ):
-                    compatible = [r for r in compatible if "toggle" not in r["ops"]]
+            # A pane toggle can share its name with the writing destination.
+            if intent.state == "focus" and any(
+                r["field"] and normalize(r["name"]) == arg for r in compatible
+            ):
+                compatible = [r for r in compatible if "toggle" not in r["ops"]]
             row = match(arg, compatible, ambiguous=False)
             if op == "click" and row:
                 # A longer label quoting the whole command may just be discussing it.
@@ -671,7 +904,7 @@ class Session:
                 status = "unknown"
             if status != "pressed":
                 return "Key not verified. Check the page."
-            result = yield {"op": "effect"}
+            return ""
         return result.get("note", "Target changed or unavailable. Check the page.")
 
 
