@@ -2,7 +2,6 @@
 
 import fcntl
 import json
-import re
 import struct
 import subprocess
 import sys
@@ -16,7 +15,7 @@ import haiku
 import speech
 from routing import HELP, accepted_wake, match, normalize, route
 from store import Store
-from virtual_keyboard import Keyboard
+from virtual_keyboard import Keyboard, risky_key
 
 ROOT = Path(__file__).resolve().parent
 RECORDER = [
@@ -439,15 +438,11 @@ class Session:
             }.get(op, arg)
             if not self.keyboard:
                 return "Keyboard unavailable. Draft retained."
-            ordinary = re.fullmatch(
-                r"Tab|Shift\+Tab|Escape|Ctrl\+C|Ctrl\+Z|Ctrl\+Shift\+Z|[A-Z0-9]|Arrow\w+",
-                key,
-            )
             action = {
                 "op": "key",
                 "key": key,
                 "mode": op,
-                "review": op not in ("send", "auto") and not ordinary,
+                "review": op not in ("send", "auto") and risky_key(key),
             }
         else:
             action = {"op": op, "target": arg}

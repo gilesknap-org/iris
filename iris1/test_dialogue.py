@@ -80,7 +80,7 @@ def receipt(body):
     return json.loads(body["messages"][-1]["content"][0]["content"])
 
 
-def action(label, operation="click", **args):
+def action(label, operation="click", confirm=False, **args):
     def call(body):
         view = initial(body) if len(body["messages"]) == 1 else receipt(body)
         target = next(
@@ -91,6 +91,7 @@ def action(label, operation="click", **args):
         arg = {"type": "field", "scroll": "region"}.get(operation, "target")
         return "act", {
             "operation": operation,
+            "confirm": confirm,
             "args": {arg: target, **args},
             "return_dom": True,
         }
@@ -725,7 +726,11 @@ def test_contextual_consent(trial):
             for r in initial(body)["rows"]
             if r["label"] == "Delete" and r["region"] == "Beta"
         )
-        return "act", {"operation": "click", "args": {"target": target}}
+        return "act", {
+            "operation": "click",
+            "args": {"target": target},
+            "confirm": True,
+        }
 
     session.transport = Script([wrong, wrong])
     assert run("Iris delete Alpha")["state"] == "question"
@@ -813,7 +818,7 @@ def test_rendered_editor_and_multiline(trial):
 @pytest.mark.parametrize("model", [False, True])
 def test_consent_ignores_layout_churn(trial, model):
     page, _, session, keys, run = trial
-    page.evaluate("""()=>{list.innerHTML='<article aria-label="Alpha"><button aria-pressed=false>Approve change</button><span role=status>Ready</span></article>';
+    page.evaluate("""()=>{list.innerHTML='<article aria-label="Alpha"><form onsubmit="event.preventDefault()"><button aria-pressed=false>Approve change</button></form><span role=status>Ready</span></article>';
         list.querySelector('button').onclick=function(){clicks.push(1);this.setAttribute('aria-pressed','true')}}""")
     session.transport = Script([action("Approve change"), DONE] if model else [])
     phrase = "Iris review this change" if model else "Click Approve change"
@@ -940,3 +945,88 @@ def test_live_only_link_names(trial):
         for row in initial(session.transport.calls[0])["rows"]
         if row["role"] == "a"
     ] == ["Tuesday", "Pending"]
+
+
+def test_explicit_clicks_and_form_actions(trial):
+    page, _, session, keys, run = trial
+    page.evaluate("""()=>{
+        list.innerHTML=`<button>Delete record</button>
+          <form id=sample><button type=button>Send message</button>
+          <button>Continue</button><button type=reset>Reset fields</button></form>
+          <button form=sample>Finish</button>
+          <input form=sample type=submit value="Submit entry">
+          <input form=sample type=reset value="Clear form">
+          <input form=sample type=image alt="Confirm image" width=30 height=30>`;
+        list.addEventListener("click",e=>{e.preventDefault();clicks.push(e.target.textContent)});
+    }""")
+    for label in ["Delete record", "Send message"]:
+        assert run("Click " + label)["state"] != "question"
+    for label in [
+        "Continue",
+        "Reset fields",
+        "Finish",
+        "Submit entry",
+        "Clear form",
+        "Confirm image",
+    ]:
+        assert run("Click " + label)["state"] == "question"
+        run("Cancel")
+    assert page.evaluate("clicks") == ["Delete record", "Send message"]
+    assert not session.transport.calls and not keys
+    session.transport = Script([action("Delete record"), DONE])
+    assert run("Iris remove this record")["state"] != "question"
+    assert page.evaluate("clicks.splice(2)") == ["Delete record"]
+    session.transport = Script([action("Delete record", confirm=True)])
+    assert run("Iris remove this record")["state"] == "question"
+    run("No")
+    assert page.evaluate("clicks") == ["Delete record", "Send message"]
+
+
+def test_explicit_shortcuts(trial):
+    _, _, session, keys, run = trial
+    expected = [
+        "Ctrl+A",
+        "Ctrl+F",
+        "Ctrl+V",
+        "Ctrl+ArrowLeft",
+        "Home",
+        "End",
+        "PageDown",
+        "Alt+ArrowRight",
+    ]
+    for key in expected:
+        assert run("Press " + key)["state"] != "question"
+    for key in [
+        "Enter",
+        "Ctrl+Enter",
+        "Delete",
+        "Backspace",
+        "Ctrl+W",
+        "Ctrl+Shift+W",
+        "Alt+F4",
+    ]:
+        assert run("Press " + key)["state"] == "question"
+        run("Cancel")
+    assert keys == expected and not session.transport.calls
+    for key, confirm in [
+        ("Ctrl+V", False),
+        ("Ctrl+V", True),
+        ("Ctrl+W", False),
+        ("Delete", False),
+    ]:
+        session.transport = Script(
+            [
+                (
+                    "act",
+                    {"operation": "press", "args": {"key": key}, "confirm": confirm},
+                ),
+                DONE,
+            ]
+        )
+        state = run("Iris try a shortcut")["state"]
+        if key == "Ctrl+V" and not confirm:
+            assert state != "question"
+        else:
+            assert state == "question"
+            run("Cancel")
+        assert keys == expected + ["Ctrl+V"]

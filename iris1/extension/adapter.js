@@ -30,7 +30,9 @@ function nameOf(el) {
     el.labels?.[0]?.innerText ||
     el.getAttribute("placeholder") ||
     el.title ||
-    (el.matches("input:is([type=submit],[type=button])") && el.value) ||
+    (el.matches("input[type=image]") && el.alt) ||
+    (el.matches("input:is([type=submit],[type=reset],[type=button])") &&
+      el.value) ||
     (el.matches("details")
       ? el.querySelector("summary")?.innerText
       : el.matches(panes + "," + editors)
@@ -668,7 +670,8 @@ function handle(msg) {
     (target.checked || target.getAttribute("aria-selected") === "true")
   )
     return { note: "Already selected" };
-  const ordinary = ordinaryClick(target);
+  const ordinary =
+    msg.op === "click" ? !formAction(target) : ordinaryClick(target);
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
   target.click();
@@ -686,6 +689,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   reply(result);
 });
 
+function formAction(target) {
+  return target.form && ["submit", "reset", "image"].includes(target.type);
+}
+
 function ordinaryClick(target) {
   return target.matches("a[href]")
     ? !target.matches("[role=button],[onclick],[download]") &&
@@ -693,5 +700,5 @@ function ordinaryClick(target) {
         ["http:", "https:"].includes(target.protocol)
     : target.matches(
         "summary,[role=tab],[role=option],[aria-haspopup]:not([aria-haspopup=false]),[aria-expanded],input[type=radio]",
-      ) && !(target.form && ["submit", "reset"].includes(target.type));
+      ) && !formAction(target);
 }

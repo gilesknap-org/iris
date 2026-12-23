@@ -56,7 +56,8 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
    the original words should appear if it chooses dictation. Live responses vary.
 3. Try “Iris describe the news” while the update count changes and “Open
    the seed catalogue”. Check for the vegetables under Resources. Try
-   “Click Schedule” and “number two” if asked. Review the actual control
+   “Click Schedule” and “number two” if asked. The choice may take
+   effect immediately. If Haiku asks for approval, review the control
    before consenting. Try “Back”, “Cancel”, “Cancel all”, “Hold on”,
    “Resume” and a 30-second timeout on separate questions.
 4. Right-click the toolbar icon and enable **Keep this site local only**.
@@ -71,8 +72,20 @@ and browser actions, and excludes initial speech recognition and queue time.
 At a question the figures show progress so far. Local commands show zero
 attempts. Record these figures manually. Iris keeps no statistics history.
 
-**Use disposable data for this trial.** Iris shows nearby context to help
-you choose, but it does not check whether surrounding text changed. If a
+**Use disposable data for this trial.** An explicit “Click …” with one
+clear local match runs immediately. Ambiguous matches do not trigger a
+local click. Haiku decides when to clarify or request approval for ordinary
+clicks, state changes and shortcuts. Iris honors those requests. On either
+path a plain JavaScript button may delete data or send a message immediately.
+
+Iris always asks before activating form submit or reset controls, including
+default submit buttons, image submits and controls associated with a form
+elsewhere on the page. Risky keys still require approval. Iris previews
+Haiku-authored text because it can replace existing text. Dictation keeps
+your original words.
+
+Iris shows nearby context to help you choose, but it does not check
+whether surrounding text changed. If a
 page reuses the same button for another item without changing the button’s
 label or destination, saying “Yes” may act on the new item. If the item
 changes while you are deciding, say “Cancel” and ask again.
@@ -137,6 +150,9 @@ effects and data already sent to the service cannot be recalled.
    Disconnecting clears recovery data.
 5. “Press Tab”, “Hit B”, “Press Control C”, “Escape”, “Undo” and “Redo”
    request a key. Bare “Tab”, “B” and “Control C” are prose unless mapped.
+   Ordinary shortcuts such as Ctrl+A, Ctrl+F, Ctrl+V and navigation keys
+   run directly. Enter, Space, Delete, Backspace and close or quit shortcuts
+   require confirmation. Blocked system chords remain unavailable.
    The Linux virtual keyboard requires evdev and existing access to uinput.
    Without it, insertion remains available and keys and sending are unavailable.
 6. “Send it” requests Enter once in the currently focused nonempty editor,
@@ -145,7 +161,7 @@ effects and data already sent to the service cannot be recalled.
    two seconds**. It starts off. Only verified insertion starts the timer. Speech begun before the insertion acknowledgement prevents that timer.
    Editing, leaving, Escape or starting another utterance cancels it.
    Try “Wait”, “Hold on”, “Cancel send” or “Stop”.
-7. For an unclear button, submission or a key needing permission, review
+7. For a form action, Haiku approval request, text edit or risky key, review
    the local preview. Say “Yes” or “OK” to approve, “No”, “Cancel” or
    “Back” to decline, or “Wait” and “Resume” to pause and continue within
    30 seconds. Stop invalidates pending steps. Completed effects remain.

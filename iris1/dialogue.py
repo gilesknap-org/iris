@@ -5,6 +5,7 @@ import re
 
 import haiku
 from routing import key_name, normalize
+from virtual_keyboard import risky_key
 
 NUMBERS = (
     "one",
@@ -176,8 +177,7 @@ def run(session, speech, capture):
                 "key": key,
                 "mode": "key",
                 "model": True,
-                "review": data.get("confirm", False)
-                or key not in ("Tab", "Shift+Tab", "Escape", "Ctrl+C"),
+                "review": data.get("confirm", False) or risky_key(key),
             }
         else:
             action = {

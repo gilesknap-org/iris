@@ -79,7 +79,7 @@ FIXTURE = """
 <button type=button aria-expanded=true aria-controls=extra
  onclick="extra.hidden=!extra.hidden;this.setAttribute('aria-expanded',!extra.hidden)">Panel</button>
 <aside id=extra aria-label="Side Chat"><textarea id=side>side draft</textarea></aside>
-<button type=button onclick="this.dataset.done='yes'">Approve</button>
+<form onsubmit="event.preventDefault()"><button onclick="this.dataset.done='yes'">Approve</button></form>
 <button type=button aria-haspopup=menu onclick="this.dataset.done='yes'">Open Project Settings</button>
 <input type=password id=secret><textarea readonly id=locked>locked</textarea>
 """
@@ -527,19 +527,16 @@ def test_onset_before_receipt(monkeypatch):
     assert not session.drafts
 
 
-def test_unclear_links_and_wrapper(lab):
+def test_explicit_links_and_wrapper(lab):
     page, say, _session, keys, calls = lab
     page.goto("https://one.test/two")
     page.evaluate("""const wrapper=document.createElement("div");
       wrapper.tabIndex=-1;wrapper.append(...document.body.children);document.body.append(wrapper);
       wrapper.insertAdjacentHTML("beforeend",'<a href="#">Remove</a><a role="button" href="/change">Confirm</a><a href="/other">Browse</a>');
       for(const el of document.links)el.addEventListener("click",e=>{e.preventDefault();el.dataset.clicked=1})""")
-    for label in ["Remove", "Confirm"]:
-        assert say("Click " + label)["state"] == "question"
-        say("No")
-    assert not page.evaluate("document.querySelector('[data-clicked]')!==null")
-    say("Click Browse")
-    assert page.evaluate("document.links[2].dataset.clicked")
+    for label in ["Remove", "Confirm", "Browse"]:
+        assert say("Click " + label)["state"] != "question"
+    assert page.evaluate("document.querySelectorAll('a[data-clicked]').length") == 3
     for label in ["Settings", "Project Setting"]:
         say("Click " + label)
         assert page.evaluate("document.querySelector('[aria-haspopup]').dataset.done")
@@ -966,3 +963,10 @@ def test_rich_caret_on_return(lab, layout, command, away, redraw):
         expected = "FirstLhelloast" if layout == "one" else "FirstLasthello"
     assert page.text_content("#rich") == expected
     assert not keys and not calls
+
+
+def test_blocked_system_chords():
+    # Exercise validation without creating a device, even for a confirmed key.
+    keyboard = object.__new__(controller.Keyboard)
+    for key in ("Alt+Ctrl+Delete", "Alt+Ctrl+F1"):
+        assert keyboard.press({"key": key, "confirmed": True}) == "blocked"

@@ -386,7 +386,7 @@ async function modelAct(msg) {
   const review =
     msg.review ||
     op === "type" ||
-    (["click", "set_state"].includes(op) && !ordinaryClick(el));
+    (["click", "set_state"].includes(op) && formAction(el));
   const description =
     op === "type"
       ? "Type " + args.text
