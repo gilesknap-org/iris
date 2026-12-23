@@ -40,6 +40,9 @@ class Result:
     prose: bool = False
 
 
+# Dismissal wording remains a command even before a pane is mounted.
+PANE_NOUNS = {"pane", "panel", "chat"}
+
 BUILTINS = {
     "next tab": "next_tab",
     "previous tab": "previous_tab",
@@ -167,7 +170,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
             prose = (
                 not wake
                 and prefix in ("return to ", "hide ")
-                and not (prefix == "hide " and command.endswith((" pane", " panel")))
+                and not (prefix == "hide " and command.rsplit(" ", 1)[-1] in PANE_NOUNS)
             )
             return Result(op, transcript, command[len(prefix) :], prose)
     if wake or verb in STARTERS or any(command.startswith(k + " ") for k in STANDALONE):
@@ -200,6 +203,7 @@ def match(name, rows, ambiguous=None):
             if any(
                 (a != b and (a.endswith(b) or b.endswith(a)))
                 or re.findall(r"\d+", a) != re.findall(r"\d+", b)
+                or SequenceMatcher(None, a, b).ratio() < 0.84
                 for a, b in zip(words, window, strict=True)
             ):
                 continue

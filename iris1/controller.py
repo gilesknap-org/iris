@@ -45,6 +45,7 @@ class Session:
         self.auto_pending = False
         self.task = self.waiting = self.timer = None
         self.drafts = []
+        self.dismissals = set()
         self.paused = False
 
     def status(self, state="listening", note=""):
@@ -232,7 +233,15 @@ class Session:
                 op = "focus"
             compatible = [r for r in rows if op in r["ops"]]
             row = match(arg, compatible, ambiguous=False)
-            if row is None and intent.prose:
+            # A repeated dismissal must still be safe after unmount.
+            dismissal = (view.get("scope"), arg)
+            if op in ("hide", "close") and row:
+                self.dismissals.add(dismissal)
+            if (
+                row is None
+                and intent.prose
+                and not (op == "hide" and dismissal in self.dismissals)
+            ):
                 op, arg = "insert", intent.transcript
             elif not row:
                 if op in ("hide", "close"):

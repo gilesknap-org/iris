@@ -533,19 +533,23 @@ def test_unclear_links_and_wrapper(lab):
     assert not calls and not keys
 
 
-def test_deferred_pane(lab):
+@pytest.mark.parametrize("delay", [30, 350])
+def test_deferred_pane(lab, delay):
     page, say, _session, keys, calls = lab
-    page.evaluate("""editor.focus();editor.setSelectionRange(3,3);side.focus();
+    page.evaluate(
+        """delay=>{editor.focus();editor.setSelectionRange(3,3);side.focus();
       const toggle=document.querySelector('[aria-controls]');
-      toggle.onclick=()=>setTimeout(()=>{extra.hidden=true;toggle.setAttribute('aria-expanded','false')},30)""")
+      toggle.onclick=()=>setTimeout(()=>{extra.hidden=true;toggle.setAttribute('aria-expanded','false')},delay)}""",
+        delay,
+    )
     say("Hide side chat")
     assert page.evaluate(
         "extra.hidden && document.activeElement===editor && editor.selectionStart===3"
     )
     assert not calls and not keys
-    page.evaluate("""extra.hidden=false;side.focus();
+    page.evaluate("""()=>{extra.hidden=false;side.focus();
       document.querySelector('[aria-controls]').setAttribute('aria-expanded','true');
-      document.querySelector('[aria-controls]').onclick=()=>setTimeout(()=>{file.focus();extra.hidden=true},20)""")
+      document.querySelector('[aria-controls]').onclick=()=>setTimeout(()=>{file.focus();extra.hidden=true},20)}""")
     say("Close side chat")
     assert page.evaluate("extra.hidden && document.activeElement===file")
 
@@ -577,6 +581,9 @@ def test_deferred_editor(lab):
 
 def test_fuzzy_identities():
     for phrase, label in [
+        ("enable notifications", "Disable notifications"),
+        ("import settings", "Export settings"),
+        ("increase font size", "Decrease font size"),
         ("subscribe", "Unsubscribe"),
         ("archive", "Unarchive"),
         ("follow", "Unfollow"),
@@ -605,3 +612,52 @@ def test_prose_and_ambiguous_history(lab):
     )
     say("Go to side chat")
     assert page.evaluate("document.activeElement===file")
+
+
+def test_distinct_verbs_do_not_act(lab):
+    page, say, _session, keys, calls = lab
+    page.evaluate("""document.body.insertAdjacentHTML("beforeend",
+      '<input type=radio aria-label="Disable notifications" id=choice><a href="/export">Export settings</a>');
+      document.links[0].addEventListener("click",event=>{event.preventDefault();choice.checked=true})""")
+    say("Select Enable notifications")
+    say("Click Import settings")
+    assert calls == ["Select Enable notifications", "Click Import settings"]
+    assert not page.is_checked("#choice") and not keys
+
+
+def test_unique_previous_editor(lab):
+    page, say, _session, keys, calls = lab
+    page.evaluate("""editor.focus();editor.setSelectionRange(4,4);
+      file.onclick=()=>editor.insertAdjacentHTML("afterend","<input type=search>");
+      file.focus();file.click()""")
+    say("Focus main editor")
+    assert page.evaluate("document.activeElement===editor && editor.selectionStart===4")
+    page.focus("#side")
+    say("Hide side chat")
+    assert page.evaluate(
+        "extra.hidden && document.activeElement===editor && editor.selectionStart===4"
+    )
+    assert not keys and not calls
+
+
+@pytest.mark.parametrize("auto", [False, True])
+@pytest.mark.parametrize("name", ["Side Chat", "Library"])
+def test_absent_and_unmounted_dismissals(lab, auto, name):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = auto
+    page.evaluate("""()=>{editor.focus();extra.setAttribute('aria-label','Other');
+      document.querySelector('[aria-controls]').onclick=()=>extra.remove()}""")
+    assert "safe" in say("Hide side chat")["help"]
+    assert not session.waiting
+    page.evaluate("name=>extra.setAttribute('aria-label',name)", name)
+    say("Hide " + name)
+    assert page.locator("#extra").count() == 0
+    for command in ("Hide " + name, "Hide side chat"):
+        assert "safe" in say(command)["help"]
+        assert not session.waiting and not session.drafts
+        assert page.input_value("#editor") == "main draft"
+    assert not keys and not calls
+    say("Dictate Hide side chat")
+    assert "Hide side chat" in page.input_value("#editor")
+    assert session.auto_pending == auto
+    say("Stop")

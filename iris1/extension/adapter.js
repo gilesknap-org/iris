@@ -152,7 +152,11 @@ function observe() {
   });
   const landmark = outside.filter((el) => el.closest("main,[role=main]"));
   const primary = landmark.length ? landmark : outside;
-  const main = primary.length === 1 ? primary[0] : null;
+  const used = primary.filter(
+    (el) => historyOfFocus.has(el) || el === document.activeElement,
+  );
+  const candidates = used.length ? used : primary;
+  const main = candidates.length === 1 ? candidates[0] : null;
   if (main && area === document) add(main, "main", ["main"]);
   for (const pane of area.querySelectorAll(panes)) {
     const button = disclosure(pane);
@@ -197,8 +201,9 @@ function observe() {
   return { rows, refs, main, modal };
 }
 // Observe a single dispatched effect through a short asynchronous redraw.
-async function settled(check, view) {
-  for (let attempt = 0; attempt < 12 && active === view; attempt++) {
+async function settled(check, view, timeout = 192) {
+  const deadline = performance.now() + timeout;
+  while (active === view && performance.now() < deadline) {
     if (check()) return true;
     await new Promise((resolve) => setTimeout(resolve, 16));
   }
@@ -227,6 +232,7 @@ async function paneAction(pane, op) {
     !(await settled(
       () => (pane.matches("details") ? pane.open : visible(pane)) !== open,
       view,
+      1000,
     ))
   )
     return { note: "Pane change unverified." };
