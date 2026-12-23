@@ -670,12 +670,15 @@ def test_file_only_history_is_not_main(lab, layout):
     session.store.auto_send = True
     page.evaluate("""editor.insertAdjacentHTML('afterend','<textarea id=work>file draft</textarea>');
         work.focus();work.setSelectionRange(2,2)""")
-    assert "unique" in say("Go to main chat")["help"]
+    assert "2 of 2" in say("Go to main chat")["help"]
+    assert page.evaluate('getComputedStyle(work).outlineWidth==="4px"')
+    say("Cancel")
     say("new words")
     assert session.drafts == ["new words"] and not session.waiting
     say("Send it")
     page.focus("#file")
-    assert "unique" in say("Focus main editor")["help"]
+    assert "2 of 2" in say("Focus main editor")["help"]
+    say("Cancel")
     assert page.evaluate("document.activeElement===file")
     page.focus("#side")
     say("Hide side chat")
@@ -803,4 +806,63 @@ def test_confirmed_editor_context_changed_before_hide(lab):
     say("held draft")
     assert session.drafts == ["held draft"] and not session.waiting
     assert page.input_value("#editor") == "main draft"
+    assert not keys and not calls
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "<main>{filter}</main><footer>{composer}</footer>",
+        "<nav>{filter}</nav><div>{composer}</div>",
+        "<main>{filter}{composer}</main>",
+    ],
+)
+def test_competing_editors_at_load(lab, layout):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = True
+    html = (
+        layout.format(
+            filter='<input id=query aria-label="Filter messages" value="unchanged">',
+            composer='<textarea id=editor aria-label="Message">draft</textarea>',
+        )
+        + FIXTURE
+    )
+    page.route(
+        "https://one.test/competing",
+        lambda route: route.fulfill(content_type="text/html", body=html),
+    )
+    page.goto("https://one.test/competing")
+    page.evaluate("editor.focus();editor.setSelectionRange(3,3);side.focus()")
+    assert say("Hide side chat")["state"] != "question"
+    page.wait_for_function(
+        "extra.hidden && document.activeElement===document.body", timeout=1000
+    )
+    say("after hide")
+    say("Send it")
+    assert session.drafts == ["after hide"] and not session.waiting
+
+    say("Toggle side chat")
+    page.focus("#side")
+    prompt = say("Go to main chat")
+    assert prompt["state"] == "question" and "2 of 2" in prompt["help"]
+    assert page.evaluate(
+        'document.activeElement===side && getComputedStyle(editor).outlineWidth==="4px"'
+    )
+    say("Cancel")
+    assert page.evaluate("document.activeElement===side")
+    say("after decline")
+    say("Send it")
+    assert session.drafts[-1] == "after decline" and not session.waiting
+
+    assert say("Focus main editor")["state"] == "question"
+    say("Yes")
+    assert page.evaluate("document.activeElement===editor && editor.selectionStart===3")
+    page.focus("#side")
+    say("Hide side chat")
+    assert page.evaluate(
+        "extra.hidden && document.activeElement===editor && editor.selectionStart===3"
+    )
+    assert page.evaluate(
+        "editor.value==='draft' && query.value==='unchanged' && side.value==='side draft'"
+    )
     assert not keys and not calls

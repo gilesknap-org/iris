@@ -71,18 +71,15 @@ document.addEventListener(
   true,
 );
 // Caret history alone cannot distinguish a composer from a file editor.
-let establishedMain, confirmedMain, unresolvedEditor;
+let confirmedMain, unresolvedEditor;
 const usedPrimary = new WeakSet();
 document.addEventListener(
   "focusin",
   ({ target }) => {
     changedFocus();
     unresolvedEditor = null;
-    if (!target.matches?.(editors)) return;
-    const primary = primaryEditors();
-    if (!primary.includes(target)) return;
-    usedPrimary.add(target);
-    if (primary.length === 1) establishedMain = target;
+    if (target.matches?.(editors) && primaryEditor(target))
+      usedPrimary.add(target);
   },
   true,
 );
@@ -151,30 +148,24 @@ function editableFields(area) {
   );
 }
 
-function primaryEditors(fields = editableFields(document)) {
-  const outside = fields.filter((el) => {
-    if (
-      el.closest(
-        "header,[role=banner],search,[role=search],[role=searchbox],input[type=search],aside,[role=complementary],details,dialog,[role=dialog]",
-      )
+function primaryEditor(el) {
+  if (
+    el.closest(
+      "header,[role=banner],search,[role=search],[role=searchbox],input[type=search],aside,[role=complementary],details,dialog,[role=dialog]",
     )
-      return false;
-    const pane = el.closest(panes);
-    return !pane || !disclosure(pane);
-  });
-  const landmark = outside.filter((el) => el.closest("main,[role=main]"));
-  return landmark.length ? landmark : outside;
+  )
+    return false;
+  const pane = el.closest(panes);
+  return !pane || !disclosure(pane);
 }
 
-function mainCandidate(fields) {
-  const primary = primaryEditors(fields);
-  const used = primary.filter((el) => usedPrimary.has(el));
-  const el =
+function mainCandidate(fields = editableFields(document)) {
+  const primary = fields.filter(primaryEditor);
+  const candidates =
     primary.length === 1
-      ? primary[0]
-      : used.length === 1 && used[0] === establishedMain
-        ? establishedMain
-        : null;
+      ? primary
+      : primary.filter((el) => usedPrimary.has(el));
+  const el = candidates.length === 1 ? candidates[0] : null;
   if (!el) return null;
   const pane = el.closest(panes);
   return {
