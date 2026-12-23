@@ -275,9 +275,41 @@ def selection_problem(speech, rows, target, action):
         return "Unrelated label. Expand a relevant collapsed section and inspect it."
 
 
+def numbered_buttons(speech, rows, item):
+    """A shared label alone cannot choose between numbered buttons on different rows."""
+
+    def topic_of(row):
+        match = re.fullmatch(r"\d+\s+(.+)", row["label"])
+        return normalize(match[1]) if match else None
+
+    topic = topic_of(item)
+    if not topic:
+        return []
+    words = normalize(speech)
+    wake = accepted_wake(words)
+    request = wake[2] if wake else words
+    if not re.fullmatch(
+        r"(?:(?:can|could|would) you )?(?:please )?"
+        r"(?:(?:show(?: me)?|open|view|bring up|click(?: on)?|select|choose) (?:the )?)?"
+        + re.escape(topic)
+        + r"(?: please)?",
+        request or "",
+    ):
+        return []
+    return [
+        key
+        for key, row in rows.items()
+        if row["role"] == "button"
+        and "click" in row["operations"]
+        and topic_of(row) == topic
+    ]
+
+
 def tied_items(speech, rows, target):
-    """A shared partial name cannot distinguish selectable entries in one region."""
+    """A shared partial name cannot distinguish selectable entries."""
     item = rows.get(target)
+    if item and item["role"] == "button":
+        return numbered_buttons(speech, rows, item)
     if not item or item["role"] not in ("treeitem", "option", "a", "link"):
         return []
     words = set(normalize(speech).split())

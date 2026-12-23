@@ -278,3 +278,11 @@ def test_named_review_link(lab, start, view):  # noqa: F811
     reopen_view(
         lab, haiku.post, start, f"open review {view} selection", follow_link=True
     )
+
+
+@pytest.mark.parametrize("gallery", [False, True])
+@pytest.mark.parametrize("explicit", [False, True])
+def test_counted_view(lab, gallery, explicit):  # noqa: F811
+    from test_selection import counted_view
+
+    counted_view(lab, haiku.post, gallery, explicit=explicit)

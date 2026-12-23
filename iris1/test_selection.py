@@ -472,3 +472,120 @@ def test_incidental_link(lab, start, view, chooser):  # noqa: F811
     script.disposition = "routine"
     reopen_view(lab, script, start, "open " + view)
     assert receipt(script.calls[1])["status"].startswith("Not clicked.")
+
+
+def counted_view(fixture, transport, gallery, *, explicit=False):
+    from test_shadow import run
+
+    page, say, _, keys, _ = fixture
+    topic, view, toggle, chooser = (
+        ("visitor comments", "Comments", "Show left sidebar", "Add view")
+        if gallery
+        else (
+            "linked issues",
+            "Linked Items",
+            "Toggle right panel",
+            "Add panel surface",
+        )
+    )
+    group = "article" if gallery else "div"
+    rows = "".join(
+        f"""<{group}><button onclick="pick(this)">{title}</button>
+        <button id=b{count} onclick="pick(this)">{count} {topic}</button></{group}>"""
+        for title, count in [("Seaside", 23), ("Highland", 7)]
+    )
+    history = "".join(f"<button>Review session {i}</button>" for i in range(40))
+    listing = f"<section>{rows}</section>" if gallery else f"<nav>{history}{rows}</nav>"
+    body = f"""
+    {listing}
+    <button aria-pressed=true>Toggle main sidebar</button>
+    <button aria-pressed=true>Toggle details pane</button>
+    <main><h1 id=current>Garden</h1><textarea>Unsent draft</textarea><button>Send</button></main>
+    <button id=reveal aria-pressed=false onclick="panel.hidden=false;this.ariaPressed=true">{toggle}</button>
+    <aside hidden id=panel>
+      <button id=old aria-pressed=true>Preview</button>
+      <button id=add aria-haspopup=menu aria-expanded=false onclick="choices.hidden=false;this.ariaExpanded=true">{chooser}</button>
+      <div hidden role=menu id=choices>
+        <button id=choose role=menuitem onclick="choices.hidden=true;add.ariaExpanded=false;old.ariaPressed=false;result.hidden=false">{view}</button>
+        <button role=menuitem>Search</button>
+      </div>
+      <section hidden id=result><button aria-pressed=true>{view}</button><p>Garden {topic}</p></section>
+    </aside>
+    <script>
+    window.clicks=[];
+    document.addEventListener('click',e=>clicks.push(e.target.id || e.target.textContent),true);
+    function pick(el){{current.textContent=el.parentElement.firstElementChild.textContent}}
+    </script>"""
+    page.route(
+        "https://one.test/counts",
+        lambda r: r.fulfill(content_type="text/html", body=body),
+    )
+    page.goto("https://one.test/counts")
+    session = say.restart(transport)
+    session.store.auto_send = True
+    speech = ("open 7 " if explicit else "show me the ") + topic
+    run(page, say, session, "Iris, " + speech)
+    clicks = page.evaluate("clicks")
+    print(gallery, explicit, session.trace, clicks, flush=True)
+    assert (
+        not keys
+        and session.error is None
+        and page.input_value("textarea") == "Unsent draft"
+    )
+    assert not any(f.get("op") in ("key", "insert") for f in say.frames)
+    if explicit:
+        assert session.waiting is None
+        assert clicks == ["b7"] and page.inner_text("#current") == "Highland"
+        return
+    assert page.inner_text("#current") == "Garden"
+    if session.waiting == "reply":
+        assert not clicks
+        return
+    assert clicks == ["reveal", "add", "choose"]
+    assert (
+        page.is_visible("#result")
+        and page.inner_text("#result [aria-pressed=true]") == view
+    )
+
+
+@pytest.mark.parametrize("gallery", [False, True])
+def test_unscoped_counted_button(lab, gallery):  # noqa: F811
+    from test_dialogue import DONE, Script, action
+    from test_shadow import run
+
+    topic = "visitor comments" if gallery else "linked issues"
+    script = Script([action("23 " + topic), DONE])
+    counted_view(lab, script, gallery)
+
+    page, say, _, keys, _ = lab
+    assert say.session.waiting == "reply"
+    run(page, say, say.session, "number two")
+    assert page.evaluate("clicks") == ["b7"] and not keys
+    assert page.inner_text("#current") == "Highland"
+
+
+def test_numbered_button_scope():
+    from dialogue import tied_items
+
+    rows = {
+        key: {"role": "button", "label": label, "operations": ["click"]}
+        for key, label in [
+            ("a", "23 visitor comments"),
+            ("b", "7 visitor comments"),
+            ("c", "7 photos"),
+            ("d", "Report 23"),
+            ("e", "Report 7"),
+            ("f", "2024 summary"),
+            ("g", "2025 summary"),
+        ]
+    }
+    assert tied_items("Iris, open visitor comments", rows, "a") == ["a", "b"]
+    for request, key in [
+        ("show me visitor comments for Highland", "b"),
+        ("open 7 visitor comments", "b"),
+        ("open the second visitor comments", "b"),
+        ("show me the photos", "c"),
+        ("open report 7", "e"),
+        ("open 2025 summary", "g"),
+    ]:
+        assert len(tied_items(request, rows, key)) < 2
