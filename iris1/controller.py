@@ -8,13 +8,13 @@ import sys
 import threading
 import time
 from collections import deque
+from datetime import UTC, datetime
 from pathlib import Path
 
 import dialogue
 import haiku
 import speech
 from routing import (
-    HELP,
     accepted_wake,
     match,
     normalize,
@@ -26,6 +26,7 @@ from store import Store
 from virtual_keyboard import Keyboard, risky_key
 
 ROOT = Path(__file__).resolve().parent
+BUILD = json.loads((ROOT / "extension/manifest.json").read_text())["version"]
 RECORDER = [
     "/usr/bin/pw-record",
     "--rate=16000",
@@ -48,6 +49,9 @@ class Session:
     def __init__(self, store, keyboard, boundary=None, *, transport=haiku.post):
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
+        self.guide = None
+        self.guide_closed = 0
+        self.trace = []
         self.queue = []
         self.questions = deque(maxlen=32)
         self.pending_speech = None
@@ -56,10 +60,11 @@ class Session:
         self.epoch = self.request = self.step = 0
         self.awake = True
         self.started = 0
+        self.busy_at_onset = False
         self.request_start = None
         self.model_calls = 0
         self.utterance = 0
-        self.answer_step = None
+        self.answer_step = self.reply_utterance = None
         self.auto_pending = False
         self.task = self.waiting = self.timer = None
         self.drafts = []
@@ -73,13 +78,37 @@ class Session:
                 "calls": self.model_calls,
                 "elapsedMs": round((time.monotonic() - self.request_start) * 1000),
             }
+            if self.task is None or state == "question":
+                outcome = {
+                    "Action verified": "verified",
+                    "Click issued. Check the result.": "dispatched",
+                    "Answer shown": "answered",
+                    "Inserted": "inserted",
+                    "Cancelled": "cancelled",
+                    "Timed out. Check the page before retrying.": "timeout",
+                    "Stopped after 12 tool calls. Check the page.": "limit",
+                }.get(note, state)
+                self.store.record(
+                    dict(
+                        time=datetime.now(UTC).isoformat(),
+                        build=BUILD,
+                        route=self.route,
+                        tools=self.trace,
+                        actions=self.actions,
+                        error=self.error,
+                        outcome="failed" if self.error else outcome,
+                        **timing,
+                    )
+                )
             if self.task is None:
                 self.request_start = None
         emit(
             {
                 **timing,
                 "state": state,
-                "help": HELP if state == "help" else note,
+                "help": note,
+                "trace": list(self.trace),
+                "paused": self.paused,
                 "request": self.request,
                 "auto": self.store.auto_send,
                 "screenshots": self.store.screenshots,
@@ -99,24 +128,35 @@ class Session:
             "toggle",
             "focus",
             "destination",
+            "switch",
             "select",
         )
 
     def interrupt(self):
         self.save_pending()
+        self.interrupt_queue()
+        self.reset()
+
+    def interrupt_queue(self):
         for intent, *_ in self.queue:
             if intent.state == "insert" or intent.prose or self.may_need_model(intent):
                 self.drafts.append(
                     intent.command if intent.state == "insert" else intent.transcript
                 )
         self.queue.clear()
-        self.reset()
 
     def close_question(self):
         if self.questions and self.questions[-1][1] is None:
             self.questions[-1][1] = time.time_ns() // 1000000
 
+    def open_question(self, step):
+        self.close_question()
+        self.questions.append([time.time_ns() // 1000000, None, step])
+
     def reset(self):
+        if self.guide is not None:
+            self.guide_closed = time.time_ns() // 1000000
+            self.guide = None
         self.close_question()
         self.save_pending()
         self.pending_speech = self.reply_utterance = None
@@ -146,7 +186,29 @@ class Session:
                     self.interrupt()
                     self.status("listening" if self.awake else "standby")
                 elif action.get("step") == self.step and self.waiting == "browser":
-                    self.advance(action.get("result") or {})
+                    result = action.get("result") or {}
+                    if self.actions and self.actions[-1] == "attempted":
+                        status = result.get("status")
+                        self.actions[-1] = (
+                            "preview"
+                            if result.get("confirm")
+                            else status
+                            if status
+                            in (
+                                "changed",
+                                "satisfied",
+                                "no_effect",
+                                "dispatched",
+                            )
+                            else "inserted"
+                            if result.get("inserted")
+                            else "missing_receipt"
+                            if action.get("result") is None
+                            else "empty_receipt"
+                            if not result
+                            else "unverified"
+                        )
+                    self.advance(result)
                 return
             self.epoch += 1
             self.interrupt()
@@ -162,6 +224,7 @@ class Session:
         with self.lock:
             if epoch == self.epoch:
                 self.started = started
+                self.busy_at_onset = bool(self.task and not self.auto_pending)
                 self.utterance += 1
                 self.answer_step = next(
                     (
@@ -192,6 +255,29 @@ class Session:
             )
             if not intent:
                 return
+            if (
+                self.started
+                and self.started < self.guide_closed
+                and intent.state not in ("standby", "stopped")
+            ):
+                return  # PCM captured before Help closed, decoded afterwards.
+            if self.guide is not None and intent.state not in ("standby", "stopped"):
+                wake = accepted_wake(words)
+                command = wake[2] if wake else words
+                if command in ("cancel", "cancel all") or (
+                    command == "back" and not self.guide
+                ):
+                    self.reset()
+                    self.status()
+                else:
+                    if command == "back":
+                        self.guide = ""
+                    elif intent.state == "help":
+                        self.guide = intent.command
+                    elif (topic := route("help " + command, True)).state == "help":
+                        self.guide = topic.command
+                    self.status("help", self.guide)
+                return
             was_awake = self.awake
             self.awake = intent.state != "standby"
             if intent.state in ("standby", "stopped", "listening"):
@@ -202,6 +288,11 @@ class Session:
                 intent.state == "scroll" and self.waiting == "reply"
             ):
                 if self.waiting != "reply" or self.answer_step != self.step:
+                    if self.task and intent.command in ("cancel", "cancel all"):
+                        self.interrupt()
+                        self.status(note="Cancelled")
+                    elif self.task and self.reply_utterance:
+                        self.drafts.append(transcript)
                     return
                 answer = intent.command
                 if scroll := scroll_command(answer):
@@ -225,6 +316,17 @@ class Session:
                     self.reply_utterance = self.utterance
                     self.advance(transcript if self.natural else answer)
                 return
+            # A wake-prefixed cancellation or speech during a model call
+            # belongs to the active task, never to a subsequent editor.
+            if intent.state in ("cancel", "clear_field") and (
+                self.task or self.busy_at_onset or self.answer_step is not None
+            ):
+                if not self.task:
+                    self.status(note="Task already ended.")
+                    return
+                self.interrupt()
+                self.status(note="Cancelled")
+                return
             entry = (intent, was_awake, self.started, self.utterance)
             if self.task and not fresh:
                 self.queue.append(entry)
@@ -236,16 +338,24 @@ class Session:
             self.start(entry)
 
     def start(self, entry):
+        self.route = entry[0].state
+        self.actions = []
+        self.error = None
+        self.trace.clear()
         self.request_start = time.monotonic()
         self.model_calls = 0
         self.task = self.execute(*entry)
+        self.status("processing")
         self.advance(None)
 
     def drain(self):
-        if self.queue:
+        if self.guide is not None:
+            self.interrupt_queue()
+        elif self.queue:
             self.start(self.queue.pop(0))
 
     def network(self, step, conversation, result):
+        start = time.monotonic()
         try:
             reply = conversation.next(result)
         except haiku.Failure as exc:
@@ -261,6 +371,15 @@ class Session:
             reply = haiku.Failure("Invalid or unavailable Haiku response.")
         with self.lock:
             if self.step == step and self.waiting == "network":
+                tool = getattr(conversation, "tool", "failed")
+                if not isinstance(reply, haiku.Failure):
+                    tool, args = reply
+                    if tool == "act":
+                        op = args["operation"]
+                        tool += "." + (op if op in haiku.OPERATIONS else "invalid")
+                self.trace.append(
+                    f"{tool} {round((time.monotonic() - start) * 1000)}ms"
+                )
                 self.advance(reply)
 
     def timeout(self, step):
@@ -275,7 +394,10 @@ class Session:
                 self.drain()
 
     def advance(self, value):
-        self.close_question()
+        if self.waiting == "reply":
+            # Keep the reply window through follow-up processing. Speech
+            # split by a pause must not drain into the editor as a new turn.
+            self.status("processing")
         if self.timer:
             self.timer.cancel()
         try:
@@ -290,6 +412,9 @@ class Session:
             OSError,
             OverflowError,
         ) as exc:
+            self.error = (
+                exc.code if isinstance(exc, haiku.Failure) else "invalid_action"
+            )
             self.reset()
             self.status(
                 note=str(exc)
@@ -300,8 +425,9 @@ class Session:
             return
         except StopIteration as done:
             self.reset()
-            if done.value == "help":
-                self.status("help")
+            if isinstance(done.value, tuple):
+                self.guide = done.value[1]
+                self.status(*done.value)
             else:
                 self.status(note=done.value or "")
             self.drain()
@@ -309,12 +435,21 @@ class Session:
         self.step += 1
         self.waiting = action["op"]
         if self.waiting == "reply":
-            self.questions.append([time.time_ns() // 1000000, None, self.step])
+            if not self.questions or self.questions[-1][2] != self.step:
+                self.open_question(self.step)
             self.natural = action.get("natural", False)
             self.question = action["question"]
             self.status("question", self.question)
         elif self.waiting == "network":
             self.model_calls += 1
+            result = action["result"] or {}
+            if self.trace and result.get("status") in (
+                "changed",
+                "satisfied",
+                "no_effect",
+                "dispatched",
+            ):
+                self.trace[-1] += " " + result["status"]
             threading.Thread(
                 target=self.network,
                 args=(self.step, action["conversation"], action["result"]),
@@ -323,6 +458,24 @@ class Session:
         elif self.waiting == "countdown":
             self.status("countdown", "Sending in two seconds. Say Wait to cancel.")
         else:
+            # A question can be visible before the browser acknowledges it.
+            if self.waiting == "notice" and not action.get("final"):
+                self.open_question(self.step + 1)
+            if self.waiting in (
+                "modelAct",
+                "cancel",
+                "clear_field",
+                "insert",
+                "key",
+                "click",
+                "select",
+                "toggle",
+                "back",
+                "forward",
+                "previous_tab",
+                "next_tab",
+            ):
+                self.actions.append("attempted")
             self.waiting = "browser"
             emit(dict(request=self.request, step=self.step, **action))
         self.timer = threading.Timer(
@@ -367,7 +520,7 @@ class Session:
             }
             return result.get("note", "Pane unavailable. Try again.")
         if op == "help":
-            return "help"
+            return "help", arg
         if op == "clarify":
             answer = yield {
                 "op": "reply",
@@ -376,17 +529,17 @@ class Session:
             if answer not in ("yes", "ok", "okay"):
                 return "Cancelled"
             op = "main"
-        if op in ("cancel", "correction"):
-            return {
-                "cancel": "Cancelled",
-                "correction": "No learned correction available.",
-            }[op]
+        if op == "hold":
+            return "No send pending."
+        if op == "correction":
+            return "No learned correction available."
         if op == "recover":
             if not self.drafts:
                 return "No saved draft."
             op, arg = "insert", self.drafts[-1]
         if op in (
             "destination",
+            "switch",
             "focus",
             "main",
             "hide",
@@ -398,11 +551,26 @@ class Session:
             rows = view.get("rows", [])
             if op == "main":
                 arg = "main"
-            if op == "destination":
+            if op in ("destination", "switch"):
                 rows = [r for r in rows if r["field"]]
+                if op == "switch":
+                    # A partial field name can describe a different navigation target.
+                    rows = [r for r in rows if normalize(r["name"]) == arg]
                 op = "focus"
             compatible = [r for r in rows if op in r["ops"]]
+            if intent.state == "focus":
+                # A pane toggle can share its name with the writing destination.
+                if any(
+                    r["field"] and normalize(r["name"]) == arg for r in compatible
+                ):
+                    compatible = [r for r in compatible if "toggle" not in r["ops"]]
             row = match(arg, compatible, ambiguous=False)
+            if op == "click" and row:
+                # A longer label quoting the whole command may just be discussing it.
+                label = normalize(row["name"])
+                command = f"click {arg}"
+                if label != command and f" {command} " in f" {label} ":
+                    row = None
             # A repeated dismissal must still be safe after unmount.
             dismissal = (view.get("scope"), arg)
             if op in ("hide", "close") and row:
@@ -425,6 +593,7 @@ class Session:
                 if intent.state in ("main", "clarify"):
                     # Keep the ambiguous editor protected if clarification fails.
                     yield {"op": "main"}
+                self.route = "model"
                 outcome = yield from dialogue.run(self, intent.transcript, view)
                 if self.reply_utterance:
                     utterance = self.reply_utterance
@@ -435,7 +604,7 @@ class Session:
                     # Keep subsequent dictation out of an unresolved editor.
                     result = yield {"op": "main"}
                     return result.get("note", "Choose an editor before dictating.")
-                if intent.state in ("destination", "focus"):
+                if intent.state in ("destination", "switch", "focus"):
                     return "No unique focus destination. Try a more specific name."
                 return "Unresolved command. Try a more specific name."
             self.pending_speech = None
@@ -456,6 +625,7 @@ class Session:
                 return "Inserted"
             if not self.keyboard:
                 return "Inserted. Keyboard unavailable."
+            self.close_question()
             self.auto_pending = True
             yield {"op": "countdown"}
             op = "auto"
@@ -481,6 +651,8 @@ class Session:
         confirmed = bool(result.get("confirm"))
         if confirmed:
             question = "Review the highlighted action. Say Yes or Cancel."
+            if op == "clear_field":
+                question = "Clear the entire highlighted field? Say Yes or Cancel."
             if op == "main":
                 question = (
                     f"Focus the highlighted editor ({result['position']} of {result['count']} in page order)? "

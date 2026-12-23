@@ -24,13 +24,6 @@ FIXED = {
 NEW_TAB = re.compile(
     r"(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: please)?"
 )
-HELP = (
-    "Say Iris off or Iris stop for standby. Say Iris, Iris on or Hey Iris to wake. "
-    "Try Iris help directly. Stop dismisses Help. Click the listening icon to disconnect."
-    " Hide side chat or Toggle side chat. Focus main editor or Go to main chat to return. "
-    "Scroll down or Scroll the right pane to the bottom. "
-    "Dictate …, Recover draft, Send it, Cancel send, Next tab, Press Tab, Click … . "
-)
 
 
 @dataclass(frozen=True)
@@ -47,7 +40,7 @@ PANE_NOUNS = {"pane", "panel", "chat"}
 BUILTINS = {
     "next tab": "next_tab",
     "previous tab": "previous_tab",
-    "cancel send": "cancel",
+    "cancel send": "hold",
     "recover draft": "recover",
     "main pane": "main",
     "focus main editor": "main",
@@ -59,9 +52,9 @@ BUILTINS = {
 }
 STANDALONE = {
     "cancel": "cancel",
-    "cancel all": "cancel",
-    "wait": "cancel",
-    "hold on": "cancel",
+    "cancel all": "clear_field",
+    "wait": "hold",
+    "hold on": "hold",
     "send it": "send",
     "back": "back",
     "forward": "forward",
@@ -152,12 +145,23 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
             return result("insert", transcript[prefix.end() :])
     if pending:
         return result("reply", command)
+    if topic := re.fullmatch(
+        r"(?:please )?help (?:on )?(voice|drafts|navigation|panes|replies|privacy)",
+        command,
+    ):
+        return result("help", topic[1])
     if command == "please help":
         return result("help")
     action = BUILTINS.get(command) or alias(command) or STANDALONE.get(command)
     if action:
         return result(action)
     verb, _, arg = command.partition(" ")
+    if switch := re.fullmatch(r"switch (?:from .+? )?to (?:the )?(.+)", command):
+        if not {"thread", "tab", "window"}.intersection(command.split()):
+            target = switch[1]
+            if target in ("main chat", "main pane", "main editor"):
+                return result("main")
+            return result("switch", target)
     if verb == "scroll" and scroll_command(command):
         return result("scroll", command)
     if verb in ("press", "hit") and (key := key_name(arg)):

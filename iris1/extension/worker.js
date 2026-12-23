@@ -2,7 +2,7 @@
 const icon = new OffscreenCanvas(32, 32);
 const pen = icon.getContext("2d");
 for (const [radius, color] of [
-  [16, "#4430a0"],
+  [16, "#b14116"],
   [11, "#83ede1"],
   [6, "#231548"],
 ]) {
@@ -22,12 +22,13 @@ const labels = {
   stopped: ["ON", "Stopped · Listening"],
   help: ["ON", "Listening · Help"],
   question: ["?", "Waiting for your answer"],
-  countdown: ["2", "Auto-send"],
+  processing: ["…", "Processing speech"],
+  countdown: ["↵", "Auto-send · Say Wait to cancel"],
   standby: ["ZZ", "Standby · Click or say Iris on to wake"],
   lost: ["!", "Disconnected · Click to retry"],
 };
 
-function display({ calls, elapsedMs, ...message }) {
+function display({ calls, elapsedMs, trace = [], ...message }) {
   current = message;
   if (message.screenshots !== undefined)
     chrome.contextMenus.update("screenshots", {
@@ -50,7 +51,12 @@ function display({ calls, elapsedMs, ...message }) {
     calls === undefined
       ? ""
       : " · Haiku attempts " + calls + " · " + elapsedMs + " ms";
-  chrome.action.setTitle({ title: "Iris 1 · " + title + timing });
+  const detail =
+    message.state === "listening" && message.help ? " · " + message.help : "";
+  const tools = trace.length ? "\n" + trace.join(" → ") : "";
+  chrome.action.setTitle({
+    title: "Iris 1 Beta · " + title + detail + tools + timing,
+  });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
       chrome.tabs.sendMessage(tab.id, view()).catch(() => {}); // Restricted pages
@@ -71,7 +77,7 @@ function toggle() {
     return;
   }
   display({ state: "starting" });
-  const session = chrome.runtime.connectNative("org.gilesknap.iris1_combined_lab");
+  const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
   port = session;
   refreshSite();
   session.onMessage.addListener((message) => {

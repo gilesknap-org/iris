@@ -10,15 +10,14 @@ from pathlib import Path
 import pytest
 
 import controller
-from routing import HELP, route
+from routing import route
 
-LAB = Path.home() / ".local/share/iris1-combined-lab"
-HOST = "org.gilesknap.iris1_combined_lab.json"
+LAB = Path.home() / ".local/share/iris1-beta"
+HOST = "org.gilesknap.iris1_beta.json"
 
 
 @pytest.mark.parametrize("awake", [False, True])
 def test_local_wake(awake):
-    assert "Iris on" in HELP
     assert route("IRIS, on!", awake).state == "listening"
     assert route("Help", True).state == "help"
     assert route("Iris help", awake).state == "help"
@@ -55,9 +54,11 @@ def test_session(monkeypatch):
         if session.waiting == "browser":
             session.control({"step": session.step, "result": {}})
 
-    for text in ["Iris off", "Help", "Iris on", "Help", "Iris on", "Help", "Stop"]:
+    for text in ["Iris off", "Help", "Iris on", "Help", "Cancel", "Help", "Stop"]:
         report(text)
-    assert [e["state"] for e in events if "state" in e] == [
+    assert [
+        e["state"] for e in events if "state" in e and e["state"] != "processing"
+    ] == [
         "standby",
         "listening",
         "help",
@@ -283,11 +284,14 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
         for phrase, state in [
             ("Iris on", "listening"),
             ("Iris, please help", "help"),
-            ("Iris on", "listening"),
+            ("Cancel", "listening"),
             ("Iris, please help", "help"),
         ]:
             audio.write(synthesize(phrase))
             expect(state)
+            if phrase == "Cancel":
+                # Synthetic PCM arrives in a burst. Allow for VAD onset backdating.
+                page.wait_for_timeout(500)
         # Make each Help assertion wait for its own recognition result.
         page.get_by_role("button", name="Stop").click()
         expect("stopped")
@@ -295,6 +299,7 @@ controller.main(["/usr/bin/cat", {str(pipe)!r}],FakeKeyboard,scripted_model)
             page.goto(f"https://{site}.test/")
             # Simulate half a second of continuous room silence after Stop.
             audio.write(bytes(16384))
+            page.wait_for_timeout(500)
             audio.write(synthesize("Iris, please help"))
             expect("help")
             page.get_by_role("status").filter(has_text="Iris on").wait_for(timeout=3000)

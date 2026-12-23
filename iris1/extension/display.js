@@ -4,20 +4,171 @@ panel.style.cssText =
 const root = panel.attachShadow({ mode: "open" });
 root.innerHTML = `
   <style>
-    section { background:#17273c;color:white;font:16px/1.5 system-ui;
-      padding:12px;border-radius:10px;max-width:330px;box-shadow:0 3px 15px #0004 }
+    section { background:#17273c;color:white;font:16px/1.45 system-ui;
+      padding:16px;border-radius:10px;width:min(390px,100vw - 64px);
+      box-shadow:0 3px 15px #0004;border-top:5px solid var(--tone) }
+    section.wide { width:min(940px,100vw - 64px) }
     button { float:right;margin-left:12px;font:inherit;cursor:pointer }
+    header, b { color:var(--tone);font-weight:700 }
+    main { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));
+      gap:14px;max-height:min(60vh,100vh - 160px);overflow:auto;margin-top:10px }
+    article { padding:10px;background:#ffffff0d;border-radius:6px }
+    p { margin:6px 0 } em { color:#b8cede;font-style:normal }
+    footer { border-top:1px solid #ffffff66;margin-top:18px;padding-top:10px }
+    footer:empty,main:empty { display:none }
   </style>
-  <section><button type="button">Stop</button><span role="status"></span></section>`;
-root.querySelector("button").onclick = (event) => {
+  <section role="status"><button type="button">Stop</button><header></header>
+  <main></main><footer></footer></section>`;
+root.querySelector("button").onclick = stopListening;
+function stopListening(event) {
   if (event.isTrusted) chrome.runtime.sendMessage("stop");
+}
+
+function messageCard(root, box, final, confirmation = false) {
+  const card = document.createElement("div");
+  const tone = final ? "#83ede1" : "#ffda83";
+  card.style.cssText =
+    "overflow-wrap:anywhere;font:16px/1.45 system-ui;background:#17273c;color:white;padding:14px;border-radius:10px;max-width:min(440px,100vw - 56px);border-top:5px solid " +
+    tone;
+  box.style.maxHeight = "min(60vh, 100vh - 190px)";
+  const stop = document.createElement("button");
+  stop.style.cssText = "float:right;font:inherit;cursor:pointer";
+  stop.textContent = "Stop";
+  stop.onclick = stopListening;
+  const title = document.createElement("b");
+  title.style.color = tone;
+  title.textContent = confirmation
+    ? "Waiting for approval"
+    : final
+      ? "Answer · Finished"
+      : "Waiting for you";
+  const footer = document.createElement("footer");
+  footer.style.cssText =
+    "border-top:1px solid #ffffff66;margin-top:18px;padding-top:10px";
+  footer.textContent = confirmation
+    ? "Say Yes to approve or Cancel to dismiss."
+    : final
+      ? "Normal dictation resumed. Say Stop to dismiss."
+      : "Speak your reply or say Back to dismiss.";
+  card.append(stop, title, box, footer);
+  root.append(card);
+}
+
+const topics = {
+  voice: [
+    ["Iris off", "Standby · mic stays on"],
+    ["Iris on", "Wake"],
+    ["Stop", "Dismiss and keep listening"],
+    ["Click the ON icon", "Disconnect the microphone"],
+  ],
+  drafts: [
+    ["Dictate …", "Insert literal words"],
+    ["Wait", "Cancel ↵ and keep the draft"],
+    ["Cancel", "Remove unchanged dictation"],
+    ["Cancel all", "Confirm clearing the focused field"],
+    ["Recover draft", "Restore unsent words without sending"],
+    ["Send it", "Press Enter now"],
+  ],
+  navigation: [
+    ["Click …", "Activate a labelled control"],
+    ["Next tab", "Move one tab right"],
+    ["Back", "Previous page"],
+    ["Press Tab", "Move focus"],
+  ],
+  panes: [
+    ["Focus main editor", "Return to writing"],
+    ["Toggle side chat", "Show or hide a pane"],
+    ["Scroll right pane down", "Move one pane"],
+    ["Scroll to top", "Return to the start"],
+  ],
+  replies: [
+    ["One", "Choose the first numbered item"],
+    ["Yes", "Approve a reviewed action"],
+    ["Cancel", "Dismiss the question"],
+    ["Resume", "Continue after Hold on"],
+  ],
+  privacy: [
+    ["Iris describe this page", "Share visible context with Haiku"],
+    [
+      "Right-click the icon",
+      "Set local-only mode for a site, screenshot access or auto-send",
+    ],
+  ],
 };
 
-function show({ state, title, help }) {
+const quiet = new Set([
+  "",
+  "Inserted",
+  "Focused",
+  "Hidden",
+  "Opened",
+  "Scrolled",
+  "Action verified",
+  "Already selected",
+  "Already hidden",
+  "Answer shown",
+  "Cancelled",
+  "Auto-send cancelled",
+  "No send pending.",
+  "Dictation removed.",
+  "Field cleared.",
+  "Key effect observed",
+  "Key sent. Effect unverified.",
+  "Navigation requested",
+  "Click issued. Check the result.",
+]);
+const section = root.querySelector("section");
+const body = root.querySelector("main");
+
+function show({ state, help = "", paused }) {
   if (!state) return;
-  if (state === "off" || state === "lost") return panel.remove();
-  root.querySelector("span").textContent =
-    "Iris 1 · " + title + (help ? " · " + help : "");
+  const guide = state === "help";
+  const waiting = state === "question";
+  if (waiting && !paused && (notice || active?.preview?.isConnected))
+    return panel.remove();
+  const warning = state === "listening" && !quiet.has(help);
+  body.replaceChildren();
+  section.classList.toggle("wide", guide && !help);
+  section.style.setProperty(
+    "--tone",
+    guide ? "#83ede1" : waiting ? "#ffda83" : "#ffadad",
+  );
+  root.querySelector("header").textContent = guide
+    ? "Iris 1 Beta · Help"
+    : waiting
+      ? "Waiting for you"
+      : warning
+        ? "Check before continuing"
+        : "";
+  const footer = root.querySelector("footer");
+  footer.textContent = "";
+  if (guide) {
+    for (const [name, examples] of Object.entries(topics)) {
+      if (help && help !== name) continue;
+      const card = document.createElement("article");
+      const title = document.createElement("b");
+      title.textContent = "Help " + name;
+      card.append(title);
+      for (const [phrase, effect] of examples) {
+        const row = document.createElement("p");
+        const note = document.createElement("em");
+        note.textContent = " · " + effect;
+        row.append(phrase, note);
+        card.append(row);
+      }
+      body.append(card);
+    }
+    footer.textContent = help
+      ? "Say Back for all topics, or Stop or Cancel to dismiss."
+      : "Say Help drafts or another topic. Back, Stop or Cancel dismisses Help.";
+  } else if (waiting || warning) {
+    body.textContent = help;
+    footer.textContent = waiting
+      ? paused
+        ? "Say Resume or Cancel."
+        : "Speak your reply or say Cancel."
+      : "Finished · Dictation resumed. Check the page before retrying.";
+  } else return panel.remove();
   if (!panel.isConnected) document.documentElement.append(panel);
 }
 
@@ -31,16 +182,16 @@ window.addEventListener("pageshow", () =>
 // Keep the share indicator independent of listening and dialogue updates.
 let shares = 0,
   shareTimer;
+const share = document.createElement("div");
+share.style.cssText =
+  "all:initial;position:fixed;bottom:12px;right:12px;z-index:2147483647;padding:10px;background:#17273c;color:white;font:16px system-ui";
+const shareLabel = document.createElement("strong");
+share.attachShadow({ mode: "open" }).append(shareLabel);
 function indicateShare() {
-  if (!panel.isConnected) return {};
-  let label = root.querySelector("strong");
-  if (!label) {
-    label = document.createElement("strong");
-    root.querySelector("section").append(label);
-  }
-  label.textContent = " · Sharing masked screenshot " + ++shares;
+  shareLabel.textContent = "Sharing masked screenshot " + ++shares;
+  document.documentElement.append(share);
   clearTimeout(shareTimer);
-  shareTimer = setTimeout(() => label.remove(), 3500);
+  shareTimer = setTimeout(() => share.remove(), 3500);
   return { ok: true };
 }
 

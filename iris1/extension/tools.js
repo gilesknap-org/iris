@@ -7,7 +7,7 @@ const protectedFields =
   'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
 function protectedFocus() {
   return (
-    document.activeElement.matches(protectedFields) ||
+    !!closestAcrossRoots(focusedElement(), protectedFields) ||
     chrome.extension.inIncognitoContext
   );
 }
@@ -17,12 +17,12 @@ function dismissNotice() {
 }
 // Out-of-flow boxes escape overflow between them and their containing block.
 function clipParent(node) {
-  if (node.nodeType === Node.TEXT_NODE) return node.parentElement;
+  if (node.nodeType === Node.TEXT_NODE) return parentOf(node);
   const position = getComputedStyle(node).position;
   if (position === "absolute") return node.offsetParent;
-  if (position !== "fixed") return node.parentElement;
+  if (position !== "fixed") return parentOf(node);
   if (node.matches(":modal,:popover-open")) return null;
-  for (let p = node.parentElement; p; p = p.parentElement) {
+  for (let p = parentOf(node); p; p = parentOf(p)) {
     const css = getComputedStyle(p);
     if (
       css.transform !== "none" ||
@@ -116,10 +116,13 @@ function clippedText(node, range, limit) {
 // innerText can include aria-hidden descendants or an embedded rich draft.
 // A visible control can have a one-pixel label or an ellipsized name.
 // Only page content needs character-level clipping.
+let drafts = new Set(); // Refreshed once for each model view.
 function visibleText(el, { name = false, omitStatus = false } = {}) {
   if (
     !visible(el) ||
-    el.closest(editors + ",input,select,pre,[contenteditable]")
+    el.closest(
+      editors + ",input,select,pre,[contenteditable]," + protectedFields,
+    )
   )
     return "";
   const range = name ? null : document.createRange();
@@ -135,7 +138,10 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
     if (live && live !== el && el.contains(live)) continue;
     if (
       visible(parent) &&
-      !parent.closest(editors + ",input,select,pre,[contenteditable]")
+      !inDraft(parent, el) &&
+      !parent.closest(
+        editors + ",input,select,pre,[contenteditable]," + protectedFields,
+      )
     ) {
       const part = (
         name ? node.data : clippedText(node, range, 300 - text.length)
@@ -148,14 +154,16 @@ function visibleText(el, { name = false, omitStatus = false } = {}) {
 const contexts =
   panes +
   ",[role=group],article,[role=article],li,[role=listitem],tr,[role=row]";
+const rowControls =
+  "[onclick]:not(label),[role=row][tabindex],[role=row][aria-selected]";
 function modelName(el) {
-  if (el.closest("pre")) return "";
+  if (closestAcrossRoots(el, "pre," + protectedFields)) return "";
   const omitStatus = ordinaryClick(el) || el.matches(contexts);
   const nameOfLabel = (label) => visibleText(label, { name: true, omitStatus });
   const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
   const label =
     ids
-      .map((id) => nameOfLabel(document.getElementById(id)))
+      .map((id) => nameOfLabel(el.getRootNode().getElementById(id)))
       .join(" ")
       .trim() ||
     el.getAttribute("aria-label") ||
@@ -176,21 +184,26 @@ function modelName(el) {
       heading.parentElement.closest(contexts + ",nav") === el
     )
       return nameOfLabel(heading);
-    return "";
+    return Array.from(el.childNodes)
+      .filter((n) => n.nodeType === 3)
+      .map((n) => n.data.trim())
+      .join(" ")
+      .trim()
+      .slice(0, 300);
   }
-  if (el.matches(controls + "," + headings))
+  if (el.matches(controls + "," + headings + "," + rowControls))
     return (
       nameOfLabel(el) || (omitStatus ? visibleText(el, { name: true }) : "")
     );
-  return visibleText(el, { omitStatus });
+  return visibleText(el, { omitStatus, name: !inView(el) });
 }
 function destination(el) {
   const id = el.getAttribute("aria-controls");
-  return id ? document.getElementById(id) : null;
+  return id ? el.getRootNode().getElementById(id) : null;
 }
 function stateOf(el) {
   if (el.matches("input[type=checkbox],input[type=radio]")) return el.checked;
-  if (el.matches("summary")) return el.parentElement.open;
+  if (el.matches("summary")) return el.parentElement?.open;
   const dest = destination(el);
   if (dest && el.hasAttribute("aria-expanded")) return visible(dest);
   if (dest && el.hasAttribute("aria-selected"))
@@ -208,14 +221,14 @@ function describe(el) {
   const role = el.getAttribute("role") || el.localName;
   const label = modelName(el);
   // The nearest semantic region and status are display hints only.
-  const parent = el.parentElement?.closest(contexts);
+  const parent = closestAcrossRoots(parentOf(el), contexts);
   const region = parent ? modelName(parent) : "";
   const status =
     el.querySelector("[role=status],time,[aria-live]") ||
     parent?.querySelector("[role=status]");
   const state = stateOf(el);
   const operations = [];
-  if (el.matches(controls + "," + editors)) {
+  if (el.matches(controls + "," + editors + "," + rowControls)) {
     operations.push("focus");
     if (
       !el.matches(editors) &&
@@ -243,7 +256,11 @@ function describe(el) {
     region,
     status: visible(status) && inView(status) ? modelName(status) : "",
     state,
-    focused: document.activeElement === el,
+    focused: focusedElement() === el,
+    ...(el.hasAttribute("aria-pressed") ? { pressed: state } : {}),
+    ...(el.hasAttribute("aria-haspopup")
+      ? { popup: el.getAttribute("aria-haspopup") }
+      : {}),
     ...(el.matches("summary,[aria-expanded]") ? { expanded: state } : {}),
     bounds: bounds(el),
     operations,
@@ -262,39 +279,168 @@ function describe(el) {
       : {}),
   };
 }
-function modelView() {
+// Only include offscreen boxes reachable by scrolling. A clipped drawer or
+// an absolutely positioned label outside the document is not a list item.
+function reachable(el) {
+  const rect = el.getBoundingClientRect();
+  if (!rect.width || !rect.height) return false;
+  let x = rect,
+    y = rect;
+  for (let p = el; p; p = clipParent(p)) {
+    const css = getComputedStyle(p);
+    if (p !== el && p !== document.scrollingElement) {
+      const box = p.getBoundingClientRect();
+      if (
+        (/hidden|clip/.test(css.overflowY) &&
+          (y.bottom <= box.top || y.top >= box.bottom)) ||
+        (/hidden|clip/.test(css.overflowX) &&
+          (x.right <= box.left || x.left >= box.right))
+      )
+        return false;
+      // A scrollable ancestor can bring its children into its own box.
+      if (/auto|scroll/.test(css.overflowY)) y = box;
+      if (/auto|scroll/.test(css.overflowX)) x = box;
+    }
+    if (css.position === "fixed" && !clipParent(p))
+      return (
+        y.bottom > 0 &&
+        y.top < innerHeight &&
+        x.right > 0 &&
+        x.left < innerWidth
+      );
+  }
+  return y.bottom + scrollY > 0 && x.right + scrollX > 0;
+}
+
+// Some editors capture keys in a hidden textarea and draw the draft beside it.
+function drawnEditors() {
+  const found = new Set();
+  for (const el of descendants(document)) {
+    if (!el.matches("textarea") || !el.getClientRects().length) continue;
+    const box = el.getBoundingClientRect();
+    if (visible(el) && box.width > 2 && box.height > 2) continue;
+    let p = parentOf(el);
+    // Skip empty wrappers to reach the box that also holds the drawn text.
+    while (p && (p.offsetWidth < 20 || p.offsetHeight < 10)) p = parentOf(p);
+    if (p && !p.matches("body,html")) found.add(p);
+  }
+  return found;
+}
+
+function inDraft(el, end) {
+  for (let p = el; p; p = parentOf(p)) {
+    if (drafts.has(p)) return true;
+    if (p === end) break;
+  }
+  return false;
+}
+
+function modelView({ inspect, more } = {}) {
   const view = "v" + ++serial,
     rows = [];
   const choice = lookup(active.choice);
+  const root = more
+    ? active.continuation?.root
+    : inspect
+      ? lookup(inspect)?.el
+      : null;
+  const start = more ? active.continuation?.start : 0;
+  if (start === undefined || (inspect && !root) || (root && !visible(root)))
+    return modelView();
+  active.continuation = null;
   let selected;
   active.view = view;
   active.handles = new Map();
-  const area = visible(active.modelModal) ? active.modelModal : document;
-  const selectors = [
+  const area =
+    root || (visible(active.modelModal) ? active.modelModal : document);
+  const parents = new Map();
+  const candidates = [
     controls,
     editors,
     panes,
-    "[role=separator],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,[role=listitem],[role=cell],[role=heading],[role=status],[role=group]",
-  ];
-  const candidates = selectors.join(",");
-  for (const el of area.querySelectorAll("*")) {
-    if (!el.matches(candidates) && !verticalPane(el)) continue;
+    rowControls,
+    "[role],article,nav,h1,h2,h3,h4,h5,h6,p,li,dt,dd,th,td,label,[title],[aria-label]",
+  ].join(",");
+  const prose = new Set();
+  drafts = drawnEditors();
+  for (const el of descendants(area)) {
     if (
-      !visible(el) ||
-      !inView(el) ||
-      el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
-      el.closest("pre") ||
-      el.parentElement?.closest(editors + ",[contenteditable]")
+      el.matches("script,style,svg *,[role=none],[role=presentation]") ||
+      closestAcrossRoots(el, "pre," + protectedFields) ||
+      closestAcrossRoots(
+        parentOf(el),
+        editors + ",[contenteditable],select,button,a[href]",
+      ) ||
+      el.matches(":disabled,[aria-disabled=true]") ||
+      !visible(el)
     )
       continue;
+    if (!el.matches(candidates) && !verticalPane(el)) {
+      // Expose an anonymous prose block once, never individual fragments.
+      // CSS can turn a label and its value into separate flex/grid items.
+      if (prose.has(el.parentElement)) {
+        prose.add(el);
+        continue;
+      }
+      if (
+        !el.childElementCount ||
+        el.matches("body,html") ||
+        closestAcrossRoots(
+          parentOf(el),
+          controls + "," + rowControls + ",p,li,label,h1,h2,h3,h4,h5,h6",
+        ) ||
+        el.querySelector(candidates) ||
+        inDraft(el) ||
+        !Array.from(el.childNodes).some((n) =>
+          n.nodeType === 3
+            ? n.data.trim()
+            : n.nodeType === 1 && !n.childElementCount && visible(n),
+        )
+      )
+        continue;
+      prose.add(el);
+    }
+    const offscreen = !inView(el);
+    if (offscreen && !reachable(el)) continue;
     const row = describe(el);
     if (
       !row.label &&
-      !row.operations.some((op) => ["resize", "scroll", "drag"].includes(op))
+      !row.operations.some((op) =>
+        ["resize", "scroll", "drag", "click"].includes(op),
+      )
     )
       continue;
     const id = view + "e" + rows.length;
+    let parent = parentOf(el);
+    while (parent && !parents.has(parent)) parent = parentOf(parent);
+    if (parent) row.parent = parents.get(parent);
+    parents.set(el, id);
     if (choice?.el === el) selected = id;
+    if (offscreen) row.offscreen = true;
+    if (el.title && el.title !== row.label)
+      row.tooltip = el.title.slice(0, 300);
+    if (
+      el.matches(controls + "," + rowControls) &&
+      !el.matches(editors) &&
+      (el.title ||
+        el.hasAttribute("aria-label") ||
+        el.hasAttribute("aria-labelledby"))
+    ) {
+      const text = visibleText(el, { name: true, omitStatus: true });
+      if (text && text !== row.label) row.text = text;
+    }
+    if (el.matches("input[type=search]")) row.kind = "search";
+    if (!row.focused) delete row.focused;
+    if (!row.status) delete row.status;
+    if (!row.region) delete row.region;
+    if (row.state === null) delete row.state;
+    if (
+      offscreen ||
+      !row.operations.some((op) => ["resize", "drag", "scroll"].includes(op))
+    ) {
+      delete row.bounds;
+      row.operations = row.operations.filter((op) => op !== "move");
+    }
     active.handles.set(id, {
       el,
       row,
@@ -302,20 +448,83 @@ function modelView() {
       controls: el.getAttribute("aria-controls"),
     });
     rows.push({ id, ...row });
-    if (rows.length >= 250) break;
   }
   active.choice = selected;
-  return { view, rows, selected };
+  // Fold long runs of offscreen siblings. Keep both ends and a reference
+  // to the container for a full, fresh inspection.
+  for (const row of rows) {
+    const dest = destination(active.handles.get(row.id).el);
+    if (parents.has(dest)) row.controls = parents.get(dest);
+  }
+  const output = [];
+  for (let i = 0; i < rows.length;) {
+    const first = rows[i];
+    let end = i + 1;
+    if (!root && first.parent && first.offscreen)
+      while (rows[end]?.offscreen && rows[end].parent === first.parent) end++;
+    if (
+      end - i > 16 &&
+      !rows.slice(i, end).some((r) => r.focused || r.id === selected)
+    ) {
+      output.push(
+        first,
+        {
+          role: "gap",
+          label: "",
+          operations: [],
+          parent: first.parent,
+          inspect: first.parent,
+          omitted: end - i - 2,
+        },
+        rows[end - 1],
+      );
+    } else output.push(...rows.slice(i, end));
+    i = end;
+  }
+  // Keep the native message below the host limit even for dense pages.
+  // Rebuild on continuation, so IDs always refer to the current document.
+  let size = 0,
+    end = start;
+  while (end < output.length && size < 90000)
+    size += JSON.stringify(output[end++]).length;
+  if (end < output.length) active.continuation = { root, start: end };
+  const page = output.slice(start, end);
+  if (start) {
+    // Carry context across page boundaries, including sensitive ancestors.
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const included = new Set(page.map((row) => row.id));
+    const context = [];
+    for (const row of page) {
+      for (
+        let id = row.parent;
+        id && !included.has(id);
+        id = byId.get(id).parent
+      ) {
+        included.add(id);
+        context.push(byId.get(id));
+      }
+    }
+    page.unshift(...context.reverse());
+  }
+  return {
+    view,
+    rows: page,
+    selected,
+    remaining: output.length - end,
+  };
 }
 function lookup(id) {
   const h = active.handles?.get(id);
   if (
     !h ||
     !visible(h.el) ||
-    !inView(h.el) ||
+    (!inView(h.el) && (!h.row.offscreen || !reachable(h.el))) ||
     h.el.matches(":disabled,[aria-disabled=true]," + protectedFields) ||
-    h.el.closest("pre") ||
-    h.el.parentElement?.closest(editors + ",[contenteditable]")
+    closestAcrossRoots(h.el, "pre," + protectedFields) ||
+    closestAcrossRoots(
+      parentOf(h.el),
+      editors + ",[contenteditable],button,a[href]",
+    )
   )
     return;
   if (
@@ -353,7 +562,7 @@ function showNotice(msg) {
   }
   notice = document.createElement("div");
   notice.style.cssText =
-    "all:initial;position:fixed;top:100px;right:12px;z-index:2147483647";
+    "all:initial;position:fixed;top:12px;right:12px;z-index:2147483647";
   const root = notice.attachShadow({ mode: "closed" });
   const box = document.createElement("section");
   box.style.cssText =
@@ -365,7 +574,7 @@ function showNotice(msg) {
     box.append(item);
   }
   noticeBox = box;
-  root.append(box);
+  messageCard(root, box, msg.final);
   document.documentElement.append(notice);
   active.final = msg.final;
   return { ok: true, ids };
@@ -388,11 +597,33 @@ async function modelAct(msg) {
   if (!handle || !describe(handle.el).operations.includes(op))
     return { status: "no_effect", effect: "Stale target. Observe again." };
   const el = handle.el;
+  if (!inView(el)) {
+    el.scrollIntoView({
+      block: "center",
+      inline: "nearest",
+      behavior: "instant",
+    });
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    if (
+      active !== view ||
+      !document.hasFocus() ||
+      protectedFocus() ||
+      location.href !== view.modelURL ||
+      !inView(el) ||
+      lookup(args.target ?? args.field ?? args.region) !== handle
+    )
+      return {
+        status: "no_effect",
+        effect: "List changed before action. Inspect fresh rows.",
+      };
+  }
   const state = stateOf(el);
   const desired = op === "set_state" ? args.state : true;
   const selected = el.matches("[role=tab],[role=option],input[type=radio]");
   if (
-    (op === "focus" && el === document.activeElement) ||
+    (op === "focus" && el === focusedElement()) ||
     (op === "set_state" && state === desired) ||
     (op === "click" &&
       state &&
@@ -430,6 +661,9 @@ async function modelAct(msg) {
     const x = el.scrollLeft,
       y = el.scrollTop;
     el.scrollBy({ left: args.dx, top: args.dy, behavior: "instant" });
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
     return {
       status:
         x === el.scrollLeft && y === el.scrollTop ? "no_effect" : "changed",
@@ -437,23 +671,37 @@ async function modelAct(msg) {
     };
   }
   if (op === "focus" || op === "type") {
-    if (el !== document.activeElement) focusEditor(el);
-    if (document.activeElement !== el) return {};
+    if (
+      msg.temporary ||
+      (op === "type" && el.matches("input[type=search],[role=searchbox]"))
+    )
+      view.temporary = el;
+    else if (op === "focus") view.temporary = null;
+    if (el !== focusedElement()) focusEditor(el);
+    if (focusedElement() !== el) return {};
     if (op === "type" && !(await insert(el, args.text)).inserted) return {};
     return {
       status: "changed",
       effect: op === "focus" ? "Focused" : "Inserted",
     };
   }
+  const scope = el.getRootNode();
   const before = el.getAttribute("aria-controls");
   const wasVisible = visible(destination(el));
   const oldURL = location.href;
   const href = handle.href;
+  // A menu choice can unmount and create a selected view without aria-controls.
+  const matchingView = () =>
+    [
+      ...scope.querySelectorAll("[aria-selected=true],[aria-pressed=true]"),
+    ].some((item) => visible(item) && modelName(item) === handle.row.label);
+  const openingView =
+    el.matches("[role=menuitem]") && !before && !matchingView();
   el.click();
   // Check the linked destination, never unrelated status or layout changes.
   const reached = () => {
     if (before) {
-      const dest = document.getElementById(before);
+      const dest = scope.getElementById(before);
       if (!dest) return wasVisible && !desired;
       if (visible(dest) !== desired) return false;
       if (selected && el.isConnected && stateOf(el) !== desired) return false;
@@ -461,6 +709,7 @@ async function modelAct(msg) {
         return false;
       return true;
     }
+    if (openingView && !visible(el) && matchingView()) return true;
     if (href && href !== oldURL && location.href === href) return true;
     return (
       el.isConnected &&
@@ -468,7 +717,11 @@ async function modelAct(msg) {
       stateOf(el) === (op === "set_state" ? desired : !state)
     );
   };
-  if (!(await settled(reached, view, 1000))) return {};
+  // A full navigation can unload the document before an asynchronous reply.
+  const immediate =
+    href || (msg.finalClick && !before && state === null && !openingView);
+  if (immediate ? !reached() : !(await settled(reached, view)))
+    return { status: "dispatched" };
   return {
     status: "changed",
     effect: before ? "Linked destination verified" : "Target state verified",

@@ -4,26 +4,59 @@ const editors =
 const panes =
   "main,aside,section,details,[role=main],[role=region],[role=complementary],[role=tabpanel]";
 const controls =
-  "button,a[href],input,select,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio]";
+  "button,a[href],input,select,summary,[role=button],[role=link],[role=menuitem],[role=treeitem],[role=tab],[role=checkbox],[role=option],[role=switch],[role=radio]";
 const savedCarets = new WeakMap();
 const marks = new Map();
 let active,
   lastChange = performance.timeOrigin,
   revision = 0;
 
+function focusedElement() {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el;
+}
+
+function parentOf(el) {
+  return el.parentElement || el.getRootNode().host;
+}
+
+function closestAcrossRoots(el, selector) {
+  while (el) {
+    const match = el.closest(selector);
+    if (match) return match;
+    el = el.getRootNode().host;
+  }
+}
+
+// Walk open components in place, including when inspecting a host directly.
+function* descendants(area) {
+  if (area.shadowRoot && area !== panel && area !== share)
+    yield* descendants(area.shadowRoot);
+  for (const el of area.querySelectorAll("*")) {
+    if (el === panel || el === share) continue;
+    yield el;
+    if (el.shadowRoot) yield* descendants(el.shadowRoot);
+  }
+}
+
 function visible(el) {
   return (
     !!el?.isConnected &&
     el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     el.getClientRects().length > 0 &&
-    !el.closest("[hidden],[inert],[aria-hidden=true]")
+    !closestAcrossRoots(el, "[hidden],[inert],[aria-hidden=true]") &&
+    !closestAcrossRoots(
+      el.getRootNode().host,
+      editors + ",pre,select,[contenteditable]," + protectedFields,
+    )
   );
 }
 function nameOf(el) {
   const ids = el.getAttribute("aria-labelledby")?.split(/\s+/) || [];
   return (
     ids
-      .map((id) => document.getElementById(id)?.innerText)
+      .map((id) => el.getRootNode().getElementById(id)?.innerText)
       .join(" ")
       .trim() ||
     el.getAttribute("aria-label") ||
@@ -59,13 +92,14 @@ function remember(el) {
   else savedCarets.delete(el);
 }
 function changedFocus() {
+  draft = null;
   lastChange = Date.now();
   revision++;
 }
 document.addEventListener(
   "focusout",
   (event) => {
-    remember(event.target);
+    remember(event.composedPath()[0]);
     changedFocus();
   },
   true,
@@ -75,7 +109,8 @@ let confirmedMain, unresolvedEditor;
 const usedPrimary = new WeakSet();
 document.addEventListener(
   "focusin",
-  ({ target }) => {
+  (event) => {
+    const target = event.composedPath()[0];
     changedFocus();
     unresolvedEditor = null;
     if (target.matches?.(editors) && primaryEditor(target))
@@ -86,7 +121,7 @@ document.addEventListener(
 document.addEventListener(
   "click",
   (event) => {
-    if (event.isTrusted && unresolvedEditor?.contains(event.target))
+    if (event.isTrusted && unresolvedEditor?.contains(event.composedPath()[0]))
       unresolvedEditor = null;
   },
   true,
@@ -95,10 +130,19 @@ window.addEventListener("popstate", changedFocus);
 window.addEventListener("hashchange", changedFocus);
 window.addEventListener("blur", changedFocus);
 window.addEventListener("pageshow", changedFocus);
-document.addEventListener("input", () => revision++, true);
+document.addEventListener(
+  "input",
+  (event) => {
+    const target = event.composedPath()[0];
+    if (target === draft?.el) draft = null;
+    revision++;
+  },
+  true,
+);
 document.addEventListener(
   "keydown",
   (event) => {
+    if (event.key === "Enter") draft = null;
     if (event.key === "Escape") revision++;
   },
   true,
@@ -111,9 +155,9 @@ function highlight(el) {
   );
 }
 function focusEditor(el) {
-  const returning = document.activeElement !== el && el.isContentEditable;
+  const returning = focusedElement() !== el && el.isContentEditable;
   el.focus();
-  if (document.activeElement !== el)
+  if (focusedElement() !== el)
     return { note: "Could not focus that destination." };
   if (returning) {
     // A live DOM range can grow across blocks when the page redraws a draft.
@@ -166,8 +210,47 @@ function primaryEditor(el) {
   return !pane || !disclosure(pane);
 }
 
+// A named region alone can also be the main workspace. Look for an active
+// view control bearing its name or heading before treating it as a panel.
+function activePanelName(region) {
+  if (!region?.matches("[role=region]")) return "";
+  const name = nameOf(region);
+  if (!name) return "";
+  const heading = region.querySelector("h1,h2,h3,h4,h5,h6,[role=heading]");
+  const title =
+    heading?.parentElement.closest(panes) === region
+      ? visibleText(heading, { name: true })
+      : "";
+  for (const button of document.querySelectorAll(
+    "button[aria-pressed=true],[role=button][aria-pressed=true]",
+  )) {
+    if (!visible(button)) continue;
+    const label = nameOf(button);
+    if (
+      label &&
+      (label === title ||
+        label === name ||
+        (region.contains(button) && name.endsWith(": " + label)))
+    )
+      return label;
+  }
+  return "";
+}
+
 function mainCandidate(fields = editableFields(document)) {
-  const primary = fields.filter(primaryEditor);
+  const eligible = fields.filter(primaryEditor);
+  // Separate named regions may share the main landmark with the main editor.
+  const outside = eligible.filter(
+    (el) => !activePanelName(el.closest("[role=region]")),
+  );
+  // An active panel cannot stand in for a missing main editor.
+  if (!outside.length) return null;
+  const primary =
+    outside.length === 1 &&
+    outside[0].closest("main,[role=main]") &&
+    (outside[0].isContentEditable || outside[0].matches("textarea"))
+      ? outside
+      : eligible;
   const candidates =
     primary.length === 1
       ? primary
@@ -224,7 +307,7 @@ function requestMain(confirmed) {
     };
   }
   const result = focusEditor(el);
-  if (confirmed && document.activeElement === el) confirmedMain = candidate;
+  if (confirmed && focusedElement() === el) confirmedMain = candidate;
   return result;
 }
 
@@ -263,11 +346,14 @@ function observe() {
     );
     if (!visible(pane)) continue;
     const inside = fields.filter((el) => pane.contains(el));
+    const title = inside.length && activePanelName(pane);
     for (const field of inside) {
       if (name !== nameOf(field)) add(field, name, ["focus"]);
+      if (title && title !== name) add(field, title, ["focus"]);
     }
   }
-  for (const el of area.querySelectorAll(controls + "," + editors)) {
+  for (const el of descendants(area)) {
+    if (!el.matches(controls + "," + editors)) continue;
     if (
       !visible(el) ||
       el.matches(":disabled,[aria-disabled=true],input[type=password]")
@@ -288,7 +374,20 @@ function observe() {
       )
     )
       ops.push("toggle");
-    add(el, nameOf(el), ops);
+    const name = nameOf(el);
+    add(el, name, ops);
+    // A tooltip or accessible description can mask the short visible tab name.
+    if (el.matches("[role=tab],[aria-pressed]") && !el.matches(editors)) {
+      const text = visibleText(el, { name: true, omitStatus: true });
+      if (text && text !== name) {
+        add(
+          el,
+          text,
+          ops.filter((op) => op !== "focus"),
+        );
+        refs[ids.get(el)].caption = text;
+      }
+    }
   }
   return { rows, refs, main, modal };
 }
@@ -304,7 +403,7 @@ async function settled(check, view, timeout = 192) {
 
 async function paneAction(pane, op) {
   const view = active;
-  const focused = document.activeElement;
+  const focused = focusedElement();
   const toggle = disclosure(pane);
   const open = pane.matches("details") ? pane.open : visible(pane);
   if (!open && op !== "toggle") return { note: "Already hidden" };
@@ -334,7 +433,7 @@ async function paneAction(pane, op) {
     active === view &&
     document.hasFocus() &&
     location.href === view.url &&
-    [focused, document.body].includes(document.activeElement) &&
+    [focused, document.body].includes(focusedElement()) &&
     sameCandidate(view.main, mainCandidate()) &&
     !document.querySelector(":modal,[role=dialog][aria-modal=true]")
   )
@@ -342,7 +441,101 @@ async function paneAction(pane, op) {
   return { note: open ? "Hidden" : "Opened" };
 }
 
-async function insert(el, text) {
+// Keep only the uninterrupted run of verified dictation in this document.
+// Text offsets exclude rich-editor markup and placeholder line breaks.
+let draft;
+function fieldText(el) {
+  return el.isContentEditable ? el.textContent : el.value;
+}
+function insertionStart(el) {
+  if (!el.isContentEditable) return el.selectionStart;
+  const selection = document.getSelection();
+  if (!selection.rangeCount || !el.contains(selection.anchorNode)) return null;
+  const prefix = document.createRange();
+  prefix.selectNodeContents(el);
+  const range = selection.getRangeAt(0);
+  prefix.setEnd(range.startContainer, range.startOffset);
+  return prefix.toString().length;
+}
+
+function selectDraft(el, start, end) {
+  const rangeStart = start,
+    rangeEnd = end;
+  if (!el.isContentEditable) {
+    el.setSelectionRange(start, end);
+    return true;
+  }
+  const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node; (node = nodes.nextNode());) {
+    if (start >= 0 && start < node.length) range.setStart(node, start);
+    if (end <= node.length) {
+      range.setEnd(node, end);
+      if (
+        range.cloneContents().querySelector("br,img,[contenteditable]") ||
+        range.toString() !== el.textContent.slice(rangeStart, rangeEnd)
+      )
+        return false;
+      const selection = document.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return true;
+    }
+    start -= node.length;
+    end -= node.length;
+  }
+  return false;
+}
+
+async function erase(el, all, confirmed) {
+  const view = active;
+  if (
+    !visible(el) ||
+    !el.matches(editors) ||
+    el.matches(":disabled,[readonly]")
+  )
+    return { note: "Focus an editable field." };
+  const text = fieldText(el);
+  if (!text) return { note: "Field already empty." };
+  let start = 0,
+    end = text.length;
+  if (all) {
+    if (!confirmed) {
+      view.clearText = text;
+      view.clearRevision = revision;
+      const ring = { outline: "4px solid #ff9d00" };
+      view.highlight = el.animate([ring, ring], {
+        duration: 30000,
+        fill: "both",
+      });
+      return { confirm: true };
+    }
+    if (text !== view.clearText || revision !== view.clearRevision)
+      return { note: "Field changed. Try again." };
+  } else {
+    if (draft?.el !== el || draft.url !== location.href || draft.after !== text)
+      return { note: "No unchanged dictation here." };
+    ({ start, end } = draft);
+  }
+  const expected = text.slice(0, start) + text.slice(end);
+  if (el.isContentEditable && all)
+    document.getSelection().selectAllChildren(el);
+  else if (!el.isContentEditable && all) el.select();
+  else if (!selectDraft(el, start, end))
+    return { note: "Cannot isolate dictation." };
+  if (focusedElement() !== el || !document.hasFocus() || fieldText(el) !== text)
+    return {};
+  draft = null;
+  document.execCommand("delete");
+  if (!(await settled(() => visible(el) && fieldText(el) === expected, view)))
+    return { note: "Removal unverified. Check the field." };
+  return {
+    status: "changed",
+    note: all ? "Field cleared." : "Dictation removed.",
+  };
+}
+
+async function insert(el, text, dictation = false) {
   const view = active;
   if (
     !visible(el) ||
@@ -351,6 +544,10 @@ async function insert(el, text) {
   )
     return {};
   const before = value(el);
+  const original = fieldText(el);
+  const start = insertionStart(el);
+  const prior = draft;
+  draft = null;
   let expected;
   if (!el.isContentEditable && el.selectionStart != null)
     expected =
@@ -379,7 +576,7 @@ async function insert(el, text) {
   if (
     !handled &&
     value(el) === before &&
-    document.activeElement === el &&
+    focusedElement() === el &&
     document.hasFocus()
   )
     document.execCommand("insertText", false, text);
@@ -392,6 +589,26 @@ async function insert(el, text) {
       : after !== before && after.includes(text);
   }, view);
   if (!verified || active !== view) return {};
+  const after = fieldText(el);
+  if (
+    dictation &&
+    start != null &&
+    focusedElement() === el &&
+    after === original.slice(0, start) + text + original.slice(start)
+  ) {
+    const continuing =
+      prior?.el === el &&
+      prior.url === location.href &&
+      prior.after === original &&
+      prior.end === start;
+    draft = {
+      el,
+      url: view.url,
+      after,
+      start: continuing ? prior.start : start,
+      end: start + text.length,
+    };
+  }
   view.inserted = { revision: baseline, after: value(el) };
   return { inserted: true };
 }
@@ -432,7 +649,7 @@ function consent(el, action, confirmed) {
   const details = preview(el, action);
   const selection = document.getSelection();
   const caret =
-    el.isContentEditable && document.activeElement === el
+    el.isContentEditable && focusedElement() === el
       ? [
           selection.anchorNode,
           selection.anchorOffset,
@@ -462,7 +679,7 @@ function consent(el, action, confirmed) {
   });
   const host = document.createElement("div");
   host.style.cssText =
-    "all:initial;position:fixed;top:120px;right:12px;z-index:2147483647";
+    "all:initial;position:fixed;top:12px;right:12px;z-index:2147483647";
   const box = document.createElement("div");
   box.style.cssText =
     "background:#17273c;color:white;padding:14px;max-width:400px;max-height:50vh;overflow:auto;white-space:pre-wrap;font:16px system-ui";
@@ -478,7 +695,7 @@ function consent(el, action, confirmed) {
       .at(-1)
       .map(([name, text]) => name + " " + text)
       .join("\n");
-  host.attachShadow({ mode: "closed" }).append(box);
+  messageCard(host.attachShadow({ mode: "closed" }), box, false, true);
   document.documentElement.append(host);
   active.previewBox = box;
   active.preview = host;
@@ -506,10 +723,11 @@ function keyCheck(el, msg) {
       return msg.confirmed ? {} : { confirm: true };
   }
   active.before = value(el);
+  if (msg.key === "Enter") draft = null;
   return { expires: Date.now() + 250 };
 }
 function handle(msg) {
-  const el = document.activeElement;
+  const el = focusedElement();
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
@@ -517,6 +735,16 @@ function handle(msg) {
       active.release?.();
       active.preview?.remove();
       active.highlight?.cancel();
+      if (
+        active.temporary === el &&
+        active.el !== el &&
+        active.url === location.href &&
+        document.hasFocus() &&
+        active.el.matches(editors) &&
+        visible(active.el) &&
+        !active.el.matches(protectedFields + ",:disabled,[readonly]")
+      )
+        focusEditor(active.el);
       active = null;
     }
     return;
@@ -595,7 +823,7 @@ function handle(msg) {
   if (msg.op === "observe") {
     active.observedFocus = el;
     active.observedRevision = revision;
-    return modelView();
+    return modelView(msg);
   }
   if (msg.op === "effect") {
     const changed =
@@ -633,8 +861,8 @@ function handle(msg) {
     return {};
   if (
     visible(modal) &&
-    !modal.contains(el) &&
-    ["insert", "key"].includes(msg.op)
+    !modal.contains(document.activeElement) &&
+    ["insert", "key", "cancel", "clear_field"].includes(msg.op)
   )
     return {};
   if (msg.op === "validate") {
@@ -644,11 +872,14 @@ function handle(msg) {
   if (msg.op === "modelAct") {
     const view = active;
     return modelAct(msg).then((result) => {
-      if (active === view && result.status === "changed") {
+      if (
+        active === view &&
+        ["changed", "dispatched"].includes(result.status)
+      ) {
         const nextModal = document.querySelector(
           ":modal, [role=dialog][aria-modal=true]:not([hidden])",
         );
-        // A verified navigation permits another observation, not reuse of
+        // A dispatched click permits another observation, not reuse of
         // controls or implicit keystrokes from the preceding view.
         if (view.modelURL !== location.href || view.modelModal !== nextModal) {
           view.handles.clear();
@@ -657,7 +888,7 @@ function handle(msg) {
           view.modelModal = nextModal;
         }
         if (msg.operation === "focus" || msg.operation === "type") {
-          view.modelFocus = document.activeElement;
+          view.modelFocus = focusedElement();
           view.modelRevision = revision;
         }
         view.highlight?.cancel();
@@ -673,13 +904,24 @@ function handle(msg) {
   }
   if (msg.op === "check") return { ok: true };
   if (msg.op === "main") return requestMain(msg.confirmed);
-  if (el === unresolvedEditor && (msg.op === "insert" || msg.key === "Enter"))
+  if (
+    el === unresolvedEditor &&
+    (["insert", "cancel", "clear_field"].includes(msg.op) ||
+      msg.key === "Enter")
+  )
     return { note: "Choose an editor first." };
-  if (msg.op === "insert") return insert(el, msg.text);
+  if (msg.op === "cancel" || msg.op === "clear_field")
+    return erase(el, msg.op === "clear_field", msg.confirmed);
+  if (msg.op === "insert") return insert(el, msg.text, true);
   if (msg.op === "key") return keyCheck(el, msg);
   const ref = active.refs[msg.target];
   if (!ref || !ref.el.isConnected || nameOf(ref.el) !== ref.label) return {};
   const target = ref.el;
+  if (
+    ref.caption &&
+    visibleText(target, { name: true, omitStatus: true }) !== ref.caption
+  )
+    return {};
   if (ref.kind === "pane" && ["hide", "close", "toggle"].includes(msg.op))
     return paneAction(target, msg.op);
   if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))
@@ -691,7 +933,10 @@ function handle(msg) {
   )
     return { note: "Already selected" };
   const ordinary =
-    msg.op === "click" ? !formAction(target) : ordinaryClick(target);
+    msg.op === "click"
+      ? !formAction(target)
+      : ordinaryClick(target) ||
+        (msg.op === "toggle" && panelToggle(target, ref.label));
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
   target.click();
@@ -710,7 +955,25 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 function formAction(target) {
-  return target.form && ["submit", "reset", "image"].includes(target.type);
+  // A component's inner button can submit the form around its host.
+  return (
+    ["submit", "reset", "image"].includes(target.type) &&
+    (target.form || closestAcrossRoots(target, "form"))
+  );
+}
+
+// Pressed state alone can also represent a consequential setting.
+function panelToggle(target, label) {
+  return (
+    target.matches(
+      ":is(button,[role=button]):is([aria-pressed=true],[aria-pressed=false])",
+    ) &&
+    !target.matches("a[href]") &&
+    !formAction(target) &&
+    /^(?:toggle\s+)?(?:(?:left|right|top|bottom|side)\s+)?(?:panel|pane|sidebar|drawer)$/i.test(
+      label,
+    )
+  );
 }
 
 function ordinaryClick(target) {

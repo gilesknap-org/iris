@@ -1,60 +1,91 @@
-# Iris 1 Combined Lab · 1.0.0.5
+# Iris 1.0.0 Beta 2
 
-This Linux trial recognizes speech locally. Unresolved commands can send
+Chrome shows this build as version 1.0.0.167.
+
+This Linux beta recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
 synthetic text. The live listener can insert text, activate controls and
 issue real desktop keys.
 
+The toolbar shows ZZ for standby, ON for listening, … for processing,
+? for a question and ↵ during the two-second send delay. Say “Wait” to
+keep the draft. Say “Help” for an overview, “Help drafts” or another
+topic title for details. While Help is open, speech only controls Help.
+Back returns to the overview or dismisses it from there. Stop or Cancel
+dismisses either view. Speak the next command after dismissal.
+
 ## Install and start
 
 Use Python 3.11+, uv, curl, PipeWire with /usr/bin/pw-record and a Chromium
-browser. From this directory run
+browser. A C compiler and Linux kernel headers are needed to build evdev.
+Unresolved commands need `CLAUDE_API_KEY` in `~/.env`. From this directory run
 
 ```sh
 ./install
-~/.local/share/iris1-combined-lab/start
+~/.local/share/iris1-beta/start
 ```
 
 Set IRIS1_BROWSER to a Chrome for Testing or Chromium executable when running
 the installer to override google-chrome. If using a separate sandbox helper,
 set CHROME_DEVEL_SANDBOX to its absolute path at install time. The installer
 downloads and checks about 633 MiB of [Parakeet](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8)
-and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the lab
-and rerun the installer after editing the code.
+and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the beta
+window and rerun the installer after editing the code.
 
-The combined lab lives under `~/.local/share/iris1-combined-lab/`. It keeps
+The beta lives under `~/.local/share/iris1-beta/`. It keeps
 `profile/`, `extension/`, `venv/`, `models/` and `iris.sqlite3` there. The
-purple and turquoise icon matches RC2. Check the extension name and lab
-window before connecting.
+orange and turquoise icon identifies this build. Check the extension name
+before connecting.
 
-The launcher selects the combined user-data directory. If the browser ignores
+The launcher selects the beta user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Combined Lab. Its profile-local native host
-registration allows only that ID. The combined lab has its own venv, models, extension
-and SQLite database. Reinstallation keeps combined lab data. There is no migration.
+the ID matches and pin Iris 1 Beta. Its profile-local native host
+registration allows only that ID. The beta has its own venv, models, extension
+and SQLite database. Reinstallation keeps its data. Settings and data from
+Beta 1 or other builds are not migrated, so turn on **Keep this site local
+only** again for private sites.
 
-Disconnect M1, M2, M3, M4 and RC2 before listening. Standby still listens. This lab locks out
-a second combined lab listener. Switching between builds is manual.
+Disconnect any other Iris build before listening, including Beta 1. Standby
+still listens. This build only locks out a second copy of itself. Switching between builds is manual.
+
+## Known limits
+
+- Unfamiliar wording often fails or gets a question. Rephrase it using the
+  names shown on the page.
+- “Show me the linked issues” can ask a question or open the wrong item.
+  “Open linked items” is more reliable but has also failed.
+- “Click …” can refuse a correct button when your words differ from its
+  label, for example “Click log in” for “Sign in”.
+- Moving the pointer usually fails, and some paraphrased requests work less
+  well than in Beta 1. Say “Scroll Notices down”, not “move Notices down”.
+- Iris can open a section to answer a question, then finish without showing
+  the answer. Ask again once the section is open.
+- “Cancel” after an answer can also remove your latest unchanged dictation.
+  Use Undo in the editor to restore it.
+- Iris can report success when the result is wrong. Check the page.
+- A command without “Iris” in front can be taken as dictation.
+- This build cannot be taught new commands by voice.
 
 ## First trial
 
 The installed launcher uses a dedicated profile, extension and host
-`org.gilesknap.iris1_combined_lab`. To reproduce the current lab installation
-with the local Chromium build, run these commands here while the lab is idle.
+`org.gilesknap.iris1_beta`. To use Playwright’s Chromium build
+instead of Google Chrome, adjust the version in this path and run these
+commands here while the beta is closed.
 
 ```sh
 CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox \
 IRIS1_BROWSER="$HOME/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome" ./install
-~/.local/share/iris1-combined-lab/venv/bin/python trial.py
+~/.local/share/iris1-beta/venv/bin/python trial.py
 ```
 
 Leave the loopback fixture running. In another terminal run
-`~/.local/share/iris1-combined-lab/start`, then open
+`~/.local/share/iris1-beta/start`, then open
 [Garden club practice](http://127.0.0.1:18763/) in that window. The page
 has no submit action. Use Ctrl+C in the fixture terminal when finished.
 
-1. After disconnecting other listeners, click the lab icon, leave auto-send
+1. After disconnecting other listeners, click the Iris icon, leave auto-send
    off, and focus Notes. Try “Dictate next test”. It should insert locally.
 2. Say “Next test” and “Help me” separately. These can reach Haiku. If it
    asks for clarification, try “I was writing” and “Yes please”. Only
@@ -69,13 +100,22 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
    “Iris describe the news” should now explain the restriction locally.
    This setting persists for that origin. Disconnect before switching back.
 
-After each request, hover over the pinned Iris icon before starting the next
-one. A tooltip such as **Haiku attempts 2 · 1840 ms** shows the number of
-model calls attempted (including failures) and elapsed time since Iris began
-processing the recognized request. This includes waiting for your answers
-and browser actions, and excludes initial speech recognition and queue time.
-At a question the figures show progress so far. Local commands show zero
-attempts. Record these figures manually. Iris keeps no statistics history.
+The native host automatically keeps the last 50 question and completion
+records on this computer. Read them hands-free from an agent shell with
+
+```sh
+tail -n 12 ~/.local/share/iris1-beta/turns.jsonl
+```
+
+The owner-only file contains UTC time, build, route, ordered tool names
+with model timings, calls including the final check, action receipts,
+outcome and fixed error codes. Elapsed milliseconds include reply waits
+and browser work, excluding recognition and queue time. An empty actions
+list means no tracked action was dispatched. A preview awaits confirmation,
+satisfied means no change was needed, and dispatched means the browser
+called click without verifying its effect. A missing_receipt (no reply),
+empty_receipt (empty object) or unverified result cannot establish delivery.
+No speech, arguments, page content, URLs, images or credentials are logged.
 
 **Use disposable data for this trial.** An explicit “Click …” with one
 clear local match runs immediately. Ambiguous matches do not trigger a
@@ -100,8 +140,14 @@ changes while you are deciding, say “Cancel” and ask again.
 Only the Python host reads `CLAUDE_API_KEY` from `~/.env` at request time.
 It uses HTTPS to Anthropic Messages with `claude-haiku-5-5`. Missing keys,
 service failures and timeouts appear locally. Each unresolved task starts
-one conversation with original speech, filtered visible rows (up to 250)
-and known navigation commands. Natural replies and verified results can
+one conversation with original speech, filtered page rows and known
+navigation commands. This includes rendered offscreen controls and text.
+Rows point to their parents. Long runs of offscreen siblings show both ends
+and a count. Haiku can inspect that subtree, page through large observations
+or scroll a virtual list. Offscreen actions scroll and recheck the target.
+A rejected target or operation gets one correction before dispatch.
+Temporary search focus returns to the original visible editor on the same
+page if the search field still has focus when the turn ends. Natural replies and verified results can
 follow. Audio, editor contents and local confirmation answers stay local.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
@@ -110,12 +156,21 @@ it decides to dictate. Use “Dictate …” to keep that speech local.
 
 The adapter offers click, focus, set_state, scroll, previewed type, known
 navigation commands and keys when available. An observation replaces old
-handles. Unknown effects end the request, including across document unload.
-An unverified click may have happened. Inspect the page before retrying.
-Each request allows 12 tool calls and each wait lasts at most 30 seconds.
+handles. Haiku can mark a final navigation click for a quiet finish on
+dispatch. Otherwise an unverified dispatch returns fresh rows for the next
+step. Iris suppresses repeat clicks on the same role and name within
+that request. Missing receipts and unverified reviewed actions stop the
+request. Check the page before repeating a consequential action.
+Each request allows 12 conversation steps and each wait lasts at most 30 seconds.
+Before displaying a final message, a separate Haiku call checks that message
+alone for an invitation to reply. It may keep the question open or suppress
+a routine success after a verified change. This adds latency and can make
+mistakes. Check the footer before speaking. Only answer when Iris says it
+is waiting. Auto-send starts off. Leave it off until you trust the results.
 Stop invalidates pending work and queued speech. A new “Iris, …” command
 or explicit dictation takes priority. Other speech waits in order with
 its original target. Answers belong to the question active at speech onset.
+Extra speech during reply processing stays local as a held draft.
 Use “Recover draft” to retrieve held words before disconnecting. Completed
 effects and data already sent to the service cannot be recalled.
 
@@ -173,8 +228,14 @@ restriction to prevent all model calls.
    reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
-   Iris considers eligible editors across the page, including those outside
-   the main landmark. It focuses a sole candidate directly. When several
+   “Switch to” and “Switch from … to” focus an exactly named visible
+   editor or the editor of a matching pane. Opening a pane alone can leave
+   focus where it was.
+   “Focus” prefers a matching editor over a toggle with the same name.
+   A pressed button matching a region’s name or heading identifies an
+   active panel. If the only editor outside such panels is a multiline
+   editor in the main landmark, Iris uses it for main focus. Otherwise it considers eligible
+   editors across the page. It focuses a sole candidate directly. When several
    compete, Iris suggests an editor only if exactly one has been used,
    regardless of when it appeared. Check the highlight and say “Yes” to
    focus it or “Cancel” to leave focus alone. Hiding a pane never asks a
@@ -206,13 +267,19 @@ restriction to prevent all model calls.
    Right-click the toolbar icon while listening to enable **Auto-send after
    two seconds**. It starts off. Only verified insertion starts the timer. Speech begun before the insertion acknowledgement prevents that timer.
    Editing, leaving, Escape or starting another utterance cancels it.
-   Try “Wait”, “Hold on”, “Cancel send” or “Stop”.
+   “Wait”, “Hold on” and “Cancel send” keep the text. During the delay or
+   afterwards, “Cancel” removes consecutive unchanged dictation at the
+   same caret, leaving surrounding text alone. Moving focus, editing or
+   sending ends that run. “Cancel all” asks before clearing the focused
+   field, including typed text and search queries. Check the highlight
+   and say “Yes” to clear. During a question, either cancellation dismisses
+   the question and leaves the field alone.
 7. For a form action, Haiku approval request, text edit or risky key, review
    the local preview. Say “Yes” or “OK” to approve, “No”, “Cancel” or
    “Back” to decline, or “Wait” and “Resume” to pause and continue within
    30 seconds. Stop invalidates pending steps. Completed effects remain.
 8. Click the icon while awake to disconnect. A lost connection shows !.
-   Click again for a clean session. Close the combined window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
+   Click again for a clean session. Close the trial window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
 
 ## State and boundaries
 
@@ -235,11 +302,11 @@ VALUES ('https://one.test', 'tab forward', 'next_tab');
 
 ## Checks without a microphone
 
-Use an idle combined lab after installation. Tests need libespeak-ng.so.1 and
+Install first and leave the beta closed. Tests need libespeak-ng.so.1 and
 ffmpeg. From this directory run
 
 ```sh
-python=~/.local/share/iris1-combined-lab/venv/bin/python
+python=~/.local/share/iris1-beta/venv/bin/python
 uv pip install --python "$python" pytest playwright==1.66.1
 "$python" -m playwright install chromium
 "$python" -m pytest -q
@@ -260,10 +327,14 @@ For changes affecting model behaviour, run this separate, paid check from
 with pytest, Playwright and Chromium described above.
 
 ```sh
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/compact.py evaluation/rapid.py evaluation/scoped.py --tb=no
 IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live.py --tb=no
 ```
 
-Default pytest discovery excludes this file even when credentials and
+The rapid check exercises visible and collapsed destinations with fake keys.
+Direct requests use live Haiku throughout. Other cases inject a scripted
+question or a malformed completion before handing the conversation to Haiku.
+These checks skip under CI. Default discovery excludes them even when credentials and
 `IRIS_LIVE` are present. The explicit command uses the checkout's extension,
 the normal Messages transport and synthetic speech. Each case starts a new
 headless Chromium profile with intercepted pages, a disposable store and

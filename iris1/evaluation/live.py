@@ -12,7 +12,9 @@ import test_local
 from test_local import lab  # noqa: F401
 from trial import PAGE
 
-pytestmark = pytest.mark.skipif(os.getenv("IRIS_LIVE") != "1", reason="paid API")
+pytestmark = pytest.mark.skipif(
+    os.getenv("IRIS_LIVE") != "1" or bool(os.getenv("CI")), reason="paid API"
+)
 
 OTHER = """
 <header><h1>Rail departures</h1></header><article><p>Lisbon leaves at dusk.</p></article>
@@ -104,6 +106,8 @@ def test_request(lab, case):  # noqa: F811
         if case in LOCAL or (case == "sensitive_reply" and trace):
             trace.append("unexpected")
             raise haiku.Failure("Unexpected cloud request")
+        if body["tools"][0]["name"] == "waiting":
+            return haiku.post(body)
         start = time.monotonic()
         try:
             parts = haiku.post(body)
@@ -219,7 +223,12 @@ def test_request(lab, case):  # noqa: F811
             assert not re.search(r"[$£€]|\d|\b(dollars?|pounds?|euros?)\b", answer)
         return
     if case not in LOCAL and case not in CANCEL and case not in {"key", "navigate"}:
-        assert trace[-1] == "complete" and state.get("help") == "Answer shown"
+        assert trace[-1] == "complete" and state.get("help") in (
+            "Answer shown",
+            "Action verified",
+        )
+    if case in {"discover", "indirect"}:
+        assert state["help"] == "Answer shown"
     answer = " ".join(answers)
     if case in {"discover", "indirect"}:
         assert page.is_visible("#seeds") and all(

@@ -974,3 +974,198 @@ def test_blocked_system_chords():
     keyboard = object.__new__(controller.Keyboard)
     for key in ("Alt+Ctrl+Delete", "Alt+Ctrl+F1"):
         assert keyboard.press({"key": key, "confirmed": True}) == "blocked"
+
+
+def test_trial_display(lab):
+    page, say, session, keys, _ = lab
+    page.focus("#editor")
+    worker = page.context.service_workers[0]
+    badge = "chrome.action.getBadgeText({})"
+    status = page.get_by_role("status")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    for zoom in [1, 2]:
+        worker.evaluate("z=>chrome.tabs.setZoom(z)", zoom)
+        page.wait_for_function("z=>innerWidth===1280/z", arg=zoom, timeout=2000)
+        height = 800 / zoom
+        say("Iris help")
+        status.get_by_text("Help drafts", exact=True).wait_for()
+        assert status.locator("article").count() == 6
+        box = status.bounding_box()
+        assert box["width"] > 500 and box["y"] + box["height"] <= height
+        say("Help drafts")
+        status.get_by_text("Recover draft").wait_for()
+        assert status.locator("article").count() == 1
+        say("Stop")
+        status.wait_for(state="detached")
+        say("Click Approve")
+        page.wait_for_timeout(50)
+        assert status.count() == 0
+        say("Cancel")
+    session.store.auto_send = True
+    say("Dictate practice")
+    assert worker.evaluate(badge) == "↵"
+    assert not status.count()
+    say("Wait")
+    assert worker.evaluate(badge) == "ON"
+    assert not keys and "practice" in page.input_value("#editor")
+    assert not status.count()
+
+
+@pytest.mark.parametrize("rich", [False, True])
+def test_cancel_dictation(lab, rich):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = True
+    if rich:
+        page.evaluate("""editor.outerHTML =
+            '<article contenteditable=true id=editor><p>main draft</p></article>'""")
+    page.focus("#editor")
+    page.evaluate("""editor.isContentEditable
+        ? getSelection().collapse(editor.firstChild.firstChild, 4)
+        : editor.setSelectionRange(4,4)""")
+
+    def read():
+        return page.evaluate("editor.value ?? editor.textContent")
+
+    assert say("Dictate first")["state"] == "countdown"
+    assert say("Wait")["state"] == "listening"
+    assert read() == "mainfirst draft"
+    assert say("Dictate second")["state"] == "countdown"
+    assert say("Cancel")["help"] == "Dictation removed."
+    assert read() == "main draft"
+    assert "No unchanged" in say("Cancel")["help"]
+    say("Dictate third")
+    say("Hold on")
+    assert say("Cancel")["help"] == "Dictation removed."
+    assert read() == "main draft"
+    say("Dictate more")
+    page.keyboard.type("edit")
+    edited = read()
+    assert "No unchanged" in say("Cancel")["help"]
+    assert read() == edited
+    say("Dictate last")
+    saved = read()
+    page.focus("#side")
+    say("Cancel")
+    assert read() == saved and page.input_value("#side") == "side draft"
+    assert not keys and not calls
+
+
+def test_cancel_search(lab):
+    page, say, session, keys, calls = lab
+    session.store.auto_send = True
+    page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+        '<form onsubmit="event.preventDefault();this.dataset.done=1"><input type=search id=query value=seed></form>');
+        query.focus();query.setSelectionRange(4,4)""")
+    say("Dictate words")
+    assert say("Cancel all")["state"] == "question"
+    say("Cancel")
+    assert page.input_value("#query") == "seedwords"
+    say("Cancel all")
+    page.fill("#query", "changed")
+    say("Yes")
+    assert page.input_value("#query") == "changed"
+    say("Cancel all")
+    page.focus("#side")
+    say("Yes")
+    assert page.input_value("#side") == "side draft"
+    page.focus("#query")
+    assert say("Cancel all")["state"] == "question"
+    assert say("Yes")["help"] == "Field cleared."
+    assert page.input_value("#query") == ""
+    assert "empty" in say("Cancel all")["help"]
+    assert not page.locator("form[data-done]").count()
+    assert not keys and not calls
+
+
+@pytest.mark.parametrize("label", ["Side chat", "Review notes"])
+def test_named_editor_round_trip(lab, label):
+    page, say, session, keys, calls = lab
+    if label == "Side chat":
+        html = """<main><h2>Conversation</h2>
+            <form><div contenteditable=true role=textbox aria-label="Message" id=primary></div></form>
+            <button aria-pressed=true>Side chat</button>
+            <div role=region aria-label="Panel for current thread">
+            <h2>Side chat</h2><form><div contenteditable=true role=textbox
+              aria-label="Message in side chat" id=secondary></div></form></div></main>"""
+    else:
+        html = """<section role=region aria-label="Review notes">
+            <button aria-pressed=true>Review notes</button><textarea id=secondary></textarea></section>
+            <article role=main><textarea id=primary></textarea></article>"""
+    page.evaluate("html=>document.body.innerHTML=html", html)
+    page.focus("#primary")
+    for command, target, word in [
+        ("Focus " + label, "secondary", "one"),
+        ("Focus main editor", "primary", "two"),
+        ("Go to " + label, "secondary", "three"),
+        ("Go to main chat", "primary", "four"),
+        ("Switch to " + label, "secondary", "five"),
+        ("Switch to main chat", "primary", "six"),
+        ("Iris switch from main chat to " + label, "secondary", "seven"),
+        ("Iris switch from " + label + " to main chat", "primary", "eight"),
+    ]:
+        assert say(command)["help"] == "Focused"
+        assert page.evaluate("document.activeElement.id") == target
+        assert not keys
+        assert say("Dictate " + word)["help"] == "Inserted"
+        assert page.evaluate("document.activeElement.id") == target
+        say("Send it")
+        assert keys == ["Enter"]
+        keys.clear()
+    assert page.evaluate(
+        "[primary.value??primary.innerText,secondary.value??secondary.innerText]"
+    ) == ["twofoursixeight", "onethreefiveseven"]
+    assert not keys and not calls and not session.drafts
+
+
+def test_focus_keeps_exact_control_and_competing_main(lab):
+    page, say, session, keys, calls = lab
+    page.evaluate("""document.body.innerHTML=`<main>
+        <button id=notes aria-pressed=false>Notes</button>
+        <section role=region aria-label="Main chat">
+        <textarea id=chat aria-label="Main editor"></textarea></section>
+        <textarea id=file aria-label="Private notes"></textarea></main>`""")
+    say("Focus notes")
+    assert page.evaluate("document.activeElement===notes")
+    page.focus("#chat")
+    assert say("Go to main chat")["state"] == "question"
+    say("Cancel")
+    say("Dictate held")
+    assert session.drafts == ["held"]
+    assert page.evaluate("!chat.value && !file.value")
+    assert not keys and not calls
+
+
+def test_switch_navigation_stays_with_model(lab):
+    page, say, _, keys, calls = lab
+    page.evaluate("""document.body.innerHTML=`<textarea id=draft></textarea>
+        <input aria-label="Find files"><textarea aria-label="Next tab"></textarea>
+        <textarea aria-label="Planning thread"></textarea>
+        <textarea hidden aria-label="Review notes"></textarea>`""")
+    page.focus("#draft")
+    commands = [
+        "Switch to next tab",
+        "Iris switch to Planning thread",
+        "Switch from the current tab to files",
+        "Switch to files",
+        "Switch to review notes",
+    ]
+    for command in commands:
+        say(command)
+        assert page.evaluate("document.activeElement===draft")
+    assert calls == commands and not keys
+
+
+def test_switch_missing_main_does_not_dictate_into_panel(lab):
+    page, say, session, keys, calls = lab
+    page.evaluate("""document.body.innerHTML=`<main>
+        <textarea hidden aria-label="Main chat"></textarea>
+        <button aria-pressed=true>Side chat</button>
+        <section role=region aria-label="Side chat"><textarea id=secondary></textarea></section>
+        </main>`""")
+    page.focus("#secondary")
+    command = "Switch from side chat to main chat"
+    assert "No unique main editor" in say(command)["help"]
+    say("Dictate held")
+    say("Send it")
+    assert calls == [command] and session.drafts == ["held"]
+    assert page.input_value("#secondary") == "" and not keys
