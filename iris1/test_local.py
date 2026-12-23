@@ -900,3 +900,33 @@ def test_reused_field_keeps_new_draft_selection(lab, layout, command):
     say("Stop")
     assert page.input_value("#editor") == draft + "hello"
     assert not keys and not calls
+
+
+@pytest.mark.parametrize("layout", ["one", "two"])
+@pytest.mark.parametrize("command", ["Go to main chat", "Hide side chat"])
+def test_rich_selection_belongs_to_draft(lab, layout, command):
+    page, say, session, keys, calls = lab
+    page.goto("https://one.test/" + layout)
+    page.evaluate("""() => {
+      editor.outerHTML = '<div id="rich" contenteditable="true"><p>First</p><p>Last</p></div>';
+      rich.focus();
+      getSelection().setBaseAndExtent(rich.firstChild.firstChild, 0, rich.lastChild.firstChild, 4);
+      side.focus();
+    }""")
+    say("Go to main chat")
+    assert page.evaluate("getSelection().toString().split(/\\s+/)") == ["First", "Last"]
+    page.evaluate("""() => {
+      side.focus();
+      rich.firstChild.firstChild.nodeValue = 'Important unsent line';
+      rich.lastChild.textContent = 'Last line';
+    }""")
+    say(command)
+    assert page.evaluate("document.activeElement === rich")
+    session.store.auto_send = True
+    assert say("Dictate hello")["state"] == "countdown"
+    say("Stop")
+    assert (
+        page.text_content("#rich").replace("hello", "")
+        == "Important unsent lineLast line"
+    )
+    assert not keys and not calls

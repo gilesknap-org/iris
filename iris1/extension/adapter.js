@@ -49,7 +49,10 @@ function remember(el) {
   if (!el.isContentEditable) return;
   const selection = document.getSelection();
   if (selection?.rangeCount && el.contains(selection.anchorNode))
-    savedRanges.set(el, selection.getRangeAt(0).cloneRange());
+    savedRanges.set(el, {
+      range: selection.getRangeAt(0).cloneRange(),
+      text: value(el),
+    });
   else savedRanges.delete(el);
 }
 function changedFocus() {
@@ -109,10 +112,15 @@ function focusEditor(el) {
   el.focus();
   if (document.activeElement !== el)
     return { note: "Could not focus that destination." };
-  if (saved instanceof Range && el.contains(saved.commonAncestorContainer)) {
+  // A live Range can move onto different text when the page reuses blocks.
+  if (
+    saved &&
+    saved.text === value(el) &&
+    el.contains(saved.range.commonAncestorContainer)
+  ) {
     const selection = document.getSelection();
     selection.removeAllRanges();
-    selection.addRange(saved);
+    selection.addRange(saved.range);
   }
   unresolvedEditor = null;
   highlight(el);
