@@ -14,7 +14,6 @@ import dialogue
 import haiku
 import speech
 from routing import (
-    HELP,
     accepted_wake,
     match,
     normalize,
@@ -48,6 +47,7 @@ class Session:
     def __init__(self, store, keyboard, boundary=None, *, transport=haiku.post):
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
+        self.trace = []
         self.queue = []
         self.questions = deque(maxlen=32)
         self.pending_speech = None
@@ -59,7 +59,7 @@ class Session:
         self.request_start = None
         self.model_calls = 0
         self.utterance = 0
-        self.answer_step = None
+        self.answer_step = self.reply_utterance = None
         self.auto_pending = False
         self.task = self.waiting = self.timer = None
         self.drafts = []
@@ -79,7 +79,9 @@ class Session:
             {
                 **timing,
                 "state": state,
-                "help": HELP if state == "help" else note,
+                "help": note,
+                "trace": list(self.trace),
+                "paused": self.paused,
                 "request": self.request,
                 "auto": self.store.auto_send,
                 "screenshots": self.store.screenshots,
@@ -115,6 +117,10 @@ class Session:
     def close_question(self):
         if self.questions and self.questions[-1][1] is None:
             self.questions[-1][1] = time.time_ns() // 1000000
+
+    def open_question(self, step):
+        self.close_question()
+        self.questions.append([time.time_ns() // 1000000, None, step])
 
     def reset(self):
         self.close_question()
@@ -202,6 +208,8 @@ class Session:
                 intent.state == "scroll" and self.waiting == "reply"
             ):
                 if self.waiting != "reply" or self.answer_step != self.step:
+                    if self.task and self.reply_utterance:
+                        self.drafts.append(transcript)
                     return
                 answer = intent.command
                 if scroll := scroll_command(answer):
@@ -236,9 +244,11 @@ class Session:
             self.start(entry)
 
     def start(self, entry):
+        self.trace.clear()
         self.request_start = time.monotonic()
         self.model_calls = 0
         self.task = self.execute(*entry)
+        self.status("processing")
         self.advance(None)
 
     def drain(self):
@@ -246,6 +256,7 @@ class Session:
             self.start(self.queue.pop(0))
 
     def network(self, step, conversation, result):
+        start = time.monotonic()
         try:
             reply = conversation.next(result)
         except haiku.Failure as exc:
@@ -261,6 +272,15 @@ class Session:
             reply = haiku.Failure("Invalid or unavailable Haiku response.")
         with self.lock:
             if self.step == step and self.waiting == "network":
+                tool = "failed"
+                if not isinstance(reply, haiku.Failure):
+                    tool, args = reply
+                    if tool == "act":
+                        op = args["operation"]
+                        tool += "." + (op if op in haiku.OPERATIONS else "invalid")
+                self.trace.append(
+                    f"{tool} {round((time.monotonic() - start) * 1000)}ms"
+                )
                 self.advance(reply)
 
     def timeout(self, step):
@@ -275,7 +295,10 @@ class Session:
                 self.drain()
 
     def advance(self, value):
-        self.close_question()
+        if self.waiting == "reply":
+            # Keep the reply window through follow-up processing. Speech
+            # split by a pause must not drain into the editor as a new turn.
+            self.status("processing")
         if self.timer:
             self.timer.cancel()
         try:
@@ -300,8 +323,8 @@ class Session:
             return
         except StopIteration as done:
             self.reset()
-            if done.value == "help":
-                self.status("help")
+            if isinstance(done.value, tuple):
+                self.status(*done.value)
             else:
                 self.status(note=done.value or "")
             self.drain()
@@ -309,12 +332,20 @@ class Session:
         self.step += 1
         self.waiting = action["op"]
         if self.waiting == "reply":
-            self.questions.append([time.time_ns() // 1000000, None, self.step])
+            if not self.questions or self.questions[-1][2] != self.step:
+                self.open_question(self.step)
             self.natural = action.get("natural", False)
             self.question = action["question"]
             self.status("question", self.question)
         elif self.waiting == "network":
             self.model_calls += 1
+            result = action["result"] or {}
+            if self.trace and result.get("status") in (
+                "changed",
+                "satisfied",
+                "no_effect",
+            ):
+                self.trace[-1] += " " + result["status"]
             threading.Thread(
                 target=self.network,
                 args=(self.step, action["conversation"], action["result"]),
@@ -323,6 +354,9 @@ class Session:
         elif self.waiting == "countdown":
             self.status("countdown", "Sending in two seconds. Say Wait to cancel.")
         else:
+            # A question can be visible before the browser acknowledges it.
+            if self.waiting == "notice" and not action.get("final"):
+                self.open_question(self.step + 1)
             self.waiting = "browser"
             emit(dict(request=self.request, step=self.step, **action))
         self.timer = threading.Timer(
@@ -367,7 +401,7 @@ class Session:
             }
             return result.get("note", "Pane unavailable. Try again.")
         if op == "help":
-            return "help"
+            return "help", arg
         if op == "clarify":
             answer = yield {
                 "op": "reply",

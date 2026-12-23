@@ -10,15 +10,14 @@ from pathlib import Path
 import pytest
 
 import controller
-from routing import HELP, route
+from routing import route
 
-LAB = Path.home() / ".local/share/iris1-combined-lab"
-HOST = "org.gilesknap.iris1_combined_lab.json"
+LAB = Path.home() / ".local/share/iris1-rapid-150"
+HOST = "org.gilesknap.iris1_rapid_150.json"
 
 
 @pytest.mark.parametrize("awake", [False, True])
 def test_local_wake(awake):
-    assert "Iris on" in HELP
     assert route("IRIS, on!", awake).state == "listening"
     assert route("Help", True).state == "help"
     assert route("Iris help", awake).state == "help"
@@ -57,7 +56,9 @@ def test_session(monkeypatch):
 
     for text in ["Iris off", "Help", "Iris on", "Help", "Iris on", "Help", "Stop"]:
         report(text)
-    assert [e["state"] for e in events if "state" in e] == [
+    assert [
+        e["state"] for e in events if "state" in e and e["state"] != "processing"
+    ] == [
         "standby",
         "listening",
         "help",

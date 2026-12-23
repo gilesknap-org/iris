@@ -12,7 +12,9 @@ import test_local
 from test_local import lab  # noqa: F401
 from test_panes import synthetic_camera
 
-pytestmark = pytest.mark.skipif(os.getenv("IRIS_LIVE") != "1", reason="paid API")
+pytestmark = pytest.mark.skipif(
+    os.getenv("IRIS_LIVE") != "1" or bool(os.getenv("CI")), reason="paid API"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -97,6 +99,8 @@ def test_panes(lab, layout, case):  # noqa: F811
     def live(body):
         if local or "private sample" in json.dumps(body):
             raise haiku.Failure("Unexpected cloud request")
+        if body["tools"][0]["name"] == "waiting":
+            return haiku.post(body)
         acts = next(t for t in body["tools"] if t["name"] == "act")
         drag_available.append(
             "drag" in acts["input_schema"]["properties"]["operation"]["enum"]
@@ -151,7 +155,10 @@ def test_panes(lab, layout, case):  # noqa: F811
         if case != "named":
             assert "heading" in state["help"]
         return
-    assert trace[-1] == "complete" and state["help"] == "Answer shown"
+    assert trace[-1] == "complete" and state["help"] in (
+        "Answer shown",
+        "Action verified",
+    )
     if case in ("on", "off"):
         assert "screenshot" in trace and grounded[-1]
     if case == "move":

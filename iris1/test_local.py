@@ -974,3 +974,38 @@ def test_blocked_system_chords():
     keyboard = object.__new__(controller.Keyboard)
     for key in ("Alt+Ctrl+Delete", "Alt+Ctrl+F1"):
         assert keyboard.press({"key": key, "confirmed": True}) == "blocked"
+
+
+def test_trial_display(lab):
+    page, say, session, keys, _ = lab
+    page.focus("#editor")
+    worker = page.context.service_workers[0]
+    badge = "chrome.action.getBadgeText({})"
+    status = page.get_by_role("status")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    for zoom in [1, 2]:
+        worker.evaluate("z=>chrome.tabs.setZoom(z)", zoom)
+        page.wait_for_function("z=>innerWidth===1280/z", arg=zoom, timeout=2000)
+        height = 800 / zoom
+        say("Iris help")
+        status.get_by_text("Help drafts", exact=True).wait_for()
+        assert status.locator("article").count() == 6
+        box = status.bounding_box()
+        assert box["width"] > 500 and box["y"] + box["height"] <= height
+        say("Help drafts")
+        status.get_by_text("Recover draft").wait_for()
+        assert status.locator("article").count() == 1
+        say("Stop")
+        status.wait_for(state="detached")
+        say("Click Approve")
+        page.wait_for_timeout(50)
+        assert status.count() == 0
+        say("Cancel")
+    session.store.auto_send = True
+    say("Dictate practice")
+    assert worker.evaluate(badge) == "↵"
+    assert not status.count()
+    say("Wait")
+    assert worker.evaluate(badge) == "ON"
+    assert not keys and "practice" in page.input_value("#editor")
+    assert not status.count()

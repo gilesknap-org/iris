@@ -1,9 +1,14 @@
-# Iris 1 Combined Lab · 1.0.0.5
+# Iris 1 Rapid 150 · 1.0.0.150
 
 This Linux trial recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
 synthetic text. The live listener can insert text, activate controls and
 issue real desktop keys.
+
+The toolbar shows ZZ for standby, ON for listening, … for processing,
+? for a question and ↵ during the two-second send delay. Say “Wait” to
+keep the draft. Say “Help” for an overview, “Help drafts” or another
+topic title for details, and “Stop” to dismiss.
 
 ## Install and start
 
@@ -12,7 +17,7 @@ browser. From this directory run
 
 ```sh
 ./install
-~/.local/share/iris1-combined-lab/start
+~/.local/share/iris1-rapid-150/start
 ```
 
 Set IRIS1_BROWSER to a Chrome for Testing or Chromium executable when running
@@ -22,35 +27,35 @@ downloads and checks about 633 MiB of [Parakeet](https://huggingface.co/csukuang
 and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the lab
 and rerun the installer after editing the code.
 
-The combined lab lives under `~/.local/share/iris1-combined-lab/`. It keeps
+The rapid trial lives under `~/.local/share/iris1-rapid-150/`. It keeps
 `profile/`, `extension/`, `venv/`, `models/` and `iris.sqlite3` there. The
-purple and turquoise icon matches RC2. Check the extension name and lab
+orange and turquoise icon identifies the trial. Check the extension name and lab
 window before connecting.
 
-The launcher selects the combined user-data directory. If the browser ignores
+The launcher selects the rapid trial user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Combined Lab. Its profile-local native host
-registration allows only that ID. The combined lab has its own venv, models, extension
-and SQLite database. Reinstallation keeps combined lab data. There is no migration.
+the ID matches and pin Iris 1 Rapid 150. Its profile-local native host
+registration allows only that ID. The rapid trial has its own venv, models, extension
+and SQLite database. Reinstallation keeps rapid trial data. There is no migration.
 
-Disconnect M1, M2, M3, M4 and RC2 before listening. Standby still listens. This lab locks out
-a second combined lab listener. Switching between builds is manual.
+Disconnect the frozen beta, M1, M2, M3, M4 and RC2 before listening. Standby still listens. This lab locks out
+a second rapid trial listener. Switching between builds is manual.
 
 ## First trial
 
 The installed launcher uses a dedicated profile, extension and host
-`org.gilesknap.iris1_combined_lab`. To reproduce the current lab installation
+`org.gilesknap.iris1_rapid_150`. To reproduce the current lab installation
 with the local Chromium build, run these commands here while the lab is idle.
 
 ```sh
 CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox \
 IRIS1_BROWSER="$HOME/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome" ./install
-~/.local/share/iris1-combined-lab/venv/bin/python trial.py
+~/.local/share/iris1-rapid-150/venv/bin/python trial.py
 ```
 
 Leave the loopback fixture running. In another terminal run
-`~/.local/share/iris1-combined-lab/start`, then open
+`~/.local/share/iris1-rapid-150/start`, then open
 [Garden club practice](http://127.0.0.1:18763/) in that window. The page
 has no submit action. Use Ctrl+C in the fixture terminal when finished.
 
@@ -75,7 +80,8 @@ model calls attempted (including failures) and elapsed time since Iris began
 processing the recognized request. This includes waiting for your answers
 and browser actions, and excludes initial speech recognition and queue time.
 At a question the figures show progress so far. Local commands show zero
-attempts. Record these figures manually. Iris keeps no statistics history.
+attempts. The tooltip includes tool names, model times and action outcomes.
+The final check counts as another call. Record these figures manually. Iris keeps no statistics history.
 
 **Use disposable data for this trial.** An explicit “Click …” with one
 clear local match runs immediately. Ambiguous matches do not trigger a
@@ -112,10 +118,16 @@ The adapter offers click, focus, set_state, scroll, previewed type, known
 navigation commands and keys when available. An observation replaces old
 handles. Unknown effects end the request, including across document unload.
 An unverified click may have happened. Inspect the page before retrying.
-Each request allows 12 tool calls and each wait lasts at most 30 seconds.
+Each request allows 12 conversation steps and each wait lasts at most 30 seconds.
+Before displaying a final message, a separate Haiku call checks that message
+alone for an invitation to reply. It may keep the question open or suppress
+a routine success after a verified change. This adds latency and can make
+mistakes. Check the footer before speaking. Only answer when Iris says it
+is waiting. Auto-send starts off. Leave it off for the owner trial.
 Stop invalidates pending work and queued speech. A new “Iris, …” command
 or explicit dictation takes priority. Other speech waits in order with
 its original target. Answers belong to the question active at speech onset.
+Extra speech during reply processing stays local as a held draft.
 Use “Recover draft” to retrieve held words before disconnecting. Completed
 effects and data already sent to the service cannot be recalled.
 
@@ -212,7 +224,7 @@ restriction to prevent all model calls.
    “Back” to decline, or “Wait” and “Resume” to pause and continue within
    30 seconds. Stop invalidates pending steps. Completed effects remain.
 8. Click the icon while awake to disconnect. A lost connection shows !.
-   Click again for a clean session. Close the combined window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
+   Click again for a clean session. Close the trial window before resuming your usual build. Reconnect only that build. Nothing needs copying between profiles.
 
 ## State and boundaries
 
@@ -235,11 +247,11 @@ VALUES ('https://one.test', 'tab forward', 'next_tab');
 
 ## Checks without a microphone
 
-Use an idle combined lab after installation. Tests need libespeak-ng.so.1 and
+Use an idle rapid trial after installation. Tests need libespeak-ng.so.1 and
 ffmpeg. From this directory run
 
 ```sh
-python=~/.local/share/iris1-combined-lab/venv/bin/python
+python=~/.local/share/iris1-rapid-150/venv/bin/python
 uv pip install --python "$python" pytest playwright==1.66.1
 "$python" -m playwright install chromium
 "$python" -m pytest -q
@@ -260,10 +272,14 @@ For changes affecting model behaviour, run this separate, paid check from
 with pytest, Playwright and Chromium described above.
 
 ```sh
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/rapid.py --tb=no
 IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live.py --tb=no
 ```
 
-Default pytest discovery excludes this file even when credentials and
+The rapid check exercises visible and collapsed destinations with fake keys.
+Direct requests use live Haiku throughout. Other cases inject a scripted
+question or a malformed completion before handing the conversation to Haiku.
+These checks skip under CI. Default discovery excludes them even when credentials and
 `IRIS_LIVE` are present. The explicit command uses the checkout's extension,
 the normal Messages transport and synthetic speech. Each case starts a new
 headless Chromium profile with intercepted pages, a disposable store and

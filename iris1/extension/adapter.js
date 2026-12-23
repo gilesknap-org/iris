@@ -462,7 +462,7 @@ function consent(el, action, confirmed) {
   });
   const host = document.createElement("div");
   host.style.cssText =
-    "all:initial;position:fixed;top:120px;right:12px;z-index:2147483647";
+    "all:initial;position:fixed;top:12px;right:12px;z-index:2147483647";
   const box = document.createElement("div");
   box.style.cssText =
     "background:#17273c;color:white;padding:14px;max-width:400px;max-height:50vh;overflow:auto;white-space:pre-wrap;font:16px system-ui";
@@ -478,7 +478,7 @@ function consent(el, action, confirmed) {
       .at(-1)
       .map(([name, text]) => name + " " + text)
       .join("\n");
-  host.attachShadow({ mode: "closed" }).append(box);
+  messageCard(host.attachShadow({ mode: "closed" }), box, false, true);
   document.documentElement.append(host);
   active.previewBox = box;
   active.preview = host;

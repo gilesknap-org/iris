@@ -110,6 +110,7 @@ def run(session, speech, capture):
     view = haiku.snapshot((yield {"op": "observe"}))
     conversation = haiku.Conversation(speech, view, keys, session.transport)
     result = selected = None
+    changed = False
     refused = {"status": "Screenshot unavailable. Use observe."}
     for _ in range(12):
         rows = {row["id"]: row for row in view["rows"]}
@@ -134,6 +135,24 @@ def run(session, speech, capture):
             continue
         if name == "dictate":
             return None
+        if name == "complete":
+            check(
+                (yield {"op": "cloudCheck"}).get("ok")
+                and not session.store.disabled(scope),
+                "Page unavailable or private.",
+            )
+            disposition, _ = yield {
+                "op": "network",
+                "conversation": haiku.FinalCheck(
+                    data["message"], session.transport, changed
+                ),
+                "result": None,
+            }
+            if disposition == "routine":
+                session.pending_speech = None
+                return "Action verified"
+            if disposition == "waiting":
+                name, data = "ask", {"question": data["message"]}
         if name == "complete":
             check(
                 (yield {"op": "notice", "text": data["message"], "final": True}).get(
@@ -245,6 +264,7 @@ def run(session, speech, capture):
             receipt.get("status") in ("changed", "satisfied", "no_effect"),
             "Action outcome uncertain. Check the page before retrying.",
         )
+        changed = receipt["status"] == "changed"
         if receipt["status"] == "no_effect":
             session.pending_speech = pending
         result = receipt

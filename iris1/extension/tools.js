@@ -353,7 +353,7 @@ function showNotice(msg) {
   }
   notice = document.createElement("div");
   notice.style.cssText =
-    "all:initial;position:fixed;top:100px;right:12px;z-index:2147483647";
+    "all:initial;position:fixed;top:12px;right:12px;z-index:2147483647";
   const root = notice.attachShadow({ mode: "closed" });
   const box = document.createElement("section");
   box.style.cssText =
@@ -365,7 +365,7 @@ function showNotice(msg) {
     box.append(item);
   }
   noticeBox = box;
-  root.append(box);
+  messageCard(root, box, msg.final);
   document.documentElement.append(notice);
   active.final = msg.final;
   return { ok: true, ids };

@@ -24,13 +24,6 @@ FIXED = {
 NEW_TAB = re.compile(
     r"(?:(?:can|could) you (?:please )?)?open (?:a )?new (?:browser )?tab(?: please)?"
 )
-HELP = (
-    "Say Iris off or Iris stop for standby. Say Iris, Iris on or Hey Iris to wake. "
-    "Try Iris help directly. Stop dismisses Help. Click the listening icon to disconnect."
-    " Hide side chat or Toggle side chat. Focus main editor or Go to main chat to return. "
-    "Scroll down or Scroll the right pane to the bottom. "
-    "Dictate …, Recover draft, Send it, Cancel send, Next tab, Press Tab, Click … . "
-)
 
 
 @dataclass(frozen=True)
@@ -152,6 +145,11 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
             return result("insert", transcript[prefix.end() :])
     if pending:
         return result("reply", command)
+    if topic := re.fullmatch(
+        r"(?:please )?help (?:on )?(voice|drafts|navigation|panes|replies|privacy)",
+        command,
+    ):
+        return result("help", topic[1])
     if command == "please help":
         return result("help")
     action = BUILTINS.get(command) or alias(command) or STANDALONE.get(command)

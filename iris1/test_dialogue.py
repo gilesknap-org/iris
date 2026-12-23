@@ -51,10 +51,20 @@ for(const [i,label] of ["East","West"].entries()){
 
 class Script:
     def __init__(self, steps):
+        self.disposition = "finished"
         self.steps = list(steps)
         self.calls = []
 
     def __call__(self, body):
+        if body["tools"][0]["name"] == "waiting":
+            return [
+                {
+                    "type": "tool_use",
+                    "name": self.disposition,
+                    "input": {},
+                    "id": "check",
+                }
+            ]
         self.calls.append(json.loads(json.dumps(body)))
         step = self.steps.pop(0)
         if isinstance(step, Exception):
@@ -432,7 +442,8 @@ def test_request_framing():
         "User request: " + speech
     ]
     assert body["model"] == "claude-haiku-5-5"
-    assert body["tools"] == haiku.tools(True, [row])
+    assert body["tools"] == haiku.tools(True, [row], addressed=True)
+    assert all(t["name"] != "dictate" for t in body["tools"])
     assert body["tool_choice"] == {"type": "any", "disable_parallel_tool_use": True}
 
 
@@ -1063,3 +1074,75 @@ def test_explicit_shortcuts(trial):
             assert state == "question"
             run("Cancel")
         assert keys == expected + ["Ctrl+V"]
+
+
+def test_solicited_repeat(trial):
+    page, say, session, keys, run = trial
+    session.store.auto_send = True
+    session.transport = Script(
+        [
+            ("ask", {"question": "Command or dictation?"}),
+            ("ask", {"question": "Shall I open the shelf?"}),
+            ("complete", {"message": "Please repeat your request."}),
+            ("observe", {}),
+            action("Open shelf"),
+            DONE,
+        ]
+    )
+    run("Iris open the shelf")
+    run("a command")
+    session.transport.disposition = "waiting"
+    assert run("yes")["state"] == "question"
+    session.transport.disposition = "finished"
+    run("the shelf please")
+    if session.waiting == "countdown":
+        session.timeout(session.step)
+        say()
+    assert not keys and not any(f.get("op") == "insert" for f in say.frames)
+    assert page.is_visible("#shelf")
+
+
+def test_split_reply_during_followup(trial):
+    page, say, session, keys, run = trial
+    release = threading.Event()
+
+    def slow(_):
+        release.wait(5)
+        return DONE
+
+    session.store.auto_send = True
+    session.transport = Script([ASK, slow])
+    run("Iris open files")
+    say("yes")
+    say("the files please")
+    release.set()
+    run()
+    assert "the files please" in session.drafts
+    assert not session.waiting and not keys
+    assert page.evaluate("draft.value || draft.innerText") == "editor-only-content"
+
+
+@pytest.mark.parametrize("stop", ["Iris off", "Iris stop"])
+def test_standby_from_question(trial, stop):
+    _, _, session, keys, run = trial
+    session.transport = Script([ASK])
+    assert run("Iris open the shelf")["state"] == "question"
+    assert run(stop)["state"] == "standby"
+    assert len(session.transport.calls) == 1 and not keys
+
+
+def test_tool_trace_and_final_question_mark(trial):
+    page, _, session, keys, run = trial
+    session.transport = Script(
+        [("complete", {"message": "The heading is Who are we?"})]
+    )
+    assert run("Iris read the heading")["state"] == "listening"
+    assert not session.waiting and not keys
+    worker = page.context.service_workers[0]
+    title = worker.evaluate("chrome.action.getTitle({})")
+    assert "complete" in title and "finished" in title
+    assert "heading" not in title and "trace" not in worker.evaluate("view()")
+    session.transport = Script([action("Open shelf"), DONE])
+    session.transport.disposition = "routine"
+    assert run("Iris open the shelf")["help"] == "Action verified"
+    assert page.is_visible("#shelf")
