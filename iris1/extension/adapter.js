@@ -931,7 +931,10 @@ function handle(msg) {
   )
     return { note: "Already selected" };
   const ordinary =
-    msg.op === "click" ? !formAction(target) : ordinaryClick(target);
+    msg.op === "click"
+      ? !formAction(target)
+      : ordinaryClick(target) ||
+        (msg.op === "toggle" && panelToggle(target, ref.label));
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
   target.click();
@@ -951,6 +954,20 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 function formAction(target) {
   return target.form && ["submit", "reset", "image"].includes(target.type);
+}
+
+// Pressed state alone can also represent a consequential setting.
+function panelToggle(target, label) {
+  return (
+    target.matches(
+      ":is(button,[role=button]):is([aria-pressed=true],[aria-pressed=false])",
+    ) &&
+    !target.matches("a[href]") &&
+    !formAction(target) &&
+    /^(?:toggle\s+)?(?:(?:left|right|top|bottom|side)\s+)?(?:panel|pane|sidebar|drawer)$/i.test(
+      label,
+    )
+  );
 }
 
 function ordinaryClick(target) {

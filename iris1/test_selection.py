@@ -166,3 +166,54 @@ def test_quoted_click(lab, spoken, label, local):  # noqa: F811
     assert bool(script.calls) != local
     assert page.evaluate("clicks") == ["guide"] and not keys
     assert page.evaluate("location.hash") == "#guide"
+
+
+@pytest.mark.parametrize(
+    "layout,label,command",
+    [
+        ("header", "Toggle right panel", "Toggle right panel"),
+        ("footer", "Left sidebar", "Toggle left sidebar"),
+    ],
+)
+def test_pressed_panel_round_trip(lab, layout, label, command):  # noqa: F811
+    page, say, _, keys, calls = lab
+    button = f"""<{layout}><button id=target aria-pressed=false aria-label="{label}"
+        onclick="drawer.hidden=!drawer.hidden;this.ariaPressed=!drawer.hidden">☰</button></{layout}>"""
+    content = """<main><form><textarea>draft</textarea><button>Send</button></form></main>
+        <aside id=drawer hidden>Contents</aside>"""
+    page.set_content(button + content if layout == "header" else content + button)
+    page.evaluate("""() => {
+        window.effects = [];
+        document.onclick = e => effects.push(e.target.id);
+        document.onsubmit = e => { e.preventDefault(); effects.push('submit') };
+    }""")
+    for count, opened in enumerate((True, False), 1):
+        assert say(command)["state"] != "question"
+        assert page.is_visible("#drawer") == opened
+        assert page.get_attribute("#target", "aria-pressed") == str(opened).lower()
+        assert page.evaluate("effects") == ["target"] * count
+        assert page.input_value("textarea") == "draft"
+        assert not calls and not keys
+
+
+@pytest.mark.parametrize(
+    "label,kind",
+    [
+        ("Delete right panel", "button"),
+        ("Publish", "button"),
+        ("Toggle right panel", "submit"),
+        ("Toggle right panel", "reset"),
+        ("Toggle right panel", "duplicate"),
+    ],
+)
+def test_pressed_toggle_guards(lab, label, kind):  # noqa: F811
+    page, say, _, keys, calls = lab
+    button = f'<button type="{kind}" aria-pressed=true>{label}</button>'
+    page.set_content(f"<form>{button * (2 if kind == 'duplicate' else 1)}</form>")
+    page.evaluate("() => { document.onclick=()=>document.title='wrong' }")
+    result = say("Toggle Publish" if label == "Publish" else "Toggle right panel")
+    if kind == "duplicate":
+        assert calls
+    else:
+        assert result["state"] == "question"
+    assert not keys and page.title() == ""

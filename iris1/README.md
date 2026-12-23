@@ -1,4 +1,4 @@
-# Iris 1 Rapid 150 · 1.0.0.158
+# Iris 1 Rapid 150 · 1.0.0.159
 
 This Linux trial recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
