@@ -949,6 +949,14 @@ def test_numbered_live_links(trial, replace_href):
         "text-group",
         "live-name",
         "alt-name",
+        "card-actions",
+        "section-actions",
+        "section-paragraph",
+        "card-footer",
+        "multi-button",
+        "table-multi",
+        "large-icon",
+        "timed-meeting",
     ],
 )
 def test_reused_row_invalidates_consent(trial, layout):
@@ -959,6 +967,15 @@ def test_reused_row_invalidates_consent(trial, layout):
         const label = '<span class="identity">' + name + '</span>';
         const button = '<button class="remove" aria-pressed="false">Delete</button>';
         const nameButton='<button class="identity">'+name+'</button>';
+        const menu='<div><button>Edit</button>'+button+'</div>';
+        if(layout==="timed-meeting")return '<div><h3 class="identity">Meeting '+(name==="Alpha"?"10:30":"11:30")+'</h3>'+menu+'</div>';
+        if(layout==="card-actions")return '<div><h3>'+label+'</h3>'+menu+'</div>';
+        if(layout==="section-actions")return '<section><h3>'+label+'</h3>'+menu+'</section>';
+        if(layout==="section-paragraph")return '<section><p>'+label+'</p>'+menu+'</section>';
+        if(layout==="card-footer")return '<div><h3>'+label+'</h3><footer>3 items'+button+'</footer></div>';
+        if(layout==="multi-button")return '<li>'+nameButton+menu+'</li>';
+        if(layout==="table-multi")return '<tr><td>'+nameButton+'</td><td>'+menu+'</td></tr>';
+        if(layout==="large-icon")return '<div><p>'+label+'</p><svg width="10" height="10">'+'<path/>'.repeat(100)+'</svg>'+menu+'</div>';
         if(layout==="name-button")return '<li>'+nameButton+button+'</li>';
         if(layout==="table-button")return '<tr><td>'+nameButton+'</td><td>'+button+'</td></tr>';
         if(layout==="inner-group")return '<li><div role="group">'+label+button+'</div></li>';
@@ -987,7 +1004,8 @@ def test_reused_row_invalidates_consent(trial, layout):
         layout === "grid" ? '<div role="grid">'+rows+'</div>' : '<ul aria-live="polite">'+rows+'</ul>';
       window.renameItem=name=>{
         const field=list.querySelector('.identity');
-        if(!field)list.firstChild.setAttribute('aria-label',name);
+        if(layout==="timed-meeting")field.textContent=name==="Alpha"?"Meeting 10:30":"Meeting 12:30";
+        else if(!field)list.firstChild.setAttribute('aria-label',name);
         else if(field.matches('img'))field.alt=name;
         else field.textContent=name;
       };
@@ -1014,14 +1032,19 @@ def test_reused_row_invalidates_consent(trial, layout):
         for r in initial(script.calls[0])["rows"]
         if r["label"] == "Delete" and "click" in r["operations"]
     ]
-    assert len(regions) == 2 and "Alpha" in regions[0] and "Beta" in regions[1]
-    assert "draft" not in json.dumps(regions) and "Delete" not in "".join(regions)
-    assert page.evaluate("window.find('1. Delete · Alpha')")
-    assert page.evaluate("window.find('2. Delete · Beta')")
-    assert run("one")["state"] == "question"
-    assert page.evaluate(
-        "window.find('Alpha · Ready') || window.find('Alpha · Actions · Ready')"
+    first, second = (
+        ("Meeting 10:30", "Meeting 11:30")
+        if layout == "timed-meeting"
+        else ("Alpha", "Beta")
     )
+    assert len(regions) == 2 and first in regions[0] and second in regions[1]
+    assert second not in regions[0] and first not in regions[1]
+    assert "draft" not in json.dumps(regions) and "Delete" not in "".join(regions)
+    assert page.evaluate("name=>window.find('1. Delete · '+name)", first)
+    assert page.evaluate("name=>window.find('2. Delete · '+name)", second)
+    assert run("one")["state"] == "question"
+    preview = "Alpha · 3 items" if layout == "card-footer" else regions[0]
+    assert page.evaluate("region=>window.find(region+' · Ready')", preview)
     page.evaluate("renameItem('Gamma')")
     run("Yes")
     assert not page.evaluate("clicks") and not keys
@@ -1095,3 +1118,45 @@ def test_private_card_text_stays_local(trial):
     assert not page.evaluate("clicks") and not keys
     for value in ("Local first", "Local second", "Rendered note", "Hidden note"):
         assert value not in json.dumps(script.calls)
+
+
+@pytest.mark.parametrize("counter", ["clock", "duration", "percentage"])
+@pytest.mark.parametrize(
+    ("before", "after"), [("Job 12", "Job 13"), ("Meeting 10:30", "Meeting 11:30")]
+)
+def test_ticking_neighbors(trial, counter, before, after):
+    page, _, session, keys, run = trial
+    page.evaluate(
+        """kind=>{
+      list.innerHTML='<div><h3></h3><div><button aria-pressed=false>Pause</button><span></span><p></p></div></div>';
+      const button=list.querySelector('button');
+      button.onclick=()=>{clicks.push(1);button.setAttribute("aria-pressed",button.getAttribute("aria-pressed")==="false")};
+      let n=0;
+      function tick(){
+        n++;
+        if(kind==='percentage')list.querySelector('p').textContent='Progress '+n+'%';
+        else list.querySelector('span').textContent=kind==='clock'?'0:'+String(n).padStart(2,'0'):'Working for '+n+'s';
+      }
+      tick();window.tick=tick;setInterval(tick,200);
+    }""",
+        counter,
+    )
+    page.evaluate("name=>list.querySelector('h3').textContent=name", before)
+    assert run("Click Pause")["state"] == "question"
+    page.evaluate("tick()")
+    run("Yes")
+    assert page.evaluate("clicks") == [1]
+
+    def delayed(body):
+        time.sleep(0.3)
+        return action("Pause")(body)
+
+    session.transport = Script([delayed, DONE])
+    assert run("Iris pause the current job")["state"] == "question"
+    page.wait_for_timeout(300)
+    assert run("Yes")["help"] == "Answer shown"
+    assert page.evaluate("clicks") == [1, 1] and not keys
+    assert run("Click Pause")["state"] == "question"
+    page.evaluate("name=>list.querySelector('h3').textContent=name", after)
+    run("Yes")
+    assert page.evaluate("clicks") == [1, 1]

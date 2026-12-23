@@ -167,7 +167,7 @@ function visibleText(
 }
 const items = "li,[role=listitem],tr,[role=row],article,[role=article]";
 const contexts = items + ",[role=group]," + panes;
-function modelName(el) {
+function modelName(el, container = false) {
   if (el.closest("pre")) return "";
   const omitStatus = ordinaryClick(el) || el.matches(contexts);
   const nameOfLabel = (label) => visibleText(label, { name: true, omitStatus });
@@ -198,7 +198,9 @@ function modelName(el) {
     return (
       nameOfLabel(el) || (omitStatus ? visibleText(el, { name: true }) : "")
     );
-  return visibleText(el, { omitStatus, item: el.matches(items) });
+  return container
+    ? ""
+    : visibleText(el, { omitStatus, item: el.matches(items) });
 }
 function destination(el) {
   const id = el.getAttribute("aria-controls");
@@ -220,24 +222,32 @@ function stateOf(el) {
     if (el.hasAttribute(attr)) return el.getAttribute(attr) === "true";
   return null;
 }
-// Inspect the other branches of a small item, never the action itself.
-// Keep unstructured text local. Only labels and visible semantic content
-// already eligible for the model can contribute to a shared description.
+// Collect one level at a time. Discard a level shared with another matching
+// action. Unstructured sibling text stays in the local preview and checks.
 function neighbors(parent, branch, label) {
   const local = [],
     shared = [];
   const range = document.createRange();
-  // Bound work per control when a wrapper holds a whole page or a long list.
   let remaining = 64;
+  let afterAction = false;
   const skip =
     editors +
-    ",input,select,pre,[contenteditable],[role=status],time,ul,ol,table,[role=list],[role=grid]";
+    ",input,select,pre,[contenteditable],[role=status],time,ul,ol,table,[role=list],[role=grid],svg";
   function visit(node) {
-    if (node === branch) return;
-    if (--remaining < 0) return false;
+    if (node === branch) {
+      afterAction = true;
+      return;
+    }
     if (node.nodeType === Node.TEXT_NODE) {
       const owner = node.parentElement;
-      if (!visible(owner) || !node.data.trim()) return;
+      if (!node.data.trim() || !visible(owner)) return;
+      // Unlabelled trailing text is often progress. Keep leading item text
+      // and explicit names on either side verbatim, including digits and times.
+      if (
+        afterAction &&
+        !owner.closest("label,th,[role=rowheader],[aria-live]")
+      )
+        return;
       const text = clippedText(node, range, 300).trim();
       if (!text) return;
       local.push(text);
@@ -250,67 +260,80 @@ function neighbors(parent, branch, label) {
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE || node.matches(skip)) return;
-    if (node.matches(controls + ",img[alt]")) {
+    if (node.matches(controls + ",img[alt],h1,h2,h3,h4,h5,h6,[role=heading]")) {
       if (!visible(node) || !inView(node)) return;
       const name = node.matches("img")
         ? node.alt.slice(0, 300)
         : modelName(node);
-      if (name === label) return false;
+      if (name === label && node.matches(controls)) return false;
       if (name) {
         local.push(name);
         shared.push(name);
       }
       return;
     }
-    for (const child of node.childNodes)
-      if (visit(child) === false) return false;
+    return children(node);
   }
-  // Repeated actions in sibling branches belong to different items.
-  for (const child of parent.childNodes)
-    if (visit(child) === false) return null;
-  return { local, shared };
+  function children(node) {
+    for (const child of node.childNodes) {
+      if (--remaining < 0) break;
+      if (visit(child) === false) return false;
+    }
+    return true;
+  }
+  return children(parent) ? { local, shared } : null;
 }
 
 function describe(el, ancestorNames) {
   const role = el.getAttribute("role") || el.localName;
   const label = modelName(el);
-  const names = [];
+  const local = [],
+    shared = [];
+  const review =
+    el.matches(controls) && !el.matches(editors) && !ordinaryClick(el);
   let status = el.querySelector("[role=status],time,[aria-live]");
-  let nearby;
   for (
     let branch = el;
     branch.parentElement && branch.parentElement !== document.body;
     branch = branch.parentElement
   ) {
     const parent = branch.parentElement;
+    const landmark = parent.matches(
+      "main,[role=main],aside,[role=complementary],nav",
+    );
     const semantic = parent.matches(contexts);
-    if (!semantic && !parent.matches("div,td,[role=cell]")) continue;
+    if (!semantic && !parent.matches("div,td,[role=cell],footer,header"))
+      continue;
+    // For reviewed actions the sibling walk supplies item text. Reading
+    // it again as the container name would put ticking values back in.
+    const name = !semantic
+      ? ""
+      : review
+        ? modelName(parent, true)
+        : (ancestorNames?.get(parent) ?? modelName(parent));
+    if (semantic && !review) ancestorNames?.set(parent, name);
+    if (review && !landmark) {
+      const level = neighbors(parent, branch, label);
+      if (!level) break;
+      local.unshift(...level.local);
+      shared.unshift(...level.shared);
+    }
+    if (name && name !== label) {
+      local.unshift(name);
+      shared.unshift(name);
+    }
+    if (landmark) break;
     if (!status && (semantic || parent === el.parentElement))
       status = parent.querySelector("[role=status]");
-    const name = semantic
-      ? (ancestorNames?.get(parent) ?? modelName(parent))
-      : "";
-    if (semantic) ancestorNames?.set(parent, name);
-    if (name && name !== label && !names.includes(name)) names.unshift(name);
-    if (parent.matches("main,[role=main],aside,[role=complementary]")) break;
     if (
-      el.matches(controls) &&
-      !el.matches(editors) &&
-      !ordinaryClick(el) &&
-      !nearby &&
-      (!name || parent.matches(items + ",[role=group]"))
-    ) {
-      const found = neighbors(parent, branch, label);
-      if (!found) break;
-      if (found.local.length) nearby = found;
-    }
-    if (parent.matches(items) && (nearby || name)) break;
-    if (nearby && !parent.parentElement?.closest(items)) break;
+      parent.matches(items + ",section,[role=region]") &&
+      local.length &&
+      !parent.parentElement?.closest(items)
+    )
+      break;
   }
-  const combine = (parts) =>
-    [...new Set([...(parts || []), ...names])].join(" · ");
-  const region = combine(nearby?.shared);
-  const identity = combine(nearby?.local);
+  const region = [...new Set(shared)].join(" · ");
+  const identity = [...new Set(local)].join(" · ");
   const state = stateOf(el);
   const operations = [];
   if (el.matches(controls + "," + editors)) {
