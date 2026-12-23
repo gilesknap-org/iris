@@ -52,20 +52,10 @@ for(const [i,label] of ["East","West"].entries()){
 
 class Script:
     def __init__(self, steps):
-        self.disposition = "finished"
         self.steps = list(steps)
         self.calls = []
 
     def __call__(self, body):
-        if body["tools"][0]["name"] == "waiting":
-            return [
-                {
-                    "type": "tool_use",
-                    "name": self.disposition,
-                    "input": {},
-                    "id": "check",
-                }
-            ]
         self.calls.append(json.loads(json.dumps(body)))
         step = self.steps.pop(0)
         if isinstance(step, Exception):
@@ -219,25 +209,6 @@ def final_click(label):
     return call
 
 
-def test_disambiguated_receipt(trial):
-    page, _, session, _, run = trial
-    page.evaluate("""()=>{
-        list.innerHTML = ["East", "West"].map(place =>
-          `<button role=option aria-selected=false>Market ${place}</button>`).join("");
-        list.onclick=e=>{clicks.push(e.target.textContent);e.target.ariaSelected=true};
-    }""")
-    script = session.transport = Script([action("Market East"), DONE])
-    assert run("Iris open the market")["state"] == "question"
-    run("number two")
-    assert page.evaluate("clicks") == ["Market West"]
-    result = receipt(script.calls[1])
-    assert result["selection"]["user_chose_and_browser_acted_on"] == "Market West"
-    assert (
-        result["selection"]["proposed_target_not_executed"]
-        != result["user_selected_target"]
-    )
-
-
 def test_plain_dispatch(trial):
     page, _, session, keys, run = trial
     page.evaluate("""()=>{
@@ -249,7 +220,7 @@ def test_plain_dispatch(trial):
         };
     }""")
     session.transport = Script([final_click("Explore")])
-    assert run("Iris open the explorer")["help"] == "Click issued. Check the result."
+    assert run("Iris open the explorer")["help"] == ""
     assert session.actions == ["dispatched"] and session.error is None
     assert page.evaluate("clicks.splice(0)") == ["once"]
     script = session.transport = Script(
@@ -270,19 +241,19 @@ def test_delayed_dispatch(trial):
 
     def explore(body):
         name, data = action("Explore")(body)
-        return name, {**data, "return_dom": False}
+        return name, data
 
     session.transport = Script([explore, action("Blue"), DONE])
     run("Iris explore then show blue")
     assert page.evaluate("clicks") == ["once", "b"] and not keys
-    assert session.actions == ["dispatched", "changed"]
+    assert session.actions == ["dispatched", "dispatched"]
 
 
 def test_reviewed_dispatch(trial):
     page, _, session, keys, run = trial
     session.transport = Script([final_click("Proceed")])
     assert run("Iris submit this form")["state"] == "question"
-    assert "before repeating" in run("Yes")["help"]
+    assert run("Yes")["help"] == ""
     assert page.evaluate("document.forms[0].dataset.done") == "1"
     assert session.actions == ["preview", "dispatched"] and not keys
 
@@ -479,7 +450,7 @@ def test_lost_ack(trial, monkeypatch, lost):
     def drop(msg):
         if (
             isinstance(msg, dict)
-            and (msg.get("result") or {}).get("status") == "changed"
+            and (msg.get("result") or {}).get("status") == "dispatched"
         ):
             msg["result"] = lost
         original(msg)
@@ -584,9 +555,9 @@ def test_scroll_and_state(trial):
             DONE,
         ]
     )
-    assert run("Scroll the feed")["help"] == "Answer shown"
+    assert run("Scroll the feed")["help"] == ""
     assert receipt(script.calls[1])["effect"] == [0, 70]
-    assert receipt(script.calls[3])["status"] == "satisfied"
+    assert len(script.calls) == 3
     assert page.evaluate("clicks") == ["open"] and not keys
 
 
@@ -977,7 +948,7 @@ def test_consent_ignores_layout_churn(trial, model):
     )
     run("Yes")
     assert page.evaluate("clicks") == [1] and not keys
-    assert len(session.transport.calls) == (2 if model else 0)
+    assert len(session.transport.calls) == (1 if model else 0)
     session.transport = Script([action("Approve change")] if model else [])
     assert run(phrase)["state"] == "question"
     page.evaluate("list.querySelector('button').textContent='Publish change'")
@@ -1124,7 +1095,8 @@ def test_explicit_clicks_and_form_actions(trial):
     assert page.evaluate("clicks") == ["Delete record", "Send message"]
     assert not session.transport.calls and not keys
     session.transport = Script([action("Delete record"), DONE])
-    assert "before repeating" in run("Iris remove this record")["help"]
+    assert run("Iris remove this record")["state"] == "question"
+    run("Yes")
     assert page.evaluate("clicks.splice(2)") == ["Delete record"]
     session.transport = Script([action("Delete record", confirm=True)])
     assert run("Iris remove this record")["state"] == "question"
@@ -1197,9 +1169,7 @@ def test_solicited_repeat(trial):
     )
     run("Iris open the shelf")
     run("a command")
-    session.transport.disposition = "waiting"
     assert run("yes")["state"] == "question"
-    session.transport.disposition = "finished"
     run("the shelf please")
     if session.waiting == "countdown":
         session.timeout(session.step)
@@ -1246,11 +1216,12 @@ def test_tool_trace_and_final_question_mark(trial):
     assert not session.waiting and not keys
     worker = page.context.service_workers[0]
     title = worker.evaluate("chrome.action.getTitle({})")
-    assert "complete" in title and "finished" in title
+    assert "complete" in title and session.model_calls == 1
     assert "heading" not in title and "trace" not in worker.evaluate("view()")
-    session.transport = Script([action("Open shelf"), DONE])
-    session.transport.disposition = "routine"
-    assert run("Iris open the shelf")["help"] == "Action verified"
+    session.transport = Script([final_click("Open shelf")])
+    assert run("Iris open the shelf")["help"] == ""
+    assert session.model_calls == 1
+    page.wait_for_timeout(80)
     assert page.is_visible("#shelf")
 
 
@@ -1272,7 +1243,7 @@ def test_private_turn_history(trial):
     data = path.read_text()
     failed, following = map(json.loads, data.splitlines())
     assert failed["error"] == "operation_fields" and failed["calls"] == 3
-    assert failed["route"] == "model" and failed["actions"] == ["changed"]
+    assert failed["route"] == "model" and failed["actions"] == ["dispatched"]
     assert failed["build"] == controller.BUILD and failed["elapsedMs"] >= 0
     assert [t.split()[0] for t in failed["tools"]] == ["act.click"] * 3
     assert following["outcome"] == "help"
@@ -1329,7 +1300,12 @@ def test_named_menu_and_ambiguous_entry(trial):
         <div role=option aria-selected=false onclick="clicks.push(2);this.ariaSelected=true">Coastal local</div></article>`;
     }""")
     session.store.auto_send = True
-    session.transport = Script([action("Journeys"), action("Coastal express"), DONE])
+
+    def ask(body):
+        options = [r["id"] for r in receipt(body)["rows"] if r["role"] == "option"]
+        return "ask", {"question": "Which route?", "choices": options}
+
+    session.transport = Script([action("Journeys"), ask, choose, DONE])
     assert run("Iris open the coastal route")["state"] == "question"
     assert page.is_visible("#routes") and page.evaluate("clicks") == []
     assert run("second")["help"] == "Answer shown"
@@ -1415,7 +1391,7 @@ def test_virtual_scroll_refresh(trial):
 
     def step(body):
         name, data = scroll(body)
-        return name, {**data, "return_dom": False}
+        return name, data
 
     script = session.transport = Script([step, DONE])
     run("Iris browse more")

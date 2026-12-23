@@ -2,9 +2,38 @@
 
 import json
 import os
+import re
 import sqlite3
 import tempfile
 from pathlib import Path
+
+from routing import normalize
+
+
+def spoken(text):
+    words = normalize(text).split()
+    return re.sub(r"\b(\w) (?=\w\b)", r"\1", " ".join(w for w in words if w != "dot"))
+
+
+def binding(phrase, steps, proposal):
+    prefix = proposal.get("prefix", "")
+    values = proposal.get("values", [])
+    if not prefix or not phrase.startswith(prefix + " ") or len(values) != len(steps):
+        return None
+    value = spoken(phrase[len(prefix) + 1 :])
+    if not value or not any(values):
+        return None
+    for step, part in zip(steps, values):
+        if not isinstance(part, str) or (
+            part
+            and (
+                step["role"] == "searchbox"
+                or step["label"].count(part) != 1
+                or spoken(part) != value
+            )
+        ):
+            return None
+    return prefix
 
 
 class Store:
@@ -18,6 +47,8 @@ class Store:
             INSERT OR IGNORE INTO settings VALUES ('auto_send',0), ('screenshots',0);
             CREATE TABLE IF NOT EXISTS routes(scope TEXT, phrase TEXT, steps TEXT NOT NULL,
                                                PRIMARY KEY(scope,phrase));
+            CREATE TABLE IF NOT EXISTS patterns(scope TEXT, prefix TEXT, phrase TEXT NOT NULL,
+                                               PRIMARY KEY(scope,prefix));
             CREATE TABLE IF NOT EXISTS aliases(scope TEXT, phrase TEXT, command TEXT NOT NULL,
                                                PRIMARY KEY(scope,phrase));
         """)
@@ -37,18 +68,43 @@ class Store:
                 "UPDATE settings SET value=? WHERE key='auto_send'", (int(enabled),)
             )
 
-    def learn(self, scope, phrase, steps):
+    def learn(self, scope, phrase, steps, prefix=None):
         with self.db:
             self.db.execute(
                 "INSERT OR REPLACE INTO routes VALUES (?,?,?)",
                 (scope, phrase, json.dumps(steps)),
             )
 
+            self.db.execute(
+                "DELETE FROM patterns WHERE scope=? AND phrase=?", (scope, phrase)
+            )
+            if prefix:
+                self.db.execute(
+                    "INSERT OR REPLACE INTO patterns VALUES (?,?,?)",
+                    (scope, prefix, phrase),
+                )
+
     def steps(self, scope, phrase):
         row = self.db.execute(
             "SELECT steps FROM routes WHERE scope=? AND phrase=?", (scope, phrase)
         ).fetchone()
-        return json.loads(row[0]) if row else None
+        if row:
+            return json.loads(row[0])
+        for prefix, raw in self.db.execute(
+            """SELECT prefix, steps FROM patterns JOIN routes USING(scope,phrase)
+               WHERE scope=? ORDER BY length(prefix) DESC""",
+            (scope,),
+        ):
+            if phrase.startswith(prefix + " "):
+                steps = json.loads(raw)
+                for step in steps:
+                    if step.get("query"):
+                        step["query"] = phrase[len(prefix) + 1 :]
+                    if part := step.get("variable"):
+                        step["argument"] = spoken(
+                            step["label"].replace(part, phrase[len(prefix) + 1 :])
+                        )
+                return steps
 
     def alias(self, scope, phrase):
         row = self.db.execute(

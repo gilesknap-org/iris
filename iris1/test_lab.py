@@ -1,10 +1,11 @@
 """No microphone. Feed synthetic PCM to the installed recognizer."""
 
 import ctypes as c
+import hashlib
 import json
 import os
-import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,8 +13,8 @@ import pytest
 import controller
 from routing import route
 
-LAB = Path.home() / ".local/share/iris1-beta"
-HOST = "org.gilesknap.iris1_beta.json"
+LAB = Path(__file__).resolve().parent
+HOST = "org.gilesknap.iris1_learning.json"
 
 
 @pytest.mark.parametrize("awake", [False, True])
@@ -76,19 +77,9 @@ def test_session(monkeypatch):
 
 
 def test_defaults():
-    source = Path(__file__).parent
-    for path in [*source.glob("*.py"), *source.glob("extension/*")]:
-        if not path.name.startswith("test_"):
-            assert path.read_bytes() == (LAB / path.relative_to(source)).read_bytes()
-
     manifest = json.loads((LAB / "extension/manifest.json").read_text())
     assert manifest["permissions"] == ["nativeMessaging", "contextMenus", "activeTab"]
     assert not manifest.get("optional_permissions")
-    with sqlite3.connect(f"file:{LAB}/iris.sqlite3?mode=ro", uri=True) as db:
-        assert set(db.execute("select name from sqlite_master where type='table'")) == {
-            ("settings",),
-            ("aliases",),
-        }
     fresh = controller.Store(":memory:")
     assert not fresh.auto_send
     assert not fresh.screenshots
@@ -138,14 +129,26 @@ def synthesize(phrase):
 def test_browser(tmp_path, scripted):
     from playwright.sync_api import sync_playwright
 
-    # Copy only the lab registration. Replace the recorder before launching.
+    # Disposable native registration and database. Never open an installed profile.
+    if not scripted:
+        models = Path.home() / ".local/share/iris1-learning/models"
+        if not models.is_dir():
+            pytest.skip("Synthetic PCM needs the learning lab speech models")
+        (tmp_path / "models").symlink_to(models)
     profile = tmp_path / "profile"
     manifest = Path("NativeMessagingHosts") / HOST
-    registration = json.loads((LAB / "profile" / manifest).read_text())
+    digest = hashlib.sha256(bytes(LAB / "extension")).hexdigest()[:32]
+    identity = "".join(chr(97 + int(c, 16)) for c in digest)
+    registration = {
+        "name": HOST.removesuffix(".json"),
+        "type": "stdio",
+        "description": "Test",
+        "allowed_origins": [f"chrome-extension://{identity}/"],
+    }
     pipe = tmp_path / "audio"
     os.mkfifo(pipe)
     host = tmp_path / "host"
-    host.write_text(f"""#!{LAB}/venv/bin/python
+    host.write_text(f"""#!{sys.executable}
 import sys
 sys.path.insert(0, {str(LAB)!r})
 import controller
@@ -162,7 +165,7 @@ def scripted_input(source, models, generation, report, onset):
         report(generation(),line.decode().strip())
 if {scripted!r}:
     controller.speech.listen=scripted_input
-    controller.ROOT=controller.Path({str(tmp_path)!r})
+controller.ROOT=controller.Path({str(tmp_path)!r})
 def scripted_model(body):
     first=len(body["messages"])==1
     return [dict(type="tool_use",id="trial",name="ask" if first else "dictate",

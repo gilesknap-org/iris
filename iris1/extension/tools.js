@@ -557,6 +557,15 @@ chrome.runtime.onMessage.addListener((msg) => {
     dismissNotice();
 });
 
+function needsReview(el) {
+  return (
+    formAction(el) ||
+    /\b(send|submit|delete|remove|erase|discard|publish|buy|pay|reset|clear|destroy)\b/i.test(
+      modelName(el),
+    )
+  );
+}
+
 async function modelAct(msg) {
   const view = active,
     { operation: op, args } = msg;
@@ -615,7 +624,7 @@ async function modelAct(msg) {
   const review =
     msg.review ||
     op === "type" ||
-    (["click", "set_state"].includes(op) && formAction(el));
+    (["click", "set_state"].includes(op) && needsReview(el));
   const description =
     op === "type"
       ? "Type " + args.text
@@ -658,45 +667,9 @@ async function modelAct(msg) {
       effect: op === "focus" ? "Focused" : "Inserted",
     };
   }
-  const scope = el.getRootNode();
-  const before = el.getAttribute("aria-controls");
-  const wasVisible = visible(destination(el));
-  const oldURL = location.href;
-  const href = handle.href;
-  // A menu choice can unmount and create a selected view without aria-controls.
-  const matchingView = () =>
-    [
-      ...scope.querySelectorAll("[aria-selected=true],[aria-pressed=true]"),
-    ].some((item) => visible(item) && modelName(item) === handle.row.label);
-  const openingView =
-    el.matches("[role=menuitem]") && !before && !matchingView();
   el.click();
-  // Check the linked destination, never unrelated status or layout changes.
-  const reached = () => {
-    if (before) {
-      const dest = scope.getElementById(before);
-      if (!dest) return wasVisible && !desired;
-      if (visible(dest) !== desired) return false;
-      if (selected && el.isConnected && stateOf(el) !== desired) return false;
-      if (wasVisible === desired && (!el.isConnected || stateOf(el) === state))
-        return false;
-      return true;
-    }
-    if (openingView && !visible(el) && matchingView()) return true;
-    if (href && href !== oldURL && location.href === href) return true;
-    return (
-      el.isConnected &&
-      state !== null &&
-      stateOf(el) === (op === "set_state" ? desired : !state)
-    );
-  };
-  // A full navigation can unload the document before an asynchronous reply.
-  const immediate =
-    href || (msg.finalClick && !before && state === null && !openingView);
-  if (immediate ? !reached() : !(await settled(reached, view)))
-    return { status: "dispatched" };
-  return {
-    status: "changed",
-    effect: before ? "Linked destination verified" : "Target state verified",
-  };
+  // Give intermediate controls a chance to mount before the next observation.
+  if (msg.more && !msg.confirmed)
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  return { status: "dispatched" };
 }

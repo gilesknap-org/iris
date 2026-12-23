@@ -1,14 +1,6 @@
-from pathlib import Path
-
 import pytest
 
-import test_local
 from test_local import lab  # noqa: F401
-
-
-@pytest.fixture(autouse=True)
-def checkout(monkeypatch):
-    monkeypatch.setattr(test_local, "LAB", Path(__file__).resolve().parent)
 
 
 @pytest.mark.parametrize(
@@ -21,7 +13,7 @@ def checkout(monkeypatch):
        <button id=dest aria-pressed=false onclick="this.ariaPressed='true'">Reserved</button></details></article>""",
     ],
 )
-def test_learning(lab, menu):
+def test_learning(lab, menu):  # noqa: F811
     page, say, session, keys, calls = lab
     page.route(
         "**/demo",
@@ -34,13 +26,15 @@ def test_learning(lab, menu):
     page.goto("https://one.test/demo")
     opener = page.locator("summary,[aria-expanded]")
     page.focus("textarea")
+    session.store.disable("https://one.test", True)
     say("Iris, learn Open Files!")
     say("do not type")
     assert page.input_value("textarea") == "draft"
     opener.click()
     page.click("#dest")
     expected = page.title()
-    assert say("Iris done")["help"] == "Learned open files"
+    assert say("Iris done")["state"] == "question"
+    assert say("Save")["help"] == "Command saved"
     say("Iris learn open files")
     page.click("#other")
     say("Cancel")
@@ -61,17 +55,20 @@ def test_learning(lab, menu):
     say("Iris learn open files")
     page.click("#other")
     say("Done")
+    say("Save")
     page.reload()
     say("open files")
     assert page.title() == "News"
     assert not keys and not calls
 
 
-def test_consent(lab):
-    page, say, session, keys, calls = lab
+def test_consent(lab):  # noqa: F811
+    page, say, _session, keys, calls = lab
+    say.session.store.disable("https://one.test", True)
     say("Iris learn approve form")
     page.click("button:text('Approve')")
     say("Done")
+    say("Save")
     page.reload()
     assert say("approve form")["state"] == "question"
     say("Cancel")
@@ -83,7 +80,7 @@ def test_consent(lab):
 
 
 @pytest.mark.parametrize("phase", ["mousedown", "pointerdown"])
-def test_press_menu(lab, phase):
+def test_press_menu(lab, phase):  # noqa: F811
     page, say, _, keys, calls = lab
     page.route(
         "**/menu",
@@ -95,10 +92,180 @@ def test_press_menu(lab, phase):
         ),
     )
     page.goto("https://one.test/menu")
+    say.session.store.disable("https://one.test", True)
     say("Iris learn open files")
     page.locator("[aria-haspopup]").click()
     page.locator("[role=menuitem]").click()
-    assert say("Done")["help"] == "Learned open files"
+    assert say("Done")["state"] == "question"
+    say("Save")
     page.reload()
     say("Iris open files")
     assert page.title() == "chosen" and not keys and not calls
+
+
+def finish(page, say):
+    state = say("Iris done")
+    while say.session.waiting in ("network", "browser"):
+        page.wait_for_timeout(15)
+        state = say()
+    assert state["state"] == "question"
+    assert say("Iris Save")["help"] == "Command saved"
+
+
+def demonstrate(lab, transport, phrase, label, alternative, spoken, role):  # noqa: F811
+    page, say, _, keys, _ = lab
+    session = say.restart(transport)
+    page.route(
+        "**/items",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body=f"""
+       <aside aria-label="Resources"><button role="{role}">{label}</button>
+       <button role="{role}" id=alt>{alternative}</button></aside>
+       <nav><button role="{role}">{alternative}</button></nav>
+       <textarea>private draft</textarea><script>document.onclick=e=>document.title=e.target.innerText</script>""",
+        ),
+    )
+    page.goto("https://one.test/items")
+    say("Iris learn " + phrase)
+    page.locator("aside button").first.click()
+    finish(page, say)
+    assert session.model_calls == 1
+    session = say.restart(lambda *_: pytest.fail("Network on replay"))
+    page.reload()
+    say("Iris " + spoken)
+    assert page.title() == alternative and session.model_calls == 0
+    page.evaluate("document.title='';alt.after(alt.cloneNode(true))")
+    assert "unavailable" in say("Iris " + spoken)["help"]
+    page.evaluate("document.querySelectorAll('#alt').forEach(e=>e.remove())")
+    assert "unavailable" in say("Iris " + spoken)["help"]
+    assert not page.title() and not keys
+
+
+def test_parameter(lab):  # noqa: F811
+    from test_dialogue import Script
+
+    transport = Script(
+        [("parameter", {"prefix": "open file", "values": ["README.md"]})]
+    )
+    demonstrate(
+        lab,
+        transport,
+        "open file readme dot m d",
+        "README.md",
+        "PLAN.md",
+        "open file plan dot m d",
+        "treeitem",
+    )
+    assert "private draft" not in str(transport.calls)
+
+
+def test_interpretation_controls(lab):  # noqa: F811
+    import haiku
+    from test_dialogue import Script
+
+    page, say, _, keys, _ = lab
+    script = Script(
+        [
+            haiku.Failure("unavailable"),
+            ("parameter", {"prefix": "open item", "values": ["File"]}),
+        ]
+    )
+    session = say.restart(script)
+    session.store.auto_send = True
+    say("Iris learn open item file")
+    for reply in ["Retry teaching", "Save as fixed"]:
+        page.click("#file")
+        say("Done")
+        while session.waiting in ("browser", "network"):
+            page.wait_for_timeout(10)
+            say()
+        assert session.waiting == "reply"
+        say("ignore these words")
+        say(reply)
+    assert session.store.steps("https://one.test", "open item file")
+    assert not session.store.steps("https://one.test", "open item photo")
+    assert not session.store.steps("https://two.test", "open item file")
+    assert not keys and not any(f.get("op") == "insert" for f in say.frames)
+    assert not any("open item" in f.get("help", "") for f in say.frames)
+
+
+def test_multiple_bindings_and_literal_precedence(tmp_path):
+    from store import Store, binding
+
+    store = Store(tmp_path / "db")
+    steps = [
+        {"role": "button", "label": "Select White Rose", "variable": "White Rose"},
+        {"role": "button", "label": "White Rose", "variable": "White Rose"},
+    ]
+    phrase = "open thread white rose"
+    proposal = {"prefix": "open thread", "values": ["White Rose"] * 2}
+    assert not binding(phrase, steps, dict(proposal, values=["Select", ""]))
+    store.learn("site", phrase, steps, binding(phrase, steps, proposal))
+    store.learn("site", "open thread list", [{"label": "List"}])
+    assert store.steps("site", "open thread list") == [{"label": "List"}]
+    assert [s["argument"] for s in store.steps("site", "open thread blue moon")] == [
+        "select blue moon",
+        "blue moon",
+    ]
+
+
+def test_active_destination(lab):  # noqa: F811
+    page, say, session, keys, _ = lab
+    session.store.disable("https://one.test", True)
+    page.evaluate("""()=>document.body.innerHTML=`
+        <button aria-haspopup=menu onpointerdown="event.preventDefault();document.title+='menu';choices.hidden=false">Add</button>
+        <div role=menu hidden id=choices><button role=menuitem onclick="choices.hidden=true;tab.hidden=false">Files</button></div>
+        <button hidden id=tab role=tab aria-selected=true>Files</button>`""")
+    say("Iris learn open files")
+    page.click("[aria-haspopup]")
+    page.click("[role=menuitem]")
+    say("Done")
+    say("Save")
+    assert (
+        session.store.steps("https://one.test", "open files")[0].get("phase")
+        == "pointerdown"
+    )
+    say("open files")
+    assert page.title() == "menu" and not keys
+    page.evaluate("tab.hidden=true")
+    say("open files")
+    assert page.title() == "menumenu" and page.is_visible("#tab")
+
+
+def search_demo(lab, transport):  # noqa: F811
+    page, say, _, keys, _ = lab
+    session = say.restart(transport)
+    page.route(
+        "**/search",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body="""
+      <input type=search aria-label="Find" oninput="results.hidden=false">
+      <section hidden id=results onclick="document.title=event.target.innerText">
+      <button>White Rose</button><button>Blue Moon</button></section>""",
+        ),
+    )
+    page.goto("https://one.test/search")
+    say("Iris learn open thread white rose")
+    page.fill("input", "arbitrary draft")
+    page.click("button:text('White Rose')")
+    finish(page, say)
+    assert session.model_calls == 1
+    session = say.restart(lambda *_: pytest.fail("Unexpected replay network"))
+    page.reload()
+    assert say("Iris open thread blue moon")["state"] == "question"
+    assert page.input_value("input") == ""
+    say("Yes")
+    assert page.input_value("input") == "blue moon" and page.title() == "Blue Moon"
+    assert not keys and session.model_calls == 0
+
+
+def test_search(lab):  # noqa: F811
+    from test_dialogue import Script
+
+    script = Script(
+        [("parameter", {"prefix": "open thread", "values": ["", "White Rose"]})]
+    )
+    search_demo(lab, script)
+    assert "arbitrary draft" not in str(script.calls)

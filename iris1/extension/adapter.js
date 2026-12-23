@@ -722,7 +722,6 @@ function keyCheck(el, msg) {
     if (!consent(el, "Press " + msg.key, msg.confirmed))
       return msg.confirmed ? {} : { confirm: true };
   }
-  active.before = value(el);
   if (msg.key === "Enter") draft = null;
   return { expires: Date.now() + 250 };
 }
@@ -792,14 +791,14 @@ function handle(msg) {
     };
   }
   if (!active || active.token !== msg.token) return {};
-  if (["learn", "finish", "replay"].includes(msg.op)) {
+  if (["learn", "finish", "interpret", "replay"].includes(msg.op)) {
     if (!document.hasFocus() || protectedFocus()) return {};
     if (msg.op === "replay") return replay(msg);
     if (msg.op === "learn") return beginLesson(msg);
     if (lesson?.id !== msg.lesson) return {};
-    const steps = lesson.steps;
-    discardLesson();
-    return { steps };
+    lesson.finished = true;
+    lesson.box.textContent = msg.text || "Interpreting recorded steps…";
+    return msg.op === "interpret" ? { ok: true } : { steps: lesson.steps };
   }
   if (msg.op === "dialogScroll") {
     scrollBox(active.previewBox || noticeBox, msg.direction);
@@ -833,20 +832,6 @@ function handle(msg) {
     active.observedFocus = el;
     active.observedRevision = revision;
     return modelView(msg);
-  }
-  if (msg.op === "effect") {
-    const changed =
-      el !== (msg.model ? active.modelFocus : active.el) ||
-      value(el) !== active.before;
-    if (msg.model && changed) {
-      active.modelFocus = el;
-      active.modelRevision = revision;
-      active.preview?.remove();
-    }
-    return {
-      changed,
-      note: changed ? "Key effect observed" : "Key sent. Effect unverified.",
-    };
   }
   if (!document.hasFocus()) return {};
   if (model) {

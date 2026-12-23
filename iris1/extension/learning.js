@@ -1,6 +1,7 @@
 // One lesson belongs to one document. Only trusted clicks enter its buffer.
 let lesson;
 function discardLesson() {
+  lesson?.press?.abort();
   lesson?.host.remove();
   lesson = null;
 }
@@ -30,19 +31,21 @@ function beginLesson({ lesson: id, phrase }) {
 }
 
 function stepFor(el) {
+  const search = el?.matches("input[type=search],input[role=searchbox]");
   if (
     !el ||
     !visible(el) ||
-    !el.matches(controls) ||
-    el.matches(
-      editors +
-        ",:disabled,[aria-disabled=true],select,input:not([type=button],[type=submit],[type=checkbox],[type=radio])",
-    ) ||
+    !el.matches(controls + "," + rowControls) ||
+    (!search &&
+      el.matches(
+        editors +
+          ",:disabled,[aria-disabled=true],select,input:not([type=button],[type=submit],[type=checkbox],[type=radio])",
+      )) ||
     closestAcrossRoots(el, protectedFields + ",[contenteditable],pre")
   )
     return;
   const label = modelName(el).trim().replace(/\s+/g, " ");
-  if (!label || label.length > 100) return;
+  if (!label || label.length > 100 || (search && label === "Editor")) return;
   const parent = closestAcrossRoots(
     parentOf(el),
     "nav,aside,main,ul,ol,[role=tree],[role=menu],[role=listbox],[role=tabpanel],[role=tablist],[role=group],[role=region]",
@@ -53,7 +56,19 @@ function stepFor(el) {
         parent.getAttribute("aria-label") || "",
       ]
     : [];
-  return { role: el.getAttribute("role") || el.localName, label, context };
+  return {
+    role: search ? "searchbox" : el.getAttribute("role") || el.localName,
+    label,
+    context,
+  };
+}
+
+function spoken(value) {
+  const words = value.toLowerCase().match(/[\p{L}\p{N}_']+/gu) || [];
+  return words
+    .filter((w) => w !== "dot")
+    .join(" ")
+    .replace(/\b(\w) (?=\w\b)/g, "$1");
 }
 
 function findStep(step) {
@@ -62,15 +77,24 @@ function findStep(step) {
   );
   let found;
   for (const el of descendants(visible(modal) ? modal : document)) {
-    if ((el.getAttribute("role") || el.localName) !== step.role) continue;
+    if (
+      step.role !== "searchbox" &&
+      (el.getAttribute("role") || el.localName) !== step.role
+    )
+      continue;
     const candidate = stepFor(el);
     if (
-      !candidate ||
+      candidate?.role !== step.role ||
       (step.context &&
         JSON.stringify(candidate.context) !== JSON.stringify(step.context))
     )
       continue;
-    if (candidate.label !== step.label) continue;
+    if (
+      "argument" in step
+        ? spoken(candidate.label) !== step.argument
+        : candidate.label !== step.label
+    )
+      continue;
     if (found) return;
     found = el;
   }
@@ -84,17 +108,45 @@ function acceptStep(step) {
   showLesson();
 }
 
+// Only a trusted edit to a dedicated search input can record this placeholder.
+// Its value never enters the lesson. Replay derives the query from speech.
+window.addEventListener(
+  "input",
+  (event) => {
+    if (!lesson || lesson.finished || !event.isTrusted || protectedFocus())
+      return;
+    const el = event.composedPath()[0];
+    if (!el.matches?.("input[type=search],input[role=searchbox]")) return;
+    const step = stepFor(el);
+    if (step && findStep(step) === el) acceptStep(step);
+  },
+  true,
+);
+
 // Some popup triggers disappear on press before Chrome can deliver click.
 for (const phase of ["pointerdown", "mousedown", "click"]) {
   window.addEventListener(
     phase,
     (event) => {
-      if (!lesson || !event.isTrusted || event.button !== 0 || protectedFocus())
+      if (
+        !lesson ||
+        lesson.finished ||
+        !event.isTrusted ||
+        event.button !== 0 ||
+        protectedFocus()
+      )
         return;
-      if (phase === "pointerdown") lesson.pressed = false;
+      if (phase === "pointerdown") {
+        lesson.press?.abort();
+        lesson.press = new AbortController();
+        lesson.pressed = false;
+      }
       if (lesson.pressed) return;
-      const el = event.composedPath().find((node) => node.matches?.(controls));
+      const el = event
+        .composedPath()
+        .find((node) => node.matches?.(controls + "," + rowControls));
       const step = stepFor(el);
+      if (step?.role === "searchbox") return;
       if (!step || findStep(step) !== el) {
         if (phase === "click")
           showLesson("Skipped · choose a uniquely named control");
@@ -109,17 +161,30 @@ for (const phase of ["pointerdown", "mousedown", "click"]) {
         ).length;
       const count = menus();
       // Inspect at the next input event, after the page's press handlers ran.
-      window.addEventListener(
-        phase === "pointerdown" ? "mousedown" : "mouseup",
-        () => {
-          if (lesson !== current || lesson.pressed) return;
-          if (!visible(el) || (!wasOpen && stateOf(el)) || menus() > count) {
-            lesson.pressed = true;
-            acceptStep({ ...step, phase });
-          }
-        },
-        { capture: true, once: true },
-      );
+      const inspect = () => {
+        if (lesson !== current || lesson.pressed || lesson.finished) return;
+        if (!visible(el) || (!wasOpen && stateOf(el)) || menus() > count) {
+          lesson.pressed = true;
+          acceptStep({ ...step, phase });
+        }
+      };
+      const options = {
+        capture: true,
+        once: true,
+        signal: lesson.press?.signal,
+      };
+      if (phase === "pointerdown") {
+        const fallback = () => inspect();
+        window.addEventListener("pointerup", fallback, options);
+        window.addEventListener(
+          "mousedown",
+          () => {
+            window.removeEventListener("pointerup", fallback, true);
+            inspect();
+          },
+          options,
+        );
+      } else window.addEventListener("mouseup", inspect, options);
     },
     true,
   );
@@ -130,9 +195,36 @@ async function replay({ steps, start, confirmed }) {
   const deadline = performance.now() + (start ? 850 : 0);
   do {
     if (view !== active || !document.hasFocus() || protectedFocus()) return {};
-    for (let i = steps.length - 1; i >= start; --i) {
+    // Never jump past a required item to a generic action on the old item.
+    const binding = steps.findIndex((step, i) => i >= start && step.variable);
+    for (let i = binding < 0 ? steps.length - 1 : binding; i >= start; --i) {
       const el = findStep(steps[i]);
-      if (!el) continue;
+      if (!el) {
+        if (
+          steps[i].role === "menuitem" &&
+          !steps[i].argument &&
+          [...descendants(document)].some(
+            (node) =>
+              node.matches("[aria-selected=true],[aria-pressed=true]") &&
+              visible(node) &&
+              modelName(node) === steps[i].label,
+          )
+        )
+          return { next: i + 1 };
+        continue;
+      }
+      if (confirmed && view.subject !== el) return {};
+      if (steps[i].role === "searchbox") {
+        const query = steps[i].query;
+        if (!query || el.value || el.readOnly) return {};
+        if (!consent(el, "Search for " + query, confirmed))
+          return confirmed ? {} : { confirm: true };
+        el.focus();
+        if (active !== view || el.value || focusedElement() !== el) return {};
+        if (!(await insert(el, query)).inserted) return {};
+        view.preview?.remove();
+        return { next: i + 1 };
+      }
       if (
         stateOf(el) ||
         el.matches("[aria-current]:not([aria-current=false])") ||
@@ -141,13 +233,7 @@ async function replay({ steps, start, confirmed }) {
           !el.hasAttribute("aria-haspopup"))
       )
         return { next: i + 1 };
-      if (
-        confirmed ||
-        formAction(el) ||
-        /\b(send|submit|delete|remove|erase|discard|publish|buy|pay|reset|clear|destroy)\b/i.test(
-          modelName(el),
-        )
-      ) {
+      if (confirmed || needsReview(el)) {
         if (!consent(el, "click", confirmed))
           return confirmed ? {} : { confirm: true };
       }
@@ -165,7 +251,7 @@ async function replay({ steps, start, confirmed }) {
           }),
         );
       } else el.click();
-      return { next: i + 1 };
+      return { next: i + 1, status: "dispatched" };
     }
     if (performance.now() >= deadline) return {};
     await new Promise((resolve) => setTimeout(resolve, 60));

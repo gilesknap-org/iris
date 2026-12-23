@@ -23,7 +23,7 @@ from routing import (
     scroll_command,
     scroll_target,
 )
-from store import Store
+from store import Store, binding
 from virtual_keyboard import Keyboard, risky_key
 
 ROOT = Path(__file__).resolve().parent
@@ -82,7 +82,6 @@ class Session:
             }
             if self.task is None or state == "question":
                 outcome = {
-                    "Action verified": "verified",
                     "Click issued. Check the result.": "dispatched",
                     "Answer shown": "answered",
                     "Inserted": "inserted",
@@ -299,6 +298,15 @@ class Session:
                 if command in ("cancel", "cancel all"):
                     self.interrupt()
                     self.status(note="Cancelled")
+                elif self.waiting == "reply" and self.answer_step == self.step:
+                    if command in (
+                        "save",
+                        "yes",
+                        "save as fixed",
+                        "retry",
+                        "retry teaching",
+                    ):
+                        self.advance(command)
                 elif command == "done" and not self.task:
                     self.reset()
                     self.start(
@@ -406,9 +414,13 @@ class Session:
         with self.lock:
             if step != self.step or not self.task:
                 return
-            if self.waiting == "countdown":
+            if self.learning and self.waiting == "network":
+                self.advance(("unavailable", {}))
+            elif self.waiting == "countdown":
                 self.advance(None)
             else:
+                if self.learning:
+                    self.end_lesson()
                 self.reset()
                 self.status(note="Timed out. Check the page before retrying.")
                 self.drain()
@@ -432,6 +444,8 @@ class Session:
             OSError,
             OverflowError,
         ) as exc:
+            if self.learning:
+                self.end_lesson()
             self.error = (
                 exc.code if isinstance(exc, haiku.Failure) else "invalid_action"
             )
@@ -483,6 +497,7 @@ class Session:
                 self.open_question(self.step + 1)
             if self.waiting in (
                 "modelAct",
+                "replay",
                 "cancel",
                 "clear_field",
                 "insert",
@@ -523,6 +538,69 @@ class Session:
             start = result["next"]
         return ""
 
+    def finish_lesson(self, view, scope):
+        lesson, origin, phrase = self.learning
+        result = yield {"op": "finish", "lesson": lesson}
+        steps = result.get("steps")
+        if not steps or not haiku.safe(steps) or scope != origin or view.get("private"):
+            self.end_lesson()
+            return "No steps saved. Try learning again."
+        proposal = {}
+        name = "local"
+        if not self.store.disabled(origin) and (yield {"op": "cloudCheck"}).get("ok"):
+            name, proposal = yield {
+                "op": "network",
+                "conversation": haiku.Lesson(phrase, steps, self.transport),
+                "result": None,
+            }
+        prefix = binding(phrase, steps, proposal)
+        if not any(s["role"] != "searchbox" for s in steps):
+            self.end_lesson()
+            return "Demonstrate a result to select."
+        if prefix:
+            for i, step in enumerate(steps):
+                if step["role"] == "searchbox" and any(proposal["values"][i + 1 :]):
+                    step["query"] = phrase[len(prefix) + 1 :]
+        interpretation = "Fixed command: " + phrase
+        if prefix:
+            labels = [
+                "Search [value]"
+                if s.get("query")
+                else s["label"].replace(part, "[value]")
+                if part
+                else s["label"]
+                for s, part in zip(steps, proposal["values"])
+            ]
+            interpretation = prefix + " [value] → " + " → ".join(labels)
+        elif name != "fixed":
+            interpretation = "Local fallback · " + interpretation
+        shown = yield {"op": "interpret", "lesson": lesson, "text": interpretation}
+        if not shown.get("ok"):
+            self.end_lesson()
+            return "Page changed. Nothing saved."
+        answer = yield {
+            "op": "reply",
+            "question": "Say Save, Save as fixed, Retry or Cancel.",
+        }
+        if answer.startswith("retry"):
+            result = yield {"op": "learn", "lesson": lesson, "phrase": phrase}
+            if result.get("ok"):
+                return ""
+            self.end_lesson()
+            return "Learning unavailable here."
+        self.end_lesson()
+        if answer == "save as fixed":
+            prefix = None
+        if prefix:
+            for step, part in zip(steps, proposal["values"]):
+                if part:
+                    step["variable"] = part
+        steps = [
+            s for s in steps if s["role"] != "searchbox" or (prefix and s.get("query"))
+        ]
+        self.store.learn(origin, phrase, steps, prefix)
+        return "Command saved"
+
     def execute(self, initial, awake, started, utterance):
         # A failed capture can still handle Help and retain spoken text.
         # Retain provisional prose if another transcript interrupts capture.
@@ -542,19 +620,7 @@ class Session:
             self.drafts.pop()
         scope = view.get("scope")
         if initial.state == "done":
-            lesson, origin, phrase = self.learning
-            result = yield {"op": "finish", "lesson": lesson}
-            self.end_lesson()
-            steps = result.get("steps")
-            if (
-                not steps
-                or not haiku.safe(steps)
-                or scope != origin
-                or view.get("private")
-            ):
-                return "No steps saved. Try learning again."
-            self.store.learn(origin, phrase, steps)
-            return "Learned " + phrase
+            return (yield from self.finish_lesson(view, scope))
         if initial.state == "learn":
             phrase = initial.command
             if not scope or view.get("private") or not haiku.safe(initial.transcript):
@@ -581,7 +647,7 @@ class Session:
             if not phrase.startswith("dictate ") and (
                 steps := self.store.steps(scope, phrase)
             ):
-                if view.get("private"):
+                if view.get("private") or not haiku.safe(steps):
                     return "Learning unavailable here."
                 return (yield from self.replay(steps))
         if op == "scroll":
@@ -745,7 +811,7 @@ class Session:
                 status = "unknown"
             if status != "pressed":
                 return "Key not verified. Check the page."
-            result = yield {"op": "effect"}
+            return ""
         return result.get("note", "Target changed or unavailable. Check the page.")
 
 

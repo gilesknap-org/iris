@@ -1,13 +1,15 @@
 """Scripted local controller with real Chromium adapter. No desktop input."""
 
 import time
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
 
 import controller
 from routing import match, route
-from test_lab import LAB
+
+LAB = Path(__file__).resolve().parent
 
 
 def test_order():

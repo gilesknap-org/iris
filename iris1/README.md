@@ -1,6 +1,36 @@
-# Iris 1.0.0 Beta 2
+# Iris Learning · isolated prototype
 
-Chrome shows this build as version 1.0.0.167.
+Based on local Beta 2 at `985174385c713e9adaf6328a1b43eccdaa4fbc03`.
+Chrome shows the same version (1.0.0.167). Check the extension name and local Git revision.
+
+## Teach a command
+
+Disconnect every other listener first. Use synthetic data in the trial profile.
+Say “Iris learn open files”, then click the controls in order. Watch the
+top-centre strip for accepted steps. Stay in one document. Say “Iris done”.
+Iris asks Haiku once to interpret the phrase and recorded roles and labels.
+No page snapshot, editor text or search contents accompany that request.
+A local-only site or unavailable service gets a fixed command instead.
+
+Check the interpretation. Say “Save”, “Save as fixed”, “Retry” to demonstrate
+again or “Cancel” to keep the previous route. Save replaces the exact phrase
+on this origin. After restarting, say “Iris open files”. Replay uses no model.
+It starts at the furthest available step and briefly waits for later controls.
+Active toggles are skipped. A missing control stops replay. Check the result
+yourself. Use “Dictate …” to insert a phrase literally.
+
+For a variable, teach “Iris learn open file README dot M D” and select
+README.md. Look for “open file [value]” before saving. Try “Iris open file
+PLAN dot M D”. One trailing value may occur in several control names.
+An exact phrase wins over a template. A dedicated search input can be
+demonstrated by typing, then selecting the result. On replay only an empty
+search field can receive the spoken query, with approval. Fixed commands
+omit search typing. Iris never captures the query from the editor.
+Labels, roles and surrounding named regions must stay stable. Duplicate,
+unlabelled or long controls, virtual lists and full page loads can interrupt
+a route. A press-only menu must accept a synthetic mouse or pointer event.
+Stop cancels without undoing clicks. Disconnect and close the trial window
+before reconnecting the prior build. No profile or database migration is needed.
 
 This Linux beta recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -21,7 +51,7 @@ browser. From this directory run
 
 ```sh
 ./install
-~/.local/share/iris1-beta/start
+~/.local/share/iris1-learning/start
 ```
 
 Set IRIS1_BROWSER to a Chrome for Testing or Chromium executable when running
@@ -31,7 +61,7 @@ downloads and checks about 633 MiB of [Parakeet](https://huggingface.co/csukuang
 and [Silero VAD](https://huggingface.co/csukuangfj/vad) files. Close the beta
 window and rerun the installer after editing the code.
 
-The beta lives under `~/.local/share/iris1-beta/`. It keeps
+The beta lives under `~/.local/share/iris1-learning/`. It keeps
 `profile/`, `extension/`, `venv/`, `models/` and `iris.sqlite3` there. The
 orange and turquoise icon identifies this build. Check the extension name
 before connecting.
@@ -39,7 +69,7 @@ before connecting.
 The launcher selects the beta user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Beta. Its profile-local native host
+the ID matches and pin Iris Learning. Its profile-local native host
 registration allows only that ID. The beta has its own venv, models, extension
 and SQLite database. Reinstallation keeps its data. Settings and data from
 Beta 1 or other builds are not migrated.
@@ -55,23 +85,22 @@ still listens. This build only locks out a second copy of itself. Switching betw
   “Open linked items” is more reliable but has also failed.
 - Iris can report success when the result is wrong. Check the page.
 - A command without “Iris” in front can be taken as dictation.
-- This build cannot be taught new commands by voice.
 
 ## First trial
 
 The installed launcher uses a dedicated profile, extension and host
-`org.gilesknap.iris1_beta`. To use Playwright’s Chromium build
+`org.gilesknap.iris1_learning`. To use Playwright’s Chromium build
 instead of Google Chrome, adjust the version in this path and run these
 commands here while the beta is closed.
 
 ```sh
 CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox \
 IRIS1_BROWSER="$HOME/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome" ./install
-~/.local/share/iris1-beta/venv/bin/python trial.py
+~/.local/share/iris1-learning/venv/bin/python trial.py
 ```
 
 Leave the loopback fixture running. In another terminal run
-`~/.local/share/iris1-beta/start`, then open
+`~/.local/share/iris1-learning/start`, then open
 [Garden club practice](http://127.0.0.1:18763/) in that window. The page
 has no submit action. Use Ctrl+C in the fixture terminal when finished.
 
@@ -94,11 +123,11 @@ The native host automatically keeps the last 50 question and completion
 records on this computer. Read them hands-free from an agent shell with
 
 ```sh
-tail -n 12 ~/.local/share/iris1-beta/turns.jsonl
+tail -n 12 ~/.local/share/iris1-learning/turns.jsonl
 ```
 
 The owner-only file contains UTC time, build, route, ordered tool names
-with model timings, calls including the final check, action receipts,
+with model timings, call counts, action receipts,
 outcome and fixed error codes. Elapsed milliseconds include reply waits
 and browser work, excluding recognition and queue time. An empty actions
 list means no tracked action was dispatched. A preview awaits confirmation,
@@ -137,7 +166,7 @@ and a count. Haiku can inspect that subtree, page through large observations
 or scroll a virtual list. Offscreen actions scroll and recheck the target.
 A rejected target or operation gets one correction before dispatch.
 Temporary search focus returns to the original visible editor on the same
-page if the search field still has focus when the turn ends. Natural replies and verified results can
+page if the search field still has focus when the turn ends. Natural replies and tool receipts can
 follow. Audio, editor contents and local confirmation answers stay local.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
@@ -147,16 +176,12 @@ it decides to dictate. Use “Dictate …” to keep that speech local.
 The adapter offers click, focus, set_state, scroll, previewed type, known
 navigation commands and keys when available. An observation replaces old
 handles. Haiku can mark a final navigation click for a quiet finish on
-dispatch. Otherwise an unverified dispatch returns fresh rows for the next
-step. Iris suppresses repeat clicks on the same role and name within
-that request. Missing receipts and unverified reviewed actions stop the
+dispatch. Intermediate actions can request fresh rows for the next step. Iris suppresses repeat clicks on the same role and name within
+that request. Missing receipts and reviewed clicks stop the
 request. Check the page before repeating a consequential action.
 Each request allows 12 conversation steps and each wait lasts at most 30 seconds.
-Before displaying a final message, a separate Haiku call checks that message
-alone for an invitation to reply. It may keep the question open or suppress
-a routine success after a verified change. This adds latency and can make
-mistakes. Check the footer before speaking. Only answer when Iris says it
-is waiting. Auto-send starts off. Leave it off until you trust the results.
+Haiku uses ask to request speech. Final answers close the dialogue immediately.
+Only answer when Iris says it is waiting. Leave auto-send off during trials.
 Stop invalidates pending work and queued speech. A new “Iris, …” command
 or explicit dictation takes priority. Other speech waits in order with
 its original target. Answers belong to the question active at speech onset.
@@ -280,10 +305,10 @@ values used to validate actions stay in the document. The last check and
 delivery of a Linux key cannot be atomic. A missing acknowledgement never
 triggers an automatic retry.
 
-Only settings and scoped exact aliases persist in iris.sqlite3. Tests seed
+Settings, scoped aliases, learned phrases, templates and semantic steps persist in iris.sqlite3. Tests seed
 an alias in a disposable database and reopen it before selecting another
 tab. To try that mapping in an idle lab, use the intended origin in place
-of the fixture origin below. This is manual seeding. Learning is deferred.
+of the fixture origin below. This is manual seeding.
 
 ```sql
 INSERT INTO aliases(scope, phrase, command)
@@ -296,7 +321,7 @@ Install first and leave the beta closed. Tests need libespeak-ng.so.1 and
 ffmpeg. From this directory run
 
 ```sh
-python=~/.local/share/iris1-beta/venv/bin/python
+python=~/.local/share/iris1-learning/venv/bin/python
 uv pip install --python "$python" pytest playwright==1.66.1
 "$python" -m playwright install chromium
 "$python" -m pytest -q
@@ -317,7 +342,7 @@ For changes affecting model behaviour, run this separate, paid check from
 with pytest, Playwright and Chromium described above.
 
 ```sh
-IRIS_LIVE=1 "$python" -m pytest -qs evaluation/compact.py evaluation/rapid.py --tb=no
+IRIS_LIVE=1 "$python" -m pytest -qs evaluation/learning.py evaluation/scoped.py evaluation/compact.py evaluation/rapid.py --tb=no
 IRIS_LIVE=1 "$python" -m pytest -qs evaluation/live.py --tb=no
 ```
 

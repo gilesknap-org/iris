@@ -103,7 +103,7 @@ const quiet = new Set([
   "Hidden",
   "Opened",
   "Scrolled",
-  "Action verified",
+  "Command saved",
   "Already selected",
   "Already hidden",
   "Answer shown",
@@ -112,8 +112,6 @@ const quiet = new Set([
   "No send pending.",
   "Dictation removed.",
   "Field cleared.",
-  "Key effect observed",
-  "Key sent. Effect unverified.",
   "Navigation requested",
   "Click issued. Check the result.",
 ]);
@@ -134,7 +132,7 @@ function show({ state, help = "", paused }) {
     guide ? "#83ede1" : waiting ? "#ffda83" : "#ffadad",
   );
   root.querySelector("header").textContent = guide
-    ? "Iris 1 Beta · Help"
+    ? "Iris Learning · Help"
     : waiting
       ? "Waiting for you"
       : warning
