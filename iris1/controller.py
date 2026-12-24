@@ -404,6 +404,8 @@ class Session:
                 return
             local = recognize(transcript, self.store.corrections)
             words, wake, command = local
+            if command == "":  # Empty correction. A wake word alone gives None.
+                return
             fresh = bool(wake) or words.startswith("dictate ")
             intent = route(
                 transcript,

@@ -185,7 +185,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS aliases(scope TEXT, phrase TEXT, command TEXT NOT NULL,
                                                PRIMARY KEY(scope,phrase));
             INSERT OR IGNORE INTO aliases VALUES
-                ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel');
+                ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel'),
+                ('*', 'uh', ''), ('*', 'um', ''), ('*', 'umm', ''), ('*', 'mm', ''),
+                ('*', 'mmm', ''), ('*', 'hmm', ''), ('*', 'err', ''), ('*', 'er', '');
         """)
         self.corrections = {
             normalize(phrase): normalize(command)

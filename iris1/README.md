@@ -353,7 +353,12 @@ Case and punctuation are normalized after separating an optional wake word.
 as recognized. Haiku receives the original transcript.
 
 To add a global correction, use spoken wording on both sides and restart
-the listener. Site aliases still map a phrase to an action ID at one origin.
+the listener. An empty replacement ignores the whole phrase, including
+during Help and questions. The defaults ignore standalone “uh”, “um”,
+“umm”, “mm”, “mmm”, “hmm”, “err” and “er”. “Ah” and “yeah” stay ordinary speech
+unless configured. Existing mappings take precedence. “Dictate …” inserts the
+literal words, and speech onset still interrupts auto-send. Site aliases
+still map a phrase to an action ID at one origin.
 
 ```sql
 INSERT INTO aliases(scope, phrase, command)

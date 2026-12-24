@@ -44,7 +44,9 @@ def test_catalogue(browser, tmp_path):
 @pytest.mark.haiku
 def test_lesson(browser, tmp_path):
     page, visit, say = browser
-    (tmp_path / "aliases").write_text(json.dumps([["*", "show instructions", "help"]]))
+    (tmp_path / "aliases").write_text(
+        json.dumps([["*", "show instructions", "help"], ["*", "yeah", ""]])
+    )
     visit("""
     <aside><button onclick="folders.hidden=false">Browse</button>
     <nav hidden id="folders">
@@ -87,6 +89,7 @@ def test_lesson(browser, tmp_path):
     strip("Nothing changed")
     say("Rename one to show season")
     strip(r"show season +\[value\].*Save or Cancel")
+    say("Yeah")
     say("Iris, save")
     strip("Renamed")
     say("Forget one")
@@ -194,3 +197,31 @@ def test_dictation(browser, tmp_path):
     expect(notes).to_be_focused()
     say("Dictate blue sky")
     expect(notes).to_have_value(re.compile(r"blue sky", re.I))
+
+    say("Yeah")
+    expect(notes).to_have_value(re.compile(r"blue sky.*yeah", re.I))
+
+    # Opt in at the next listener startup in this disposable profile only.
+    worker = page.context.service_workers[0]
+    worker.evaluate("toggle()")
+    (tmp_path / "aliases").write_text(json.dumps([["*", "yeah", ""]]))
+    page.reload()
+    worker.evaluate("toggle()")
+    notes.focus()
+    worker.evaluate("port.postMessage({auto: true})")
+    say("Yeah")
+    say("Uh")
+    page.wait_for_timeout(2500)  # Beyond the two-second auto-send window.
+    assert worker.evaluate("current.auto && current.state === 'listening'")
+    expect(notes).to_have_value("")
+    say("Yeah that works")
+    expect(notes).to_have_value(re.compile(r"^yeah,? that works", re.I))
+    worker.evaluate("port.postMessage({auto: false})")
+    say("Dictate yeah")
+    expect(notes).to_have_value(re.compile(r"that works\.? *yeah", re.I))
+    say("Cancel all")
+    strip("Clear the entire")
+    say("Yeah")
+    say("Council")
+    strip("Clear the entire", False)
+    expect(notes).to_have_value(re.compile(r"that works", re.I))
