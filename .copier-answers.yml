@@ -1,0 +1,16 @@
+# Changes here will be overwritten by Copier
+_commit: 5.6.0
+_src_path: gh:DiamondLightSource/python-copier-template
+author_email: noreply@users.noreply.github.com
+author_name: Iris contributors
+description: Voice control for Chromium on Linux
+distribution_name: iris
+docker: false
+docs_type: README
+git_platform: github.com
+github_org: gilesknap-org
+package_name: iris
+pypi: false
+repo_name: iris
+strict_typing: true
+type_checker: pyright

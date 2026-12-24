@@ -10,12 +10,13 @@ See [claw.md](claw.md) for development privacy preferences.
 - Enforce privacy, submission and destructive action permissions, dangerous-key checks, Stop and protection against duplicate execution locally. Haiku cannot waive these protections.
 - For harmless failures, explain briefly and make retrying easy. When a valid request is refused, simplify or loosen the check while preserving safety boundaries. Avoid special cases.
 
-## Haiku testing
+## Voice testing
 
-- Keep CI and default test discovery fully offline. Require no credentials and make no live requests even when keys are present. Retain deterministic tests for local behaviour, faults and safety boundaries.
-- For PRs affecting routing, prompts, tools, observations, learning or dialogue, run real Haiku cases locally with a separate command. This is required routine work. Proceed without asking each time.
-- Use only disposable synthetic data. Isolate browser effects and exclude secrets, personal data and real desktop actions.
-- Establish a live baseline for regressions, tune against real results and rerun all applicable live cases on the final candidate before handoff. Review that exact SHA.
+- Keep one small end-to-end suite in `tests/`. No unit tests. Keep legacy suites outside default discovery for reference. Exercise eSpeak audio, local recognition, the real native host and extension in disposable Chromium. Check visible outcomes.
+- After [setup](CONTRIBUTING.md), use `uv run pytest` for offline replay and CI. Never fall back to live requests. Never use credentials in CI, even with flags or environment overrides.
+- Use only synthetic pages and speech. Exclude secrets, personal profiles, microphones, desktop keys and real submissions.
+- For routing, prompts, tools, observations, learning or dialogue changes, establish a live baseline and rerun `uv run pytest --live` locally on the final candidate without asking each time. Review that exact SHA.
+- Refresh genuine Haiku responses only with `uv run pytest --record` locally. Preserve good recordings on failure. Review the diff for privacy and correct outcomes, then rerun offline before committing. Keep both paid modes explicit.
 
 ## Reviews
 

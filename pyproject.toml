@@ -1,0 +1,33 @@
+[project]
+name = "iris"
+version = "1.0.0b3"
+description = "Voice control for Chromium on Linux"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy==2.5.5", "sherpa-onnx==2.0.4", "evdev==2.0.0"]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "playwright==1.66.1",
+    "ruff",
+    "espeakng-loader",
+    "imageio-ffmpeg>=0.8.2",
+]
+
+[project.urls]
+GitHub = "https://github.com/gilesknap-org/iris"
+
+[tool.uv]
+required-version = ">=0.13.5"
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["haiku: requires at least one model response, recorded by default"]
+
+[tool.ruff]
+include = ["iris1/*.py", "iris1/install", "tests/*.py"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

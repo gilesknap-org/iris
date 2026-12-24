@@ -1,0 +1,60 @@
+{
+  "test_catalogue": [
+    {
+      "sha256": "07a646e568a3afc73cbc09daf9ce450fd058dbad7563bf2d850e9a802bb84001",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Library\",\"bounds\":[0,0,1280,132],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Library\",\"region\":\"Library\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"article\",\"label\":\"Harbour Lights (on loan)\",\"region\":\"Library\",\"bounds\":[0,24,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"h2\",\"label\":\"Harbour Lights (on loan)\",\"region\":\"Harbour Lights (on loan)\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"View details\",\"region\":\"Harbour Lights (on loan)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"Hidden Garden (available)\",\"region\":\"Library\",\"bounds\":[0,78,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"h2\",\"label\":\"Hidden Garden (available)\",\"region\":\"Hidden Garden (available)\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"button\",\"label\":\"View details\",\"region\":\"Hidden Garden (available)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e5\"}]}\nUser request: Iris, open the available book please."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01WQbrxZwk2cA9SUN8deX9SW",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e7"
+            },
+            "confirm": false,
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_lesson": [
+    {
+      "sha256": "56e937bf1c1d4f7e2ed6ea98de6acec40f57f640735f15870ddafb06ce5d2b82",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"phrase\": \"open folder summer\", \"steps\": [{\"role\": \"button\", \"label\": \"Browse\"}, {\"role\": \"button\", \"label\": \"Summer\"}]}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_015FeP92naAQoM9dD2o5ATcY",
+          "name": "parameter",
+          "input": {
+            "prefix": "open folder",
+            "values": [
+              "",
+              "Summer"
+            ]
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_dictation": []
+}
