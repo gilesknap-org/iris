@@ -223,5 +223,62 @@
         }
       ]
     }
-  ]
+  ],
+  "test_close_drawer": [
+    {
+      "sha256": "e97b08e06b970ae544a0df299489f3733e9b798d5794c47210efffb198356469",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"div\",\"label\":\"Editor\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"aside\",\"label\":\"Books\",\"bounds\":[8,26,1264,42],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"textarea\",\"label\":\"Editor\",\"region\":\"Books\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Close library\",\"region\":\"Books\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"}]}\nUser request: Iris Close Library."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Donf3Kan7ArATiomeK8n2s",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e4"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_close_from_drawer": [
+    {
+      "sha256": "1c26d0317cceb7a8937a23b3826448a1b3fe815d4fe3953e021b0a6a786690e6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"aside\",\"label\":\"Books\",\"bounds\":[8,44,1264,42],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"textarea\",\"label\":\"Editor\",\"region\":\"Books\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Close library\",\"region\":\"Books\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"}]}\nUser request: Iris Close Library."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01QgUkiDbZij4bw5MJVhoq8S",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e4"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_local_close_focus": []
 }

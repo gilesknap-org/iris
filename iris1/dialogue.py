@@ -121,7 +121,7 @@ def validate(action, rows, keys):
     return None
 
 
-def run(session, speech, capture):
+def run(session, speech, capture, *, closing=False):
     scope = capture.get("scope")
     if not scope:
         return "Page changed or unavailable. Say Recover draft."
@@ -319,6 +319,7 @@ def run(session, speech, capture):
             action = {
                 "op": "modelAct",
                 "operation": op,
+                "closing": closing,
                 "args": args,
                 "review": data.get("confirm", False),
                 "more": data.get("return_dom", False) and not data.get("final_click"),

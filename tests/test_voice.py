@@ -298,3 +298,66 @@ def test_hide_repeat(browser, tmp_path):
     say("Iris, hide side panel")
     status_reader(page)("dismiss|I couldn’t|I can’t|blocked")
     expect(notes).to_have_value("")
+
+
+@pytest.mark.haiku
+def test_close_drawer(browser, tmp_path):
+    page, visit, say = browser
+    visit("""
+    <article><div contenteditable=true id=draft>blue sky</div></article>
+    <aside aria-label="Books"><textarea>side draft</textarea>
+    <button onclick="document.activeElement.blur();this.parentElement.remove()">
+    Close library</button></aside>
+    """)
+    draft = page.locator("#draft")
+    draft.evaluate("el => {el.focus();getSelection().collapse(el.firstChild,4)}")
+    say("Iris, close library")
+    expect(page.locator("aside")).to_have_count(0, timeout=20000)
+    assert (tmp_path / "used-model").exists()
+    expect(draft).to_be_focused()
+    assert page.evaluate("getSelection().focusOffset") == 4
+
+
+@pytest.mark.haiku
+def test_close_from_drawer(browser):
+    page, visit, say = browser
+    visit("""
+    <main><textarea id=draft>blue sky</textarea></main>
+    <aside aria-label="Books"><textarea id=side>side draft</textarea>
+    <button onclick="this.parentElement.hidden=true">Close library</button></aside>
+    """)
+    page.evaluate("draft.focus();draft.setSelectionRange(4,4);side.focus()")
+    say("Iris, close library")
+    expect(page.locator("aside")).to_be_hidden(timeout=20000)
+    expect(page.locator("#draft")).to_be_focused()
+    assert page.evaluate("draft.selectionStart") == 4
+    expect(page.locator("#side")).to_have_value("side draft")
+
+
+def test_local_close_focus(browser):
+    page, visit, say = browser
+    visit("""
+    <nav><input type=search id=search></nav>
+    <main><textarea id=draft>blue sky</textarea></main>
+    <button aria-controls="library" aria-expanded="true"
+        onclick="this.focus();library.hidden=true">Side panel</button>
+    <aside id=library aria-label="Side panel"><textarea id=side>notes</textarea></aside>
+    """)
+    page.evaluate("draft.focus();draft.setSelectionRange(4,4)")
+    say("Iris, hide side panel")
+    expect(page.locator("aside")).to_be_hidden(timeout=15000)
+    expect(page.locator("#draft")).to_be_focused()
+    assert page.evaluate("draft.selectionStart") == 4
+
+    page.evaluate("library.hidden=false;side.focus()")
+    say("Iris, close side panel")
+    expect(page.locator("aside")).to_be_hidden(timeout=15000)
+    expect(page.locator("#draft")).to_be_focused()
+    expect(page.locator("#side")).to_have_value("notes")
+
+    page.evaluate("""library.hidden=false;
+        document.querySelector('button').onclick=()=>{library.hidden=true;search.focus()}""")
+    say("Iris, hide side panel")
+    expect(page.locator("aside")).to_be_hidden(timeout=15000)
+    page.wait_for_timeout(250)
+    expect(page.locator("#search")).to_be_focused()

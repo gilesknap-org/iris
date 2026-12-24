@@ -401,9 +401,33 @@ async function settled(check, view, timeout = 192) {
   return false;
 }
 
+function restoreAfterClose(view, control) {
+  const { el, main } = view;
+  if (
+    active !== view ||
+    !document.hasFocus() ||
+    location.href !== view.url ||
+    ![document.body, control, el].includes(focusedElement()) ||
+    document.querySelector(":modal,[role=dialog][aria-modal=true]")
+  )
+    return;
+  if (visible(el)) {
+    if (
+      el !== focusedElement() &&
+      el.matches(editors) &&
+      !el.matches(protectedFields + ",:disabled,[readonly]")
+    )
+      return focusEditor(el);
+  } else if (
+    main &&
+    (main.primary.length === 1 || sameCandidate(main, confirmedMain)) &&
+    sameCandidate(main, mainCandidate())
+  )
+    return focusEditor(main.el);
+}
+
 async function paneAction(pane, op) {
   const view = active;
-  const focused = focusedElement();
   const toggle = disclosure(pane);
   const open = pane.matches("details") ? pane.open : visible(pane);
   if (!open && op !== "toggle") return { note: "Already hidden" };
@@ -413,32 +437,23 @@ async function paneAction(pane, op) {
       toggle.getAttribute("aria-expanded") !== String(open))
   )
     return { note: "No safe dismissal available." };
-  const restore =
-    open &&
-    pane.contains(document.activeElement) &&
-    view.main &&
-    !pane.contains(view.main.el) &&
-    (view.main.primary.length === 1 || sameCandidate(view.main, confirmedMain));
+  const inside = open && pane.contains(document.activeElement);
   toggle.click();
-  if (
-    restore &&
-    !(await settled(
-      () => (pane.matches("details") ? pane.open : visible(pane)) !== open,
-      view,
-      1000,
-    ))
-  )
-    return { note: "", status: "dispatched" };
-  if (
-    restore &&
-    active === view &&
-    document.hasFocus() &&
-    location.href === view.url &&
-    [focused, document.body].includes(focusedElement()) &&
-    sameCandidate(view.main, mainCandidate()) &&
-    !document.querySelector(":modal,[role=dialog][aria-modal=true]")
-  )
-    return focusEditor(view.main.el);
+  if (inside && view.main && !pane.contains(view.main.el)) {
+    if (
+      !(await settled(
+        () => (pane.matches("details") ? !pane.open : !visible(pane)),
+        view,
+        1000,
+      ))
+    )
+      return { note: "", status: "dispatched" };
+  } else if (open && view.el.matches(editors))
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  if (open && (inside || view.el.matches(editors))) {
+    const result = restoreAfterClose(view, toggle);
+    if (result) return result;
+  }
   return { note: open ? "Hidden" : "Opened" };
 }
 

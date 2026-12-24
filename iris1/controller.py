@@ -919,7 +919,12 @@ class Session:
                     # Keep the ambiguous editor protected if clarification fails.
                     yield {"op": "main"}
                 self.route = "model"
-                outcome = yield from dialogue.run(self, intent.transcript, view)
+                outcome = yield from dialogue.run(
+                    self,
+                    intent.transcript,
+                    view,
+                    closing=intent.state in ("close", "hide"),
+                )
                 if self.reply_utterance:
                     utterance = self.reply_utterance
                 if outcome is not None:

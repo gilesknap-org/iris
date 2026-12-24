@@ -1,6 +1,6 @@
 # Iris 1.0.0 Beta 4 (v1.0.0-beta.4)
 
-Chrome shows this build as version 1.0.0.169.
+Chrome shows this build as version 1.0.0.170.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
@@ -295,7 +295,8 @@ restriction to prevent all model calls.
    editors across the page. It focuses a sole candidate directly. When several
    compete, Iris suggests an editor only if exactly one has been used,
    regardless of when it appeared. Check the highlight and say “Yes” to
-   focus it or “Cancel” to leave focus alone. Local dismissal skips focus
+   focus it or “Cancel” to leave focus alone. Closing or hiding a pane returns to the original editor when possible.
+   If that editor disappears, Iris uses the main editor without focus
    confirmation. With competing editors, it restores only an editor you confirmed
    in the same unchanged page context during this session. Header and search
    fields are excluded. If main focus is unresolved,
