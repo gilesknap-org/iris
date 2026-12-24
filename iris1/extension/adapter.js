@@ -142,8 +142,8 @@ document.addEventListener(
     const target = event.composedPath()[0];
     if (target === draft?.el) draft = null;
     if (
-      pendingKey?.pressed &&
-      target === pendingKey.el &&
+      target === pendingKey?.el &&
+      Date.now() <= pendingKey.expires &&
       !event.inputType?.startsWith("history")
     )
       recordAddition(pendingKey);
@@ -155,27 +155,6 @@ document.addEventListener(
 document.addEventListener(
   "keydown",
   (event) => {
-    const pending = pendingKey;
-    if (pending) {
-      if (
-        !event.isTrusted ||
-        pending.released ||
-        event.repeat ||
-        event.composedPath()[0] !== pending.el ||
-        Date.now() > pending.expires ||
-        fieldText(pending.el) !== pending.before
-      )
-        pendingKey = null;
-      else if (!pending.pressed) {
-        pending.pressed = true;
-        // Some editors apply a suggestion asynchronously without firing input.
-        setTimeout(() => {
-          if (pendingKey !== pending) return;
-          recordAddition(pending);
-          pendingKey = null;
-        }, 150);
-      }
-    }
     if (event.key === "Enter") draft = null;
     if (event.key === "Escape") revision++;
   },
@@ -494,29 +473,6 @@ async function paneAction(pane, op) {
 // Keep only the uninterrupted run of Iris text in this document.
 // Text offsets exclude rich-editor markup and placeholder line breaks.
 let draft, pendingKey;
-document.addEventListener(
-  "keyup",
-  () => {
-    if (pendingKey?.pressed) pendingKey.released = true;
-  },
-  true,
-);
-document.addEventListener(
-  "beforeinput",
-  () => {
-    if (pendingKey?.released) pendingKey = null;
-  },
-  true,
-);
-for (const type of ["pointerdown", "drop", "compositionstart"])
-  document.addEventListener(
-    type,
-    () => {
-      pendingKey = null;
-    },
-    true,
-  );
-
 function snapshot(el) {
   const before = fieldText(el);
   const prior =
@@ -527,7 +483,7 @@ function snapshot(el) {
 }
 
 // A pure insertion leaves both sides of the old caret intact.
-function recordAddition({ el, url, before, prior, start }) {
+function recordAddition({ el, url, before, prior, start }, expected) {
   if (focusedElement() !== el || location.href !== url) return;
   const after = fieldText(el);
   const added = after.length - before.length;
@@ -540,6 +496,8 @@ function recordAddition({ el, url, before, prior, start }) {
     while (start < before.length && before[start] === after[start]) start++;
     if (after.slice(start + added) !== before.slice(start)) return;
   }
+  if (expected != null && after.slice(start, start + added) !== expected)
+    return;
   const continuing = prior && prior.start <= start && start <= prior.end;
   draft = {
     el,
@@ -550,29 +508,8 @@ function recordAddition({ el, url, before, prior, start }) {
   };
 }
 
-// Use the same offsets for text, caret position and removal. Chromium
-// keeps a trailing placeholder BR after an actual soft line break.
-function* textParts(root) {
-  const nodes = document.createTreeWalker(
-    root,
-    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-  );
-  for (let node; (node = nodes.nextNode());) {
-    if (node.nodeType === Node.TEXT_NODE) yield [node, node.data];
-    else if (node.localName === "br") yield [node, "\n"];
-  }
-}
-function richText(root) {
-  let text = "";
-  for (const [, part] of textParts(root)) text += part;
-  return text;
-}
 function fieldText(el) {
-  if (!el.isContentEditable) return el.value;
-  const text = richText(el);
-  let last = el;
-  while (last.lastChild) last = last.lastChild;
-  return last.localName === "br" ? text.slice(0, -1) : text;
+  return el.isContentEditable ? el.textContent : el.value;
 }
 function insertionStart(el) {
   if (!el.isContentEditable) return el.selectionStart;
@@ -582,7 +519,7 @@ function insertionStart(el) {
   prefix.selectNodeContents(el);
   const range = selection.getRangeAt(0);
   prefix.setEnd(range.startContainer, range.startOffset);
-  return richText(prefix.cloneContents()).length;
+  return prefix.toString().length;
 }
 
 function selectDraft(el, start, end) {
@@ -592,19 +529,15 @@ function selectDraft(el, start, end) {
     el.setSelectionRange(start, end);
     return true;
   }
+  const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
-  for (const [node, part] of textParts(el)) {
-    if (start >= 0 && start < part.length) {
-      if (node.localName === "br") range.setStartBefore(node);
-      else range.setStart(node, start);
-    }
-    if (end <= part.length) {
-      if (node.localName === "br") range.setEndAfter(node);
-      else range.setEnd(node, end);
-      const contents = range.cloneContents();
+  for (let node; (node = nodes.nextNode());) {
+    if (start >= 0 && start < node.length) range.setStart(node, start);
+    if (end <= node.length) {
+      range.setEnd(node, end);
       if (
-        contents.querySelector("img,[contenteditable]") ||
-        richText(contents) !== fieldText(el).slice(rangeStart, rangeEnd)
+        range.cloneContents().querySelector("br,img,[contenteditable]") ||
+        range.toString() !== el.textContent.slice(rangeStart, rangeEnd)
       )
         return false;
       const selection = document.getSelection();
@@ -612,8 +545,8 @@ function selectDraft(el, start, end) {
       selection.addRange(range);
       return true;
     }
-    start -= part.length;
-    end -= part.length;
+    start -= node.length;
+    end -= node.length;
   }
   return false;
 }
@@ -718,13 +651,7 @@ async function insert(el, text) {
       : after !== before && after.includes(text);
   }, view);
   if (!verified || active !== view) return {};
-  // Rich editors may also have received a manual edit while settling.
-  const { before: old, start } = original;
-  if (
-    start != null &&
-    fieldText(el) === old.slice(0, start) + text + old.slice(start)
-  )
-    recordAddition(original);
+  recordAddition(original, text);
   view.inserted = { revision: baseline, after: value(el) };
   return { inserted: true };
 }
@@ -839,12 +766,19 @@ function keyCheck(el, msg) {
     if (!consent(el, "Press " + msg.key, msg.confirmed))
       return msg.confirmed ? {} : { confirm: true };
   }
-  if (sending) draft = null;
   const expires = Date.now() + 250;
-  pendingKey =
-    !sending && el.matches(editors) && !closestAcrossRoots(el, protectedFields)
-      ? { ...snapshot(el), expires }
-      : null;
+  pendingKey = null;
+  if (sending) draft = null;
+  else if (el.matches(editors) && !closestAcrossRoots(el, protectedFields)) {
+    const pending = { ...snapshot(el), expires };
+    pendingKey = pending;
+    // Some suggestions change the field without firing input.
+    setTimeout(() => {
+      if (pendingKey !== pending) return;
+      pendingKey = null;
+      recordAddition(pending);
+    }, 250);
+  }
   return { expires };
 }
 function handle(msg) {
@@ -852,7 +786,6 @@ function handle(msg) {
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
-      if (!pendingKey?.pressed) pendingKey = null;
       dismissNotice();
       active.release?.();
       active.preview?.remove();
