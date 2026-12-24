@@ -187,6 +187,11 @@ class Store:
             INSERT OR IGNORE INTO aliases VALUES
                 ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel'),
                 ('*', 'mm', ''), ('*', 'err', ''), ('*', 'er', ''),
+                ('scroll', 'uh', 'up'), ('scroll', 'town', 'down'),
+                ('scroll', 'page town', 'page down'),
+                ('scroll', 'left pain', 'left pane'),
+                ('scroll', 'middle pain', 'middle pane'),
+                ('scroll', 'right pain', 'right pane'),
                 ('filler', 'uh', ''), ('filler', 'um', ''), ('filler', 'umm', ''),
                 ('filler', 'mmm', ''), ('filler', 'hmm', '');
         """)

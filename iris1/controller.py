@@ -18,11 +18,13 @@ import haiku
 import speech
 from routing import (
     Result,
+    Scroll,
     match,
     normalize,
     recognize,
     route,
     scroll_command,
+    scroll_followup,
     scroll_target,
 )
 from store import Store, binding, number_argument, number_prefix
@@ -117,6 +119,7 @@ class Session:
     def __init__(self, store, keyboard, boundary=None, *, transport=haiku.post):
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
+        self.scrolling = None
         self.guide = None
         self.guide_closed = 0
         self.command_edit = self.command_input = None
@@ -175,6 +178,7 @@ class Session:
             {
                 **timing,
                 "state": state,
+                "scrolling": self.scrolling is not None,
                 "help": note,
                 "helpScroll": scroll,
                 "toast": failure_toast(note, self.actions)
@@ -325,7 +329,9 @@ class Session:
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
-                if "commandsFor" in action:
+                if "pageLeft" in action:
+                    self.scrolling = None
+                elif "commandsFor" in action:
                     if self.guide == "learned commands":
                         self.show_commands(action)
                 elif "site" in action:
@@ -366,6 +372,7 @@ class Session:
                         )
                     self.advance(result)
                 return
+            self.scrolling = None
             self.epoch += 1
             self.interrupt()
             if action == "wake":
@@ -404,15 +411,26 @@ class Session:
                 return
             local = recognize(transcript, self.store.corrections)
             words, wake, command = local
-            if command == "":  # Empty correction. A wake word alone gives None.
-                return
             fresh = bool(wake) or words.startswith("dictate ")
-            intent = route(
-                transcript,
-                self.awake,
-                local=local,
-                pending=not fresh and self.answer_step is not None,
-            )
+            followup = None
+            if self.scrolling and not fresh and command != "stop":
+                # Only a complete scroll phrase can override a filler.
+                phrase = self.store.alias("scroll", words) or words
+                if phrase == "done":
+                    self.scrolling = None
+                    return self.status()
+                followup = scroll_followup(phrase, self.scrolling)
+            if followup:
+                intent = Result("scroll", transcript, scroll=followup)
+            elif command == "":  # Empty correction. A wake word alone gives None.
+                return
+            else:
+                intent = route(
+                    transcript,
+                    self.awake,
+                    local=local,
+                    pending=not fresh and self.answer_step is not None,
+                )
             if not intent:
                 return
             if (
@@ -458,6 +476,8 @@ class Session:
                         self.guide = topic.command
                     self.status("help", self.guide)
                 return
+            if not intent.scroll:
+                self.scrolling = None
             was_awake = self.awake
             self.awake = intent.state != "standby"
             if self.learning and intent.state == "listening":
@@ -496,8 +516,8 @@ class Session:
                         self.drafts.append(transcript)
                     return
                 answer = intent.command
-                if scroll := scroll_command(answer):
-                    emit({"dialogScroll": scroll[1], "request": self.request})
+                if (scroll := scroll_command(answer)) and scroll.direction:
+                    emit({"dialogScroll": scroll.direction, "request": self.request})
                 elif answer in ("wait", "hold on", "resume"):
                     self.paused = answer != "resume"
                     self.status(
@@ -528,6 +548,16 @@ class Session:
                 self.interrupt()
                 self.status(note="Cancelled")
                 return
+            if move := intent.scroll:
+                previous = self.scrolling or Scroll()
+                pane = move.pane or previous.pane
+                move = Scroll(pane, move.direction, move.size)
+                self.scrolling = (
+                    move
+                    if move.direction
+                    else Scroll(pane, previous.direction, previous.size)
+                )
+                intent = Result("scroll", transcript, scroll=move)
             entry = (intent, was_awake, self.started, self.utterance)
             if self.task and not fresh:
                 self.queue.append(entry)
@@ -798,10 +828,21 @@ class Session:
         if not provisional and self.may_need_model(initial):
             self.pending_speech = initial.transcript
         capture = {"op": "capture", "started": started}
-        if initial.state == "scroll":
-            capture["scroll"] = (
-                "named" if scroll_command(initial.command)[0] else "ordinary"
-            )
+        if move := initial.scroll:
+            capture["scroll"] = "named" if move.pane else "ordinary"
+            view = yield capture
+            target = scroll_target(move.pane, view.get("regions", []))
+            if target is None:
+                return "Try the pane’s heading or position."
+            if not move.direction:
+                return ""
+            result = yield {
+                "op": "scroll",
+                "target": target["id"],
+                "direction": move.direction,
+                "size": move.size,
+            }
+            return result.get("note", "Pane unavailable. Try again.")
         view = yield capture
         if provisional:
             self.drafts.pop()
@@ -844,17 +885,6 @@ class Session:
                     if view.get("private") or not haiku.safe(steps):
                         return "Learning unavailable here."
                     return (yield from self.replay(steps, variant))
-        if op == "scroll":
-            name, direction = scroll_command(arg)
-            target = scroll_target(name, view.get("regions", []))
-            if target is None:
-                return "Try the pane’s heading or position."
-            result = yield {
-                "op": "scroll",
-                "target": target["id"],
-                "direction": direction,
-            }
-            return result.get("note", "Pane unavailable. Try again.")
         if op == "help":
             return "help", arg
         if op == "clarify":

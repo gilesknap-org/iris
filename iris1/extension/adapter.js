@@ -11,6 +11,11 @@ let active,
   lastChange = performance.timeOrigin,
   revision = 0;
 
+window.navigation?.addEventListener("currententrychange", (event) => {
+  if (event.from.url !== location.href)
+    chrome.runtime.sendMessage("pageLeft").catch(() => {});
+});
+
 function focusedElement() {
   let el = document.activeElement;
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
@@ -909,7 +914,7 @@ function handle(msg) {
   }
   if (msg.op === "scroll") {
     const box = active.regions[msg.target];
-    return scrollBox(box, msg.direction);
+    return scrollBox(box, msg.direction, msg.size);
   }
   if (msg.op === "check") return { ok: true };
   if (msg.op === "main") return requestMain(msg.confirmed);

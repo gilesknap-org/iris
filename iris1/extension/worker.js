@@ -31,6 +31,7 @@ const labels = {
 function display({ calls, elapsedMs, trace = [], ...message }) {
   if (message.toast) message.toastUntil = Date.now() + 4000;
   current = message;
+  if (!message.scrolling) scrollTab = undefined;
   if (message.screenshots !== undefined)
     chrome.contextMenus.update("screenshots", {
       checked: message.screenshots,
@@ -47,7 +48,7 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
     chrome.contextMenus.update("auto", { enabled: false });
   }
   const [text, title] = labels[message.state];
-  chrome.action.setBadgeText({ text });
+  chrome.action.setBadgeText({ text: message.scrolling ? "↕" : text });
   const timing =
     calls === undefined
       ? ""
@@ -136,6 +137,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       document: sender.documentId,
       tab: sender.tab.id,
     });
+  if (message === "pageLeft" && sender.tab?.id === scrollTab) leavePage();
   if (message === "stop") port?.postMessage("stop");
   if (message === "ready") {
     reply(view(sender.tab));
@@ -205,10 +207,24 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
 let request,
   viewTab,
+  scrollTab,
   lastStep = 0,
   changed = 0;
-chrome.tabs.onActivated.addListener(() => (changed = Date.now()));
-chrome.windows.onFocusChanged.addListener(() => (changed = Date.now()));
+function leavePage() {
+  if (!current.scrolling) return;
+  current.scrolling = false;
+  chrome.action.setBadgeText({ text: labels[current.state][0] });
+  port?.postMessage({ pageLeft: true });
+}
+function changeFocus() {
+  changed = Date.now();
+  leavePage();
+}
+chrome.tabs.onActivated.addListener(changeFocus);
+chrome.windows.onFocusChanged.addListener(changeFocus);
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (id === scrollTab && change.status === "loading") leavePage();
+});
 
 function clearView() {
   if (viewTab)
@@ -257,6 +273,7 @@ async function dispatch(session, msg) {
       const binding = await onsets.get(msg.started);
       if (!valid() || binding?.started !== msg.started) return;
       viewTab = binding;
+      if (msg.scroll) scrollTab = tab.id;
     }
     const target = viewTab;
     if (!target || target.id !== tab.id || changed > target.started) return;

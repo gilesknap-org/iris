@@ -361,3 +361,98 @@ def test_local_close_focus(browser):
     expect(page.locator("aside")).to_be_hidden(timeout=15000)
     page.wait_for_timeout(250)
     expect(page.locator("#search")).to_be_focused()
+
+
+def expect_badge(page, text):
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if worker.evaluate("chrome.action.getBadgeText({})") == text:
+            return
+        page.wait_for_timeout(50)
+    pytest.fail(f"Expected toolbar badge {text}")
+
+
+def test_scroll_mode(browser):
+    page, visit, say = browser
+    visit("""
+    <style>body {display:grid;grid-template-columns:20% 55% 25%}
+    section,main,aside {height:300px; overflow:auto}
+    div {height:3000px}</style>
+    <section><div></div></section><main><div></div></main>
+    <aside><div></div></aside><textarea autofocus></textarea>
+    <script>
+    document.querySelector('main').scrollTop = 600
+    document.querySelector('aside').scrollTop = 600
+    </script>
+    """)
+    editor = page.locator("textarea")
+    expect(editor).to_be_focused()
+
+    def right(y):
+        page.wait_for_function(
+            "y => document.querySelector('aside').scrollTop === y", arg=y
+        )
+
+    say("Scroll right pane")
+    expect_badge(page, "↕")
+    right(600)
+    say("Scroll right down")
+    right(840)
+    say("Down a bit")
+    right(900)
+    say("More")
+    right(960)
+    say("Up")
+    right(720)
+    say("Um")
+    say("Uh")
+    right(480)
+    say("Left pane")
+    say("Down a little bit")
+    page.wait_for_function("document.querySelector('section').scrollTop === 60")
+    say("Right pane")
+    say("More flowers are blooming today.")
+    expect(editor).to_have_value("More flowers are blooming today.")
+    expect_badge(page, "ON")
+    say("Scroll up")
+    page.wait_for_function("document.querySelector('main').scrollTop === 360")
+    right(480)
+    say("Done")
+    expect_badge(page, "ON")
+    editor.fill("")
+    say("Uh")
+    say("More")
+    expect(editor).to_have_value(re.compile(r"^More[.]?$"))
+    right(480)
+
+
+def test_scroll_navigation(browser, tmp_path):
+    (tmp_path / "aliases").write_text(json.dumps([["scroll", "summit", "top"]]))
+    page, visit, say = browser
+    visit("""
+    <style>div {height:250px;overflow:auto;width:24%;float:right}
+    article {height:4000px}</style>
+    <div><article></article></div><textarea autofocus></textarea>
+    """)
+
+    def move(phrase, y):
+        say(phrase)
+        page.wait_for_function(
+            "y => document.querySelector('div').scrollTop === y", arg=y
+        )
+
+    move("Scroll down", 200)
+    move("Down a lot", 800)
+    move("Again", 1400)
+    move("Page up", 1200)
+    say("Right pane")
+    move("Down", 1400)
+    move("Scroll up", 1200)
+    move("Scroll to bottom", 3750)
+    move("Summit", 0)
+    move("Page down", 200)
+    page.reload()
+    expect_badge(page, "ON")
+    say("More")
+    expect(page.locator("textarea")).to_have_value(re.compile(r"^More[.]?$"))

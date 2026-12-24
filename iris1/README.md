@@ -242,6 +242,15 @@ A completed answer takes an unqualified scroll only if the answer overflows.
 Try “Scroll Notices pane down” or “Scroll the main conversation down”.
 An exact name takes precedence over a generic description.
 
+While ↕ is on the toolbar, Iris remembers the pane. “Scroll right pane”
+selects it without moving. Say “Left pane”, “Middle pane” or “Right pane”
+to switch. “Up”, “Down”, “Page up” and “Page down” move 80% of a pane.
+Add “a bit”, “a little” or “a little bit” to “Up” or “Down” for 20%, or
+“a lot” for three normal steps. “More” and “Again” repeat the last move.
+“Top” and “Bottom” jump to an end. Say “Done” or leave the page to finish.
+Other speech ends the mode and is handled normally. A lone filler is
+ignored unless it matches a whole phrase in the SQLite `scroll` alias scope.
+
 For “Resize the right pane”, Haiku can request CSS width or height changes.
 Iris measures the result and restores an ineffective inline override.
 A page with an accessible separator may also accept a synthetic pointer

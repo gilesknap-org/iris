@@ -27,11 +27,19 @@ NEW_TAB = re.compile(
 
 
 @dataclass(frozen=True)
+class Scroll:
+    pane: str = ""
+    direction: str = ""
+    size: float = 0.8
+
+
+@dataclass(frozen=True)
 class Result:
     state: str
     transcript: str
     command: str = ""
     prose: bool = False
+    scroll: Scroll | None = None
 
 
 BUILTINS = {
@@ -173,8 +181,8 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=
         if target in ("main chat", "main pane", "main editor"):
             return result("main")
         return result("switch", target)
-    if verb == "scroll" and scroll_command(command):
-        return result("scroll", command)
+    if verb == "scroll" and (scroll := scroll_command(command)):
+        return Result("scroll", transcript, command, scroll=scroll)
     if verb in ("press", "hit") and (key := key_name(arg)):
         return result("key", key)
     for prefix, op in (
@@ -238,11 +246,25 @@ def match(name, rows, ambiguous=None):
 
 
 def scroll_command(words):
+    if pane := re.fullmatch(r"scroll (?:the )?((?:right|left|middle) pane)", words):
+        return Scroll(pane[1])
     found = re.fullmatch(
         r"scroll (?:the )?(?:(.+?) )??(up|down|(?:to (?:the )?)?(?:top|bottom))", words
     )
     if found:
-        return found[1] or "", found[2].split()[-1]
+        return Scroll(found[1] or "", found[2].split()[-1])
+
+
+def scroll_followup(words, previous):
+    if words in ("more", "again"):
+        return previous
+    if words in ("left pane", "middle pane", "right pane"):
+        return Scroll(words)
+    if words in ("top", "bottom", "page up", "page down"):
+        return Scroll(direction=words.split()[-1])
+    if step := re.fullmatch(r"(up|down)( a (?:bit|little(?: bit)?|lot))?", words):
+        size = 2.4 if step[2] == " a lot" else 0.2 if step[2] else 0.8
+        return Scroll(direction=step[1], size=size)
 
 
 def scroll_target(name, rows):

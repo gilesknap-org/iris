@@ -53,10 +53,10 @@ function scrollRegions() {
   });
 }
 
-function scrollBox(el, direction) {
+function scrollBox(el, direction, size = 0.8) {
   if (!el?.isConnected) return {};
   const before = el.scrollTop;
-  const step = el.clientHeight * 0.8;
+  const step = el.clientHeight * size;
   if (direction === "up" || direction === "down") {
     const deltaY = direction === "up" ? -step : step;
     const wheel = new WheelEvent("wheel", {
