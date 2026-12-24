@@ -413,19 +413,17 @@ class Session:
             local = recognize(transcript, self.store.corrections)
             words, wake, command = local
             fresh = bool(wake) or words.startswith("dictate ")
-            followup = None
+            intent = None
             if self.scrolling and not fresh and command != "stop":
                 # Only a complete scroll phrase can override a filler.
                 phrase = self.store.alias("scroll", words) or words
                 if phrase == "done":
-                    self.scrolling = None
-                    return self.status()
-                followup = scroll_followup(phrase, self.scrolling)
-            if followup:
-                intent = Result("scroll", transcript, scroll=followup)
-            elif command == "":  # Empty correction. A wake word alone gives None.
-                return
-            else:
+                    intent = route("focus main", True)
+                elif followup := scroll_followup(phrase, self.scrolling):
+                    intent = Result("scroll", transcript, scroll=followup)
+            if not intent:
+                if command == "":  # Empty correction. A wake word alone gives None.
+                    return
                 intent = route(
                     transcript,
                     self.awake,

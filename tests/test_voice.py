@@ -558,3 +558,50 @@ def test_scroll_short_speech(browser, tmp_path, focused):
         expect_badge(page, "↕")
         say("Iris, stop")
         expect_badge(page, "ZZ")
+
+
+def test_scroll_sizes_and_done(browser, tmp_path):
+    # Outside scroll mode the site's ordinary "go down" command still wins.
+    (tmp_path / "aliases").write_text(
+        json.dumps([["https://garden.test", "go down", "help"]])
+    )
+    page, visit, say = browser
+    visit("""
+    <style>article,aside {height:300px;overflow:auto}
+    aside {float:right;width:25%} div {height:6000px}</style>
+    <aside><div></div></aside><article><div></div></article>
+    <main><textarea>draft</textarea></main><input type=search value="query">
+    """)
+    draft = page.locator("textarea")
+    search = page.get_by_role("searchbox")
+    search.focus()
+
+    def move(phrase, pane, y):
+        say(phrase)
+        page.wait_for_function(
+            "([pane,y]) => document.querySelector(pane).scrollTop === y",
+            arg=[pane, y],
+        )
+
+    move("Scroll down a bit", "article", 60)
+    move("Scroll right pane down a lot", "aside", 720)
+    move("Scroll up a little bit", "aside", 660)
+    move("Scroll a little bit up", "aside", 600)
+    move("A little bit up", "aside", 540)
+    move("Go down", "aside", 780)
+    move("Go down a bit", "aside", 840)
+    move("Go a little bit up", "aside", 780)
+    move("Go up a lot", "aside", 60)
+    move("Scroll down a lot", "aside", 780)
+    move("More", "aside", 1500)
+    expect(search).to_be_focused()
+    say("Done")
+    expect(draft).to_be_focused()
+    expect_badge(page, "ON")
+    expect(draft).to_have_value("draft")
+    expect(search).to_have_value("query")
+    say("Go down")
+    status_reader(page)("Beta · Help")
+    say("Stop")
+    status_reader(page)("Beta · Help", False)
+    move("Scroll a little bit up", "article", 0)

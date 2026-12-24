@@ -247,14 +247,28 @@ def match(name, rows, ambiguous=None):
     return ranked[0][1]
 
 
+def scroll_step(words, *, full=False):
+    size = r"a (?:bit|little(?: bit)?|lot)"
+    prefix = r"scroll (?:the )?(?:(?P<pane>.+?) )??" if full else r"(?:go )?"
+    step = re.fullmatch(
+        prefix + rf"(?P<move>(?:up|down)(?: {size})?|{size} (?:up|down))", words
+    )
+    if step:
+        move = step["move"].split()
+        direction = "up" if "up" in move else "down"
+        amount = 2.4 if "lot" in move else 0.2 if "a" in move else 0.8
+        return Scroll(step.groupdict().get("pane") or "", direction, amount)
+
+
 def scroll_command(words):
     if pane := re.fullmatch(r"scroll (?:the )?((?:right|left|middle) pane)", words):
         return Scroll(pane[1])
     found = re.fullmatch(
-        r"scroll (?:the )?(?:(.+?) )??(up|down|(?:to (?:the )?)?(?:top|bottom))", words
+        r"scroll (?:the )?(?:(.+?) )??(?:to (?:the )?)?(top|bottom)", words
     )
     if found:
-        return Scroll(found[1] or "", found[2].split()[-1])
+        return Scroll(found[1] or "", found[2])
+    return scroll_step(words, full=True)
 
 
 def scroll_followup(words, previous):
@@ -264,9 +278,7 @@ def scroll_followup(words, previous):
         return Scroll(words)
     if words in ("top", "bottom", "page up", "page down"):
         return Scroll(direction=words.split()[-1])
-    if step := re.fullmatch(r"(up|down)( a (?:bit|little(?: bit)?|lot))?", words):
-        size = 2.4 if step[2] == " a lot" else 0.2 if step[2] else 0.8
-        return Scroll(direction=step[1], size=size)
+    return scroll_step(words)
 
 
 def scroll_target(name, rows):

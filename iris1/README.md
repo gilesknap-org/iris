@@ -246,8 +246,12 @@ While ↕ is on the toolbar, Iris remembers the pane. “Scroll right pane”
 selects it without moving. Say “Left pane”, “Middle pane” or “Right pane”
 to switch. “Up”, “Down”, “Page up” and “Page down” move 80% of a pane.
 Add “a bit”, “a little” or “a little bit” to “Up” or “Down” for 20%, or
-“a lot” for three normal steps. “More” and “Again” repeat the last move.
-“Top” and “Bottom” jump to an end. Say “Done” or leave the page to finish.
+“a lot” for three normal steps. The size can come first or last, including
+in full commands like “Scroll a little bit up” or “Scroll down a lot”.
+While ↕ is showing you can also say “Go down” or “Go up a little”.
+“More” and “Again” repeat the last move.
+“Top” and “Bottom” jump to an end. Leaving the page ends scroll mode.
+“Done” ends it and runs “Focus main” to return to the main editor.
 Iris ignores unrecognised phrases of up to three words and keeps the
 last pane and movement, even without editor focus. For a short reply,
 say “Dictate” before the text or say “Done” first. Other commands and
