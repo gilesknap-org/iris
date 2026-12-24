@@ -2,6 +2,8 @@
 
 import fcntl
 import json
+import re
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -118,6 +120,7 @@ class Session:
         self.transport = transport
         self.guide = None
         self.guide_closed = 0
+        self.command_edit = self.command_input = None
         self.learning = None
         self.actions = []
         self.trace = []
@@ -236,6 +239,7 @@ class Session:
         if self.guide is not None:
             self.guide_closed = time.time_ns() // 1000000
             self.guide = None
+            self.command_edit = self.command_input = None
         self.close_question()
         self.save_pending()
         self.pending_speech = self.reply_utterance = None
@@ -248,24 +252,80 @@ class Session:
         self.request += 1
         emit({"reset": self.request})
 
+    def show_commands(self, action):
+        scope = action["commandsFor"]
+        document = action["document"]
+
+        def visible():
+            return [row for row in self.store.commands(scope) if haiku.safe(row[0])]
+
+        rows = visible()
+        note = ""
+        if self.command_input and action.get("started") == self.command_input[0]:
+            _, words, pending = self.command_input
+            self.command_input = None
+            if words in ("save", "forget"):
+                if (
+                    pending
+                    and pending[:2] == (scope, document)
+                    and pending[2] in rows
+                    and words == pending[3]
+                ):
+                    try:
+                        note = self.store.edit_command(scope, pending[2], pending[4])
+                    except sqlite3.Error:
+                        note = "Couldn’t save. Try again."
+                    rows = visible()
+                else:
+                    note = "Nothing changed. Choose a command."
+            else:
+                note = self.choose_command(scope, document, rows, words)
+        emit(
+            {
+                "document": document,
+                "tab": action["tab"],
+                "commands": [row[:2] for row in rows],
+                "commandNote": note,
+            }
+        )
+
+    def choose_command(self, scope, document, rows, words):
+        match = re.fullmatch(
+            r"(rename|correct|forget) (?:command )?(.+?)(?: to (.+))?", words
+        )
+        index = number_argument(match[2]) if match else None
+        if (
+            not index
+            or len(index) > len(str(len(rows)))
+            or not 1 <= int(index) <= len(rows)
+        ):
+            return "Say a number from the list."
+        row = rows[int(index) - 1]
+        old, slot, key = row
+        suffix = f" [{slot}]" if slot else ""
+        name = match[3]
+        if match[1] == "forget" and not name:
+            reply = "forget"
+            prompt = f"Forget “{old}{suffix}”? Say Forget or Cancel."
+        elif (
+            match[1] != "forget"
+            and name
+            and haiku.safe(name)
+            and route("iris " + name + key[len(old) :], True).state == "boundary"
+        ):
+            reply = "save"
+            prompt = f"“{old}{suffix}” → “{name}{suffix}”. Say Save or Cancel."
+        else:
+            return "Try “Rename one to …” with a new phrase."
+        self.command_edit = scope, document, row, reply, name
+        return prompt
+
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
                 if "commandsFor" in action:
                     if self.guide == "learned commands":
-                        emit(
-                            {
-                                "document": action["document"],
-                                "tab": action["tab"],
-                                "commands": [
-                                    (phrase, slot)
-                                    for phrase, slot in self.store.commands(
-                                        action["commandsFor"]
-                                    )
-                                    if haiku.safe(phrase)
-                                ],
-                            }
-                        )
+                        self.show_commands(action)
                 elif "site" in action:
                     scope = action["site"]
                     if "disabled" in action:
@@ -369,6 +429,20 @@ class Session:
                             return self.status("help", self.guide, scroll=1)
                         if command in ("previous", "previous page", "scroll up"):
                             return self.status("help", self.guide, scroll=-1)
+                        if command and (
+                            command.startswith(("rename ", "correct ", "forget "))
+                            or command in ("forget", "save")
+                        ):
+                            # Resolve against the focused list without broadcasting phrases.
+                            self.command_input = (
+                                self.started,
+                                command,
+                                self.command_edit,
+                            )
+                            self.command_edit = None
+                            emit({"editCommands": self.started})
+                            return
+                    self.command_input = self.command_edit = None
                     if command == "back":
                         self.guide = ""
                     elif intent.state == "help":

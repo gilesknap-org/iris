@@ -134,16 +134,22 @@ const listHost = document.createElement("div");
 const list = listHost.attachShadow({ mode: "closed" });
 listHost.style.overflowWrap = "anywhere";
 
-function showCommands(commands) {
+function showCommands(commands, note) {
   list.replaceChildren();
+  if (note) {
+    const prompt = document.createElement("b");
+    prompt.style.cssText = "display:block;position:sticky;top:0;background:#17273c;color:#83ede1";
+    prompt.textContent = note;
+    list.append(prompt);
+  }
   if (!commands.length)
     list.append(
       "No learned commands here. Say “Iris learn open files”, click the controls, then say Done and Save.",
     );
-  for (const [phrase, slot] of commands) {
+  for (const [index, [phrase, slot]] of commands.entries()) {
     const row = document.createElement("div");
     row.style.marginTop = "10px";
-    row.append("Iris " + phrase);
+    row.append(index + 1 + ". Iris " + phrase);
     if (slot) {
       const example = slot === "number" ? "forty two" : "blue sky";
       row.append(" [" + slot + "] · e.g. Iris " + phrase + " " + example);
@@ -183,7 +189,7 @@ function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
     );
     root.querySelector("header").textContent = "Learned commands · This site";
     footer.textContent =
-      "Say Next or Previous to scroll, Back for all topics, or Stop to dismiss.";
+      "Rename one to … · Forget one · Next · Previous · Back · Cancel";
     if (document.hasFocus()) chrome.runtime.sendMessage("commands");
   } else if (guide) {
     for (const [name, examples] of Object.entries(topics)) {
@@ -215,7 +221,15 @@ function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
 
 let displayRevision = 0;
 chrome.runtime.onMessage.addListener((message) => {
-  if (message.commands && listHost.isConnected) showCommands(message.commands);
+  if (
+    message.editCommands &&
+    marks.has(message.token) &&
+    listHost.isConnected &&
+    document.hasFocus()
+  )
+    chrome.runtime.sendMessage(message);
+  if (message.commands && listHost.isConnected)
+    showCommands(message.commands, message.commandNote);
   if (message.state) {
     displayRevision++;
     show(message);

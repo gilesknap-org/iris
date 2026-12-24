@@ -16,6 +16,12 @@ Help. The list is local to this site. Say the whole phrase, replacing
 Say “Next” or “Previous” to scroll, “Back” for all topics or “Stop” to
 close Help before using a command.
 
+Say “Rename one to show season” or “Correct one to show season”.
+Give just the new words before any [value] or [number]. Check the preview
+and say “Save”. To remove a command, say “Forget one”, check the phrase
+and say “Forget”. Say “Cancel” to leave without confirming. Changes apply
+only to this site. If the name is taken, both commands stay as they were.
+
 ## Teach a command
 
 Say “Iris learn open files”, then click the controls in order. Watch the

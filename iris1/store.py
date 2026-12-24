@@ -218,7 +218,7 @@ class Store:
                 )
 
     def commands(self, scope):
-        """List only the speakable part, excluding demonstration values and labels."""
+        """Keep the full route key local. Only name and slot are for display."""
         for phrase, prefix, raw in self.db.execute(
             """SELECT phrase, prefix, steps FROM routes LEFT JOIN patterns USING(scope,phrase)
                WHERE scope=? ORDER BY coalesce(prefix, phrase), phrase""",
@@ -232,7 +232,37 @@ class Store:
             if prefix:
                 numbered = any("numberPrefix" in step for step in steps)
                 slot = "number" if numbered else "value"
-            yield prefix or phrase, slot
+            yield prefix or phrase, slot, phrase
+
+    def edit_command(self, scope, command, name):
+        old, slot, phrase = command
+        with self.db:
+            if name is None:
+                self.db.execute(
+                    "DELETE FROM patterns WHERE scope=? AND phrase=?", (scope, phrase)
+                )
+                self.db.execute(
+                    "DELETE FROM routes WHERE scope=? AND phrase=?", (scope, phrase)
+                )
+                return "Forgotten."
+            key = name + phrase[len(old) :]
+            if (
+                any(other == name for other, _, _ in self.commands(scope))
+                or self.db.execute(
+                    "SELECT 1 FROM routes WHERE scope=? AND phrase=?", (scope, key)
+                ).fetchone()
+            ):
+                return "Already in use. Try another phrase."
+            self.db.execute(
+                "UPDATE routes SET phrase=? WHERE scope=? AND phrase=?",
+                (key, scope, phrase),
+            )
+            if slot:
+                self.db.execute(
+                    "UPDATE patterns SET prefix=?, phrase=? WHERE scope=? AND phrase=?",
+                    (name, key, scope, phrase),
+                )
+            return "Renamed."
 
     def steps(self, scope, phrase):
         row = self.db.execute(
