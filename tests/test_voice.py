@@ -225,3 +225,11 @@ def test_dictation(browser, tmp_path):
     say("Council")
     strip("Clear the entire", False)
     expect(notes).to_have_value(re.compile(r"that works", re.I))
+
+    notes.fill("")
+    say("Summer, um, rain")
+    expect(notes).to_have_value(re.compile(r"^Summer, rain\.?$", re.I))
+    say("Dictate summer, um, rain")
+    expect(notes).to_have_value(re.compile(r"rain.*summer, um, rain", re.I))
+    say("Yeah um that works")
+    expect(notes).to_have_value(re.compile(r"yeah that works", re.I))

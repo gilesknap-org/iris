@@ -945,6 +945,11 @@ class Session:
             self.pending_speech = None
             op, arg = "insert", intent.transcript
         if op == "insert":
+            # Only clean ordinary prose after command and lesson resolution.
+            if intent.state == "insert" and arg == intent.transcript:
+                arg = self.store.clean_prose(arg)
+                if not arg:
+                    return ""
             if intent.state != "recover":
                 self.drafts.append(arg)
             receipt = yield {"op": "insert", "text": arg}

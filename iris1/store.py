@@ -186,8 +186,8 @@ class Store:
                                                PRIMARY KEY(scope,phrase));
             INSERT OR IGNORE INTO aliases VALUES
                 ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel'),
-                ('*', 'uh', ''), ('*', 'um', ''), ('*', 'umm', ''), ('*', 'mm', ''),
-                ('*', 'mmm', ''), ('*', 'hmm', ''), ('*', 'err', ''), ('*', 'er', '');
+                ('filler', 'uh', ''), ('filler', 'um', ''), ('filler', 'umm', ''), ('filler', 'mm', ''),
+                ('filler', 'mmm', ''), ('filler', 'hmm', ''), ('filler', 'err', ''), ('filler', 'er', '');
         """)
         self.corrections = {
             normalize(phrase): normalize(command)
@@ -195,6 +195,25 @@ class Store:
                 "SELECT phrase, command FROM aliases WHERE scope='*'"
             )
         }
+
+        self.fillers = set()
+        for (phrase,) in self.db.execute(
+            "SELECT phrase FROM aliases WHERE scope='filler' AND command=''"
+        ):
+            word = normalize(phrase)
+            if self.corrections.setdefault(word, "") == "":
+                self.fillers.add(word)
+
+    def clean_prose(self, text):
+        kept = []
+        tokens = text.split()
+        for token in tokens:
+            word = token.rstrip(",.!?;:")
+            if word.casefold() not in self.fillers:
+                kept.append(token)
+            elif kept and token.endswith((".", "!", "?")):
+                kept[-1] = kept[-1].rstrip(",;:") + token[-1]
+        return text if len(kept) == len(tokens) else " ".join(kept)
 
     @property
     def auto_send(self):
