@@ -323,15 +323,29 @@ def test_close_from_drawer(browser):
     page, visit, say = browser
     visit("""
     <main><textarea id=draft>blue sky</textarea></main>
-    <aside aria-label="Books"><textarea id=side>side draft</textarea>
-    <button onclick="this.parentElement.hidden=true">Close library</button></aside>
+    <aside aria-label="Books" hidden><input type=search id=side value="side draft">
+    <button onclick="setTimeout(()=>this.parentElement.hidden=true,350)">Close library</button></aside>
+    <button onclick="side.parentElement.hidden=false;side.focus()">Browse</button>
     """)
-    page.evaluate("draft.focus();draft.setSelectionRange(4,4);side.focus()")
+    page.evaluate("draft.focus();draft.setSelectionRange(4,4)")
+    page.get_by_text("Browse").click()
+    expect(page.locator("#side")).to_be_focused(timeout=10000)
     say("Iris, close library")
-    expect(page.locator("aside")).to_be_hidden(timeout=20000)
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 20
+    while page.locator("aside").is_visible() and time.monotonic() < deadline:
+        if worker.evaluate("current.state === 'question'"):
+            say("Yes")
+            break
+        page.wait_for_timeout(100)
+    expect(page.locator("aside")).to_be_hidden()
     expect(page.locator("#draft")).to_be_focused()
     assert page.evaluate("draft.selectionStart") == 4
     expect(page.locator("#side")).to_have_value("side draft")
+    say("Dictate blue sky")
+    expect(page.locator("#draft")).to_have_value(
+        re.compile("blue.*blue sky.*sky", re.I)
+    )
 
 
 def test_local_close_focus(browser):
@@ -361,6 +375,33 @@ def test_local_close_focus(browser):
     expect(page.locator("aside")).to_be_hidden(timeout=15000)
     page.wait_for_timeout(250)
     expect(page.locator("#search")).to_be_focused()
+
+
+def test_stacked_search(browser):
+    page, visit, say = browser
+    visit("""
+    <article><textarea id=draft></textarea></article>
+    <button aria-controls="books" aria-expanded="true" onclick="books.hidden=true">Library</button>
+    <section id=books aria-label="Library"><input type=search id=first></section>
+    <button aria-controls="maps" aria-expanded="true" onclick="maps.remove()">Side panel</button>
+    <section id=maps aria-label="Side panel"><input type=search id=second></section>
+    """)
+    draft = page.locator("#draft")
+    first = page.locator("#first")
+    for phrase in ("Focus main", "Focus main chat"):
+        first.focus()
+        say(phrase)
+        expect(draft).to_be_focused(timeout=10000)
+    first.focus()
+    page.locator("#second").focus()
+    say("Iris, close side panel")
+    expect(first).to_be_focused(timeout=10000)
+    say("Dictate blue sky")
+    expect(first).to_have_value(re.compile("blue sky", re.I))
+    say("Iris, close library")
+    expect(draft).to_be_focused(timeout=10000)
+    say("Dictate blue sky")
+    expect(draft).to_have_value(re.compile("blue sky", re.I))
 
 
 def expect_badge(page, text):

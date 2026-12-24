@@ -719,15 +719,10 @@ async function modelAct(msg) {
       effect: op === "focus" ? "Focused" : "Inserted",
     };
   }
-  const restore =
-    msg.closing &&
-    (op === "click" || (op === "set_state" && !desired)) &&
-    focusedElement() === view.el &&
-    view.el !== document.body;
   el.click();
+  if (msg.closing && (op === "click" || !desired)) await returnToEditor(view);
   // Give intermediate controls a chance to mount before the next observation.
-  if (restore || (msg.more && !msg.confirmed))
+  if (msg.more && !msg.confirmed)
     await new Promise((resolve) => setTimeout(resolve, 120));
-  if (restore) restoreAfterClose(view, el);
   return { status: "dispatched" };
 }

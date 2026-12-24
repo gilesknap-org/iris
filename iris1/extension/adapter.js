@@ -111,7 +111,8 @@ document.addEventListener(
   true,
 );
 // Caret history alone cannot distinguish a composer from a file editor.
-let confirmedMain, unresolvedEditor;
+let unresolvedEditor;
+let recentEditors = [];
 const usedPrimary = new WeakSet();
 document.addEventListener(
   "focusin",
@@ -119,8 +120,13 @@ document.addEventListener(
     const target = event.composedPath()[0];
     changedFocus();
     unresolvedEditor = null;
-    if (target.matches?.(editors) && primaryEditor(target))
-      usedPrimary.add(target);
+    if (target.matches?.(editors)) {
+      recentEditors = recentEditors.filter(
+        (el) => el !== target && el.isConnected,
+      );
+      recentEditors.unshift(target);
+      if (primaryEditor(target)) usedPrimary.add(target);
+    }
   },
   true,
 );
@@ -301,7 +307,6 @@ function sameCandidate(a, b) {
 function requestMain(confirmed) {
   const candidate = active.main;
   if (active.el.matches(editors)) unresolvedEditor = active.el;
-  confirmedMain = null;
   if (!sameCandidate(candidate, mainCandidate()))
     return {
       note: "No unique main editor. Choose an editor before dictating.",
@@ -319,9 +324,7 @@ function requestMain(confirmed) {
       count: primary.length,
     };
   }
-  const result = focusEditor(el);
-  if (confirmed && focusedElement() === el) confirmedMain = candidate;
-  return result;
+  return focusEditor(el);
 }
 
 function observe() {
@@ -414,29 +417,26 @@ async function settled(check, view, timeout = 192) {
   return false;
 }
 
-function restoreAfterClose(view, control) {
-  const { el, main } = view;
+async function returnToEditor(view) {
+  if (view.el.matches(editors))
+    await settled(() => !visible(view.el), view, 1000);
+  const current = focusedElement();
   if (
     active !== view ||
     !document.hasFocus() ||
     location.href !== view.url ||
-    ![document.body, control, el].includes(focusedElement()) ||
+    protectedFocus() ||
+    (current.matches(editors) && visible(current)) ||
     document.querySelector(":modal,[role=dialog][aria-modal=true]")
   )
     return;
-  if (visible(el)) {
-    if (
-      el !== focusedElement() &&
+  const last = recentEditors.find(
+    (el) =>
+      visible(el) &&
       el.matches(editors) &&
-      !el.matches(protectedFields + ",:disabled,[readonly]")
-    )
-      return focusEditor(el);
-  } else if (
-    main &&
-    (main.primary.length === 1 || sameCandidate(main, confirmedMain)) &&
-    sameCandidate(main, mainCandidate())
-  )
-    return focusEditor(main.el);
+      !closestAcrossRoots(el, protectedFields + ",:disabled,[readonly]"),
+  );
+  if (last) focusEditor(last);
 }
 
 async function paneAction(pane, op) {
@@ -450,23 +450,8 @@ async function paneAction(pane, op) {
       toggle.getAttribute("aria-expanded") !== String(open))
   )
     return { note: "No safe dismissal available." };
-  const inside = open && pane.contains(document.activeElement);
   toggle.click();
-  if (inside && view.main && !pane.contains(view.main.el)) {
-    if (
-      !(await settled(
-        () => (pane.matches("details") ? !pane.open : !visible(pane)),
-        view,
-        1000,
-      ))
-    )
-      return { note: "", status: "dispatched" };
-  } else if (open && view.el.matches(editors))
-    await new Promise((resolve) => setTimeout(resolve, 120));
-  if (open && (inside || view.el.matches(editors))) {
-    const result = restoreAfterClose(view, toggle);
-    if (result) return result;
-  }
+  if (open) await returnToEditor(view);
   return { note: open ? "Hidden" : "Opened" };
 }
 
@@ -993,7 +978,7 @@ function handle(msg) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (["off", "lost", "starting"].includes(msg.state)) confirmedMain = null;
+  if (["off", "lost"].includes(msg.state)) recentEditors = [];
   if (msg.state && lesson && msg.lesson !== lesson.id) discardLesson();
   if (!msg.op) return;
   const result = handle(msg);

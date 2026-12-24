@@ -256,17 +256,17 @@
   ],
   "test_close_from_drawer": [
     {
-      "sha256": "1c26d0317cceb7a8937a23b3826448a1b3fe815d4fe3953e021b0a6a786690e6",
+      "sha256": "4a50b4e621293622a548911ab4be7d77c99f8eebfe58128ad9d4aaddbeab93b9",
       "messages": [
         {
           "role": "user",
-          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"aside\",\"label\":\"Books\",\"bounds\":[8,44,1264,42],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"textarea\",\"label\":\"Editor\",\"region\":\"Books\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Close library\",\"region\":\"Books\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"}]}\nUser request: Iris Close Library."
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"aside\",\"label\":\"Books\",\"bounds\":[8,44,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"input\",\"label\":\"Editor\",\"region\":\"Books\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\",\"kind\":\"search\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Close library\",\"region\":\"Books\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"},{\"id\":\"v1e5\",\"role\":\"button\",\"label\":\"Browse\",\"operations\":[\"focus\",\"click\"]}]}\nUser request: Iris Close Library."
         }
       ],
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_01QgUkiDbZij4bw5MJVhoq8S",
+          "id": "toolu_01UWHtDMjN9NULkmxzVYK9An",
           "name": "act",
           "input": {
             "operation": "click",
@@ -282,5 +282,6 @@
       ]
     }
   ],
-  "test_local_close_focus": []
+  "test_local_close_focus": [],
+  "test_stacked_search": []
 }

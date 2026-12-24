@@ -48,6 +48,8 @@ BUILTINS = {
     "cancel send": "hold",
     "recover draft": "recover",
     "main pane": "main",
+    "focus main": "main",
+    "focus main chat": "main",
     "focus main editor": "main",
     "return to main chat": "main",
     "go to main chat": "main",

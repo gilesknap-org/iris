@@ -291,7 +291,8 @@ restriction to prevent all model calls.
    a linked disclosure control or native details element. Without a unique
    match, Iris asks Haiku when permitted, even if a previous request
    removed the pane. “Toggle side chat” can
-   reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
+   reopen it. “Focus main”, “Focus main chat”, “Focus main editor”, “Main pane”,
+   “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
    “Switch to” and “Switch from … to” focus an exactly named visible
@@ -304,11 +305,10 @@ restriction to prevent all model calls.
    editors across the page. It focuses a sole candidate directly. When several
    compete, Iris suggests an editor only if exactly one has been used,
    regardless of when it appeared. Check the highlight and say “Yes” to
-   focus it or “Cancel” to leave focus alone. Closing or hiding a pane returns to the original editor when possible.
-   If that editor disappears, Iris uses the main editor without focus
-   confirmation. With competing editors, it restores only an editor you confirmed
-   in the same unchanged page context during this session. Header and search
-   fields are excluded. If main focus is unresolved,
+   focus it or “Cancel” to leave focus alone. Header and search fields are
+   excluded from main focus. When a close or hide leaves no editor focused,
+   Iris returns to the most recently focused visible text box, including
+   search fields. If main focus is unresolved,
    click or focus the intended editor before dictating or sending. Use
    “Recover draft” for speech held back during that ambiguity. A page that
    recreates its editors must preserve its own drafts.
