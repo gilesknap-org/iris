@@ -4,7 +4,7 @@ Control Chromium by voice on Linux. Dictate into a text box, ask Iris to
 find an item on a busy page, or show it a sequence of clicks you use often.
 Speech recognition runs on your computer.
 
-**Start with disposable data.** Iris 1.0 Beta 3 can click real controls
+**Start with disposable data.** Iris 1.0 Beta 4 can click real controls
 and send desktop keys. An ordinary button can send or delete immediately.
 Unresolved requests may send transcribed speech and page context to
 Anthropic. Read [what leaves your computer](iris1/README.md#cloud-boundary)

@@ -1,4 +1,4 @@
-"""Fetch only the speech files checked by the Beta 3 installer."""
+"""Fetch only the speech files checked by the Beta 4 installer."""
 
 import hashlib
 import subprocess

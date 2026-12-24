@@ -25,9 +25,10 @@ Missing prerequisites fail the tests. No beta installation is required.
 available book among identical buttons and teaching Browse → Summer, then
 reopening the page and asking for Winter. The last step must work locally.
 They also check dictation beginning with “Close” or “Hide” and repeating
-a dismissal after the pane disappears.
+a dismissal after the pane disappears. Other cases cover global speech
+corrections and renaming and forgetting commands in Help.
 Each runs locked eSpeak NG and FFmpeg builds in memory, resamples to 16 kHz and pipes audio to the
-real Beta 3 native host, Silero and Parakeet. Headless Chromium loads the
+real Beta 4 native host, Silero and Parakeet. Headless Chromium loads the
 checkout extension in a temporary profile. The tests invoke the toolbar
 handler, intercept page requests, disable desktop keys and use a disposable
 database. Check the resulting tab title or editor value.
