@@ -184,7 +184,15 @@ class Store:
                                                PRIMARY KEY(scope,prefix));
             CREATE TABLE IF NOT EXISTS aliases(scope TEXT, phrase TEXT, command TEXT NOT NULL,
                                                PRIMARY KEY(scope,phrase));
+            INSERT OR IGNORE INTO aliases VALUES
+                ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel');
         """)
+        self.corrections = {
+            normalize(phrase): normalize(command)
+            for phrase, command in self.db.execute(
+                "SELECT phrase, command FROM aliases WHERE scope='*'"
+            )
+        }
 
     @property
     def auto_send(self):

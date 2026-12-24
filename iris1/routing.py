@@ -117,10 +117,22 @@ def accepted_wake(words):
     return None
 
 
-def route(transcript, awake, alias=lambda phrase: None, pending=False):
+def recognize(transcript, corrections):
     words = normalize(transcript)
     wake = accepted_wake(words)
     command = wake[2] if wake else words
+
+    if (
+        command
+        and command not in ("stop", "off")
+        and not command.startswith("dictate ")
+    ):
+        command = corrections.get(command, command)
+    return words, wake, command
+
+
+def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=None):
+    words, wake, command = local or recognize(transcript, {})
 
     def result(state, value=""):
         return Result(state, transcript, value)
@@ -133,7 +145,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
         return None
     if words == "iris on" or (wake and not command):
         return result("listening")
-    if words == "stop":
+    if command == "stop":
         return result("stopped")
     if command == "dictate" or command.startswith("dictate "):
         prefix = re.match(
