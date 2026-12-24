@@ -97,6 +97,7 @@ function remember(el) {
   else savedCarets.delete(el);
 }
 function changedFocus() {
+  pendingKey = null;
   draft = null;
   lastChange = Date.now();
   revision++;
@@ -140,6 +141,9 @@ document.addEventListener(
   (event) => {
     const target = event.composedPath()[0];
     if (target === draft?.el) draft = null;
+    if (pendingKey?.pressed && target === pendingKey.el)
+      recordKeyText(pendingKey);
+    pendingKey = null;
     revision++;
   },
   true,
@@ -147,6 +151,32 @@ document.addEventListener(
 document.addEventListener(
   "keydown",
   (event) => {
+    const pending = pendingKey;
+    pendingKey = null;
+    if (
+      pending &&
+      !pending.pressed &&
+      event.isTrusted &&
+      !event.repeat &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      (event.key === " " ? "Space" : event.key).toUpperCase() ===
+        pending.key.toUpperCase() &&
+      event.composedPath()[0] === pending.el &&
+      Date.now() <= pending.expires &&
+      fieldText(pending.el) === pending.before
+    ) {
+      pending.pressed = true;
+      pendingKey = pending;
+      // Some editors accept suggestions asynchronously without firing input.
+      setTimeout(() => {
+        if (pendingKey !== pending) return;
+        recordKeyText(pending);
+        pendingKey = null;
+      }, 150);
+    }
     if (event.key === "Enter") draft = null;
     if (event.key === "Escape") revision++;
   },
@@ -462,9 +492,43 @@ async function paneAction(pane, op) {
   return { note: open ? "Hidden" : "Opened" };
 }
 
-// Keep only the uninterrupted run of verified dictation in this document.
+// Keep only the uninterrupted run of Iris text in this document.
 // Text offsets exclude rich-editor markup and placeholder line breaks.
-let draft;
+let draft, pendingKey;
+document.addEventListener(
+  "keyup",
+  () => {
+    if (pendingKey?.pressed) pendingKey.released = true;
+  },
+  true,
+);
+document.addEventListener(
+  "beforeinput",
+  () => {
+    if (pendingKey?.released) pendingKey = null;
+  },
+  true,
+);
+for (const type of ["pointerdown", "paste", "drop", "compositionstart"])
+  document.addEventListener(
+    type,
+    () => {
+      pendingKey = null;
+    },
+    true,
+  );
+
+function recordKeyText({ el, url, before }) {
+  const after = fieldText(el);
+  if (
+    focusedElement() === el &&
+    location.href === url &&
+    after.length > before.length &&
+    after.startsWith(before)
+  )
+    draft = { el, url, after, start: 0, end: after.length };
+}
+
 function fieldText(el) {
   return el.isContentEditable ? el.textContent : el.value;
 }
@@ -744,7 +808,28 @@ function keyCheck(el, msg) {
       return msg.confirmed ? {} : { confirm: true };
   }
   if (msg.key === "Enter") draft = null;
-  return { expires: Date.now() + 250 };
+  const expires = Date.now() + 250;
+  pendingKey = null;
+  if (
+    msg.mode === "key" &&
+    msg.key !== "Enter" &&
+    !msg.key.includes("+") &&
+    el.matches(editors) &&
+    !closestAcrossRoots(el, protectedFields)
+  ) {
+    const before = fieldText(el);
+    const url = location.href;
+    if (
+      !before ||
+      (draft?.el === el &&
+        draft.url === url &&
+        draft.after === before &&
+        draft.start === 0 &&
+        draft.end === before.length)
+    )
+      pendingKey = { el, url, before, key: msg.key, expires };
+  }
+  return { expires };
 }
 function handle(msg) {
   const el = focusedElement();
