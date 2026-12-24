@@ -216,7 +216,7 @@ Filtering cannot identify all private material. Disable cloud access on
 private sites. With no text box focused, ordinary speech goes to Haiku as a
 request instead of being typed. If nothing on the page fits, Iris types
 nothing and shows a short failure, or finishes quietly after chatter. It asks only to choose between matching
-controls. A focused text box, “Dictate …”, short phrases in scroll mode, lone
+controls. A focused text box, “Dictate …”, unrecognised short phrases in scroll mode, lone
 fillers and places where Haiku is blocked keep speech local. Even prose beginning “Next …” may reach Haiku before
 it decides to dictate. Use “Dictate …” to keep that speech local.
 

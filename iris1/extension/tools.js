@@ -318,7 +318,7 @@ function reachable(el) {
 function drawnEditors() {
   const found = new Set();
   for (const el of descendants(document)) {
-    if (el.editContext) found.add(el);
+    if (customEditor(el)) found.add(el);
     if (!el.matches("textarea") || !el.getClientRects().length) continue;
     const box = el.getBoundingClientRect();
     if (visible(el) && box.width > 2 && box.height > 2) continue;
@@ -328,6 +328,14 @@ function drawnEditors() {
     if (p && !p.matches("body,html")) found.add(p);
   }
   return found;
+}
+
+// A custom editor can render its draft as ordinary paragraphs.
+function customDraft(el) {
+  if (el.matches(editors)) return false;
+  for (let p = parentOf(el); p; p = parentOf(p))
+    if (customEditor(p)) return true;
+  return false;
 }
 
 function inDraft(el, end) {
@@ -375,6 +383,7 @@ function modelView({ inspect, more } = {}) {
         editors + ",[contenteditable],select,button,a[href]",
       ) ||
       el.matches(":disabled,[aria-disabled=true]") ||
+      customDraft(el) ||
       !visible(el)
     )
       continue;

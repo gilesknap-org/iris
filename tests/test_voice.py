@@ -779,7 +779,8 @@ def test_no_editor_no_action(browser, tmp_path, phrase):
     page, visit, say = browser
     visit("""
     <main><h1>Reading list</h1><p>Harbour Lights</p><button>Share</button>
-    <button>Settings</button><div id=drawn>Lavender garden</div>
+    <button>Settings</button><div id=drawn><p>Lavender garden</p></div>
+    <div role=textbox>Lavender border</div>
     <textarea aria-label="Notes"></textarea></main>
     <script>drawn.editContext = new EditContext()
     document.onclick = () => document.title = 'Clicked'</script>

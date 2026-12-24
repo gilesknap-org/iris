@@ -32,15 +32,19 @@ function innermostFocus(el = focusedElement()) {
   return el;
 }
 
+function customEditor(el) {
+  return !!el.editContext || el.matches("[role=textbox]");
+}
+
 // Include text fields that Iris cannot type into.
 function writing(focused) {
   const el = innermostFocus(focused);
   return (
-    !!el?.editContext ||
+    (!!el && customEditor(el)) ||
     // Read-only fields too. An unknown or empty type reads as text.
     /^(text|search|url|email|tel|password|number)$/.test(el?.type) ||
     !!el?.matches(
-      editors + ",:read-write,[role=textbox]," + protectedFields,
+      editors + ",:read-write," + protectedFields,
     )
   );
 }
