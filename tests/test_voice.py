@@ -237,3 +237,64 @@ def test_dictation(browser, tmp_path):
     expect(notes).to_have_value(re.compile(r"that works\. Next one\.", re.I))
     say("Err on the side of caution")
     expect(notes).to_have_value(re.compile(r"err on the side of caution", re.I))
+
+    worker.evaluate("port.postMessage({site: 'https://garden.test', disabled: true})")
+    notes.fill("")
+    say("Close side panel")
+    strip("Kept private")
+    expect(notes).to_have_value("")
+    say("Dictate close side panel")
+    expect(notes).to_have_value(re.compile(r"^close side panel", re.I))
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize(
+    "html, phrase, expected",
+    [
+        (
+            '<main><textarea aria-label="Notes"></textarea></main>',
+            "Close twenty nine, eighty five and one hundred nine",
+            "Close 29, 85, and 109",
+        ),
+        (
+            '<article><input aria-label="Title"></article>',
+            "Hide and seek is fun",
+            "Hide and seek is fun",
+        ),
+    ],
+    ids=["close", "hide"],
+)
+def test_dismissal_prose(browser, html, phrase, expected):
+    page, visit, say = browser
+    visit(html)
+    editor = page.get_by_role("textbox")
+    editor.focus()
+    say(phrase)
+    # Haiku may dictate directly or ask which meaning was intended.
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 45
+    while not editor.input_value() and time.monotonic() < deadline:
+        if worker.evaluate("current.state === 'question'"):
+            say("That was dictation")
+            break
+        page.wait_for_timeout(100)
+    expect(editor).to_have_value(re.compile(rf"^{expected}\.?$", re.I))
+
+
+@pytest.mark.haiku
+def test_hide_repeat(browser, tmp_path):
+    page, visit, say = browser
+    visit("""
+    <button aria-controls="library" aria-expanded="true"
+        onclick="library.remove();this.remove()">Side panel</button>
+    <aside id="library" aria-label="Side panel">Books</aside>
+    <main><textarea aria-label="Notes"></textarea></main>
+    """)
+    notes = page.get_by_label("Notes")
+    notes.focus()
+    say("Iris, hide side panel")
+    expect(page.locator("aside")).to_have_count(0, timeout=15000)
+    assert not (tmp_path / "used-model").exists()
+    say("Iris, hide side panel")
+    status_reader(page)("dismiss|I couldn’t|I can’t|blocked")
+    expect(notes).to_have_value("")

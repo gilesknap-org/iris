@@ -278,8 +278,10 @@ restriction to prevent all model calls.
    “Select Details” or “Toggle Filters”. Named commands try compatible
    visible controls by exact name, whole words, then a clear fuzzy match.
    Ambiguous targets can produce numbered choices through Haiku.
-3. “Hide side chat” and “Close side chat” need a named pane with a linked
-   disclosure control or native details element. “Toggle side chat” can
+3. “Hide side chat” and “Close side chat” work locally with a named pane and
+   a linked disclosure control or native details element. Without a unique
+   match, Iris asks Haiku when permitted, even if a previous request
+   removed the pane. “Toggle side chat” can
    reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
@@ -293,8 +295,8 @@ restriction to prevent all model calls.
    editors across the page. It focuses a sole candidate directly. When several
    compete, Iris suggests an editor only if exactly one has been used,
    regardless of when it appeared. Check the highlight and say “Yes” to
-   focus it or “Cancel” to leave focus alone. Hiding a pane never asks a
-   question. With competing editors, it restores only an editor you confirmed
+   focus it or “Cancel” to leave focus alone. Local dismissal skips focus
+   confirmation. With competing editors, it restores only an editor you confirmed
    in the same unchanged page context during this session. Header and search
    fields are excluded. If main focus is unresolved,
    click or focus the intended editor before dictating or sending. Use

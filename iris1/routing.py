@@ -34,9 +34,6 @@ class Result:
     prose: bool = False
 
 
-# Dismissal wording remains a command even before a pane is mounted.
-PANE_NOUNS = {"pane", "panel", "chat"}
-
 BUILTINS = {
     "next tab": "next_tab",
     "previous tab": "previous_tab",
@@ -192,12 +189,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=
         ("select ", "select"),
     ):
         if command.startswith(prefix):
-            # Unaddressed nonstarters only become commands when resolved.
-            prose = (
-                not wake
-                and prefix in ("return to ", "hide ")
-                and not (prefix == "hide " and command.rsplit(" ", 1)[-1] in PANE_NOUNS)
-            )
+            prose = not wake and prefix == "return to "
             return Result(op, transcript, command[len(prefix) :], prose)
     if wake or verb in STARTERS or any(command.startswith(k + " ") for k in STANDALONE):
         return result("boundary", command)

@@ -82,7 +82,6 @@ TOASTS = {
     "No unique main editor. Choose an editor before dictating.": "Choose an editor.",
     "Try the pane’s heading or position.": "Pane not found.",
     "No safe dismissal available.": "I can’t close that.",
-    "No unique safe dismissal available.": "I can’t close that.",
     "Learned control unavailable. Try again.": "I couldn’t find that.",
     "Private or sensitive request. Kept local.": "Kept private.",
     "Sensitive reply withheld locally.": "Reply kept private.",
@@ -140,7 +139,6 @@ class Session:
         self.auto_pending = False
         self.task = self.waiting = self.timer = None
         self.drafts = []
-        self.dismissals = set()
         self.paused = False
 
     def status(self, state="listening", note="", *, scroll=0):
@@ -200,6 +198,8 @@ class Session:
     def may_need_model(self, intent):
         return self.boundary is None and intent.state in (
             "boundary",
+            "hide",
+            "close",
             "click",
             "toggle",
             "focus",
@@ -906,19 +906,9 @@ class Session:
                 command = f"click {arg}"
                 if label != command and f" {command} " in f" {label} ":
                     row = None
-            # A repeated dismissal must still be safe after unmount.
-            dismissal = (view.get("scope"), arg)
-            if op in ("hide", "close") and row:
-                self.dismissals.add(dismissal)
-            if (
-                row is None
-                and intent.prose
-                and not (op == "hide" and dismissal in self.dismissals)
-            ):
+            if row is None and intent.prose:
                 op, arg = "insert", intent.transcript
             elif not row:
-                if op in ("hide", "close"):
-                    return "No unique safe dismissal available."
                 op = "boundary"
             else:
                 arg = row["id"]

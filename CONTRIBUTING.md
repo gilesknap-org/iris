@@ -21,9 +21,11 @@ Missing prerequisites fail the tests. No beta installation is required.
 
 ## One voice suite
 
-[Three scenarios](tests/test_voice.py) cover local dictation, choosing the
+[Voice scenarios](tests/test_voice.py) cover local dictation, choosing the
 available book among identical buttons and teaching Browse → Summer, then
 reopening the page and asking for Winter. The last step must work locally.
+They also check dictation beginning with “Close” or “Hide” and repeating
+a dismissal after the pane disappears.
 Each runs locked eSpeak NG and FFmpeg builds in memory, resamples to 16 kHz and pipes audio to the
 real Beta 3 native host, Silero and Parakeet. Headless Chromium loads the
 checkout extension in a temporary profile. The tests invoke the toolbar
