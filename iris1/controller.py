@@ -16,9 +16,9 @@ import haiku
 import speech
 from routing import (
     Result,
-    accepted_wake,
     match,
     normalize,
+    recognize,
     route,
     scroll_command,
     scroll_target,
@@ -340,11 +340,13 @@ class Session:
             if transcript is None:
                 self.status("listening" if self.awake else "standby")
                 return
-            words = normalize(transcript)
-            fresh = bool(accepted_wake(words)) or words.startswith("dictate ")
+            local = recognize(transcript, self.store.corrections)
+            words, wake, command = local
+            fresh = bool(wake) or words.startswith("dictate ")
             intent = route(
                 transcript,
                 self.awake,
+                local=local,
                 pending=not fresh and self.answer_step is not None,
             )
             if not intent:
@@ -356,8 +358,6 @@ class Session:
             ):
                 return  # PCM captured before Help closed, decoded afterwards.
             if self.guide is not None and intent.state not in ("standby", "stopped"):
-                wake = accepted_wake(words)
-                command = wake[2] if wake else words
                 if command in ("cancel", "cancel all") or (
                     command == "back" and not self.guide
                 ):
@@ -386,8 +386,6 @@ class Session:
                 self.status(intent.state)
                 return
             if self.learning:
-                wake = accepted_wake(words)
-                command = wake[2] if wake else words
                 if command in ("cancel", "cancel all"):
                     self.interrupt()
                     self.status(note="Cancelled")
@@ -733,7 +731,9 @@ class Session:
             phrase = initial.command
             if not scope or view.get("private") or not haiku.safe(initial.transcript):
                 return "Learning unavailable here."
-            if route("iris " + phrase, True).state != "boundary":
+            trial = "iris " + phrase
+            local = recognize(trial, self.store.corrections)
+            if route(trial, True, local=local).state != "boundary":
                 return "Choose a phrase outside built-in commands."
             self.learning = (self.request, scope, phrase)
             result = yield {"op": "learn", "lesson": self.request, "phrase": phrase}
@@ -741,17 +741,17 @@ class Session:
                 self.end_lesson()
                 return "Learning unavailable here."
             return ""
+        local = recognize(initial.transcript, self.store.corrections)
         intent = route(
             initial.transcript,
             awake,
             lambda phrase: self.store.alias(view.get("scope", ""), phrase),
+            local=local,
         )
         self.pending_speech = None
         op, arg = intent.state, intent.command
         if scope and op in ("boundary", "insert"):
-            words = normalize(initial.transcript)
-            wake = accepted_wake(words)
-            phrase = wake[2] if wake else words
+            _, wake, phrase = local
             if not phrase.startswith("dictate "):
                 steps = self.store.steps(scope, phrase)
                 variant = steps is None and bool(wake) and op == "boundary"

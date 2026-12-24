@@ -1,3 +1,4 @@
+import json
 import re
 import time
 
@@ -5,8 +6,29 @@ import pytest
 from playwright.sync_api import expect
 
 
+def status_reader(page):
+    client = page.context.new_cdp_session(page)
+
+    def strip(pattern, visible=True):
+        # The Iris panel is visible to assistive technology in a closed shadow root.
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            nodes = client.send("Accessibility.getFullAXTree")["nodes"]
+            text = " ".join(n.get("name", {}).get("value", "") for n in nodes)
+            if bool(re.search(pattern, text, re.I)) == visible:
+                return
+            page.wait_for_timeout(100)
+        pytest.fail(text)
+
+    return strip
+
+
 @pytest.mark.haiku
-def test_catalogue(browser):
+def test_catalogue(browser, tmp_path):
+    # Offline replay checks that Haiku still receives the original request.
+    (tmp_path / "aliases").write_text(
+        json.dumps([["*", "open the available book please", "open the available book"]])
+    )
     page, visit, say = browser
     visit("""
     <style>* {font:16px/24px sans-serif;margin:0}</style><main><h1>Library</h1>
@@ -22,6 +44,7 @@ def test_catalogue(browser):
 @pytest.mark.haiku
 def test_lesson(browser, tmp_path):
     page, visit, say = browser
+    (tmp_path / "aliases").write_text(json.dumps([["*", "show instructions", "help"]]))
     visit("""
     <aside><button onclick="folders.hidden=false">Browse</button>
     <nav hidden id="folders">
@@ -29,18 +52,15 @@ def test_lesson(browser, tmp_path):
     <button onclick="document.title='Winter'">Winter</button>
     </nav></aside>
     """)
-    client = page.context.new_cdp_session(page)
-
-    def strip(pattern, visible=True):
-        # The lesson strip is visible to assistive technology in a closed shadow root.
-        deadline = time.monotonic() + 45
-        while time.monotonic() < deadline:
-            nodes = client.send("Accessibility.getFullAXTree")["nodes"]
-            text = " ".join(n.get("name", {}).get("value", "") for n in nodes)
-            if bool(re.search(pattern, text, re.I)) == visible:
-                return
-            page.wait_for_timeout(100)
-        pytest.fail(text)
+    strip = status_reader(page)
+    say("Iris, show instructions")
+    strip("Beta · Help")
+    say("Iris, counsel")
+    strip("Beta · Help", False)
+    say("Iris, learn open folder summer")
+    strip("learning")
+    say("Council")
+    strip("learning", False)
 
     say("Iris, learn open folder summer")
     strip("learning")
@@ -64,3 +84,15 @@ def test_dictation(browser):
     notes.focus()
     say("Dictate blue sky")
     expect(notes).to_have_value(re.compile(r"blue sky", re.IGNORECASE), timeout=15000)
+    say("Council")
+    expect(notes).to_have_value("")
+    say("Dictate counsel")
+    expect(notes).to_have_value(re.compile(r"^Council", re.I))
+    say("Seek legal counsel")
+    expect(notes).to_have_value(re.compile(r"Council.*Seek legal counsel", re.I))
+    strip = status_reader(page)
+    say("Cancel all")
+    strip("Clear the entire")
+    say("Council")
+    strip("Clear the entire", False)
+    expect(notes).to_have_value(re.compile(r"Council.*Seek legal counsel", re.I))

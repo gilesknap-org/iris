@@ -336,14 +336,20 @@ values used to validate actions stay in the document. The last check and
 delivery of a Linux key cannot be atomic. A missing acknowledgement never
 triggers an automatic retry.
 
-Settings, scoped aliases, learned phrases, templates and semantic steps persist in iris.sqlite3. Tests seed
-an alias in a disposable database and reopen it before selecting another
-tab. To try that mapping in an idle lab, use the intended origin in place
-of the fixture origin below. This is manual seeding.
+Settings, aliases, learned phrases, templates and semantic steps persist
+in iris.sqlite3. At listener startup Iris loads global aliases (scope `*`)
+as whole spoken phrases. “Counsel” and “council” default to “cancel”.
+Case and punctuation are normalized after separating an optional wake word.
+“Seek legal counsel” stays prose, and “Dictate counsel” inserts the word
+as recognized. Haiku receives the original transcript.
+
+To add a global correction, use spoken wording on both sides and restart
+the listener. Site aliases still map a phrase to an action ID at one origin.
 
 ```sql
 INSERT INTO aliases(scope, phrase, command)
-VALUES ('https://one.test', 'tab forward', 'next_tab');
+VALUES ('*', 'show instructions', 'help'),
+       ('https://one.test', 'tab forward', 'next_tab');
 ```
 
 ## Checks without a microphone
