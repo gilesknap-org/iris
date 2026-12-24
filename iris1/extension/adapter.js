@@ -141,8 +141,12 @@ document.addEventListener(
   (event) => {
     const target = event.composedPath()[0];
     if (target === draft?.el) draft = null;
-    if (pendingKey?.pressed && target === pendingKey.el)
-      recordKeyText(pendingKey);
+    if (
+      pendingKey?.pressed &&
+      target === pendingKey.el &&
+      !event.inputType?.startsWith("history")
+    )
+      recordAddition(pendingKey);
     pendingKey = null;
     revision++;
   },
@@ -152,30 +156,25 @@ document.addEventListener(
   "keydown",
   (event) => {
     const pending = pendingKey;
-    pendingKey = null;
-    if (
-      pending &&
-      !pending.pressed &&
-      event.isTrusted &&
-      !event.repeat &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      !event.metaKey &&
-      !event.shiftKey &&
-      (event.key === " " ? "Space" : event.key).toUpperCase() ===
-        pending.key.toUpperCase() &&
-      event.composedPath()[0] === pending.el &&
-      Date.now() <= pending.expires &&
-      fieldText(pending.el) === pending.before
-    ) {
-      pending.pressed = true;
-      pendingKey = pending;
-      // Some editors accept suggestions asynchronously without firing input.
-      setTimeout(() => {
-        if (pendingKey !== pending) return;
-        recordKeyText(pending);
+    if (pending) {
+      if (
+        !event.isTrusted ||
+        pending.released ||
+        event.repeat ||
+        event.composedPath()[0] !== pending.el ||
+        Date.now() > pending.expires ||
+        fieldText(pending.el) !== pending.before
+      )
         pendingKey = null;
-      }, 150);
+      else if (!pending.pressed) {
+        pending.pressed = true;
+        // Some editors apply a suggestion asynchronously without firing input.
+        setTimeout(() => {
+          if (pendingKey !== pending) return;
+          recordAddition(pending);
+          pendingKey = null;
+        }, 150);
+      }
     }
     if (event.key === "Enter") draft = null;
     if (event.key === "Escape") revision++;
@@ -509,7 +508,7 @@ document.addEventListener(
   },
   true,
 );
-for (const type of ["pointerdown", "paste", "drop", "compositionstart"])
+for (const type of ["pointerdown", "drop", "compositionstart"])
   document.addEventListener(
     type,
     () => {
@@ -518,19 +517,60 @@ for (const type of ["pointerdown", "paste", "drop", "compositionstart"])
     true,
   );
 
-function recordKeyText({ el, url, before }) {
-  const after = fieldText(el);
-  if (
-    focusedElement() === el &&
-    location.href === url &&
-    after.length > before.length &&
-    after.startsWith(before)
-  )
-    draft = { el, url, after, start: 0, end: after.length };
+function snapshot(el) {
+  const before = fieldText(el);
+  const prior =
+    draft?.el === el && draft.url === location.href && draft.after === before
+      ? draft
+      : null;
+  return { el, before, prior, url: location.href, start: insertionStart(el) };
 }
 
+// A pure insertion leaves both sides of the old caret intact.
+function recordAddition({ el, url, before, prior, start }) {
+  if (focusedElement() !== el || location.href !== url) return;
+  const after = fieldText(el);
+  const added = after.length - before.length;
+  if (added <= 0) return;
+  if (
+    start == null ||
+    after.slice(0, start) + after.slice(start + added) !== before
+  ) {
+    start = 0;
+    while (start < before.length && before[start] === after[start]) start++;
+    if (after.slice(start + added) !== before.slice(start)) return;
+  }
+  const continuing = prior && prior.start <= start && start <= prior.end;
+  draft = {
+    el,
+    url,
+    after,
+    start: continuing ? prior.start : start,
+    end: (continuing ? prior.end : start) + added,
+  };
+}
+
+// Use the same offsets for text, caret position and removal. Chromium
+// keeps a trailing placeholder BR after an actual soft line break.
+function* textParts(root) {
+  const nodes = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
+  for (let node; (node = nodes.nextNode());) {
+    if (node.nodeType === Node.TEXT_NODE) yield [node, node.data];
+    else if (node.localName === "br") yield [node, "\n"];
+  }
+}
+function richText(root) {
+  let text = "";
+  for (const [, part] of textParts(root)) text += part;
+  return text;
+}
 function fieldText(el) {
-  return el.isContentEditable ? el.textContent : el.value;
+  if (!el.isContentEditable) return el.value;
+  const text = richText(el);
+  return el.lastChild?.localName === "br" ? text.slice(0, -1) : text;
 }
 function insertionStart(el) {
   if (!el.isContentEditable) return el.selectionStart;
@@ -540,7 +580,7 @@ function insertionStart(el) {
   prefix.selectNodeContents(el);
   const range = selection.getRangeAt(0);
   prefix.setEnd(range.startContainer, range.startOffset);
-  return prefix.toString().length;
+  return richText(prefix.cloneContents()).length;
 }
 
 function selectDraft(el, start, end) {
@@ -550,15 +590,19 @@ function selectDraft(el, start, end) {
     el.setSelectionRange(start, end);
     return true;
   }
-  const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
-  for (let node; (node = nodes.nextNode());) {
-    if (start >= 0 && start < node.length) range.setStart(node, start);
-    if (end <= node.length) {
-      range.setEnd(node, end);
+  for (const [node, part] of textParts(el)) {
+    if (start >= 0 && start < part.length) {
+      if (node.localName === "br") range.setStartBefore(node);
+      else range.setStart(node, start);
+    }
+    if (end <= part.length) {
+      if (node.localName === "br") range.setEndAfter(node);
+      else range.setEnd(node, end);
+      const contents = range.cloneContents();
       if (
-        range.cloneContents().querySelector("br,img,[contenteditable]") ||
-        range.toString() !== el.textContent.slice(rangeStart, rangeEnd)
+        contents.querySelector("img,[contenteditable]") ||
+        richText(contents) !== fieldText(el).slice(rangeStart, rangeEnd)
       )
         return false;
       const selection = document.getSelection();
@@ -566,8 +610,8 @@ function selectDraft(el, start, end) {
       selection.addRange(range);
       return true;
     }
-    start -= node.length;
-    end -= node.length;
+    start -= part.length;
+    end -= part.length;
   }
   return false;
 }
@@ -620,7 +664,7 @@ async function erase(el, all, confirmed) {
   };
 }
 
-async function insert(el, text, dictation = false) {
+async function insert(el, text) {
   const view = active;
   if (
     !visible(el) ||
@@ -629,9 +673,7 @@ async function insert(el, text, dictation = false) {
   )
     return {};
   const before = value(el);
-  const original = fieldText(el);
-  const start = insertionStart(el);
-  const prior = draft;
+  const original = snapshot(el);
   draft = null;
   let expected;
   if (!el.isContentEditable && el.selectionStart != null)
@@ -674,26 +716,13 @@ async function insert(el, text, dictation = false) {
       : after !== before && after.includes(text);
   }, view);
   if (!verified || active !== view) return {};
-  const after = fieldText(el);
+  // Rich editors may also have received a manual edit while settling.
+  const { before: old, start } = original;
   if (
-    dictation &&
     start != null &&
-    focusedElement() === el &&
-    after === original.slice(0, start) + text + original.slice(start)
-  ) {
-    const continuing =
-      prior?.el === el &&
-      prior.url === location.href &&
-      prior.after === original &&
-      prior.end === start;
-    draft = {
-      el,
-      url: view.url,
-      after,
-      start: continuing ? prior.start : start,
-      end: start + text.length,
-    };
-  }
+    fieldText(el) === old.slice(0, start) + text + old.slice(start)
+  )
+    recordAddition(original);
   view.inserted = { revision: baseline, after: value(el) };
   return { inserted: true };
 }
@@ -790,7 +819,8 @@ function keyCheck(el, msg) {
   if (el.matches("input[type=password],iframe") || !visible(el)) return {};
   if (el.isContentEditable && !el.contains(document.getSelection()?.anchorNode))
     return {};
-  if (["send", "auto"].includes(msg.mode)) {
+  const sending = ["send", "auto"].includes(msg.mode);
+  if (sending) {
     if (
       !el.matches(editors) ||
       !value(el)?.trim() ||
@@ -807,28 +837,12 @@ function keyCheck(el, msg) {
     if (!consent(el, "Press " + msg.key, msg.confirmed))
       return msg.confirmed ? {} : { confirm: true };
   }
-  if (msg.key === "Enter") draft = null;
+  if (sending) draft = null;
   const expires = Date.now() + 250;
-  pendingKey = null;
-  if (
-    msg.mode === "key" &&
-    msg.key !== "Enter" &&
-    !msg.key.includes("+") &&
-    el.matches(editors) &&
-    !closestAcrossRoots(el, protectedFields)
-  ) {
-    const before = fieldText(el);
-    const url = location.href;
-    if (
-      !before ||
-      (draft?.el === el &&
-        draft.url === url &&
-        draft.after === before &&
-        draft.start === 0 &&
-        draft.end === before.length)
-    )
-      pendingKey = { el, url, before, key: msg.key, expires };
-  }
+  pendingKey =
+    !sending && el.matches(editors) && !closestAcrossRoots(el, protectedFields)
+      ? { ...snapshot(el), expires }
+      : null;
   return { expires };
 }
 function handle(msg) {
@@ -836,6 +850,7 @@ function handle(msg) {
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
+      if (!pendingKey?.pressed) pendingKey = null;
       dismissNotice();
       active.release?.();
       active.preview?.remove();
@@ -1011,7 +1026,7 @@ function handle(msg) {
     return { note: "Choose an editor first." };
   if (msg.op === "cancel" || msg.op === "clear_field")
     return erase(el, msg.op === "clear_field", msg.confirmed);
-  if (msg.op === "insert") return insert(el, msg.text, true);
+  if (msg.op === "insert") return insert(el, msg.text);
   if (msg.op === "key") return keyCheck(el, msg);
   const ref = active.refs[msg.target];
   if (!ref || !ref.el.isConnected || nameOf(ref.el) !== ref.label) return {};
