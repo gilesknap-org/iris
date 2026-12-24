@@ -43,4 +43,13 @@ def transport(body):
     return response
 
 
+if (root / "aliases").exists():
+    db = controller.Store(root / "iris.sqlite3").db
+    with db:
+        db.executemany(
+            "INSERT INTO aliases VALUES (?, ?, ?) ON CONFLICT(scope, phrase) DO NOTHING",
+            json.loads((root / "aliases").read_text()),
+        )
+    db.close()
+
 controller.main(["/usr/bin/cat", str(root / "audio")], lambda: None, transport)

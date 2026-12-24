@@ -56,5 +56,172 @@
       ]
     }
   ],
-  "test_dictation": []
+  "test_dictation": [],
+  "test_dismissal_prose[close]": [
+    {
+      "sha256": "837c3945a0bc9af696cddddb50074fd49fb23cc5caa3d0e4a667025cfc447232",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Notes\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Close 29, 85, and 109."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01KvHAZzzJUNTdDd3hBUwH1s",
+          "name": "ask",
+          "input": {
+            "question": "Do you want me to close items 29, 85, and 109 as browser tabs, or is this dictation to be added to the Notes editor?"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "311d0dc229849e11e34935e03ed764a80f46065ec3422305f0910340edf8f910",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Notes\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Close 29, 85, and 109."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01KvHAZzzJUNTdDd3hBUwH1s",
+              "name": "ask",
+              "input": {
+                "question": "Do you want me to close items 29, 85, and 109 as browser tabs, or is this dictation to be added to the Notes editor?"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01KvHAZzzJUNTdDd3hBUwH1s",
+              "content": "{\"answer\":\"That was dictation.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01DJSNXZ44xDiqud18Jff98S",
+          "name": "dictate",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_dismissal_prose[hide]": [
+    {
+      "sha256": "79c3e531124c64f63d3fdb31912981202c49c740f8368ef0f39e454079f09ad1",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"input\",\"label\":\"Title\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Hide and seek is fun."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01VNHAoF3an69RGh9hDXXkHU",
+          "name": "ask",
+          "input": {
+            "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation of the words \"Hide and seek is fun.\" to be inserted into the editor?"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "522d230b21c80f59a0c3ad40731b13061d4d4ea5770fa185c525b214806c9f4e",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"input\",\"label\":\"Title\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Hide and seek is fun."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01VNHAoF3an69RGh9hDXXkHU",
+              "name": "ask",
+              "input": {
+                "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation of the words \"Hide and seek is fun.\" to be inserted into the editor?"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01VNHAoF3an69RGh9hDXXkHU",
+              "content": "{\"answer\":\"That was dictation.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_016bAbqbmPhHV2qWPNS4mzh5",
+          "name": "dictate",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_hide_repeat": [
+    {
+      "sha256": "c427bbd58be9eb9a8a3cb88c3545b39aa193da1baf7fdf8d7902e8d3290ffb2b",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Notes\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Iris, hide side panel."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Hn3rbk8iz7nPuVuyJts366",
+          "name": "act",
+          "input": {
+            "operation": "run",
+            "args": {
+              "command_id": "hide_side_panel"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ]
 }

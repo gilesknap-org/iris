@@ -2,6 +2,8 @@
 
 import fcntl
 import json
+import re
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -16,9 +18,9 @@ import haiku
 import speech
 from routing import (
     Result,
-    accepted_wake,
     match,
     normalize,
+    recognize,
     route,
     scroll_command,
     scroll_target,
@@ -80,7 +82,6 @@ TOASTS = {
     "No unique main editor. Choose an editor before dictating.": "Choose an editor.",
     "Try the pane’s heading or position.": "Pane not found.",
     "No safe dismissal available.": "I can’t close that.",
-    "No unique safe dismissal available.": "I can’t close that.",
     "Learned control unavailable. Try again.": "I couldn’t find that.",
     "Private or sensitive request. Kept local.": "Kept private.",
     "Sensitive reply withheld locally.": "Reply kept private.",
@@ -118,6 +119,7 @@ class Session:
         self.transport = transport
         self.guide = None
         self.guide_closed = 0
+        self.command_edit = self.command_input = None
         self.learning = None
         self.actions = []
         self.trace = []
@@ -137,7 +139,6 @@ class Session:
         self.auto_pending = False
         self.task = self.waiting = self.timer = None
         self.drafts = []
-        self.dismissals = set()
         self.paused = False
 
     def status(self, state="listening", note="", *, scroll=0):
@@ -197,6 +198,8 @@ class Session:
     def may_need_model(self, intent):
         return self.boundary is None and intent.state in (
             "boundary",
+            "hide",
+            "close",
             "click",
             "toggle",
             "focus",
@@ -236,6 +239,7 @@ class Session:
         if self.guide is not None:
             self.guide_closed = time.time_ns() // 1000000
             self.guide = None
+            self.command_edit = self.command_input = None
         self.close_question()
         self.save_pending()
         self.pending_speech = self.reply_utterance = None
@@ -248,24 +252,82 @@ class Session:
         self.request += 1
         emit({"reset": self.request})
 
+    def show_commands(self, action):
+        scope = action["commandsFor"]
+        document = action["document"]
+
+        def visible():
+            return [row for row in self.store.commands(scope) if haiku.safe(row[0])]
+
+        rows = visible()
+        note = ""
+        if action.get("started") is not None:
+            if not self.command_input or action["started"] != self.command_input[0]:
+                return  # Reply to an edit since cancelled or replaced.
+            _, words, pending = self.command_input
+            self.command_input = None
+            if words in ("save", "forget"):
+                if (
+                    pending
+                    and pending[:2] == (scope, document)
+                    and pending[2] in rows
+                    and words == pending[3]
+                ):
+                    try:
+                        note = self.store.edit_command(scope, pending[2], pending[4])
+                    except sqlite3.Error:
+                        note = "Couldn’t save. Try again."
+                    rows = visible()
+                else:
+                    note = "Nothing changed. Choose a command."
+            else:
+                note = self.choose_command(scope, document, rows, words)
+        emit(
+            {
+                "document": document,
+                "tab": action["tab"],
+                "commands": [row[:2] for row in rows],
+                "commandNote": note,
+            }
+        )
+
+    def choose_command(self, scope, document, rows, words):
+        match = re.fullmatch(
+            r"(rename|correct|forget) (?:command )?(.+?)(?: to (.+))?", words
+        )
+        index = number_argument(match[2]) if match else None
+        if (
+            not index
+            or len(index) > len(str(len(rows)))
+            or not 1 <= int(index) <= len(rows)
+        ):
+            return "Say a number from the list."
+        row = rows[int(index) - 1]
+        old, slot, key = row
+        suffix = f" [{slot}]" if slot else ""
+        name = match[3]
+        if match[1] == "forget" and not name:
+            reply = "forget"
+            prompt = f"Forget “{old}{suffix}”? Say Forget or Cancel."
+        elif (
+            match[1] != "forget"
+            and name
+            and haiku.safe(name)
+            and route("iris " + name + key[len(old) :], True).state == "boundary"
+        ):
+            reply = "save"
+            prompt = f"“{old}{suffix}” → “{name}{suffix}”. Say Save or Cancel."
+        else:
+            return "Try “Rename one to …” with a new phrase."
+        self.command_edit = scope, document, row, reply, name
+        return prompt
+
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
                 if "commandsFor" in action:
                     if self.guide == "learned commands":
-                        emit(
-                            {
-                                "document": action["document"],
-                                "tab": action["tab"],
-                                "commands": [
-                                    (phrase, slot)
-                                    for phrase, slot in self.store.commands(
-                                        action["commandsFor"]
-                                    )
-                                    if haiku.safe(phrase)
-                                ],
-                            }
-                        )
+                        self.show_commands(action)
                 elif "site" in action:
                     scope = action["site"]
                     if "disabled" in action:
@@ -340,11 +402,15 @@ class Session:
             if transcript is None:
                 self.status("listening" if self.awake else "standby")
                 return
-            words = normalize(transcript)
-            fresh = bool(accepted_wake(words)) or words.startswith("dictate ")
+            local = recognize(transcript, self.store.corrections)
+            words, wake, command = local
+            if command == "":  # Empty correction. A wake word alone gives None.
+                return
+            fresh = bool(wake) or words.startswith("dictate ")
             intent = route(
                 transcript,
                 self.awake,
+                local=local,
                 pending=not fresh and self.answer_step is not None,
             )
             if not intent:
@@ -356,8 +422,9 @@ class Session:
             ):
                 return  # PCM captured before Help closed, decoded afterwards.
             if self.guide is not None and intent.state not in ("standby", "stopped"):
-                wake = accepted_wake(words)
-                command = wake[2] if wake else words
+                if command == "cancel" and (self.command_edit or self.command_input):
+                    self.command_edit = self.command_input = None
+                    return self.status("help", self.guide)
                 if command in ("cancel", "cancel all") or (
                     command == "back" and not self.guide
                 ):
@@ -369,6 +436,20 @@ class Session:
                             return self.status("help", self.guide, scroll=1)
                         if command in ("previous", "previous page", "scroll up"):
                             return self.status("help", self.guide, scroll=-1)
+                        if command and (
+                            command.startswith(("rename ", "correct ", "forget "))
+                            or command in ("forget", "save")
+                        ):
+                            # Resolve against the focused list without broadcasting phrases.
+                            self.command_input = (
+                                self.started,
+                                command,
+                                self.command_edit,
+                            )
+                            self.command_edit = None
+                            emit({"editCommands": self.started})
+                            return
+                    self.command_input = self.command_edit = None
                     if command == "back":
                         self.guide = ""
                     elif intent.state == "help":
@@ -386,8 +467,6 @@ class Session:
                 self.status(intent.state)
                 return
             if self.learning:
-                wake = accepted_wake(words)
-                command = wake[2] if wake else words
                 if command in ("cancel", "cancel all"):
                     self.interrupt()
                     self.status(note="Cancelled")
@@ -733,7 +812,9 @@ class Session:
             phrase = initial.command
             if not scope or view.get("private") or not haiku.safe(initial.transcript):
                 return "Learning unavailable here."
-            if route("iris " + phrase, True).state != "boundary":
+            trial = "iris " + phrase
+            local = recognize(trial, self.store.corrections)
+            if route(trial, True, local=local).state != "boundary":
                 return "Choose a phrase outside built-in commands."
             self.learning = (self.request, scope, phrase)
             result = yield {"op": "learn", "lesson": self.request, "phrase": phrase}
@@ -741,17 +822,17 @@ class Session:
                 self.end_lesson()
                 return "Learning unavailable here."
             return ""
+        local = recognize(initial.transcript, self.store.corrections)
         intent = route(
             initial.transcript,
             awake,
             lambda phrase: self.store.alias(view.get("scope", ""), phrase),
+            local=local,
         )
         self.pending_speech = None
         op, arg = intent.state, intent.command
         if scope and op in ("boundary", "insert"):
-            words = normalize(initial.transcript)
-            wake = accepted_wake(words)
-            phrase = wake[2] if wake else words
+            _, wake, phrase = local
             if not phrase.startswith("dictate "):
                 steps = self.store.steps(scope, phrase)
                 variant = steps is None and bool(wake) and op == "boundary"
@@ -825,19 +906,9 @@ class Session:
                 command = f"click {arg}"
                 if label != command and f" {command} " in f" {label} ":
                     row = None
-            # A repeated dismissal must still be safe after unmount.
-            dismissal = (view.get("scope"), arg)
-            if op in ("hide", "close") and row:
-                self.dismissals.add(dismissal)
-            if (
-                row is None
-                and intent.prose
-                and not (op == "hide" and dismissal in self.dismissals)
-            ):
+            if row is None and intent.prose:
                 op, arg = "insert", intent.transcript
             elif not row:
-                if op in ("hide", "close"):
-                    return "No unique safe dismissal available."
                 op = "boundary"
             else:
                 arg = row["id"]
@@ -864,6 +935,11 @@ class Session:
             self.pending_speech = None
             op, arg = "insert", intent.transcript
         if op == "insert":
+            # Only clean ordinary prose after command and lesson resolution.
+            if intent.state == "insert" and arg == intent.transcript:
+                arg = self.store.clean_prose(arg)
+                if not arg:
+                    return ""
             if intent.state != "recover":
                 self.drafts.append(arg)
             receipt = yield {"op": "insert", "text": arg}

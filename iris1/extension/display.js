@@ -134,16 +134,22 @@ const listHost = document.createElement("div");
 const list = listHost.attachShadow({ mode: "closed" });
 listHost.style.overflowWrap = "anywhere";
 
-function showCommands(commands) {
+function showCommands(commands, note) {
   list.replaceChildren();
+  if (note) {
+    const prompt = document.createElement("b");
+    prompt.style.cssText = "display:block;position:sticky;top:0;background:#17273c;color:#83ede1";
+    prompt.textContent = note;
+    list.append(prompt);
+  }
   if (!commands.length)
     list.append(
       "No learned commands here. Say “Iris learn open files”, click the controls, then say Done and Save.",
     );
-  for (const [phrase, slot] of commands) {
+  for (const [index, [phrase, slot]] of commands.entries()) {
     const row = document.createElement("div");
     row.style.marginTop = "10px";
-    row.append("Iris " + phrase);
+    row.append(index + 1 + ". Iris " + phrase);
     if (slot) {
       const example = slot === "number" ? "forty two" : "blue sky";
       row.append(" [" + slot + "] · e.g. Iris " + phrase + " " + example);
@@ -152,16 +158,53 @@ function showCommands(commands) {
   }
 }
 
-function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
+// Help status is broadcast to every tab. Keep the return target in the
+// focused document only, across topic changes and list updates.
+let helpOpen = false,
+  helpTarget;
+// A later click on Stop must not undo an editor switch made during Help.
+document.addEventListener("focusin", (event) => {
+  const el = event.composedPath()[0];
+  if (helpTarget && el.matches?.(editors)) helpTarget.el = el;
+});
+function helpFocus(open, activeTab) {
+  if (helpOpen === open) return;
+  helpOpen = open;
+  if (open) {
+    if (activeTab && document.hasFocus())
+      helpTarget = { el: focusedElement(), url: location.href };
+    return;
+  }
+  const target = helpTarget;
+  helpTarget = null;
+  if (
+    target &&
+    activeTab &&
+    document.hasFocus() &&
+    target.url === location.href &&
+    [document.body, panel].includes(document.activeElement) &&
+    target.el !== document.body &&
+    visible(target.el)
+  ) {
+    if (target.el.isContentEditable) focusEditor(target.el);
+    else target.el.focus({ preventScroll: true });
+  }
+}
+
+function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUntil }) {
   if (!state) return;
   showToast(toast, toastUntil);
   const guide = state === "help";
+  helpFocus(guide, activeTab);
   const waiting = state === "question";
   if (waiting && !paused && (notice || active?.preview?.isConnected))
     return panel.remove();
   if (guide && help === "learned commands" && listHost.isConnected) {
     if (helpScroll) body.scrollBy(0, helpScroll * body.clientHeight * 0.85);
-    else if (document.hasFocus()) chrome.runtime.sendMessage("commands");
+    else {
+      list.querySelector("b")?.remove();
+      if (document.hasFocus()) chrome.runtime.sendMessage("commands");
+    }
     return;
   }
   if (!guide && !waiting) return panel.remove();
@@ -183,7 +226,7 @@ function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
     );
     root.querySelector("header").textContent = "Learned commands · This site";
     footer.textContent =
-      "Say Next or Previous to scroll, Back for all topics, or Stop to dismiss.";
+      "Rename one to … · Forget one · Next · Previous · Back · Cancel edit or close Help";
     if (document.hasFocus()) chrome.runtime.sendMessage("commands");
   } else if (guide) {
     for (const [name, examples] of Object.entries(topics)) {
@@ -215,7 +258,15 @@ function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
 
 let displayRevision = 0;
 chrome.runtime.onMessage.addListener((message) => {
-  if (message.commands && listHost.isConnected) showCommands(message.commands);
+  if (
+    message.editCommands &&
+    marks.has(message.token) &&
+    listHost.isConnected &&
+    document.hasFocus()
+  )
+    chrome.runtime.sendMessage(message);
+  if (message.commands && listHost.isConnected)
+    showCommands(message.commands, message.commandNote);
   if (message.state) {
     displayRevision++;
     show(message);

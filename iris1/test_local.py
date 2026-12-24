@@ -136,7 +136,7 @@ def lab(tmp_path, monkeypatch):
 
         def boundary(text):
             calls.append(text)
-            if text == "Next week I’m away":
+            if text in ("Next week I’m away", "Hide and seek is fun"):
                 return "dictate"
 
         def offline(_):
@@ -479,7 +479,8 @@ def test_no_unique_composer(lab):
         assert page.evaluate("document.activeElement===file")
     assert calls == ["Focus main editor", "Go to side chat", "Go to missing pane"]
     assert not keys
-    assert "safe" in say("Hide missing pane")["help"]
+    say("Hide missing pane")
+    assert calls[-1] == "Hide missing pane"
 
 
 def test_failed_insertion_and_moved_caret(lab):
@@ -627,6 +628,7 @@ def test_prose_and_ambiguous_history(lab):
         assert text in page.input_value("#editor")
         say("Iris " + text)
         assert page.input_value("#editor").count(text) == 1
+    assert "Hide and seek is fun" in calls
     page.evaluate("""document.querySelector("main").insertAdjacentHTML("beforeend","<section><textarea id=other></textarea></section>");
       other.focus();file.focus()""")
     say("Focus main editor")
@@ -672,16 +674,16 @@ def test_absent_and_unmounted_dismissals(lab, auto, name):
     session.store.auto_send = auto
     page.evaluate("""()=>{editor.focus();extra.setAttribute('aria-label','Other');
       document.querySelector('[aria-controls]').onclick=()=>extra.remove()}""")
-    assert "safe" in say("Hide side chat")["help"]
+    say("Hide side chat")
     assert not session.waiting
     page.evaluate("name=>extra.setAttribute('aria-label',name)", name)
     say("Hide " + name)
     assert page.locator("#extra").count() == 0
     for command in ("Hide " + name, "Hide side chat"):
-        assert "safe" in say(command)["help"]
+        say(command)
         assert not session.waiting and not session.drafts
         assert page.input_value("#editor") == "main draft"
-    assert not keys and not calls
+    assert not keys and calls == ["Hide side chat", "Hide " + name, "Hide side chat"]
     say("Dictate Hide side chat")
     assert "Hide side chat" in page.input_value("#editor")
     assert session.auto_pending == auto

@@ -184,7 +184,38 @@ class Store:
                                                PRIMARY KEY(scope,prefix));
             CREATE TABLE IF NOT EXISTS aliases(scope TEXT, phrase TEXT, command TEXT NOT NULL,
                                                PRIMARY KEY(scope,phrase));
+            INSERT OR IGNORE INTO aliases VALUES
+                ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel'),
+                ('*', 'mm', ''), ('*', 'err', ''), ('*', 'er', ''),
+                ('filler', 'uh', ''), ('filler', 'um', ''), ('filler', 'umm', ''),
+                ('filler', 'mmm', ''), ('filler', 'hmm', '');
         """)
+        self.corrections = {
+            normalize(phrase): normalize(command)
+            for phrase, command in self.db.execute(
+                "SELECT phrase, command FROM aliases WHERE scope='*'"
+            )
+        }
+
+        self.fillers = set()
+        for (phrase,) in self.db.execute(
+            "SELECT phrase FROM aliases WHERE scope='filler' AND command=''"
+        ):
+            word = normalize(phrase)
+            if self.corrections.setdefault(word, "") == "":
+                self.fillers.add(word)
+
+    def clean_prose(self, text):
+        endings = (".", "!", "?")
+        kept = []
+        tokens = text.split()
+        for token in tokens:
+            word = token.rstrip(",.!?;:")
+            if word.casefold() not in self.fillers:
+                kept.append(token)
+            elif kept and token.endswith(endings) and not kept[-1].endswith(endings):
+                kept[-1] = kept[-1].rstrip(",;:") + token[-1]
+        return text if len(kept) == len(tokens) else " ".join(kept)
 
     @property
     def auto_send(self):
@@ -218,7 +249,7 @@ class Store:
                 )
 
     def commands(self, scope):
-        """List only the speakable part, excluding demonstration values and labels."""
+        """Keep the full route key local. Only name and slot are for display."""
         for phrase, prefix, raw in self.db.execute(
             """SELECT phrase, prefix, steps FROM routes LEFT JOIN patterns USING(scope,phrase)
                WHERE scope=? ORDER BY coalesce(prefix, phrase), phrase""",
@@ -232,7 +263,37 @@ class Store:
             if prefix:
                 numbered = any("numberPrefix" in step for step in steps)
                 slot = "number" if numbered else "value"
-            yield prefix or phrase, slot
+            yield prefix or phrase, slot, phrase
+
+    def edit_command(self, scope, command, name):
+        old, slot, phrase = command
+        with self.db:
+            if name is None:
+                self.db.execute(
+                    "DELETE FROM patterns WHERE scope=? AND phrase=?", (scope, phrase)
+                )
+                self.db.execute(
+                    "DELETE FROM routes WHERE scope=? AND phrase=?", (scope, phrase)
+                )
+                return "Forgotten."
+            key = name + phrase[len(old) :]
+            if (
+                any(other == name for other, _, _ in self.commands(scope))
+                or self.db.execute(
+                    "SELECT 1 FROM routes WHERE scope=? AND phrase=?", (scope, key)
+                ).fetchone()
+            ):
+                return "Already in use. Try another phrase."
+            self.db.execute(
+                "UPDATE routes SET phrase=? WHERE scope=? AND phrase=?",
+                (key, scope, phrase),
+            )
+            if slot:
+                self.db.execute(
+                    "UPDATE patterns SET prefix=?, phrase=? WHERE scope=? AND phrase=?",
+                    (name, key, scope, phrase),
+                )
+            return "Renamed."
 
     def steps(self, scope, phrase):
         row = self.db.execute(

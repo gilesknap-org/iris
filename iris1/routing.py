@@ -34,9 +34,6 @@ class Result:
     prose: bool = False
 
 
-# Dismissal wording remains a command even before a pane is mounted.
-PANE_NOUNS = {"pane", "panel", "chat"}
-
 BUILTINS = {
     "next tab": "next_tab",
     "previous tab": "previous_tab",
@@ -117,10 +114,22 @@ def accepted_wake(words):
     return None
 
 
-def route(transcript, awake, alias=lambda phrase: None, pending=False):
+def recognize(transcript, corrections):
     words = normalize(transcript)
     wake = accepted_wake(words)
     command = wake[2] if wake else words
+
+    if (
+        command
+        and command not in ("stop", "off")
+        and not command.startswith("dictate ")
+    ):
+        command = corrections.get(command, command)
+    return words, wake, command
+
+
+def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=None):
+    words, wake, command = local or recognize(transcript, {})
 
     def result(state, value=""):
         return Result(state, transcript, value)
@@ -133,7 +142,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
         return None
     if words == "iris on" or (wake and not command):
         return result("listening")
-    if words == "stop":
+    if command == "stop":
         return result("stopped")
     if command == "dictate" or command.startswith("dictate "):
         prefix = re.match(
@@ -180,12 +189,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False):
         ("select ", "select"),
     ):
         if command.startswith(prefix):
-            # Unaddressed nonstarters only become commands when resolved.
-            prose = (
-                not wake
-                and prefix in ("return to ", "hide ")
-                and not (prefix == "hide " and command.rsplit(" ", 1)[-1] in PANE_NOUNS)
-            )
+            prose = not wake and prefix == "return to "
             return Result(op, transcript, command[len(prefix) :], prose)
     if wake or verb in STARTERS or any(command.startswith(k + " ") for k in STANDALONE):
         return result("boundary", command)
