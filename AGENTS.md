@@ -21,9 +21,17 @@ See [claw.md](claw.md) for development privacy preferences.
 ## Reviews
 
 - Agree ordinary scenarios, acceptance criteria, safety boundaries and acceptable limitations before implementation. Use one independent reviewer, or two in round one for changes to the safety boundaries above.
+- Prioritise common workflows, owner trials and demonstrated regressions. Preserve tested behaviour and hard safety boundaries. Prefer feedback and retry for recoverable mistakes. Speculation alone never justifies a blocker or restriction.
+- Minimise new guards. Require a credible critical consequence, evidence of the failure path (offline reproduction counts) and a proportionate fix that preserves ordinary use.
 - The lead decides what blocks. Block on demonstrated privacy breaches, unauthorised submissions, credible data loss or dangerous actions, missed agreed requirements, application-specific logic or regressions in common use, including saved routes and learned commands.
 - Judge wrong targets by their consequences. Opening the wrong pane after a redraw is usually recoverable. Sending a draft to the wrong place blocks. A synthetic example can demonstrate harm, but explain why the scenario is credible and the proposed protection proportionate. Never require a live incident to establish serious risk.
 - Ask Giles before changing agreed scope or materially changing everyday use, when safety and usability conflict, or when two fixes fail on the same problem. Explain the user-visible trade-off and recommend a choice.
+
+## Iris workflow
+
+1. Trial agreed behaviour in an isolated worktree. Run targeted offline checks and relevant live Haiku cases, then get focused independent review under the rules above before hands-free trials with Giles.
+2. Only when Giles explicitly accepts the behaviour, freeze the tested commit and tree. Record the base, scope and evidence. Preserve the working implementation in logical production commits with tests and docs. Drop temporary debugging and dead ends.
+3. Run the full [PR Supercycle](.agents/skills/pr-super-cycle/SKILL.md) on production branches and validate the combined result against the frozen tree. In parallel, start the next agreed iteration immediately from that snapshot in a separate worktree. Never assume scope or acceptance.
 
 ## Reuse dedicated threads
 
@@ -32,6 +40,10 @@ See [claw.md](claw.md) for development privacy preferences.
 - Move side investigations to separate threads and continue testing without waiting.
 
 ## Local testing
+
+Keep rapid trials outside the Chrome root checkout and off `testing`. Coordinate deployments with testing so only one listener is active. Keep the owner’s trial build stable until an agreed switch.
+
+After reloading the extension, save any drafts and press Ctrl+R in each open test tab before reconnecting Iris. Verify dictation before testing.
 
 Keep the Chrome root checkout on the local `testing` branch. Every change entering `testing` must be covered by a reviewed PR. Verify each PR's exact reviewed head SHA. You may merge multiple reviewed heads directly into `testing` if each merge completes automatically without conflicts. Run checks on the combined result.
 
