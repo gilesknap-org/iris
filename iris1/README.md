@@ -214,8 +214,8 @@ follow. Audio, editor contents and local confirmation answers stay local.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
 private sites. With no text box focused, ordinary speech goes to Haiku as a
-request instead of being typed. If nothing on the page fits, Iris shows a
-short failure and types nothing. It asks only to choose between matching
+request instead of being typed. If nothing on the page fits, Iris types
+nothing and shows a short failure, or finishes quietly after chatter. It asks only to choose between matching
 controls. A focused text box, “Dictate …”, short phrases in scroll mode, lone
 fillers and places where Haiku is blocked keep speech local. Even prose beginning “Next …” may reach Haiku before
 it decides to dictate. Use “Dictate …” to keep that speech local.

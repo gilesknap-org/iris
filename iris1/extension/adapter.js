@@ -22,14 +22,27 @@ function focusedElement() {
   return el;
 }
 
-// Include text fields Iris cannot type into and fields in closed components.
-function writing(el) {
+// Privacy checks also look inside closed components.
+function innermostFocus(el = focusedElement()) {
   while (el instanceof HTMLElement) {
     const inner = chrome.dom.openOrClosedShadowRoot(el)?.activeElement;
     if (!inner) break;
     el = inner;
   }
-  return !!el?.matches(editors + ",:read-write," + protectedFields);
+  return el;
+}
+
+// Include text fields that Iris cannot type into.
+function writing(focused) {
+  const el = innermostFocus(focused);
+  return (
+    !!el?.editContext ||
+    // Read-only fields too. An unknown or empty type reads as text.
+    /^(text|search|url|email|tel|password|number)$/.test(el?.type) ||
+    !!el?.matches(
+      editors + ",:read-write,[role=textbox]," + protectedFields,
+    )
+  );
 }
 
 function parentOf(el) {

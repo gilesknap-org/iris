@@ -461,17 +461,17 @@
   ],
   "test_no_editor_no_action[request]": [
     {
-      "sha256": "5b189632f5a011f3e183a5bb181b47b9d31458750cb879b14b3f0b75e91da0a9",
+      "sha256": "0c8f790eae31a7ebec152502198feefb7ef6f5148b0b7a2e63820e0807991090",
       "messages": [
         {
           "role": "user",
-          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,134],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reading list\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"p\",\"label\":\"Harbour Lights\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Share\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Settings\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Zoom in."
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,167],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reading list\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"p\",\"label\":\"Harbour Lights\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Share\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Settings\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Zoom in."
         }
       ],
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_01L9Vzm6Bf1ezpi1wkG2jtUG",
+          "id": "toolu_01R6Mh4peSRGLY9Dymrj3PKR",
           "name": "ask",
           "input": {
             "question": "Do you want me to zoom in on the page, or dictate \"Zoom in\" into the Notes box?",
@@ -488,20 +488,20 @@
   ],
   "test_no_editor_no_action[background]": [
     {
-      "sha256": "1a367a55520c19a01f932b8e91051dd501222df46eec27b5d4a7c88ab67cbe9c",
+      "sha256": "04e869e9f231339f64615d247f8b93d6316feee2e8f5d7fa65156185044d3502",
       "messages": [
         {
           "role": "user",
-          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,134],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reading list\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"p\",\"label\":\"Harbour Lights\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Share\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Settings\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: My sister planted purple flowers yesterday."
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,167],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reading list\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"p\",\"label\":\"Harbour Lights\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Share\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Settings\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: My sister planted purple flowers yesterday."
         }
       ],
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_017gw86VJJjiB73evKWpgqU7",
+          "id": "toolu_01QDxGPLFVewWnecP6rm91T9",
           "name": "ask",
           "input": {
-            "question": "Is this speech a command or dictation? Should I write \"My sister planted purple flowers yesterday.\" into the Notes box?",
+            "question": "Is this a command or dictation? Should I write \"My sister planted purple flowers yesterday.\" into the Notes box?",
             "choices": [
               "v1e5"
             ]

@@ -9,7 +9,7 @@ const protectedFields =
   'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
 function protectedFocus() {
   return (
-    !!closestAcrossRoots(focusedElement(), protectedFields) ||
+    !!closestAcrossRoots(innermostFocus(), protectedFields) ||
     chrome.extension.inIncognitoContext
   );
 }
@@ -318,6 +318,7 @@ function reachable(el) {
 function drawnEditors() {
   const found = new Set();
   for (const el of descendants(document)) {
+    if (el.editContext) found.add(el);
     if (!el.matches("textarea") || !el.getClientRects().length) continue;
     const box = el.getBoundingClientRect();
     if (visible(el) && box.width > 2 && box.height > 2) continue;

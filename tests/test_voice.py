@@ -779,9 +779,10 @@ def test_no_editor_no_action(browser, tmp_path, phrase):
     page, visit, say = browser
     visit("""
     <main><h1>Reading list</h1><p>Harbour Lights</p><button>Share</button>
-    <button>Settings</button>
+    <button>Settings</button><div id=drawn>Lavender garden</div>
     <textarea aria-label="Notes"></textarea></main>
-    <script>document.onclick = () => document.title = 'Clicked'</script>
+    <script>drawn.editContext = new EditContext()
+    document.onclick = () => document.title = 'Clicked'</script>
     """)
     say(phrase)
     worker = page.context.service_workers[0]
@@ -792,6 +793,9 @@ def test_no_editor_no_action(browser, tmp_path, phrase):
     ):
         assert time.monotonic() < deadline
         page.wait_for_timeout(100)
+    if (tmp_path / "calls").exists():
+        assert "Reading list" in (tmp_path / "calls").read_text()
+        assert "Lavender" not in (tmp_path / "calls").read_text()
     assert worker.evaluate("current.state") == "listening"
     toast = worker.evaluate("current.toast")
     assert toast in (
@@ -859,14 +863,16 @@ def test_unusual_editor_stays_local(browser):
     page, visit, say = browser
     visit("""
     <button onclick="document.title='Larger'">Zoom in</button>
-    <input type=number id=count><input type="" id=plain><div id=badge></div>
+    <input type=number id=count readonly><input type="" id=plain><div id=badge></div>
+    <div id=drawn tabindex=0>Lavender garden</div>
     <script>
+    drawn.editContext = new EditContext()
     badge.attachShadow({mode: 'closed', delegatesFocus: true}).innerHTML =
         '<input type=password>'
     </script>
     """)
     worker = page.context.service_workers[0]
-    for name in ("count", "plain", "badge"):
+    for name in ("count", "plain", "badge", "drawn"):
         page.locator("#" + name).evaluate("el => el.focus()")
         assert page.evaluate("document.activeElement.id") == name
         worker.evaluate("current.toast = ''")
