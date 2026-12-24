@@ -22,6 +22,16 @@ function focusedElement() {
   return el;
 }
 
+// Include text fields Iris cannot type into and fields in closed components.
+function writing(el) {
+  while (el instanceof HTMLElement) {
+    const inner = chrome.dom.openOrClosedShadowRoot(el)?.activeElement;
+    if (!inner) break;
+    el = inner;
+  }
+  return !!el?.matches(editors + ",:read-write," + protectedFields);
+}
+
 function parentOf(el) {
   return el.parentElement || el.getRootNode().host;
 }
@@ -791,7 +801,7 @@ function handle(msg) {
   }
   if (msg.op === "mark") {
     if (!document.hasFocus() || lastChange > msg.started) return {};
-    marks.set(msg.token, { el, url: location.href });
+    marks.set(msg.token, { el, url: location.href, editing: writing(el) });
     if (marks.size > 128) marks.delete(marks.keys().next().value);
     return { ok: true };
   }
@@ -828,7 +838,7 @@ function handle(msg) {
       regions: msg.scroll ? scrollRegions(msg.scroll) : undefined,
       scope: location.origin,
       rows: active.rows,
-      editing: !!(el?.matches(editors) || el?.isContentEditable),
+      editing: marked.editing || writing(el),
       private: protectedFocus(),
     };
   }

@@ -513,5 +513,6 @@
       ]
     }
   ],
-  "test_no_editor_stays_local": []
+  "test_no_editor_stays_local": [],
+  "test_unusual_editor_stays_local": []
 }

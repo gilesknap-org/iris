@@ -853,3 +853,26 @@ def test_no_editor_stays_local(browser, tmp_path):
     toast("Check your draft.")
     expect(notes).to_have_value("")
     expect(page).not_to_have_title("Larger")
+
+
+def test_unusual_editor_stays_local(browser):
+    page, visit, say = browser
+    visit("""
+    <button onclick="document.title='Larger'">Zoom in</button>
+    <input type=number id=count><input type="" id=plain><div id=badge></div>
+    <script>
+    badge.attachShadow({mode: 'closed', delegatesFocus: true}).innerHTML =
+        '<input type=password>'
+    </script>
+    """)
+    worker = page.context.service_workers[0]
+    for name in ("count", "plain", "badge"):
+        page.locator("#" + name).evaluate("el => el.focus()")
+        assert page.evaluate("document.activeElement.id") == name
+        worker.evaluate("current.toast = ''")
+        say("Zoom in")
+        deadline = time.monotonic() + 15
+        while worker.evaluate("current.toast") != "Check your draft.":
+            assert time.monotonic() < deadline, name
+            page.wait_for_timeout(50)
+    expect(page).not_to_have_title("Larger")
