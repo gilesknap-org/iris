@@ -57,15 +57,23 @@ function scrollBox(el, direction) {
   if (!el?.isConnected) return {};
   const before = el.scrollTop;
   const step = el.clientHeight * 0.8;
-  el.scrollTo({
-    top: {
-      top: 0,
-      bottom: el.scrollHeight,
-      up: before - step,
-      down: before + step,
-    }[direction],
-    behavior: "instant",
-  });
+  if (direction === "up" || direction === "down") {
+    const deltaY = direction === "up" ? -step : step;
+    const wheel = new WheelEvent("wheel", {
+      deltaY,
+      deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    if (el.dispatchEvent(wheel))
+      el.scrollTo({ top: before + deltaY, behavior: "instant" });
+  } else {
+    el.scrollTo({
+      top: { top: 0, bottom: el.scrollHeight }[direction],
+      behavior: "instant",
+    });
+  }
   return {
     note: el.scrollTop === before ? "Already at the limit." : "Scrolled",
     dy: el.scrollTop - before,
