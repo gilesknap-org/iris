@@ -570,7 +570,9 @@ function richText(root) {
 function fieldText(el) {
   if (!el.isContentEditable) return el.value;
   const text = richText(el);
-  return el.lastChild?.localName === "br" ? text.slice(0, -1) : text;
+  let last = el;
+  while (last.lastChild) last = last.lastChild;
+  return last.localName === "br" ? text.slice(0, -1) : text;
 }
 function insertionStart(el) {
   if (!el.isContentEditable) return el.selectionStart;
