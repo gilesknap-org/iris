@@ -248,7 +248,10 @@ to switch. “Up”, “Down”, “Page up” and “Page down” move 80% of a
 Add “a bit”, “a little” or “a little bit” to “Up” or “Down” for 20%, or
 “a lot” for three normal steps. “More” and “Again” repeat the last move.
 “Top” and “Bottom” jump to an end. Say “Done” or leave the page to finish.
-Other speech ends the mode and is handled normally. A lone filler is
+Iris ignores unrecognised phrases of up to three words and keeps the
+last pane and movement, even without editor focus. For a short reply,
+say “Dictate” before the text or say “Done” first. Other commands and
+longer speech leave the mode and run normally. A lone filler is
 ignored unless it matches a whole phrase in the SQLite `scroll` alias scope.
 
 For “Resize the right pane”, Haiku can request CSS width or height changes.

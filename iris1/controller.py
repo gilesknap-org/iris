@@ -120,6 +120,7 @@ class Session:
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
         self.scrolling = None
+        self.scroll_scope = None
         self.guide = None
         self.guide_closed = 0
         self.command_edit = self.command_input = None
@@ -476,6 +477,17 @@ class Session:
                         self.guide = topic.command
                     self.status("help", self.guide)
                 return
+            # A short miss must not reach dictation or the model. The current
+            # page may still recognise it as an alias or a learned command.
+            if (
+                self.scrolling
+                and not fresh
+                and intent.state in ("insert", "boundary")
+                and len(words.split()) <= 3
+                and not self.store.alias(self.scroll_scope, command)
+                and self.store.steps(self.scroll_scope, command) is None
+            ):
+                return
             if not intent.scroll:
                 self.scrolling = None
             was_awake = self.awake
@@ -831,6 +843,7 @@ class Session:
         if move := initial.scroll:
             capture["scroll"] = "named" if move.pane else "ordinary"
             view = yield capture
+            self.scroll_scope = view.get("scope")
             target = scroll_target(move.pane, view.get("regions", []))
             if target is None:
                 return "Try the pane’s heading or position."

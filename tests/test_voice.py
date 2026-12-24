@@ -497,3 +497,64 @@ def test_scroll_navigation(browser, tmp_path):
     expect_badge(page, "ON")
     say("More")
     expect(page.locator("textarea")).to_have_value(re.compile(r"^More[.]?$"))
+
+
+@pytest.mark.parametrize("focused", [True, False])
+def test_scroll_short_speech(browser, tmp_path, focused):
+    (tmp_path / "aliases").write_text(
+        json.dumps([["https://garden.test", "show instructions", "help"]])
+    )
+    page, visit, say = browser
+    visit("""
+    <style>main,aside {height:300px;overflow:auto}
+    aside {width:25%;float:right} div {height:3000px}</style>
+    <aside><div></div></aside><main><div></div></main>
+    <textarea></textarea><button onclick="document.title='Opened'">Details</button>
+    """)
+    editor = page.locator("textarea")
+    if focused:
+        editor.focus()
+    else:
+        expect(editor).not_to_be_focused()
+    say("Scroll right pane")
+    expect_badge(page, "↕")
+    say("Down a bit")
+    page.wait_for_function("document.querySelector('aside').scrollTop === 60")
+    say("Summer")
+    say("Flowers are blue")
+    say("Scroll a flower")
+    say("More")
+    page.wait_for_function("document.querySelector('aside').scrollTop === 120")
+    expect(editor).to_have_value("")
+    expect_badge(page, "↕")
+    say("Flowers are blue today")
+    expect_badge(page, "ON")
+    if focused:
+        expect(editor).to_have_value("Flowers are blue today.")
+    else:
+        expect(editor).to_have_value("")
+        assert (
+            page.context.service_workers[0].evaluate("current.toast")
+            == "Check your draft."
+        )
+
+    say("Scroll down")
+    page.wait_for_function("document.querySelector('main').scrollTop === 240")
+    if focused:
+        editor.fill("")
+        say("Dictate blue sky")
+        expect(editor).to_have_value(re.compile(r"^blue sky[.]?$", re.I))
+        expect_badge(page, "ON")
+        say("Scroll down")
+        expect_badge(page, "↕")
+        say("Click details")
+        expect(page).to_have_title("Opened")
+    else:
+        say("Show instructions")
+        status_reader(page)("Beta · Help")
+        say("Stop")
+        status_reader(page)("Beta · Help", False)
+        say("Scroll down")
+        expect_badge(page, "↕")
+        say("Iris, stop")
+        expect_badge(page, "ZZ")
