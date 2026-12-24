@@ -5,7 +5,7 @@ function scrollPane({ target, direction, size }) {
   const box = target === null ? selectedPane?.deref() : active.regions[target];
   if (
     !visible(box) ||
-    !inView(box) ||
+    (box !== document.scrollingElement && !inView(box)) ||
     (active.modal && !active.modal.contains(box))
   )
     return {};

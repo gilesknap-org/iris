@@ -883,3 +883,300 @@ def test_unusual_editor_stays_local(browser):
             assert time.monotonic() < deadline, name
             page.wait_for_timeout(50)
     expect(page).not_to_have_title("Larger")
+
+
+SETTINGS = """
+<aside><button aria-expanded=false aria-controls=menu onclick="menu.hidden=false;
+this.setAttribute('aria-expanded',true)">Settings</button>
+<nav hidden id=menu aria-label="Settings pages"><button>General</button>
+<button onclick="document.title='Environment'">Environment</button>
+<button>Profiles</button></nav></aside>
+<main><h1>Garden planner</h1><textarea aria-label="Notes"></textarea></main>
+"""
+REPORTS = """
+<header><h1>Harbour office</h1></header><div role=tablist aria-label="Reports">
+<div role=tab tabindex=0 aria-selected=true>Arrivals</div>
+<div role=tab tabindex=0 aria-selected=false>Tides</div>
+<div role=tab tabindex=0 aria-selected=false onclick="this.setAttribute(
+'aria-selected',true);document.title='Weather'">Weather</div></div>
+<article><p>Three boats are due today.</p><textarea></textarea>
+<input type=password aria-label="Key"></article>
+"""
+THREADS = """
+<nav aria-label="Threads"><ul>
+<li><a href="#a" onclick="document.title='Roses'">Pruning roses</a> <time>2 minutes ago</time></li>
+<li><a href="#b" onclick="document.title='Seeds'">Seed order</a> <time>3 hours ago</time></li>
+<li><a href="#c" onclick="document.title='Pond'">Pond repair</a> <time>Yesterday</time></li>
+</ul></nav><main><textarea aria-label="Notes"></textarea></main>
+"""
+PLAYER = """
+<main><h1>Now playing</h1></main><footer>
+<button aria-pressed=false onclick="this.ariaPressed=true;document.title+='Q'">Queue</button>
+<button aria-pressed=false onclick="this.ariaPressed=true;document.title+='L'">Lyrics</button>
+<button aria-pressed=false>Repeat</button></footer>
+"""
+
+
+def wait_state(page, state):
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 45
+    while worker.evaluate("current.state") != state:
+        assert time.monotonic() < deadline, worker.evaluate("current")
+        page.wait_for_timeout(100)
+    return worker
+
+
+def clarify(page, say, phrase, answer):
+    say(f"Iris, {phrase}")
+    wait_state(page, "question")
+    status_reader(page)(f"Heard “{phrase}”")
+    # Page scripts can search closed shadow roots, but must not find the phrase.
+    assert not page.evaluate("find('Heard') || find('show me')")
+    say(answer)
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize(
+    "html, phrase, answer, title",
+    [
+        (
+            SETTINGS,
+            "show me the usual page",
+            "Open settings, then environment",
+            "Environment",
+        ),
+        (REPORTS, "show me the good report", "The weather report", "Weather"),
+    ],
+    ids=["settings", "reports"],
+)
+def test_remember(browser, tmp_path, html, phrase, answer, title):
+    page, visit, say = browser
+    visit(html)
+    strip = status_reader(page)
+    offer = f"Heard “{phrase}”. Say “Remember that” to keep this"
+    clarify(page, say, phrase, answer)
+    expect(page).to_have_title(title, timeout=45000)
+    strip(offer)
+    # Everything from here on is local.
+    (tmp_path / "local-only").touch()
+    say("Remember that")
+    strip("Remember that”", False)
+    expect(page.locator("textarea")).to_have_value("")
+    page.reload()
+    expect(page).not_to_have_title(title)
+    say(f"Iris, {phrase}")
+    expect(page).to_have_title(title, timeout=15000)
+    strip("Remember that”", False)
+    say("Iris help learned commands")
+    strip(f"1. Iris {phrase}")
+    say("Rename one to show season")
+    strip("show season.*Save or Cancel")
+    say("Iris, save")
+    strip("1. Iris show season")
+    say("Forget one")
+    strip("Say Forget or Cancel")
+    say("Iris, forget")
+    strip("No learned commands here")
+
+
+@pytest.mark.haiku
+def test_remember_ignored(browser, tmp_path):
+    # Ignoring the offer, as after a mishearing, saves nothing.
+    page, visit, say = browser
+    visit(SETTINGS)
+    strip = status_reader(page)
+    notes = page.get_by_label("Notes")
+    phrase = "show me the usual page"
+    clarify(page, say, phrase, "Open settings, then environment")
+    expect(page).to_have_title("Environment", timeout=45000)
+    strip(f"Heard “{phrase}”. Say “Remember that”")
+    assert not page.evaluate("find('usual')")
+    (tmp_path / "local-only").touch()
+    notes.focus()
+    say("Blue sky")
+    expect(notes).to_have_value(re.compile(r"^Blue sky[.]?$", re.I), timeout=15000)
+    strip("Remember that”", False)
+    # With nothing on offer these are ordinary words.
+    say("Remember that")
+    expect(notes).to_have_value(re.compile(r"Blue sky.*Remember that", re.I))
+    say("Iris help learned commands")
+    strip("No learned commands here")
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize("leave", ["tab", "site", "loading", "private"])
+def test_remember_leaving(browser, tmp_path, leave):
+    page, visit, say = browser
+    visit(REPORTS)
+    strip = status_reader(page)
+    clarify(page, say, "show me the good report", "The weather report")
+    expect(page).to_have_title("Weather", timeout=45000)
+    strip("Remember that”")
+    (tmp_path / "local-only").touch()
+    worker = page.context.service_workers[0]
+    if leave == "private":
+        page.get_by_label("Key").focus()
+        say("Remember that")
+        deadline = time.monotonic() + 15
+        while worker.evaluate("current.toast") != "Check your draft.":
+            assert time.monotonic() < deadline
+            page.wait_for_timeout(50)
+        say("Iris help learned commands")
+        strip("No learned commands here")
+        return
+    other = page.context.new_page() if leave == "tab" else page
+    if leave == "loading":
+        # The page can take dictation long before its load event.
+        page.context.route("**/slow.png", lambda route: None)
+        slow = REPORTS + "<img src=/slow.png>"
+        page.context.route(
+            "https://another.test/",
+            lambda route: route.fulfill(content_type="text/html", body=slow),
+        )
+        other.goto("https://another.test/", wait_until="commit")
+    else:
+        other.goto("https://another.test/")
+    other.locator("textarea").focus()
+    status_reader(other)("Remember that”", False)
+    if leave != "loading":
+        assert not worker.evaluate("current.offer")
+    say("Remember that")
+    expect(other.locator("textarea")).to_have_value(
+        re.compile(r"^Remember that[.]?$", re.I)
+    )
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize(
+    "html, phrase, answer, title",
+    [
+        (
+            THREADS,
+            "open the good thread",
+            "Whichever is newest, please open it",
+            "Roses",
+        ),
+        (THREADS, "open the pond thread", None, "Pond"),
+        # Replay would start at the last visible control and skip the first.
+        (PLAYER, "set things up for me", "Open the queue and the lyrics", "QL"),
+        # Replay would treat the current page's collapsed menu as already open.
+        (
+            SETTINGS.replace("<button", "<button aria-current=page", 1),
+            "show me the usual page",
+            "Open settings, then environment",
+            "Environment",
+        ),
+        # Replay can find controls in a drawer waiting offscreen, Haiku cannot.
+        (
+            SETTINGS.replace("aria-controls=menu", "")
+            .replace("nav hidden", 'nav style="position:fixed;left:-900px"')
+            .replace("menu.hidden=false", "menu.style.left='300px'"),
+            "show me the usual page",
+            "Open settings, then environment",
+            "Environment",
+        ),
+    ],
+    ids=["content", "direct", "independent", "current", "drawer"],
+)
+def test_remember_no_offer(browser, html, phrase, answer, title):
+    page, visit, say = browser
+    visit(html)
+    if answer:
+        clarify(page, say, phrase, answer)
+    else:
+        say(f"Iris, {phrase}")
+    expect(page).to_have_title(title, timeout=45000)
+    worker = wait_state(page, "listening")
+    assert not worker.evaluate("current.offer")
+    status_reader(page)("Remember that”", False)
+
+
+@pytest.mark.haiku
+def test_remember_failed(browser):
+    page, visit, say = browser
+    visit(REPORTS)
+    phrase = "show me the good report"
+    say(f"Iris, {phrase}")
+    worker = wait_state(page, "question")
+    request = worker.evaluate("current.request")
+    page.evaluate("document.body.innerHTML = '<h1>Closed for today</h1>'")
+    say("The weather report")
+    deadline = time.monotonic() + 60
+    while worker.evaluate("current.request") == request:
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    wait_state(page, "listening")
+    assert not worker.evaluate("current.offer")
+    expect(page).not_to_have_title("Weather")
+
+
+def test_document_scroll(browser):
+    page, visit, say = browser
+    visit("""<!doctype html>
+    <style>html,body {height:100%;margin:0} main {height:9000px}</style>
+    <main>Long document</main>""")
+    for step in range(1, 6):
+        say("Scroll up" if step == 5 else "Scroll down")
+        page.wait_for_function(
+            "n => Math.abs(scrollY - n * innerHeight * .8) < 4",
+            arg=3 if step == 5 else step,
+        )
+
+
+@pytest.mark.parametrize(
+    "key,press,dictate",
+    [
+        ("Ctrl+Z", "Control+z", False),
+        ("Ctrl+Z", "Control+z", True),
+        ("Ctrl+Shift+Z", "Control+Shift+z", False),
+        ("Ctrl+Y", "Control+y", False),
+        ("Tab", "Tab", False),
+    ],
+)
+def test_editor_key_cancel(browser, key, press, dictate):
+    page, visit, say = browser
+    visit("""<!doctype html><main>
+    <div contenteditable="true" id="draft" style="white-space:pre-wrap">manual</div>
+    </main><script>
+    // This editor handles history and suggestions without firing input.
+    draft.onkeydown = event => {
+        if (!["z", "y", "tab"].includes(event.key.toLowerCase())) return;
+        event.preventDefault();
+        draft.textContent += event.key === "Tab" ? " suggestion" : " restored";
+        getSelection().collapse(draft.firstChild, draft.textContent.length);
+    };
+    </script>""")
+    editor = page.locator("#draft")
+    editor.focus()
+    editor.press("End")
+    # The test host disables desktop keys. Ask the real extension to check
+    # the key and deliver it only inside the disposable Chromium page.
+    worker = page.context.service_workers[0]
+    result = worker.evaluate(
+        """async key => {
+        const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+        const started = Date.now();
+        const send = op => chrome.tabs.sendMessage(tab.id,
+            {token:"test", started, op, key, mode:"key"}, {frameId:0});
+        await send("mark");
+        await send("capture");
+        return send("key");
+    }""",
+        key,
+    )
+    assert result["expires"]
+    page.keyboard.press(press)
+    restored = "manual restored"
+    expect(editor).to_have_text("manual suggestion" if key == "Tab" else restored)
+    if dictate:
+        say("Dictate blue sky")
+        expect(editor).to_have_text(
+            re.compile("manual restored.*blue sky", re.I), timeout=15000
+        )
+    say("Council")
+    if key == "Tab":
+        expect(editor).to_have_text("manual", timeout=15000)
+    else:
+        if not dictate:
+            status_reader(page)("No dictation to remove")
+        expect(editor).to_have_text(restored, timeout=15000)

@@ -246,6 +246,17 @@ function openerExposed(el) {
   );
 }
 
+// Replay takes these as already open and does not click them.
+function alreadyActive(el) {
+  return (
+    stateOf(el) ||
+    el.matches("[aria-current]:not([aria-current=false])") ||
+    (el.matches("a[href]") &&
+      el.href === location.href &&
+      !el.hasAttribute("aria-haspopup"))
+  );
+}
+
 async function replay({ steps, start, confirmed, variant }) {
   const view = active;
   const deadline = performance.now() + (start ? 850 : 0);
@@ -297,14 +308,7 @@ async function replay({ steps, start, confirmed, variant }) {
         view.preview?.remove();
         return { next: i + 1 };
       }
-      if (
-        stateOf(el) ||
-        el.matches("[aria-current]:not([aria-current=false])") ||
-        (el.matches("a[href]") &&
-          el.href === location.href &&
-          !el.hasAttribute("aria-haspopup"))
-      )
-        return { next: i + 1 };
+      if (alreadyActive(el)) return { next: i + 1 };
       if (
         i < steps.length - 1 &&
         !steps[i].variable &&

@@ -78,10 +78,10 @@
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_01KvHAZzzJUNTdDd3hBUwH1s",
+          "id": "toolu_019bP1urxpgvCzZqAhSW3Pff",
           "name": "ask",
           "input": {
-            "question": "Do you want me to close items 29, 85, and 109 as browser tabs, or is this dictation to be added to the Notes editor?"
+            "question": "Do you want me to close tabs 29, 85, and 109, or is this dictation for the Notes editor?"
           },
           "caller": {
             "type": "direct"
@@ -90,7 +90,7 @@
       ]
     },
     {
-      "sha256": "311d0dc229849e11e34935e03ed764a80f46065ec3422305f0910340edf8f910",
+      "sha256": "8557e927f5e946e8cab489d1d53e8e9b0726e205ea8f9b2a8ccd720efd422805",
       "messages": [
         {
           "role": "user",
@@ -101,10 +101,10 @@
           "content": [
             {
               "type": "tool_use",
-              "id": "toolu_01KvHAZzzJUNTdDd3hBUwH1s",
+              "id": "toolu_019bP1urxpgvCzZqAhSW3Pff",
               "name": "ask",
               "input": {
-                "question": "Do you want me to close items 29, 85, and 109 as browser tabs, or is this dictation to be added to the Notes editor?"
+                "question": "Do you want me to close tabs 29, 85, and 109, or is this dictation for the Notes editor?"
               },
               "caller": {
                 "type": "direct"
@@ -117,7 +117,7 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_01KvHAZzzJUNTdDd3hBUwH1s",
+              "tool_use_id": "toolu_019bP1urxpgvCzZqAhSW3Pff",
               "content": "{\"answer\":\"That was dictation.\"}"
             }
           ]
@@ -126,7 +126,7 @@
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_01DJSNXZ44xDiqud18Jff98S",
+          "id": "toolu_011tTCL2dUxWsWCF4WsMe1XJ",
           "name": "dictate",
           "input": {},
           "caller": {
@@ -148,10 +148,10 @@
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_01VNHAoF3an69RGh9hDXXkHU",
+          "id": "toolu_01A1wTsmotkizAq9SUZNoefF",
           "name": "ask",
           "input": {
-            "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation of the words \"Hide and seek is fun.\" to be inserted into the editor?"
+            "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation to be inserted into the editor?"
           },
           "caller": {
             "type": "direct"
@@ -160,7 +160,7 @@
       ]
     },
     {
-      "sha256": "522d230b21c80f59a0c3ad40731b13061d4d4ea5770fa185c525b214806c9f4e",
+      "sha256": "d10cec83084534c6ab5fea20fb385ac005baed768f27c0983bed5656de2bed9d",
       "messages": [
         {
           "role": "user",
@@ -171,10 +171,10 @@
           "content": [
             {
               "type": "tool_use",
-              "id": "toolu_01VNHAoF3an69RGh9hDXXkHU",
+              "id": "toolu_01A1wTsmotkizAq9SUZNoefF",
               "name": "ask",
               "input": {
-                "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation of the words \"Hide and seek is fun.\" to be inserted into the editor?"
+                "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation to be inserted into the editor?"
               },
               "caller": {
                 "type": "direct"
@@ -187,7 +187,7 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_01VNHAoF3an69RGh9hDXXkHU",
+              "tool_use_id": "toolu_01A1wTsmotkizAq9SUZNoefF",
               "content": "{\"answer\":\"That was dictation.\"}"
             }
           ]
@@ -196,7 +196,7 @@
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_016bAbqbmPhHV2qWPNS4mzh5",
+          "id": "toolu_011KXwuKc9GoepgFtJ2pBgp4",
           "name": "dictate",
           "input": {},
           "caller": {
@@ -359,10 +359,10 @@
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_0138MbyZhE5BToBpQVguwFCp",
+          "id": "toolu_01SZqifa5bwMEDR73VNx1kwc",
           "name": "ask",
           "input": {
-            "question": "Which Zoom in control should I use: the one in the Engine panel or the one in the River panel?",
+            "question": "Which Zoom in control should I use: Engine or River?",
             "choices": [
               "v1e2",
               "v1e5"
@@ -375,7 +375,7 @@
       ]
     },
     {
-      "sha256": "cc464e4d8750cbd09e1986d9058fd2f03a230a0fb0831e645c6b3772472236ab",
+      "sha256": "37913141b81dcc8956e822b01abe66253b3b8d351c647d467e5d62bedacc2d69",
       "messages": [
         {
           "role": "user",
@@ -386,10 +386,10 @@
           "content": [
             {
               "type": "tool_use",
-              "id": "toolu_0138MbyZhE5BToBpQVguwFCp",
+              "id": "toolu_01SZqifa5bwMEDR73VNx1kwc",
               "name": "ask",
               "input": {
-                "question": "Which Zoom in control should I use: the one in the Engine panel or the one in the River panel?",
+                "question": "Which Zoom in control should I use: Engine or River?",
                 "choices": [
                   "v1e2",
                   "v1e5"
@@ -406,7 +406,7 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_0138MbyZhE5BToBpQVguwFCp",
+              "tool_use_id": "toolu_01SZqifa5bwMEDR73VNx1kwc",
               "content": "{\"choice\":\"v1e5\"}"
             }
           ]
@@ -415,13 +415,14 @@
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_018rV2UDGHxRSL7Lqv14h9X1",
+          "id": "toolu_01Fzd9F4oJVPSUxz2Qpfzpyw",
           "name": "act",
           "input": {
             "operation": "click",
             "args": {
               "target": "v1e5"
             },
+            "repeatable": false,
             "final_click": true
           },
           "caller": {
@@ -514,5 +515,1580 @@
     }
   ],
   "test_no_editor_stays_local": [],
-  "test_unusual_editor_stays_local": []
+  "test_unusual_editor_stays_local": [],
+  "test_remember[settings]": [
+    {
+      "sha256": "453b4059750f6fa50d521ed11387ce9bf30ecf58f042070baf46007f265b4515",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_014EEM9e8Hj6rTBaC6k9ZAgk",
+          "name": "ask",
+          "input": {
+            "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner page open. Please name the page you want."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "a98fef5963aa318c28a6db80d0c8e98f2285f53e3aa0fd2a54625c6fdbab7f35",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_014EEM9e8Hj6rTBaC6k9ZAgk",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner page open. Please name the page you want."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_014EEM9e8Hj6rTBaC6k9ZAgk",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01JMEnGqjmuYAm9XLRvQ84bx",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v1e1",
+              "state": true
+            },
+            "return_dom": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "8256c681731c3daf3c5705d4adee71ebcf2097280a2fd81e9ec6b58a6e972aed",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_014EEM9e8Hj6rTBaC6k9ZAgk",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner page open. Please name the page you want."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_014EEM9e8Hj6rTBaC6k9ZAgk",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01JMEnGqjmuYAm9XLRvQ84bx",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v1e1",
+                  "state": true
+                },
+                "return_dom": true,
+                "repeatable": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01JMEnGqjmuYAm9XLRvQ84bx",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,42],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"destination\":\"Settings pages\",\"parent\":\"v2e0\",\"controls\":\"v2e2\"},{\"id\":\"v2e2\",\"role\":\"nav\",\"label\":\"Settings pages\",\"bounds\":[8,29,1264,21],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"button\",\"label\":\"General\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e4\",\"role\":\"button\",\"label\":\"Environment\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e5\",\"role\":\"button\",\"label\":\"Profiles\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e6\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,71,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e7\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v2e6\"},{\"id\":\"v2e8\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e6\"}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_017NBNtseKrHprSmDPeaRAzr",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v2e4"
+            },
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember[reports]": [
+    {
+      "sha256": "3cb7241de81c7420a99b105f69f2c25937d25951827a9332463a1e48b771b7b0",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_014PJ4GYrejnhKvyFbCYz43c",
+          "name": "ask",
+          "input": {
+            "question": "Which report do you mean? The available reports are Arrivals, Tides, and Weather."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "cd7dd2258af08b7b2decfb299e067e825c38cca43266dcea61cc80f32b143220",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_014PJ4GYrejnhKvyFbCYz43c",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you mean? The available reports are Arrivals, Tides, and Weather."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_014PJ4GYrejnhKvyFbCYz43c",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_011H29GUuhKTRZ7p2h2Mrc9g",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e4"
+            },
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_ignored": [
+    {
+      "sha256": "453b4059750f6fa50d521ed11387ce9bf30ecf58f042070baf46007f265b4515",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_014Brh9bxz3Tg8FUsXDqVqZN",
+          "name": "ask",
+          "input": {
+            "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner page open. Please tell me the page name."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "3748173efb34d47b64a0c0a8739e3ef6c841da270ceb2973f4f860bf931ae5f7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_014Brh9bxz3Tg8FUsXDqVqZN",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner page open. Please tell me the page name."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_014Brh9bxz3Tg8FUsXDqVqZN",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01BdfQtiFqfw8kaZfdWPGTcG",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v1e1",
+              "state": true
+            },
+            "return_dom": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "128414a8814a7d4ec79adf812a85cca49db38efe8e683facfea902360cfd752a",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_014Brh9bxz3Tg8FUsXDqVqZN",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner page open. Please tell me the page name."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_014Brh9bxz3Tg8FUsXDqVqZN",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01BdfQtiFqfw8kaZfdWPGTcG",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v1e1",
+                  "state": true
+                },
+                "return_dom": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01BdfQtiFqfw8kaZfdWPGTcG",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,42],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"destination\":\"Settings pages\",\"parent\":\"v2e0\",\"controls\":\"v2e2\"},{\"id\":\"v2e2\",\"role\":\"nav\",\"label\":\"Settings pages\",\"bounds\":[8,29,1264,21],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"button\",\"label\":\"General\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e4\",\"role\":\"button\",\"label\":\"Environment\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e5\",\"role\":\"button\",\"label\":\"Profiles\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e6\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,71,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e7\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v2e6\"},{\"id\":\"v2e8\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e6\"}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01KdxdYMAgbkqAHLphajk5jw",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v2e4"
+            },
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_no_offer[content]": [
+    {
+      "sha256": "f4656aa3d5622af7bbbc98fdd0d0d9dbed138eb28aa55880dd91a88f1cede9ea",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"nav\",\"label\":\"Threads\",\"status\":\"2 minutes ago\",\"bounds\":[8,8,1264,54],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"li\",\"label\":\"Pruning roses\",\"status\":\"2 minutes ago\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"a\",\"label\":\"Pruning roses\",\"region\":\"Pruning roses\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"li\",\"label\":\"Seed order\",\"status\":\"3 hours ago\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"a\",\"label\":\"Seed order\",\"region\":\"Seed order\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"li\",\"label\":\"Pond repair\",\"status\":\"Yesterday\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"a\",\"label\":\"Pond repair\",\"region\":\"Pond repair\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,78,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e8\",\"role\":\"textarea\",\"label\":\"Notes\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e7\"}]}\nUser request: Iris, open the good thread."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01G52dVejW5m3jfzGRnJveo5",
+          "name": "ask",
+          "input": {
+            "question": "Which thread do you mean: Pruning roses, Seed order, or Pond repair?"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "ac70ef64070bc572f7042bf340678ff05f0c7b6e5ea3c64b8dd99297fea4e886",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"nav\",\"label\":\"Threads\",\"status\":\"2 minutes ago\",\"bounds\":[8,8,1264,54],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"li\",\"label\":\"Pruning roses\",\"status\":\"2 minutes ago\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"a\",\"label\":\"Pruning roses\",\"region\":\"Pruning roses\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"li\",\"label\":\"Seed order\",\"status\":\"3 hours ago\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"a\",\"label\":\"Seed order\",\"region\":\"Seed order\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"li\",\"label\":\"Pond repair\",\"status\":\"Yesterday\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"a\",\"label\":\"Pond repair\",\"region\":\"Pond repair\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,78,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e8\",\"role\":\"textarea\",\"label\":\"Notes\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e7\"}]}\nUser request: Iris, open the good thread."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01G52dVejW5m3jfzGRnJveo5",
+              "name": "ask",
+              "input": {
+                "question": "Which thread do you mean: Pruning roses, Seed order, or Pond repair?"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01G52dVejW5m3jfzGRnJveo5",
+              "content": "{\"answer\":\"Whichever is newest, please open it.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Cx5gAER4jCD5Kn5g6nHgoq",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e2"
+            },
+            "final_click": true,
+            "repeatable": false
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_no_offer[direct]": [
+    {
+      "sha256": "7bafde630b349d1051bf46da2432902d5afef598bc5cfcbfc0d3f664daa37467",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"nav\",\"label\":\"Threads\",\"status\":\"2 minutes ago\",\"bounds\":[8,8,1264,54],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"li\",\"label\":\"Pruning roses\",\"status\":\"2 minutes ago\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"a\",\"label\":\"Pruning roses\",\"region\":\"Pruning roses\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"li\",\"label\":\"Seed order\",\"status\":\"3 hours ago\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"a\",\"label\":\"Seed order\",\"region\":\"Seed order\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"li\",\"label\":\"Pond repair\",\"status\":\"Yesterday\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"a\",\"label\":\"Pond repair\",\"region\":\"Pond repair\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,78,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e8\",\"role\":\"textarea\",\"label\":\"Notes\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e7\"}]}\nUser request: Iris, open the pond thread."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01V5rxoWznkrtCZUtdPdmXbd",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e6"
+            },
+            "confirm": false,
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_no_offer[independent]": [
+    {
+      "sha256": "8467435ff4dc5acf01eb1e9096ca6d8f6779d94f557d04fdd5683af3916b3ec8",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Now playing\",\"bounds\":[8,8,1264,37],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Now playing\",\"region\":\"Now playing\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Queue\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Lyrics\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Repeat\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris set things up for me."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01RbDrpApRuVbgBPtb2ZemZp",
+          "name": "ask",
+          "input": {
+            "question": "What would you like me to set up? I can open the Queue, Lyrics, or turn on Repeat, for example."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "de760227edf778a1ee9db99af81067474bfb980a370de608fc4dae5e60a8c282",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Now playing\",\"bounds\":[8,8,1264,37],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Now playing\",\"region\":\"Now playing\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Queue\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Lyrics\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Repeat\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris set things up for me."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01RbDrpApRuVbgBPtb2ZemZp",
+              "name": "ask",
+              "input": {
+                "question": "What would you like me to set up? I can open the Queue, Lyrics, or turn on Repeat, for example."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01RbDrpApRuVbgBPtb2ZemZp",
+              "content": "{\"answer\":\"Open the cue and the lyrics.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01DFmAKUwd73o2CEijHYigG8",
+          "name": "act",
+          "input": {
+            "args": {
+              "target": "v1e2",
+              "state": true
+            },
+            "operation": "set_state",
+            "repeatable": false,
+            "final_click": false
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "14ea17d9b8f3ac19663353e4afe3d1f0e9620cb2db25c8eb2f2d5b0325fad26f",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Now playing\",\"bounds\":[8,8,1264,37],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Now playing\",\"region\":\"Now playing\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Queue\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Lyrics\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Repeat\",\"state\":false,\"pressed\":false,\"operations\":[\"focus\",\"click\",\"set_state\"]}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris set things up for me."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01RbDrpApRuVbgBPtb2ZemZp",
+              "name": "ask",
+              "input": {
+                "question": "What would you like me to set up? I can open the Queue, Lyrics, or turn on Repeat, for example."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01RbDrpApRuVbgBPtb2ZemZp",
+              "content": "{\"answer\":\"Open the cue and the lyrics.\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01DFmAKUwd73o2CEijHYigG8",
+              "name": "act",
+              "input": {
+                "args": {
+                  "target": "v1e2",
+                  "state": true
+                },
+                "operation": "set_state",
+                "repeatable": false,
+                "final_click": false
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01DFmAKUwd73o2CEijHYigG8",
+              "content": "{\"status\":\"dispatched\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_011ZBk3ECZif31jVZSDurPbX",
+          "name": "act",
+          "input": {
+            "args": {
+              "target": "v1e3",
+              "state": true
+            },
+            "operation": "set_state",
+            "repeatable": false,
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_failed": [
+    {
+      "sha256": "3cb7241de81c7420a99b105f69f2c25937d25951827a9332463a1e48b771b7b0",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_016npixi5VdthJ2QrrFZu259",
+          "name": "ask",
+          "input": {
+            "question": "Which report do you want: Arrivals, Tides, or Weather?"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "e6f28def54fda80b0eb91c58e2ba137a20d426562d60290522b388eb9fd2cada",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_016npixi5VdthJ2QrrFZu259",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you want: Arrivals, Tides, or Weather?"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_016npixi5VdthJ2QrrFZu259",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01YcGkS6gMYxqEdwwxZGF3R9",
+          "name": "act",
+          "input": {
+            "args": {
+              "target": "v1e4",
+              "state": true
+            },
+            "operation": "set_state",
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "8976d8c16ec2d1a1445a824fa6ae86c2773f6b99b3b5bf62215f957dda02e5ab",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_016npixi5VdthJ2QrrFZu259",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you want: Arrivals, Tides, or Weather?"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_016npixi5VdthJ2QrrFZu259",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01YcGkS6gMYxqEdwwxZGF3R9",
+              "name": "act",
+              "input": {
+                "args": {
+                  "target": "v1e4",
+                  "state": true
+                },
+                "operation": "set_state",
+                "final_click": true,
+                "repeatable": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01YcGkS6gMYxqEdwwxZGF3R9",
+              "content": "{\"status\":\"no_effect\",\"effect\":\"Stale target. Observe again.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01UPWDw7UXoZPCNWmd64MqvN",
+          "name": "observe",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "8b01bb13b37f2af15fe330453f9024a82286849a29785251411babbc1469ed49",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_016npixi5VdthJ2QrrFZu259",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you want: Arrivals, Tides, or Weather?"
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_016npixi5VdthJ2QrrFZu259",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01YcGkS6gMYxqEdwwxZGF3R9",
+              "name": "act",
+              "input": {
+                "args": {
+                  "target": "v1e4",
+                  "state": true
+                },
+                "operation": "set_state",
+                "final_click": true,
+                "repeatable": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01YcGkS6gMYxqEdwwxZGF3R9",
+              "content": "{\"status\":\"no_effect\",\"effect\":\"Stale target. Observe again.\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01UPWDw7UXoZPCNWmd64MqvN",
+              "name": "observe",
+              "input": {},
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01UPWDw7UXoZPCNWmd64MqvN",
+              "content": "{\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"h1\",\"label\":\"Closed for today\",\"operations\":[]}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Xz3xssXf3F463xWBWPSsnm",
+          "name": "complete",
+          "input": {
+            "message": "The Weather report was selected, but the page has changed to \"Closed for today,\" so I couldn't confirm the Weather tab is still showing."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_leaving[tab]": [
+    {
+      "sha256": "3cb7241de81c7420a99b105f69f2c25937d25951827a9332463a1e48b771b7b0",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01PBqVnq4e15gzsjDwuB1bqx",
+          "name": "ask",
+          "input": {
+            "question": "Which report do you mean? The available tabs are Arrivals, Tides, and Weather."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "f69423203e601d0d27a041a1a57e0d8b318f3a1399ce9164547ab1732735cbe9",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01PBqVnq4e15gzsjDwuB1bqx",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you mean? The available tabs are Arrivals, Tides, and Weather."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01PBqVnq4e15gzsjDwuB1bqx",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01TCsUnCsn9oDHsxgvhNHkN8",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v1e4",
+              "state": true
+            },
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_leaving[site]": [
+    {
+      "sha256": "3cb7241de81c7420a99b105f69f2c25937d25951827a9332463a1e48b771b7b0",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01EEvKhKXzcZRkKKt3JwJUJw",
+          "name": "ask",
+          "input": {
+            "question": "Which report do you mean? The available tabs are Arrivals, Tides, and Weather."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "1f7efb19e716a0ea3a302e565091c09f0afdfc5466ef9c1f0a89a347dd1e104f",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01EEvKhKXzcZRkKKt3JwJUJw",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you mean? The available tabs are Arrivals, Tides, and Weather."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01EEvKhKXzcZRkKKt3JwJUJw",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01YbUU833n1k65WLViBAjEzb",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v1e4",
+              "state": true
+            },
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_no_offer[current]": [
+    {
+      "sha256": "453b4059750f6fa50d521ed11387ce9bf30ecf58f042070baf46007f265b4515",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_0116B9MJhBdWdyzsi96JByxk",
+          "name": "ask",
+          "input": {
+            "question": "Which page do you mean by \"the usual page\"? I can see the Garden planner page open, and a Settings button. Please name the page you want to open."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "8b78bb317426546f04974eecaa2632a5ca00a459a92e064661620c12ac7a55c7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_0116B9MJhBdWdyzsi96JByxk",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I can see the Garden planner page open, and a Settings button. Please name the page you want to open."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_0116B9MJhBdWdyzsi96JByxk",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_011uyRehVFD3Zat4qiwwTyBZ",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v1e1",
+              "state": true
+            },
+            "repeatable": true,
+            "return_dom": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "c162649891ee1092383eb5c183ac2b2c50b9e1ae6ea0a66ef3b7d1ae7be25a5a",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_0116B9MJhBdWdyzsi96JByxk",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I can see the Garden planner page open, and a Settings button. Please name the page you want to open."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_0116B9MJhBdWdyzsi96JByxk",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_011uyRehVFD3Zat4qiwwTyBZ",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v1e1",
+                  "state": true
+                },
+                "repeatable": true,
+                "return_dom": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_011uyRehVFD3Zat4qiwwTyBZ",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,42],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"destination\":\"Settings pages\",\"parent\":\"v2e0\",\"controls\":\"v2e2\"},{\"id\":\"v2e2\",\"role\":\"nav\",\"label\":\"Settings pages\",\"bounds\":[8,29,1264,21],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"button\",\"label\":\"General\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e4\",\"role\":\"button\",\"label\":\"Environment\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e5\",\"role\":\"button\",\"label\":\"Profiles\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e6\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,71,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e7\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v2e6\"},{\"id\":\"v2e8\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e6\"}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01T1RsSAMW57L6ARWZE8qfcz",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v2e4"
+            },
+            "final_click": true,
+            "repeatable": true,
+            "return_dom": false
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_leaving[loading]": [
+    {
+      "sha256": "3cb7241de81c7420a99b105f69f2c25937d25951827a9332463a1e48b771b7b0",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_017GqGyMwzFbJjFXSTqWQGGx",
+          "name": "ask",
+          "input": {
+            "question": "Which report do you mean? The available reports are Arrivals, Tides, and Weather."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "f378ec775f29b2d6441c745e4875ed64aa12f1ef5a7731b399fdd7ad8c9975a5",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_017GqGyMwzFbJjFXSTqWQGGx",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you mean? The available reports are Arrivals, Tides, and Weather."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_017GqGyMwzFbJjFXSTqWQGGx",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01YVvwarCcApgQaEENBY1dDq",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e4"
+            },
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_no_offer[drawer]": [
+    {
+      "sha256": "453b4059750f6fa50d521ed11387ce9bf30ecf58f042070baf46007f265b4515",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01QqPpWvE5BLJGEk7zQBLL2R",
+          "name": "ask",
+          "input": {
+            "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner. Please give me the name of the page you want."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "3ca843ce0aecfeacc8e0851c0f9e23a34c5d84217882c3a4086abfee840b9c69",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01QqPpWvE5BLJGEk7zQBLL2R",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner. Please give me the name of the page you want."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01QqPpWvE5BLJGEk7zQBLL2R",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_015nEDafNBzDsvZz5HjaJzR4",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v1e1",
+              "state": true
+            },
+            "return_dom": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "68f77b59b28ce0f1b3d281414ad4f8b99a47f2998aa8817cd5ccb0296aa75f24",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e2\"}]}\nUser request: Iris, show me the usual page."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01QqPpWvE5BLJGEk7zQBLL2R",
+              "name": "ask",
+              "input": {
+                "question": "Which page do you mean by \"the usual page\"? I see Settings and the Garden planner. Please give me the name of the page you want."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01QqPpWvE5BLJGEk7zQBLL2R",
+              "content": "{\"answer\":\"Open settings, then environment.\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_015nEDafNBzDsvZz5HjaJzR4",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v1e1",
+                  "state": true
+                },
+                "return_dom": true,
+                "repeatable": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_015nEDafNBzDsvZz5HjaJzR4",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"button\",\"label\":\"Settings\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"nav\",\"label\":\"Settings pages\",\"bounds\":[300,29,223,21],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"button\",\"label\":\"General\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e4\",\"role\":\"button\",\"label\":\"Environment\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e5\",\"role\":\"button\",\"label\":\"Profiles\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e2\"},{\"id\":\"v2e6\",\"role\":\"main\",\"label\":\"Garden planner\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e7\",\"role\":\"h1\",\"label\":\"Garden planner\",\"region\":\"Garden planner\",\"operations\":[],\"parent\":\"v2e6\"},{\"id\":\"v2e8\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Garden planner\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e6\"}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01PLrfrGXu1ydvU1Bam16p3i",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v2e4"
+            },
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_remember_leaving[private]": [
+    {
+      "sha256": "3cb7241de81c7420a99b105f69f2c25937d25951827a9332463a1e48b771b7b0",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_0154MoBWXUX1rcNZ8ZidwaB7",
+          "name": "ask",
+          "input": {
+            "question": "Which report do you mean? The available reports are Arrivals, Tides, and Weather."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "4d0eeb1007c05f64814061f82aa83468e65ceabdf56ac7e1524d46e6565bd3ea",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"h1\",\"label\":\"Harbour office\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"tablist\",\"label\":\"Reports\",\"operations\":[]},{\"id\":\"v1e2\",\"role\":\"tab\",\"label\":\"Arrivals\",\"state\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"tab\",\"label\":\"Tides\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"tab\",\"label\":\"Weather\",\"state\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e1\"},{\"id\":\"v1e5\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,136,1264,76],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e6\",\"role\":\"p\",\"label\":\"Three boats are due today.\",\"operations\":[],\"parent\":\"v1e5\"},{\"id\":\"v1e7\",\"role\":\"textarea\",\"label\":\"Editor\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e5\"}]}\nFor a request to open a collection, look for its browser, not an individual item. Only selected or pressed tabs are active. Inactive titles are not contents. Ignore links mentioning the collection and unrelated tabs. If the view is absent, open the add/view menu before asking. A panel toggle only reveals the chooser. Do not use a numbered badge on another item for the active item. Ask when multiple titles share the requested name.\nUser request: Iris, show me the good report."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_0154MoBWXUX1rcNZ8ZidwaB7",
+              "name": "ask",
+              "input": {
+                "question": "Which report do you mean? The available reports are Arrivals, Tides, and Weather."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_0154MoBWXUX1rcNZ8ZidwaB7",
+              "content": "{\"answer\":\"The weather report\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01U6KRyk4UrquKJYQCtFFU9E",
+          "name": "act",
+          "input": {
+            "args": {
+              "target": "v1e4",
+              "state": true
+            },
+            "operation": "set_state",
+            "final_click": true,
+            "repeatable": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_editor_key_cancel[Ctrl+Z-Control+z-False]": [],
+  "test_editor_key_cancel[Ctrl+Z-Control+z-True]": [],
+  "test_editor_key_cancel[Ctrl+Shift+Z-Control+Shift+z-False]": [],
+  "test_editor_key_cancel[Ctrl+Y-Control+y-False]": [],
+  "test_editor_key_cancel[Tab-Tab-False]": [],
+  "test_document_scroll": []
 }

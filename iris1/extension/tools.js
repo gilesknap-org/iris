@@ -548,6 +548,14 @@ function lookup(id) {
     return;
   return h;
 }
+// Page scripts can search and select text, even in a closed shadow root.
+// They cannot do either with generated content.
+function privateText(root, el, text) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync("[data-text]::before{content:attr(data-text)}");
+  root.adoptedStyleSheets = [sheet];
+  el.dataset.text = text;
+}
 function showNotice(msg) {
   dismissNotice();
   const lines = [msg.text];
@@ -581,7 +589,9 @@ function showNotice(msg) {
     "font:16px/1.5 system-ui;color:white;background:#17273c;padding:14px;max-width:420px;max-height:65vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
   for (const line of lines) {
     const item = document.createElement("div");
-    item.textContent = line;
+    // An answer can be copied. A question repeats the user's words.
+    if (msg.final) item.textContent = line;
+    else privateText(root, item, line);
     item.style.padding = "5px";
     box.append(item);
   }
@@ -729,10 +739,25 @@ async function modelAct(msg) {
       effect: op === "focus" ? "Focused" : "Inserted",
     };
   }
+  // A step is reported only if a learned command could repeat this click.
+  // Replay starts at the furthest step it can find. It would skip an earlier
+  // click that did not make this control available.
+  const step =
+    review || msg.confirmed || desired === false || alreadyActive(el)
+      ? null
+      : stepFor(el);
+  const key = (s) => JSON.stringify([s.role, s.label]);
+  const repeats =
+    step && findStep(step) === el && !view.available?.has(key(step));
+  view.available ??= new Set();
+  for (const node of descendants(document)) {
+    const other = node.matches(controls + "," + rowControls) && stepFor(node);
+    if (other) view.available.add(key(other));
+  }
   el.click();
   if (msg.closing && (op === "click" || !desired)) await returnToEditor(view);
   // Give intermediate controls a chance to mount before the next observation.
   if (msg.more && !msg.confirmed)
     await new Promise((resolve) => setTimeout(resolve, 120));
-  return { status: "dispatched" };
+  return { status: "dispatched", ...(repeats ? { step } : {}) };
 }

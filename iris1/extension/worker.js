@@ -47,6 +47,7 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
     chrome.contextMenus.update("screenshots", { enabled: false });
     chrome.contextMenus.update("auto", { enabled: false });
   }
+  if (message.offer && changed > lastView.started) leavePage();
   const [text, title] = labels[message.state];
   chrome.action.setBadgeText({ text: message.scrolling ? "↕" : text });
   const timing =
@@ -66,7 +67,13 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
 }
 
 function view(tab) {
-  return { ...current, activeTab: tab?.active, title: labels[current.state][1] };
+  return {
+    ...current,
+    // These are the user's words. Other tabs do not need them.
+    offer: tab?.id === lastView?.id ? current.offer : null,
+    activeTab: tab?.active,
+    title: labels[current.state][1],
+  };
 }
 
 function toggle() {
@@ -138,6 +145,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       tab: sender.tab.id,
     });
   if (message === "pageLeft" && sender.tab?.id === scrollTab) leavePage();
+  if (message === "offerLeft") leavePage();
   if (message === "stop") port?.postMessage("stop");
   if (message === "ready") {
     reply(view(sender.tab));
@@ -207,12 +215,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
 let request,
   viewTab,
+  lastView, // The tab of the finished request, where an offer belongs.
   scrollTab,
   lastStep = 0,
   changed = 0;
 function leavePage() {
-  if (!current.scrolling) return;
+  if (!current.scrolling && !current.offer) return;
   current.scrolling = false;
+  current.offer = null;
   chrome.action.setBadgeText({ text: labels[current.state][0] });
   port?.postMessage({ pageLeft: true });
 }
@@ -227,6 +237,7 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 });
 
 function clearView() {
+  lastView = viewTab ?? lastView;
   if (viewTab)
     chrome.tabs
       .sendMessage(viewTab.id, { op: "clear", token: viewTab.token })

@@ -125,6 +125,9 @@ class Session:
         self.guide_closed = 0
         self.command_edit = self.command_input = None
         self.learning = None
+        # A clarified command, held only until the next utterance.
+        self.offer = self.accepting = None
+        self.offered = 0
         self.actions = []
         self.trace = []
         self.queue = []
@@ -188,6 +191,7 @@ class Session:
                 "trace": list(self.trace),
                 "paused": self.paused,
                 "lesson": self.learning and self.learning[0],
+                "offer": self.offer and self.offer[:2],
                 "request": self.request,
                 "auto": self.store.auto_send,
                 "screenshots": self.store.screenshots,
@@ -217,7 +221,14 @@ class Session:
         self.learning = None
         self.guide_closed = time.time_ns() // 1000000
 
+    def propose(self, scope, phrase, steps):
+        # Learned commands never replace built-in ones.
+        if haiku.safe(steps) and route("iris " + phrase, True).state == "boundary":
+            self.offer = scope, phrase, steps
+            self.offered = time.time_ns() // 1000000
+
     def interrupt(self):
+        self.offer = None
         if self.learning:
             self.end_lesson()
         self.save_pending()
@@ -332,6 +343,9 @@ class Session:
             if isinstance(action, dict):
                 if "pageLeft" in action:
                     self.scrolling = None
+                    if self.offer:
+                        self.offer = None
+                        self.status()
                 elif "commandsFor" in action:
                     if self.guide == "learned commands":
                         self.show_commands(action)
@@ -475,6 +489,10 @@ class Session:
                         self.guide = topic.command
                     self.status("help", self.guide)
                 return
+            # Speech that began before the offer appeared cannot answer it.
+            accepting = None
+            if command == "remember that" and self.started > self.offered:
+                accepting = self.offer
             # A short miss must not reach dictation or the model. The current
             # page may still recognise it as an alias or a learned command.
             if (
@@ -573,9 +591,10 @@ class Session:
                 self.interrupt()
             else:
                 self.reset()
-            self.start(entry)
+            self.start(entry, accepting)
 
-    def start(self, entry):
+    def start(self, entry, accepting=None):
+        self.offer, self.accepting = None, accepting
         self.route = entry[0].state
         self.actions = []
         self.error = None
@@ -885,6 +904,10 @@ class Session:
             local=local,
         )
         self.pending_speech = None
+        # The page may have changed since. Elsewhere these are ordinary words.
+        if self.accepting and self.accepting[0] == scope and not view.get("private"):
+            self.store.learn(*self.accepting)
+            return "Command saved"
         op, arg = intent.state, intent.command
         if scope and op in ("boundary", "insert"):
             _, wake, phrase = local

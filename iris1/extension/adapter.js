@@ -780,7 +780,9 @@ function keyCheck(el, msg) {
   }
   const expires = Date.now() + 250;
   pendingKey = null;
-  if (sending) draft = null;
+  // History can restore manual text without dispatching an input event.
+  if (sending || ["Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+Y"].includes(msg.key))
+    draft = null;
   else if (el.matches(editors) && !closestAcrossRoots(el, protectedFields)) {
     const pending = { ...snapshot(el), expires };
     pendingKey = pending;

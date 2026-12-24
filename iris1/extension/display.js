@@ -102,8 +102,12 @@ const topics = {
 
 // Each timer owns just its own node. A ready message cannot restart its lifetime.
 let toast;
-function showToast(text, until) {
+function showToast(text, until, offer) {
   toast?.remove();
+  if (offer) {
+    text = `Heard “${offer}”. Say “Remember that” to keep this.`;
+    until = Infinity; // The next utterance removes it.
+  }
   const remaining = until - Date.now();
   if (!text || !(remaining > 0)) return;
   const host = document.createElement("div");
@@ -114,8 +118,12 @@ function showToast(text, until) {
   line.setAttribute("role", "status");
   line.style.cssText =
     "background:#17273c;color:white;border-radius:8px;padding:8px;white-space:nowrap;font:16px system-ui";
-  line.textContent = text;
-  host.attachShadow({ mode: "open" }).append(line);
+  if (offer) line.style.whiteSpace = "normal";
+  line.style.overflowWrap = "anywhere";
+  const root = host.attachShadow({ mode: offer ? "closed" : "open" });
+  if (offer) privateText(root, line, text);
+  else line.textContent = text;
+  root.append(line);
   document.documentElement.append(host);
   if (host.offsetWidth > innerWidth - 16)
     line.style.fontSize =
@@ -123,7 +131,7 @@ function showToast(text, until) {
         1,
         Math.floor((16 * (innerWidth - 32)) / (host.offsetWidth - 16)),
       ) + "px";
-  setTimeout(() => host.remove(), remaining);
+  if (!offer) setTimeout(() => host.remove(), remaining);
 }
 
 const section = root.querySelector("section");
@@ -191,9 +199,14 @@ function helpFocus(open, activeTab) {
   }
 }
 
-function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUntil }) {
+function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUntil, offer }) {
   if (!state) return;
-  showToast(toast, toastUntil);
+  // Neither another site nor its dictation should meet an offer from this one.
+  if (offer && offer[0] !== location.origin) {
+    chrome.runtime.sendMessage("offerLeft");
+    offer = null;
+  }
+  showToast(toast, toastUntil, offer?.[1]);
   const guide = state === "help";
   helpFocus(guide, activeTab);
   const waiting = state === "question";

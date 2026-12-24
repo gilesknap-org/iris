@@ -1,6 +1,6 @@
 # Iris 1.0.0 Beta 4 (v1.0.0-beta.4)
 
-Chrome shows this build as version 1.0.0.180.
+Chrome shows this build as version 1.0.0.183.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
@@ -59,6 +59,23 @@ region role. Final destinations still require the original context. Duplicate,
 unlabelled or long controls, virtual lists and full page loads can interrupt
 a route. A press-only menu must accept a synthetic mouse or pointer event.
 Stop cancels without undoing clicks.
+
+## Remember an explained request
+
+A question starts with the words Iris heard. If they are wrong, repeat the
+request. After you explain and Iris acts, it may show “Heard … Say
+‘Remember that’ to keep this”. This saves the words shown, not your
+explanation, as a fixed learned command on that site. Next time the same
+words replay the clicks without Haiku, even unaddressed while dictating.
+Ignore the offer to save nothing. It goes away with your next command, or
+when you switch tab or window or open another site.
+
+There is no offer for a request handled without a question, or unless Haiku
+judges in its last action that the same controls would be right every time.
+Every step must be a click that replay can repeat, with no approval,
+typing or scrolling, and must have revealed the next one. Phrases Iris
+handles itself, such as “Go to …” and “Click …”, cannot be learned either.
+Iris offers once the click is issued. Check that it worked before accepting.
 
 This Linux beta recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -355,9 +372,14 @@ restriction to prevent all model calls.
    two seconds**. It starts off. Only verified insertion starts the timer. Speech begun before the insertion acknowledgement prevents that timer.
    Editing, leaving, Escape or starting another utterance cancels it.
    “Wait”, “Hold on” and “Cancel send” keep the text. During the delay or
-   afterwards, “Cancel” removes consecutive unchanged dictation at the
-   same caret, leaving surrounding text alone. Moving focus, editing or
-   sending ends that run. “Cancel all” asks before clearing the focused
+   afterwards, “Cancel” removes the latest uninterrupted run of text Iris
+   added, leaving surrounding text alone. This includes dictation and text
+   inserted next to it or within it by Iris keystrokes, such as an accepted
+   suggestion. A key can also start a new run. Iris may miss suggestions
+   that arrive after 250 ms or mistake simultaneous typing for part of the
+   key’s insertion. Moving focus, editing by hand, sending, Undo or Redo
+   ends the run. Cancel leaves text restored by Undo or Redo alone.
+   “Cancel all” asks before clearing the focused
    field, including typed text and search queries. Check the highlight
    and say “Yes” to clear. During a question, either cancellation dismisses
    the question and leaves the field alone.

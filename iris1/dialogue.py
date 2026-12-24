@@ -143,6 +143,9 @@ def run(session, speech, capture, *, closing=False, unfocused=False):
     result = selected = None
     retried = False
     dispatched = set()
+    _, _, heard = recognize(speech, session.store.corrections)
+    # Clicks a learned command can repeat, or None once anything else happens.
+    steps, repeatable = [], False
     refused = {"status": "Screenshot unavailable. Use observe."}
     for _ in range(12):
         rows = {row["id"]: row for row in view["rows"] if "id" in row}
@@ -178,6 +181,8 @@ def run(session, speech, capture, *, closing=False, unfocused=False):
             name, data = "ask", {"question": data["message"]}
         if name == "complete":
             session.pending_speech = None
+            if steps and repeatable:
+                session.propose(scope, heard, steps)
             return ""
         if name == "fail":
             return {
@@ -265,7 +270,11 @@ def run(session, speech, capture, *, closing=False, unfocused=False):
                 question = "Which item do you mean? Say its name."
             original_ids = None
             while True:
-                shown = yield {"op": "notice", "text": question, "ids": ids}
+                shown = yield {
+                    "op": "notice",
+                    "text": f"Heard “{heard}”.\n{question}",
+                    "ids": ids,
+                }
                 check(shown.get("ok"), "Question targets changed. Try again.")
                 ids = shown["ids"]
                 check(
@@ -294,6 +303,7 @@ def run(session, speech, capture, *, closing=False, unfocused=False):
             else:
                 check(haiku.safe(reply), "Sensitive reply withheld locally.")
                 result = {"answer": reply}
+            conversation.clarified = True
             yield {"op": "dismiss"}
             continue
         if selected:
@@ -366,6 +376,10 @@ def run(session, speech, capture, *, closing=False, unfocused=False):
             "Action delivery uncertain. Check the page before retrying.",
             code="action_uncertain",
         )
+        step = receipt.pop("step", None)
+        repeatable = data.get("repeatable", False)
+        if steps is not None:
+            steps = [*steps, step] if step else None
         if status == "no_effect":
             session.pending_speech = pending
         elif op in ("click", "set_state"):
@@ -376,6 +390,8 @@ def run(session, speech, capture, *, closing=False, unfocused=False):
                     r"^(send|submit|delete|duplicate)\b", normalize(row["label"])
                 )
             ):
+                if steps and repeatable:
+                    session.propose(scope, heard, steps)
                 return ""
             dispatched.add(control)
         result = receipt

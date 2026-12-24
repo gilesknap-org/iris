@@ -47,6 +47,13 @@ OPERATIONS = {
 }
 
 
+# Added to act once a question has been answered. Other requests are unchanged.
+REPEATABLE = {
+    "type": "boolean",
+    "description": "Always set this, in addition to complete args. The user may save their original words as a shortcut that repeats the finished steps without looking at the page. Their explanation gives those words a meaning, so vague words are fine. True if every control clicked is a lasting part of the application, such as a tab, view, menu or settings page. False if the choice depended on what the page shows now, such as order, date, recency or status, or if it is a thread, message or other item that comes and goes.",
+}
+
+
 class Failure(Exception):
     """Only fixed, safe messages can cross this boundary."""
 
@@ -258,6 +265,8 @@ def closed_panels(rows):
 
 
 class Conversation:
+    clarified = False  # True once the user has answered a question.
+
     def __init__(self, speech, view, keys, transport, *, unfocused=False):
         self.keys = keys
         self.transport = transport
@@ -335,6 +344,21 @@ class Conversation:
                         }
                     ],
                 }
+            )
+        if self.clarified:
+            act = next(s for s in self.schemas if s["name"] == "act")
+            fields = act["input_schema"]["properties"]
+            fields["repeatable"] = REPEATABLE
+            # Without these reminders Haiku omits state or stops at an opener.
+            fields["args"]["description"] = (
+                "Complete arguments for the operation. set_state needs target and state."
+            )
+            fields["args"]["properties"]["state"] = {
+                "type": "boolean",
+                "description": "Required for set_state.",
+            }
+            fields["final_click"]["description"] = (
+                "True for the last click or set_state. Omit for intermediate steps or questions. Never true for a control that only reveals the requested one."
             )
         # The history stores only the metadata. Attach pixels to this call alone.
         messages = self.messages
