@@ -205,13 +205,14 @@ class Store:
                 self.fillers.add(word)
 
     def clean_prose(self, text):
+        endings = (".", "!", "?")
         kept = []
         tokens = text.split()
         for token in tokens:
             word = token.rstrip(",.!?;:")
             if word.casefold() not in self.fillers:
                 kept.append(token)
-            elif kept and token.endswith((".", "!", "?")):
+            elif kept and token.endswith(endings) and not kept[-1].endswith(endings):
                 kept[-1] = kept[-1].rstrip(",;:") + token[-1]
         return text if len(kept) == len(tokens) else " ".join(kept)
 
