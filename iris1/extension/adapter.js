@@ -828,6 +828,7 @@ function handle(msg) {
       regions: msg.scroll ? scrollRegions(msg.scroll) : undefined,
       scope: location.origin,
       rows: active.rows,
+      editing: !!(el?.matches(editors) || el?.isContentEditable),
       private: protectedFocus(),
     };
   }

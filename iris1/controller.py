@@ -956,6 +956,21 @@ class Session:
                 op = "boundary"
             else:
                 arg = row["id"]
+        # Decide before any typing. A missing capture is not proof of no editor.
+        if (
+            op == "insert"
+            and intent.state != "recover"
+            and view.get("editing") is False
+            and local[2].partition(" ")[0] != "dictate"
+            and dialogue.allowed(self, intent.transcript, view)
+        ):
+            if not self.store.clean_prose(intent.transcript):
+                return ""
+            self.pending_speech = intent.transcript
+            self.route = "model"
+            return (
+                yield from dialogue.run(self, intent.transcript, view, unfocused=True)
+            )
         if op == "boundary":
             if self.boundary is None:
                 self.pending_speech = intent.transcript

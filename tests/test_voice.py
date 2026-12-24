@@ -527,7 +527,7 @@ def test_scroll_short_speech(browser, tmp_path, focused):
     page.wait_for_function("document.querySelector('aside').scrollTop === 120")
     expect(editor).to_have_value("")
     expect_badge(page, "↕")
-    say("Flowers are blue today")
+    say("Flowers are blue today" if focused else "Dictate flowers are blue today")
     expect_badge(page, "ON")
     if focused:
         expect(editor).to_have_value("Flowers are blue today.")
@@ -704,3 +704,152 @@ def test_scroll_from_search(browser):
     say("Scroll down")
     page.wait_for_function("files.scrollTop === 200")
     assert page.evaluate("[recent.scrollTop,preview.scrollTop]") == [0, 200]
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize(
+    "html",
+    [
+        """<main><h1>River map</h1><svg width=200 height=100></svg>
+        <textarea aria-label="Notes"></textarea></main>
+        <div role=toolbar aria-label="Map view">
+        <button onclick="document.title='Smaller'">Zoom out</button>
+        <button onclick="document.title='Larger'">Zoom in</button></div>""",
+        """<header><input type=search aria-label="Search"></header>
+        <article><h2>Engine diagram</h2><figure><canvas></canvas>
+        <figcaption>Side view</figcaption></figure>
+        <span role=button tabindex=0 aria-label="Magnify diagram"
+        onclick="document.title='Larger'">+</span>
+        <span role=button tabindex=0 aria-label="Shrink diagram"
+        onclick="document.title='Smaller'">−</span></article>""",
+    ],
+    ids=["toolbar", "figure"],
+)
+def test_no_editor_request(browser, html):
+    page, visit, say = browser
+    visit(html)
+    assert page.evaluate("document.activeElement === document.body")
+    say("Zoom in")
+    expect(page).to_have_title("Larger", timeout=45000)
+    expect(page.locator("textarea,input")).to_have_value("")
+
+
+@pytest.mark.haiku
+def test_no_editor_choice(browser):
+    page, visit, say = browser
+    visit("""
+    <article><h2>Engine</h2>
+    <button onclick="document.title='Engine'">Zoom in</button></article>
+    <article><h2>River</h2>
+    <button onclick="document.title='River'">Zoom in</button></article>
+    """)
+    say("Zoom in")
+    status_reader(page)("Which do you want")
+    say("Number two")
+    expect(page).to_have_title("River", timeout=45000)
+
+
+@pytest.mark.haiku
+def test_no_editor_after_scroll(browser, tmp_path):
+    page, visit, say = browser
+    visit("""
+    <style>main{height:300px;overflow:auto}article{height:3000px}</style>
+    <nav><button onclick="document.title='Larger'">Zoom in</button></nav>
+    <main><article><h1>River map</h1></article></main>
+    """)
+    say("Scroll down")
+    page.wait_for_function("document.querySelector('main').scrollTop === 240")
+    say("Zoom in")
+    say("Um")
+    say("Down a bit")
+    page.wait_for_function("document.querySelector('main').scrollTop === 300")
+    assert not (tmp_path / "used-model").exists()
+    expect_badge(page, "↕")
+    say("Zoom in on the river map")
+    expect(page).to_have_title("Larger", timeout=45000)
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize(
+    "phrase",
+    ["Zoom in", "My sister planted purple flowers yesterday"],
+    ids=["request", "background"],
+)
+def test_no_editor_no_action(browser, tmp_path, phrase):
+    page, visit, say = browser
+    visit("""
+    <main><h1>Reading list</h1><p>Harbour Lights</p><button>Share</button>
+    <button>Settings</button>
+    <textarea aria-label="Notes"></textarea></main>
+    <script>document.onclick = () => document.title = 'Clicked'</script>
+    """)
+    say(phrase)
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 45
+    while not (
+        (tmp_path / "used-model").exists()
+        and worker.evaluate("['listening','question'].includes(current.state)")
+    ):
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    assert worker.evaluate("current.state") == "listening"
+    toast = worker.evaluate("current.toast")
+    assert toast in (
+        "I couldn’t find that.",
+        "I can’t do that.",
+        "I couldn’t do that.",
+    ) or (not toast and phrase != "Zoom in")
+    page.wait_for_timeout(500)
+    expect(page.locator("textarea")).to_have_value("")
+    expect(page).not_to_have_title("Clicked")
+
+
+def test_no_editor_stays_local(browser, tmp_path):
+    # Any model request here fails the fixture.
+    (tmp_path / "aliases").write_text(json.dumps([["*", "yeah", ""]]))
+    page, visit, say = browser
+    visit("""
+    <main><textarea aria-label="Notes"></textarea>
+    <input type=password aria-label="Key"></main>
+    <button onclick="document.title='Larger'">Zoom in</button>
+    """)
+    notes = page.get_by_label("Notes")
+    worker = page.context.service_workers[0]
+
+    def toast(text):
+        deadline = time.monotonic() + 15
+        while worker.evaluate("current.toast") != text:
+            assert time.monotonic() < deadline, worker.evaluate("current")
+            page.wait_for_timeout(50)
+
+    def reset():
+        notes.focus()
+        say("Dictate blue sky")
+        expect(notes).to_have_value(re.compile("^blue sky", re.I))
+        notes.fill("")
+        notes.blur()
+
+    notes.focus()
+    say("Zoom in")
+    expect(notes).to_have_value(re.compile(r"^Zoom in[.]?$", re.I))
+    notes.fill("")
+    notes.blur()
+
+    say("Yeah")
+    say("Um")
+    say("Dictate zoom in")
+    toast("Check your draft.")
+    reset()
+    say("My password is blue sky")
+    toast("Check your draft.")
+    reset()
+    page.get_by_label("Key").focus()
+    say("Zoom in")
+    toast("Check your draft.")
+    expect(page.get_by_label("Key")).to_have_value("")
+    reset()
+    worker.evaluate("port.postMessage({site: 'https://garden.test', disabled: true})")
+    say("Zoom in")
+    toast("Check your draft.")
+    expect(notes).to_have_value("")
+    expect(page).not_to_have_title("Larger")

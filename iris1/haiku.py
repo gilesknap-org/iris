@@ -14,6 +14,10 @@ Open a destination by its name. Leave an active destination alone. Prefer set_st
 For clear requests, BEFORE asking or concluding anything is missing, expand relevant collapsed sections, panels and menus yourself. A general collapsed summary can contain unnamed destinations. Open it with set_state true and return_dom=true to look inside. If no plausible path remains, use fail instead of asking the user where to look. Use set_state true to expand. A closed summary has no visible children. Following rows are unrelated. For questions, uncover the relevant content and answer from it. Use parent IDs, active tabs and regions. Inspect gaps or scroll for more rows. Use focus for editors and temporary=true for intermediate searches. Open a matching search result before finishing.
 For intermediate actions set return_dom=true to get the next rows. For a last click or set_state directly on the requested destination set final_click=true and stop silently. Never use final_click when exploring or answering a question. Never click the same control twice. Never open a different item as a substitute for a missing one."""
 
+# Speech that would be dictation if a text box had focus. It may be overheard.
+UNFOCUSED = """
+No text box is focused, so this speech may not be meant for you. These rules override those above. If the page can do what it asks, do it without asking. Never ask about a single control. If several controls could do it, ask with their IDs. In every other case, including prose, unclear speech and requests this page cannot meet, use fail. Never type the request itself into the page."""
+
 
 # RC2 chrome/history.js, also protect email addresses and common credential forms.
 SENSITIVE = re.compile(
@@ -93,7 +97,7 @@ def tool(name, description, properties=None, required=()):
     }
 
 
-def tools(keys, rows, addressed=False, remaining=0):
+def tools(keys, rows, addressed=False, remaining=0, unfocused=False):
     string = {"type": "string"}
     boolean = {"type": "boolean"}
     ops = [op for op in OPERATIONS if keys or op != "press"]
@@ -103,7 +107,9 @@ def tools(keys, rows, addressed=False, remaining=0):
     available = [
         tool(
             "ask",
-            "Ask verbatim. Only for ambiguous controls, supply 2–10 exact current row IDs in display order. Never include labels in choices.",
+            "Only to choose between controls that would each carry out the request. Supply 2–10 of their exact current row IDs in display order. If none would, use fail."
+            if unfocused
+            else "Ask verbatim. Only for ambiguous controls, supply 2–10 exact current row IDs in display order. Never include labels in choices.",
             {
                 "question": string,
                 "choices": {
@@ -111,7 +117,7 @@ def tools(keys, rows, addressed=False, remaining=0):
                     "items": {"type": "string", "pattern": "^v[0-9]+e[0-9]+$"},
                 },
             },
-            ["question"],
+            ["question", "choices"] if unfocused else ["question"],
         ),
         tool(
             "screenshot",
@@ -178,7 +184,8 @@ def tools(keys, rows, addressed=False, remaining=0):
         ),
         tool(
             "fail",
-            "Cannot act or find the requested information. Before giving up, open relevant menus, summaries and sections with set_state and inspect the result. Ask if intent is unclear.",
+            "Cannot act or find the requested information. Before giving up, open relevant menus, summaries and sections with set_state and inspect the result."
+            + ("" if unfocused else " Ask if intent is unclear."),
             {
                 "reason": {
                     "type": "string",
@@ -251,14 +258,21 @@ def closed_panels(rows):
 
 
 class Conversation:
-    def __init__(self, speech, view, keys, transport):
+    def __init__(self, speech, view, keys, transport, *, unfocused=False):
         self.keys = keys
         self.transport = transport
-        self.addressed = bool(accepted_wake(normalize(speech)))
+        self.addressed = unfocused or bool(accepted_wake(normalize(speech)))
         self.system = PROMPT + (
-            "\nThis request is addressed to Iris." if self.addressed else ""
+            UNFOCUSED
+            if unfocused
+            else "\nThis request is addressed to Iris."
+            if self.addressed
+            else ""
         )
-        self.schemas = tools(keys, view["rows"], self.addressed, view.get("remaining"))
+        self.unfocused = unfocused
+        self.schemas = tools(
+            keys, view["rows"], self.addressed, view.get("remaining"), unfocused
+        )
         guidance = ""
         if any("pressed" in r or r.get("role") == "tab" for r in view["rows"]):
             trees = [
@@ -302,7 +316,11 @@ class Conversation:
             image = result.pop("image", None)
             if "rows" in result:
                 self.schemas = tools(
-                    self.keys, result["rows"], self.addressed, result.get("remaining")
+                    self.keys,
+                    result["rows"],
+                    self.addressed,
+                    result.get("remaining"),
+                    self.unfocused,
                 )
             if not safe(result):
                 raise Failure("Sensitive reply withheld locally.")

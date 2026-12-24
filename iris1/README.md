@@ -1,6 +1,6 @@
 # Iris 1.0.0 Beta 4 (v1.0.0-beta.4)
 
-Chrome shows this build as version 1.0.0.175.
+Chrome shows this build as version 1.0.0.180.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
@@ -124,7 +124,10 @@ still listens. This build only locks out a second copy of itself. Switching betw
 - “Cancel” after an answer can also remove your latest unchanged dictation.
   Use Undo in the editor to restore it.
 - Iris can report success when the result is wrong. Check the page.
-- A command without “Iris” in front can be taken as dictation.
+- A command without “Iris” in front can be taken as dictation while a text
+  box has focus.
+- With no text box focused, background speech can reach Haiku and could
+  occasionally cause a click. Say “Iris off” while talking to someone else.
 
 ## First trial
 
@@ -210,7 +213,11 @@ page if the search field still has focus when the turn ends. Natural replies and
 follow. Audio, editor contents and local confirmation answers stay local.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
-private sites. Even prose beginning “Next …” may reach Haiku before
+private sites. With no text box focused, ordinary speech goes to Haiku as a
+request instead of being typed. If nothing on the page fits, Iris shows a
+short failure and types nothing. It asks only to choose between matching
+controls. A focused text box, “Dictate …”, short phrases in scroll mode, lone
+fillers and places where Haiku is blocked keep speech local. Even prose beginning “Next …” may reach Haiku before
 it decides to dictate. Use “Dictate …” to keep that speech local.
 
 The adapter offers click, focus, set_state, scroll, previewed type, known
@@ -329,7 +336,7 @@ restriction to prevent all model calls.
    end of the previous selection. If the draft changed or the position is
    gone, Iris places the caret at the end. While you stay in the editor,
    dictation replaces the live selection.
-   Dictate ordinary prose at the caret. Say “Dictate next tab” for literal
+   Dictate ordinary prose at the caret of a focused text box. Say “Dictate next tab” for literal
    text beginning with commands. “Dictate stop” inserts “stop”. On failed
    or uncertain insertion, check the editor first, then focus a safe editor
    and say “Recover draft”. This also recovers speech interrupted during capture, newest first. Recovery never starts auto-send.

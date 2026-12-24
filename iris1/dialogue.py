@@ -121,19 +121,25 @@ def validate(action, rows, keys):
     return None
 
 
-def run(session, speech, capture, *, closing=False):
+def allowed(session, speech, capture):
+    return (
+        not capture.get("private", True)
+        and not session.store.disabled(capture["scope"])
+        and haiku.safe(speech)
+    )
+
+
+def run(session, speech, capture, *, closing=False, unfocused=False):
     scope = capture.get("scope")
     if not scope:
         return "Page changed or unavailable. Say Recover draft."
-    if (
-        capture.get("private", True)
-        or session.store.disabled(scope)
-        or not haiku.safe(speech)
-    ):
+    if not allowed(session, speech, capture):
         return "Private or sensitive request. Kept local."
     keys = session.keyboard is not None
     view = haiku.snapshot((yield {"op": "observe"}))
-    conversation = haiku.Conversation(speech, view, keys, session.transport)
+    conversation = haiku.Conversation(
+        speech, view, keys, session.transport, unfocused=unfocused
+    )
     result = selected = None
     retried = False
     dispatched = set()
@@ -234,7 +240,9 @@ def run(session, speech, capture, *, closing=False):
                 continue
         if name == "ask":
             ids = data.get("choices", [])
-            if ids:
+            # Overheard speech must not open a question that takes the next
+            # words, unless it matched several controls that can be clicked.
+            if ids or unfocused:
                 check(2 <= len(ids) <= 10, code="choice_count")
                 check(
                     all(isinstance(i, str) for i in ids) and len(set(ids)) == len(ids),
@@ -243,6 +251,10 @@ def run(session, speech, capture, *, closing=False):
                 check(
                     all(i in rows and rows[i]["operations"] for i in ids),
                     code="choice_target",
+                )
+                check(
+                    not unfocused or all("click" in rows[i]["operations"] for i in ids),
+                    code="choice_control",
                 )
             question = (
                 "Which do you want? Say “number” followed by your choice."

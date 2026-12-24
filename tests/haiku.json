@@ -290,5 +290,228 @@
     }
   ],
   "test_local_close_focus": [],
-  "test_stacked_search": []
+  "test_stacked_search": [],
+  "test_no_editor_request[toolbar]": [
+    {
+      "sha256": "9de2663f8a04412f9b2349624e11df7fc7e035e4446b8a27726d4b305efd13b7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"River map\",\"bounds\":[8,8,1264,162],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"River map\",\"region\":\"River map\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"River map\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"toolbar\",\"label\":\"Map view\",\"operations\":[]},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Zoom out\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"button\",\"label\":\"Zoom in\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e3\"}]}\nUser request: Zoom in."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01D6xjawQT3gTe23Ep2QYdbx",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e5"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_no_editor_request[figure]": [
+    {
+      "sha256": "08e5409a442607ec6926d1622b81311f3abe9e2464d99bae505175dc433cc1cb",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"input\",\"label\":\"Search\",\"operations\":[\"focus\",\"type\"],\"kind\":\"search\"},{\"id\":\"v1e1\",\"role\":\"article\",\"label\":\"Engine diagram\",\"bounds\":[8,49,1264,249],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e2\",\"role\":\"h2\",\"label\":\"Engine diagram\",\"region\":\"Engine diagram\",\"operations\":[],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"figure\",\"label\":\"Side view\",\"region\":\"Engine diagram\",\"operations\":[],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Magnify diagram\",\"region\":\"Engine diagram\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e1\",\"text\":\"+\"},{\"id\":\"v1e5\",\"role\":\"button\",\"label\":\"Shrink diagram\",\"region\":\"Engine diagram\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e1\",\"text\":\"\\u00e2\\u02c6\\u2019\"}]}\nUser request: Zoom in."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_013KpvEVXBskNKfZu5nUXmkw",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e4"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_no_editor_choice": [
+    {
+      "sha256": "32dddfcf3212b1efaa990ed6f5fd2db80bd796b0489b24d7b2b4720c8447d9c7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"Engine\",\"bounds\":[8,8,1264,68],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h2\",\"label\":\"Engine\",\"region\":\"Engine\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Zoom in\",\"region\":\"Engine\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"article\",\"label\":\"River\",\"bounds\":[8,96,1264,68],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e4\",\"role\":\"h2\",\"label\":\"River\",\"region\":\"River\",\"operations\":[],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"button\",\"label\":\"Zoom in\",\"region\":\"River\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e3\"}]}\nUser request: Zoom in."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_0138MbyZhE5BToBpQVguwFCp",
+          "name": "ask",
+          "input": {
+            "question": "Which Zoom in control should I use: the one in the Engine panel or the one in the River panel?",
+            "choices": [
+              "v1e2",
+              "v1e5"
+            ]
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "cc464e4d8750cbd09e1986d9058fd2f03a230a0fb0831e645c6b3772472236ab",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"Engine\",\"bounds\":[8,8,1264,68],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h2\",\"label\":\"Engine\",\"region\":\"Engine\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Zoom in\",\"region\":\"Engine\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"article\",\"label\":\"River\",\"bounds\":[8,96,1264,68],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e4\",\"role\":\"h2\",\"label\":\"River\",\"region\":\"River\",\"operations\":[],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"button\",\"label\":\"Zoom in\",\"region\":\"River\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e3\"}]}\nUser request: Zoom in."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_0138MbyZhE5BToBpQVguwFCp",
+              "name": "ask",
+              "input": {
+                "question": "Which Zoom in control should I use: the one in the Engine panel or the one in the River panel?",
+                "choices": [
+                  "v1e2",
+                  "v1e5"
+                ]
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_0138MbyZhE5BToBpQVguwFCp",
+              "content": "{\"choice\":\"v1e5\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_018rV2UDGHxRSL7Lqv14h9X1",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e5"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_no_editor_after_scroll": [
+    {
+      "sha256": "826bd0c3cded716cbc15e4c2a05e7202cbb0be54e82cd1cf8240ca7a602f6551",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"nav\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Zoom in\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,29,1264,300],\"operations\":[\"scroll\",\"resize\",\"move\"],\"scroll\":[0,300,1264,3021]},{\"id\":\"v1e3\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,-250,1264,3000],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"h1\",\"label\":\"River map\",\"operations\":[],\"parent\":\"v1e3\",\"offscreen\":true}]}\nUser request: Zoom in on the river map."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01TveMGYxQSdcnP8YQwMLUAs",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e1"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_no_editor_no_action[request]": [
+    {
+      "sha256": "5b189632f5a011f3e183a5bb181b47b9d31458750cb879b14b3f0b75e91da0a9",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,134],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reading list\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"p\",\"label\":\"Harbour Lights\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Share\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Settings\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Zoom in."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01L9Vzm6Bf1ezpi1wkG2jtUG",
+          "name": "ask",
+          "input": {
+            "question": "Do you want me to zoom in on the page, or dictate \"Zoom in\" into the Notes box?",
+            "choices": [
+              "v1e5"
+            ]
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_no_editor_no_action[background]": [
+    {
+      "sha256": "1a367a55520c19a01f932b8e91051dd501222df46eec27b5d4a7c88ab67cbe9c",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,134],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reading list\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"p\",\"label\":\"Harbour Lights\",\"region\":\"Reading list\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Share\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"button\",\"label\":\"Settings\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Reading list\",\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: My sister planted purple flowers yesterday."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_017gw86VJJjiB73evKWpgqU7",
+          "name": "ask",
+          "input": {
+            "question": "Is this speech a command or dictation? Should I write \"My sister planted purple flowers yesterday.\" into the Notes box?",
+            "choices": [
+              "v1e5"
+            ]
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_no_editor_stays_local": []
 }
