@@ -186,8 +186,9 @@ class Store:
                                                PRIMARY KEY(scope,phrase));
             INSERT OR IGNORE INTO aliases VALUES
                 ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel'),
-                ('filler', 'uh', ''), ('filler', 'um', ''), ('filler', 'umm', ''), ('filler', 'mm', ''),
-                ('filler', 'mmm', ''), ('filler', 'hmm', ''), ('filler', 'err', ''), ('filler', 'er', '');
+                ('*', 'mm', ''), ('*', 'err', ''), ('*', 'er', ''),
+                ('filler', 'uh', ''), ('filler', 'um', ''), ('filler', 'umm', ''),
+                ('filler', 'mmm', ''), ('filler', 'hmm', '');
         """)
         self.corrections = {
             normalize(phrase): normalize(command)

@@ -235,3 +235,5 @@ def test_dictation(browser, tmp_path):
     expect(notes).to_have_value(re.compile(r"yeah that works", re.I))
     say("That works. Um. Next one.")
     expect(notes).to_have_value(re.compile(r"that works\. Next one\.", re.I))
+    say("Err on the side of caution")
+    expect(notes).to_have_value(re.compile(r"err on the side of caution", re.I))

@@ -354,9 +354,10 @@ as recognized. Haiku receives the original transcript.
 
 To add a global correction, use spoken wording on both sides and restart
 the listener. An empty replacement ignores the whole phrase, including
-during Help and questions. Empty aliases with scope `filler` also drop
-whole words from ordinary dictation. The defaults are “uh”, “um”, “umm”,
-“mm”, “mmm”, “hmm”, “err” and “er”. “Ah” and “yeah” stay ordinary speech
+during Help and questions. The defaults ignore “mm”, “err” and “er” only
+on their own, preserving phrases like “5 mm”. Empty aliases with scope
+`filler` also drop whole words from ordinary dictation. These default to
+“uh”, “um”, “umm”, “mmm” and “hmm”. “Ah” and “yeah” stay ordinary speech
 unless configured. A nonempty global mapping takes precedence. “Dictate …”
 keeps the literal words. Speech onset still interrupts auto-send. Site aliases
 still map a phrase to an action ID at one origin.
