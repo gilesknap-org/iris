@@ -59,13 +59,13 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
   });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
-      chrome.tabs.sendMessage(tab.id, view()).catch(() => {}); // Restricted pages
+      chrome.tabs.sendMessage(tab.id, view(tab)).catch(() => {}); // Restricted pages
     }
   });
 }
 
-function view() {
-  return { ...current, title: labels[current.state][1] };
+function view(tab) {
+  return { ...current, activeTab: tab?.active, title: labels[current.state][1] };
 }
 
 function toggle() {
@@ -82,12 +82,20 @@ function toggle() {
   refreshSite();
   session.onMessage.addListener((message) => {
     if (session !== port) return;
-    if (message.commands) {
+    if (message.editCommands) {
+      const started = message.editCommands;
+      onsets.get(started)?.then((tab) => {
+        if (tab && port === session && changed <= started)
+          chrome.tabs
+            .sendMessage(tab.id, { editCommands: started, token: tab.token }, { frameId: 0 })
+            .catch(() => {});
+      });
+    } else if (message.commands) {
       // Never put site-specific commands in the status broadcast or ready reply.
       chrome.tabs
         .sendMessage(
           message.tab,
-          { commands: message.commands },
+          { commands: message.commands, commandNote: message.commandNote },
           { documentId: message.document },
         )
         .catch(() => {});
@@ -117,15 +125,20 @@ function toggle() {
 
 chrome.action.onClicked.addListener(toggle);
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (message === "commands" && sender.tab?.active && !sender.tab.incognito)
+  if (
+    (message === "commands" || message.editCommands) &&
+    sender.tab?.active &&
+    !sender.tab.incognito
+  )
     port?.postMessage({
       commandsFor: sender.origin,
+      started: message.editCommands,
       document: sender.documentId,
       tab: sender.tab.id,
     });
   if (message === "stop") port?.postMessage("stop");
   if (message === "ready") {
-    reply(view());
+    reply(view(sender.tab));
     refreshSite();
   }
 });

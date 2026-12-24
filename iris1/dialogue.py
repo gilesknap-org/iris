@@ -4,7 +4,7 @@ import math
 import re
 
 import haiku
-from routing import key_name, normalize
+from routing import key_name, normalize, recognize
 from virtual_keyboard import risky_key
 
 NUMBERS = (
@@ -266,10 +266,11 @@ def run(session, speech, capture):
                     "question": "Say Back to dismiss.",
                     "natural": True,
                 }
-                if not ids or normalize(reply) != "free":
+                _, _, choice = recognize(reply, session.store.corrections)
+                if not ids or choice != "free":
                     break
                 question = "I heard “free”. Say “number” followed by your choice."
-            index = number(reply) if ids else None
+            index = number(choice) if ids else None
             if index is not None:
                 check(index < len(ids), "No such choice.")
                 selected = ids[index]

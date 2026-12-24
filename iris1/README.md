@@ -1,6 +1,6 @@
-# Iris 1.0.0 Beta 3 (v1.0.0-beta.3)
+# Iris 1.0.0 Beta 4 (v1.0.0-beta.4)
 
-Chrome shows this build as version 1.0.0.168.
+Chrome shows this build as version 1.0.0.169.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
@@ -15,6 +15,13 @@ Help. The list is local to this site. Say the whole phrase, replacing
 [number] or [value] with your own words. Examples use invented values.
 Say “Next” or “Previous” to scroll, “Back” for all topics or “Stop” to
 close Help before using a command.
+
+Say “Rename one to show season” or “Correct one to show season”.
+Give just the new words before any [value] or [number]. Check the preview
+and say “Save”. To remove a command, say “Forget one”, check the phrase
+and say “Forget”. Say “Cancel” to drop the pending edit and keep the list
+open. Say “Cancel” again to close Help. Changes apply
+only to this site. If the name is taken, both commands stay as they were.
 
 ## Teach a command
 
@@ -62,8 +69,10 @@ The toolbar shows ZZ for standby, ON for listening, … for processing,
 ? for a question and ↵ during the two-second send delay. Say “Wait” to
 keep the draft. Say “Help” for an overview, “Help drafts” or another
 topic title for details. While Help is open, speech only controls Help.
-Back returns to the overview or dismisses it from there. Stop or Cancel
-dismisses either view. Speak the next command after dismissal.
+Back returns to the overview or dismisses it from there. Stop closes Help.
+Cancel also closes Help unless you are editing a learned command. When
+Help closes, Iris returns focus to the original control on the same page
+if focus was lost. You can dictate immediately.
 
 ## Install and start
 
@@ -269,8 +278,10 @@ restriction to prevent all model calls.
    “Select Details” or “Toggle Filters”. Named commands try compatible
    visible controls by exact name, whole words, then a clear fuzzy match.
    Ambiguous targets can produce numbered choices through Haiku.
-3. “Hide side chat” and “Close side chat” need a named pane with a linked
-   disclosure control or native details element. “Toggle side chat” can
+3. “Hide side chat” and “Close side chat” work locally with a named pane and
+   a linked disclosure control or native details element. Without a unique
+   match, Iris asks Haiku when permitted, even if a previous request
+   removed the pane. “Toggle side chat” can
    reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
@@ -284,8 +295,8 @@ restriction to prevent all model calls.
    editors across the page. It focuses a sole candidate directly. When several
    compete, Iris suggests an editor only if exactly one has been used,
    regardless of when it appeared. Check the highlight and say “Yes” to
-   focus it or “Cancel” to leave focus alone. Hiding a pane never asks a
-   question. With competing editors, it restores only an editor you confirmed
+   focus it or “Cancel” to leave focus alone. Local dismissal skips focus
+   confirmation. With competing editors, it restores only an editor you confirmed
    in the same unchanged page context during this session. Header and search
    fields are excluded. If main focus is unresolved,
    click or focus the intended editor before dictating or sending. Use
@@ -336,14 +347,27 @@ values used to validate actions stay in the document. The last check and
 delivery of a Linux key cannot be atomic. A missing acknowledgement never
 triggers an automatic retry.
 
-Settings, scoped aliases, learned phrases, templates and semantic steps persist in iris.sqlite3. Tests seed
-an alias in a disposable database and reopen it before selecting another
-tab. To try that mapping in an idle lab, use the intended origin in place
-of the fixture origin below. This is manual seeding.
+Settings, aliases, learned phrases, templates and semantic steps persist
+in iris.sqlite3. At listener startup Iris loads global aliases (scope `*`)
+as whole spoken phrases. “Counsel” and “council” default to “cancel”.
+Case and punctuation are normalized after separating an optional wake word.
+“Seek legal counsel” stays prose, and “Dictate counsel” inserts the word
+as recognized. Haiku receives the original transcript.
+
+To add a global correction, use spoken wording on both sides and restart
+the listener. An empty replacement ignores the whole phrase, including
+during Help and questions. The defaults ignore “mm”, “err” and “er” only
+on their own, preserving phrases like “5 mm”. Empty aliases with scope
+`filler` also drop whole words from ordinary dictation. These default to
+“uh”, “um”, “umm”, “mmm” and “hmm”. “Ah” and “yeah” stay ordinary speech
+unless configured. A nonempty global mapping takes precedence. “Dictate …”
+keeps the literal words. Speech onset still interrupts auto-send. Site aliases
+still map a phrase to an action ID at one origin.
 
 ```sql
 INSERT INTO aliases(scope, phrase, command)
-VALUES ('https://one.test', 'tab forward', 'next_tab');
+VALUES ('*', 'show instructions', 'help'),
+       ('https://one.test', 'tab forward', 'next_tab');
 ```
 
 ## Checks without a microphone
