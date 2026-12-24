@@ -47,7 +47,7 @@ if (root / "aliases").exists():
     db = controller.Store(root / "iris.sqlite3").db
     with db:
         db.executemany(
-            "INSERT INTO aliases VALUES (?, ?, ?)",
+            "INSERT INTO aliases VALUES (?, ?, ?) ON CONFLICT(scope, phrase) DO NOTHING",
             json.loads((root / "aliases").read_text()),
         )
     db.close()
