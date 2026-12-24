@@ -1,4 +1,6 @@
 {
+  "test_scroll_from_focus": [],
+  "test_scroll_from_search": [],
   "test_scroll_nested": [],
   "test_scroll_disappearing": [],
   "test_scroll_sizes_and_done": [],

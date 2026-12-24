@@ -825,7 +825,7 @@ function handle(msg) {
     };
     active.modelModal = active.modal;
     return {
-      regions: msg.scroll ? scrollRegions() : undefined,
+      regions: msg.scroll ? scrollRegions(msg.scroll) : undefined,
       scope: location.origin,
       rows: active.rows,
       private: protectedFocus(),

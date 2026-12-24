@@ -654,3 +654,53 @@ def test_scroll_disappearing(browser):
     say("More")
     expect_badge(page, "ON")
     assert page.evaluate("large.scrollTop") == 200
+
+
+def test_scroll_from_focus(browser):
+    page, visit, say = browser
+    visit("""
+    <style>body{display:grid;grid-template-columns:70% 30%}
+    article{height:300px;overflow:auto}div{height:3000px}</style>
+    <main><article id=chat><div></div></article><textarea></textarea></main>
+    <aside><article id=side><div></div></article><textarea autofocus></textarea></aside>
+    """)
+    composer = page.locator("main textarea")
+    expect(page.locator("aside textarea")).to_be_focused()
+    say("Scroll down")
+    page.wait_for_function("side.scrollTop === 240")
+    composer.focus()
+    say("More")
+    page.wait_for_function("side.scrollTop === 480")
+    say("Stop")
+    expect_badge(page, "ON")
+    say("Scroll right down")
+    page.wait_for_function("side.scrollTop === 720")
+    assert page.evaluate("chat.scrollTop") == 0
+    page.locator("aside textarea").focus()
+    say("Done")
+    expect(composer).to_be_focused()
+    page.evaluate("document.body.style.gridTemplateColumns = '30% 70%'")
+    say("Scroll down")
+    page.wait_for_function("chat.scrollTop === 240")
+    assert page.evaluate("side.scrollTop") == 720
+
+
+def test_scroll_from_search(browser):
+    page, visit, say = browser
+    visit("""
+    <style>nav{float:left;width:25%}section{height:250px;overflow:auto}
+    div{height:3000px}</style>
+    <nav><header><input type=search></header>
+    <section style="height:80px" id=recent><div></div></section>
+    <section id=files><div></div></section></nav>
+    <section id=preview><div></div></section>
+    """)
+    assert page.evaluate("document.activeElement === document.body")
+    say("Scroll down")
+    page.wait_for_function("preview.scrollTop === 200")
+    say("Stop")
+    expect_badge(page, "ON")
+    page.get_by_role("searchbox").focus()
+    say("Scroll down")
+    page.wait_for_function("files.scrollTop === 200")
+    assert page.evaluate("[recent.scrollTop,preview.scrollTop]") == [0, 200]

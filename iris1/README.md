@@ -231,8 +231,11 @@ effects and data already sent to the service cannot be recalled.
 
 ## Panes and optional vision
 
-“Scroll down”, “Scroll to top” and “Scroll to the bottom” use the largest
-visible vertical scrolling region, falling back to the document. Try
+For an initial “Scroll down”, “Scroll to top” or “Scroll to the bottom”,
+Iris starts at the focused element and works outwards until it finds a
+scrollable region or a group containing one. It picks the largest visible
+scrolling area there. With nothing focused it uses the largest on the page,
+falling back to the document. Named and remembered panes take priority. Try
 “Scroll the right pane up”, “Scroll the sidebar to the bottom” or
 “Scroll Notices down”. Iris uses headings, accessible names, landmarks and
 the horizontal third containing the pane’s centre. For a position with

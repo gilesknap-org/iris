@@ -24,7 +24,7 @@ function verticalPane(el) {
   );
 }
 
-function scrollRegions() {
+function scrollRegions(mode) {
   const area = active.modal || document;
   active.regions = noticeBox
     ? [noticeBox]
@@ -33,6 +33,16 @@ function scrollRegions() {
     active.regions.push(active.modal);
   if (!active.regions.length && !active.modal)
     active.regions.push(document.scrollingElement);
+  // For an initial unnamed scroll, use the nearest group containing a pane.
+  if (mode === "ordinary" && active.regions.length > 1) {
+    for (let node = active.el; node; node = parentOf(node)) {
+      const nearby = active.regions.filter((el) => node.contains(el));
+      if (nearby.length) {
+        active.regions = nearby;
+        break;
+      }
+    }
+  }
   return active.regions.map((el, id) => {
     const page = el === document.scrollingElement;
     const b = el.getBoundingClientRect();
