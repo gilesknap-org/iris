@@ -261,7 +261,9 @@ class Session:
 
         rows = visible()
         note = ""
-        if self.command_input and action.get("started") == self.command_input[0]:
+        if action.get("started") is not None:
+            if not self.command_input or action["started"] != self.command_input[0]:
+                return  # Reply to an edit since cancelled or replaced.
             _, words, pending = self.command_input
             self.command_input = None
             if words in ("save", "forget"):
@@ -418,6 +420,9 @@ class Session:
             ):
                 return  # PCM captured before Help closed, decoded afterwards.
             if self.guide is not None and intent.state not in ("standby", "stopped"):
+                if command == "cancel" and (self.command_edit or self.command_input):
+                    self.command_edit = self.command_input = None
+                    return self.status("help", self.guide)
                 if command in ("cancel", "cancel all") or (
                     command == "back" and not self.guide
                 ):

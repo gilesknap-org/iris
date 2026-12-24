@@ -19,7 +19,8 @@ close Help before using a command.
 Say “Rename one to show season” or “Correct one to show season”.
 Give just the new words before any [value] or [number]. Check the preview
 and say “Save”. To remove a command, say “Forget one”, check the phrase
-and say “Forget”. Say “Cancel” to leave without confirming. Changes apply
+and say “Forget”. Say “Cancel” to drop the pending edit and keep the list
+open. Say “Cancel” again to close Help. Changes apply
 only to this site. If the name is taken, both commands stay as they were.
 
 ## Teach a command
@@ -68,8 +69,10 @@ The toolbar shows ZZ for standby, ON for listening, … for processing,
 ? for a question and ↵ during the two-second send delay. Say “Wait” to
 keep the draft. Say “Help” for an overview, “Help drafts” or another
 topic title for details. While Help is open, speech only controls Help.
-Back returns to the overview or dismisses it from there. Stop or Cancel
-dismisses either view. Speak the next command after dismissal.
+Back returns to the overview or dismisses it from there. Stop closes Help.
+Cancel also closes Help unless you are editing a learned command. When
+Help closes, Iris returns focus to the original control on the same page
+if focus was lost. You can dictate immediately.
 
 ## Install and start
 

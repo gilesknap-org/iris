@@ -158,16 +158,52 @@ function showCommands(commands, note) {
   }
 }
 
+// Help status is broadcast to every tab. Keep the return target in the
+// focused document only, across topic changes and list updates.
+let helpOpen = false,
+  helpTarget;
+// A later click on Stop must not undo an editor switch made during Help.
+document.addEventListener("focusin", (event) => {
+  const el = event.composedPath()[0];
+  if (helpTarget && el.matches?.(editors)) helpTarget.el = el;
+});
+function helpFocus(open) {
+  if (helpOpen === open) return;
+  helpOpen = open;
+  if (open) {
+    if (document.hasFocus())
+      helpTarget = { el: focusedElement(), url: location.href };
+    return;
+  }
+  const target = helpTarget;
+  helpTarget = null;
+  if (
+    target &&
+    document.hasFocus() &&
+    target.url === location.href &&
+    [document.body, panel].includes(document.activeElement) &&
+    target.el !== document.body &&
+    visible(target.el)
+  ) {
+    if (target.el.isContentEditable) focusEditor(target.el);
+    else target.el.focus({ preventScroll: true });
+  }
+}
+
 function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
   if (!state) return;
   showToast(toast, toastUntil);
   const guide = state === "help";
+  helpFocus(guide);
   const waiting = state === "question";
   if (waiting && !paused && (notice || active?.preview?.isConnected))
     return panel.remove();
   if (guide && help === "learned commands" && listHost.isConnected) {
     if (helpScroll) body.scrollBy(0, helpScroll * body.clientHeight * 0.85);
-    else if (document.hasFocus()) chrome.runtime.sendMessage("commands");
+    else {
+      list.querySelector("b")?.remove();
+      if (document.hasFocus()) chrome.runtime.sendMessage("commands");
+    }
     return;
   }
   if (!guide && !waiting) return panel.remove();
@@ -189,7 +225,7 @@ function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
     );
     root.querySelector("header").textContent = "Learned commands · This site";
     footer.textContent =
-      "Rename one to … · Forget one · Next · Previous · Back · Cancel";
+      "Rename one to … · Forget one · Next · Previous · Back · Cancel edit or close Help";
     if (document.hasFocus()) chrome.runtime.sendMessage("commands");
   } else if (guide) {
     for (const [name, examples] of Object.entries(topics)) {
