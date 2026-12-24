@@ -2,11 +2,12 @@ Build the simplest Iris that works for Giles. Trust Haiku for ordinary decisions
 
 Keep Iris application-independent. Follow [.agents/skills/iris-generic/SKILL.md](.agents/skills/iris-generic/SKILL.md) for browser changes.
 
-See [claw.md](claw.md) for development privacy preferences.
+See [claw.md](claw.md) for task and development privacy guidance.
 
 ## Decisions and safeguards
 
 - Honour explicit, unique clicks and ordinary shortcuts locally. Trust Haiku to interpret unfamiliar pages, choose ordinary actions and ask for clarification. Avoid duplicating that judgement in Python or JavaScript.
+- Sharing ordinary work context with Haiku for the user’s task is not a privacy blocker, even for unsent drafts when no editor has focus. Avoid per-editor heuristics and repeated approval for this sharing. Submitting a draft still requires permission.
 - Enforce privacy, submission and destructive action permissions, dangerous-key checks, Stop and protection against duplicate execution locally. Haiku cannot waive these protections.
 - For harmless failures, explain briefly and make retrying easy. When a valid request is refused, simplify or loosen the check while preserving safety boundaries. Avoid special cases.
 
