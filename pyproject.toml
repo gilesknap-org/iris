@@ -19,7 +19,6 @@ dev = [
 GitHub = "https://github.com/gilesknap-org/iris"
 
 [tool.uv]
-required-version = ">=0.13.5"
 package = false
 
 [tool.pytest.ini_options]
