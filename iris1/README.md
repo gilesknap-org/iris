@@ -235,14 +235,17 @@ effects and data already sent to the service cannot be recalled.
 visible vertical scrolling region, falling back to the document. Try
 “Scroll the right pane up”, “Scroll the sidebar to the bottom” or
 “Scroll Notices down”. Iris uses headings, accessible names, landmarks and
-the horizontal third containing the pane’s centre. Missing or competing
-matches give a retry hint. A limit stops that pane. Focus and selection
+the horizontal third containing the pane’s centre. For a position with
+several candidates, Iris picks the largest visible area. Missing or
+ambiguous names give a retry hint. A limit stops that pane. Focus and selection
 stay put. A question or review takes priority over page scrolling.
 A completed answer takes an unqualified scroll only if the answer overflows.
 Try “Scroll Notices pane down” or “Scroll the main conversation down”.
 An exact name takes precedence over a generic description.
 
-While ↕ is on the toolbar, Iris remembers the pane. “Scroll right pane”
+While ↕ is on the toolbar, Iris keeps scrolling the same element even
+when other panes appear. If it disappears, the next scroll ends the mode
+instead of moving another pane. “Scroll right pane”
 selects it without moving. Say “Left pane”, “Middle pane” or “Right pane”
 to switch. “Up”, “Down”, “Page up” and “Page down” move 80% of a pane.
 Add “a bit”, “a little” or “a little bit” to “Up” or “Down” for 20%, or

@@ -28,7 +28,7 @@ NEW_TAB = re.compile(
 
 @dataclass(frozen=True)
 class Scroll:
-    pane: str = ""
+    pane: str | None = ""  # Empty selects the default, None reuses the element.
     direction: str = ""
     size: float = 0.8
 
@@ -296,7 +296,11 @@ def scroll_target(name, rows):
         position = re.fullmatch(r"(left|right|middle|center)(?: hand)?", name)
         if position:
             side = "middle" if position[1] == "center" else position[1]
-            matches = [r for r in rows if r["side"] == side]
+            return max(
+                (r for r in rows if r["side"] == side),
+                key=lambda row: row["area"],
+                default=None,
+            )
         else:
             matches = [
                 r

@@ -932,10 +932,7 @@ function handle(msg) {
       return result;
     });
   }
-  if (msg.op === "scroll") {
-    const box = active.regions[msg.target];
-    return scrollBox(box, msg.direction, msg.size);
-  }
+  if (msg.op === "scroll") return scrollPane(msg);
   if (msg.op === "check") return { ok: true };
   if (msg.op === "main") return requestMain(msg.confirmed);
   if (

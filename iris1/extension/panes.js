@@ -1,3 +1,18 @@
+// A selection spans voice turns, while each capture replaces active.regions.
+let selectedPane;
+
+function scrollPane({ target, direction, size }) {
+  const box = target === null ? selectedPane?.deref() : active.regions[target];
+  if (
+    !visible(box) ||
+    !inView(box) ||
+    (active.modal && !active.modal.contains(box))
+  )
+    return {};
+  selectedPane = new WeakRef(box);
+  return direction ? scrollBox(box, direction, size) : { note: "" };
+}
+
 function verticalPane(el) {
   return (
     el.scrollHeight > el.clientHeight &&
@@ -21,6 +36,7 @@ function scrollRegions() {
   return active.regions.map((el, id) => {
     const page = el === document.scrollingElement;
     const b = el.getBoundingClientRect();
+    const clip = clipBox(el);
     const center = (b.left + b.right) / 2 / innerWidth;
     const side = center < 1 / 3 ? "left" : center > 2 / 3 ? "right" : "middle";
     const owner = el.closest(panes + ",nav,article");
@@ -47,8 +63,8 @@ function scrollRegions() {
       names,
       side: page || noticeBox ? null : side,
       area:
-        (Math.min(innerWidth, b.right) - Math.max(0, b.left)) *
-        (Math.min(innerHeight, b.bottom) - Math.max(0, b.top)),
+        (Math.min(clip.right, b.right) - Math.max(clip.left, b.left)) *
+        (Math.min(clip.bottom, b.bottom) - Math.max(clip.top, b.top)),
     };
   });
 }

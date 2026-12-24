@@ -605,3 +605,52 @@ def test_scroll_sizes_and_done(browser, tmp_path):
     say("Stop")
     status_reader(page)("Beta · Help", False)
     move("Scroll a little bit up", "article", 0)
+
+
+def test_scroll_nested(browser):
+    page, visit, say = browser
+    visit("""
+    <style>aside {width:24%;height:300px;overflow:auto}
+    section {height:120px;overflow:auto} div {height:2400px}</style>
+    <aside><div style="height:360px"></div>
+    <section aria-label="Notes"><div></div></section><div></div></aside>
+    """)
+    say("Scroll the left pane down")
+    page.wait_for_function("document.querySelector('aside').scrollTop === 240")
+    # The first step reveals a second scrollable region in the left third.
+    say("Down a bit")
+    page.wait_for_function("document.querySelector('aside').scrollTop === 300")
+    say("Scroll notes down")
+    page.wait_for_function("document.querySelector('section').scrollTop === 96")
+    say("More")
+    page.wait_for_function("document.querySelector('section').scrollTop === 192")
+    say("Left pane")
+    say("More")
+    page.wait_for_function("document.querySelector('aside').scrollTop === 540")
+    assert page.locator("section").evaluate("el => el.scrollTop") == 192
+
+
+def test_scroll_disappearing(browser):
+    page, visit, say = browser
+    visit("""
+    <style>article {width:22%;height:100px;overflow:auto}
+    div {height:3000px}</style>
+    <article id=small><div></div></article>
+    <article id=large style="height:250px"><div></div></article>
+    """)
+    say("Scroll left pane")
+    expect_badge(page, "↕")
+    page.evaluate("small.style.height='350px'")
+    say("Page down")
+    page.wait_for_function("large.scrollTop === 200")
+    page.evaluate("large.hidden=true")
+    say("More")
+    expect_badge(page, "ON")
+    assert page.evaluate("small.scrollTop") == 0
+    page.evaluate("large.hidden=false")
+    say("Scroll left down")
+    page.wait_for_function("small.scrollTop === 280")
+    page.evaluate("small.remove()")
+    say("More")
+    expect_badge(page, "ON")
+    assert page.evaluate("large.scrollTop") == 200

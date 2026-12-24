@@ -562,11 +562,8 @@ class Session:
                 previous = self.scrolling or Scroll()
                 pane = move.pane or previous.pane
                 move = Scroll(pane, move.direction, move.size)
-                self.scrolling = (
-                    move
-                    if move.direction
-                    else Scroll(pane, previous.direction, previous.size)
-                )
+                last = move if move.direction else previous
+                self.scrolling = Scroll(None, last.direction, last.size)
                 intent = Result("scroll", transcript, scroll=move)
             entry = (intent, was_awake, self.started, self.utterance)
             if self.task and not fresh:
@@ -839,21 +836,27 @@ class Session:
             self.pending_speech = initial.transcript
         capture = {"op": "capture", "started": started}
         if move := initial.scroll:
-            capture["scroll"] = "named" if move.pane else "ordinary"
+            if move.pane is not None:
+                capture["scroll"] = "named" if move.pane else "ordinary"
             view = yield capture
             self.scroll_scope = view.get("scope")
-            target = scroll_target(move.pane, view.get("regions", []))
-            if target is None:
-                return "Try the pane’s heading or position."
-            if not move.direction:
-                return ""
+            target = None
+            if move.pane is not None:
+                region = scroll_target(move.pane, view.get("regions", []))
+                if region is None:
+                    self.scrolling = None
+                    return "Try the pane’s heading or position."
+                target = region["id"]
             result = yield {
                 "op": "scroll",
-                "target": target["id"],
+                "target": target,
                 "direction": move.direction,
                 "size": move.size,
             }
-            return result.get("note", "Pane unavailable. Try again.")
+            if not result:
+                self.scrolling = None
+                return "Try the pane’s heading or position."
+            return result["note"]
         view = yield capture
         if provisional:
             self.drafts.pop()
