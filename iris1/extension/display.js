@@ -167,11 +167,11 @@ document.addEventListener("focusin", (event) => {
   const el = event.composedPath()[0];
   if (helpTarget && el.matches?.(editors)) helpTarget.el = el;
 });
-function helpFocus(open) {
+function helpFocus(open, activeTab) {
   if (helpOpen === open) return;
   helpOpen = open;
   if (open) {
-    if (document.hasFocus())
+    if (activeTab && document.hasFocus())
       helpTarget = { el: focusedElement(), url: location.href };
     return;
   }
@@ -179,6 +179,7 @@ function helpFocus(open) {
   helpTarget = null;
   if (
     target &&
+    activeTab &&
     document.hasFocus() &&
     target.url === location.href &&
     [document.body, panel].includes(document.activeElement) &&
@@ -190,11 +191,11 @@ function helpFocus(open) {
   }
 }
 
-function show({ state, help = "", helpScroll, paused, toast, toastUntil }) {
+function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUntil }) {
   if (!state) return;
   showToast(toast, toastUntil);
   const guide = state === "help";
-  helpFocus(guide);
+  helpFocus(guide, activeTab);
   const waiting = state === "question";
   if (waiting && !paused && (notice || active?.preview?.isConnected))
     return panel.remove();

@@ -59,13 +59,13 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
   });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
-      chrome.tabs.sendMessage(tab.id, view()).catch(() => {}); // Restricted pages
+      chrome.tabs.sendMessage(tab.id, view(tab)).catch(() => {}); // Restricted pages
     }
   });
 }
 
-function view() {
-  return { ...current, title: labels[current.state][1] };
+function view(tab) {
+  return { ...current, activeTab: tab?.active, title: labels[current.state][1] };
 }
 
 function toggle() {
@@ -138,7 +138,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     });
   if (message === "stop") port?.postMessage("stop");
   if (message === "ready") {
-    reply(view());
+    reply(view(sender.tab));
     refreshSite();
   }
 });
