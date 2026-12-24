@@ -34,6 +34,3 @@ Click the icon while listening to disconnect. Standby still listens.
 - [Teach a command](iris1/README.md#teach-a-command) and [find saved commands](iris1/README.md#learned-commands).
 - Review [known limitations](iris1/README.md#known-limits) and [optional screenshots](iris1/README.md#panes-and-optional-vision).
 - [Develop Iris and run the voice tests](CONTRIBUTING.md).
-
-The current application lives in [iris1](iris1/). The older scripts and
-installer at the repository root belong to an earlier build.
