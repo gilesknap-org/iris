@@ -27,7 +27,30 @@ reopening the page and asking for Winter. The last step must work locally.
 They also check dictation beginning with “Close” or “Hide” and repeating
 a dismissal after the pane disappears. Other cases cover global speech
 corrections and renaming and forgetting commands in Help.
-Each runs locked eSpeak NG and FFmpeg builds in memory, resamples to 16 kHz and pipes audio to the
+
+A local explicit click verifies that a unique button is activated with
+zero Haiku calls. Two addressed, model-assisted scenarios exercise
+goal-directed navigation. The first expands two nested collapsed sections
+to reach a hidden destination with a distractor section left closed. The
+second expands a room list to reveal two articles with equally labelled buttons and
+competing availability headings, the unsuitable floor first. Haiku must
+expand the list, read the article headings to determine which room is
+available, and click the correct button. Each scenario tracks every
+button activation and asserts exactly one correct click with no unwanted
+or duplicate activations. The dialogue must return to listening or the
+test fails.
+
+Iris handles simple commands locally even when addressed by name.
+Unaddressed ordinary prose goes to the focused editor as dictation.
+For an unresolved wake-prefixed command, the controller can delegate
+to Haiku via `dialogue.run`. Haiku receives browser
+observations, returns one tool call per turn and can expand collapsed
+controls with set_state and return_dom to get fresh rows. A final_click
+ends the dialogue immediately without requesting another observation.
+The loop runs up to 12 tool calls with privacy, duplicate-activation,
+confirmation and timeout protections active throughout.
+
+Each test runs locked eSpeak NG and FFmpeg builds in memory, resamples to 16 kHz and pipes audio to the
 real Beta 4 native host, Silero and Parakeet. Headless Chromium loads the
 checkout extension in a temporary profile. The tests invoke the toolbar
 handler, intercept page requests, disable desktop keys and use a disposable

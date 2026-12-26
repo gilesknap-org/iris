@@ -298,3 +298,98 @@ def test_hide_repeat(browser, tmp_path):
     say("Iris, hide side panel")
     status_reader(page)("dismiss|I couldn’t|I can’t|blocked")
     expect(notes).to_have_value("")
+
+
+TRACK_CLICKS = (
+    "<script>window._clicks=[];document.addEventListener('click',function(e){"
+    "if(e.target.matches('button')&&e.target.closest('main')){"
+    "var s=e.target.closest('article');"
+    "var p=s?s.querySelector('h2').textContent+': ':'';"
+    "_clicks.push(p+e.target.textContent);"
+    "document.title=p+e.target.textContent}})</script>"
+)
+
+
+def _wait_listening(page, timeout=10):
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + timeout
+    while (
+        worker.evaluate("current.state") != "listening" and time.monotonic() < deadline
+    ):
+        page.wait_for_timeout(100)
+    assert worker.evaluate("current.state") == "listening", "Dialogue did not complete"
+
+
+def test_explicit_click(browser, tmp_path):
+    page, visit, say = browser
+    visit(
+        "<style>* {font:16px/24px sans-serif;margin:0}</style>"
+        + TRACK_CLICKS
+        + """
+    <main><h1>Dashboard</h1>
+    <textarea aria-label="Notes"></textarea>
+    <button>Open report</button>
+    <button>Export data</button></main>
+    """
+    )
+    page.get_by_label("Notes").focus()
+    say("Iris, click open report")
+    expect(page).to_have_title("Open report", timeout=15000)
+    _wait_listening(page)
+    assert page.evaluate("_clicks") == ["Open report"]
+    assert not (tmp_path / "used-model").exists()
+
+
+@pytest.mark.haiku
+def test_goal_directed(browser):
+    page, visit, say = browser
+
+    # Layout 1: nested details behind two closed levels. The addressed
+    # request names the destination without hinting at intermediate steps.
+    visit(
+        "<style>* {font:16px/24px sans-serif;margin:0}</style>"
+        + TRACK_CLICKS
+        + """
+    <main><h1>Project</h1>
+    <textarea aria-label="Notes"></textarea>
+    <details id="docs"><summary>Documentation</summary>
+    <details id="guides"><summary>Tutorials</summary>
+    <button>Quick start</button>
+    <button>Advanced setup</button>
+    </details></details>
+    <details id="downloads"><summary>Downloads</summary>
+    <button>Latest release</button>
+    </details></main>
+    """
+    )
+    page.get_by_label("Notes").focus()
+    say("Iris, go to the quick start tutorial")
+    expect(page).to_have_title("Quick start", timeout=45000)
+    _wait_listening(page)
+    assert page.evaluate("_clicks") == ["Quick start"]
+    assert page.locator("#docs").evaluate("el => el.open")
+    assert page.locator("#guides").evaluate("el => el.open")
+    assert not page.locator("#downloads").evaluate("el => el.open")
+
+    # Layout 2: a collapsed list with articles inside. Each
+    # article heading carries availability status and an equally labelled
+    # booking button. The unsuitable floor appears first. The model must
+    # expand the list, read the article headings and pick the available room.
+    # The structure (details > article > button) differs from
+    # layout 1 (details > details > button): expansion reveals status text
+    # alongside competing destinations.
+    page.evaluate("""document.body.innerHTML = `
+    <style>* {font:16px/24px sans-serif;margin:0}</style>
+    <main><h1>Rooms</h1>
+    <details id="list"><summary>Room list</summary>
+    <article><h2>Floor 1 (booked until 3 pm)</h2>
+    <button>Reserve room</button></article>
+    <article><h2>Floor 2 (available now)</h2>
+    <button>Reserve room</button></article>
+    </details></main>`""")
+    page.evaluate("document.title = 'Rooms'; window._clicks = []")
+    say("Iris, reserve the available room")
+    expect(page).to_have_title(re.compile("Reserve room"), timeout=45000)
+    _wait_listening(page)
+    assert page.evaluate("_clicks") == ["Floor 2 (available now): Reserve room"]
+    assert page.locator("#list").evaluate("el => el.open")

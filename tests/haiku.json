@@ -223,5 +223,265 @@
         }
       ]
     }
+  ],
+  "test_explicit_click": [],
+  "test_goal_directed": [
+    {
+      "sha256": "214cd053c92765e26d094dea18d9406f1b8d8f216901bb57532a2ecc8186f2ae",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,126],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e5\"}]}\nUser request: Iris, go to the quick start tutorial."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01CU55m4sWVeXoHxoe53xewr",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v1e4",
+              "state": true
+            },
+            "return_dom": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "45eb998783622542e968c4deb6015e289a0deb89e2b97474b46690117baee982",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,126],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e5\"}]}\nUser request: Iris, go to the quick start tutorial."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01CU55m4sWVeXoHxoe53xewr",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v1e4",
+                  "state": true
+                },
+                "return_dom": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01CU55m4sWVeXoHxoe53xewr",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,150],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,48],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e3\"},{\"id\":\"v2e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e3\"},{\"id\":\"v2e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e5\"},{\"id\":\"v2e7\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,126,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e8\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e7\"}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01McChSsoGzMPP47qQr4CcBs",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v2e6",
+              "state": true
+            },
+            "return_dom": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "a868dff5bb754768bd8dda7a7aff00e674a11a1ce080d0de74b27a54b0299ee8",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,126],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e5\"}]}\nUser request: Iris, go to the quick start tutorial."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01CU55m4sWVeXoHxoe53xewr",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v1e4",
+                  "state": true
+                },
+                "return_dom": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01CU55m4sWVeXoHxoe53xewr",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,150],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,48],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e3\"},{\"id\":\"v2e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e3\"},{\"id\":\"v2e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e5\"},{\"id\":\"v2e7\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,126,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e8\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e7\"}]}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01McChSsoGzMPP47qQr4CcBs",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v2e6",
+                  "state": true
+                },
+                "return_dom": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01McChSsoGzMPP47qQr4CcBs",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v3\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,180],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v3e0\"},{\"id\":\"v3e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,78],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e3\"},{\"id\":\"v3e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e3\"},{\"id\":\"v3e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e5\"},{\"id\":\"v3e7\",\"role\":\"button\",\"label\":\"Quick start\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e5\"},{\"id\":\"v3e8\",\"role\":\"button\",\"label\":\"Advanced setup\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e5\"},{\"id\":\"v3e9\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,156,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e10\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e9\"}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01HYX212YY7zGsFKW8Vx1iha",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v3e7"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "b79793576ffa0f2bec93738f64fa8800775bca41f33ea688dbd5767b0d27a770",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v4\",\"rows\":[{\"id\":\"v4e0\",\"role\":\"main\",\"label\":\"Rooms\",\"bounds\":[0,0,1280,48],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v4e1\",\"role\":\"h1\",\"label\":\"Rooms\",\"region\":\"Rooms\",\"operations\":[],\"parent\":\"v4e0\"},{\"id\":\"v4e2\",\"role\":\"details\",\"label\":\"Room list\",\"region\":\"Rooms\",\"bounds\":[0,24,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e3\",\"role\":\"summary\",\"label\":\"Room list\",\"region\":\"Room list\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e2\"}]}\nUser request: Iris, reserve the available room."
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01JxvZdFCvEANRK4x9rR3Enr",
+          "name": "act",
+          "input": {
+            "operation": "set_state",
+            "args": {
+              "target": "v4e3",
+              "state": true
+            },
+            "return_dom": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "b8641816e56451ba5bcaadc7c07271778bdd6a879cecab24b5065f83d008f139",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v4\",\"rows\":[{\"id\":\"v4e0\",\"role\":\"main\",\"label\":\"Rooms\",\"bounds\":[0,0,1280,48],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v4e1\",\"role\":\"h1\",\"label\":\"Rooms\",\"region\":\"Rooms\",\"operations\":[],\"parent\":\"v4e0\"},{\"id\":\"v4e2\",\"role\":\"details\",\"label\":\"Room list\",\"region\":\"Rooms\",\"bounds\":[0,24,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e3\",\"role\":\"summary\",\"label\":\"Room list\",\"region\":\"Room list\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e2\"}]}\nUser request: Iris, reserve the available room."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01JxvZdFCvEANRK4x9rR3Enr",
+              "name": "act",
+              "input": {
+                "operation": "set_state",
+                "args": {
+                  "target": "v4e3",
+                  "state": true
+                },
+                "return_dom": true
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01JxvZdFCvEANRK4x9rR3Enr",
+              "content": "{\"status\":\"dispatched\",\"view\":\"v5\",\"rows\":[{\"id\":\"v5e0\",\"role\":\"main\",\"label\":\"Rooms\",\"bounds\":[0,0,1280,156],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v5e1\",\"role\":\"h1\",\"label\":\"Rooms\",\"region\":\"Rooms\",\"operations\":[],\"parent\":\"v5e0\"},{\"id\":\"v5e2\",\"role\":\"details\",\"label\":\"Room list\",\"region\":\"Rooms\",\"bounds\":[0,24,1280,132],\"operations\":[\"resize\",\"move\"],\"parent\":\"v5e0\"},{\"id\":\"v5e3\",\"role\":\"summary\",\"label\":\"Room list\",\"region\":\"Room list\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v5e2\"},{\"id\":\"v5e4\",\"role\":\"article\",\"label\":\"Floor 1 (booked until 3 pm)\",\"region\":\"Room list\",\"bounds\":[0,48,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v5e2\"},{\"id\":\"v5e5\",\"role\":\"h2\",\"label\":\"Floor 1 (booked until 3 pm)\",\"region\":\"Floor 1 (booked until 3 pm)\",\"operations\":[],\"parent\":\"v5e4\"},{\"id\":\"v5e6\",\"role\":\"button\",\"label\":\"Reserve room\",\"region\":\"Floor 1 (booked until 3 pm)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v5e4\"},{\"id\":\"v5e7\",\"role\":\"article\",\"label\":\"Floor 2 (available now)\",\"region\":\"Room list\",\"bounds\":[0,102,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v5e2\"},{\"id\":\"v5e8\",\"role\":\"h2\",\"label\":\"Floor 2 (available now)\",\"region\":\"Floor 2 (available now)\",\"operations\":[],\"parent\":\"v5e7\"},{\"id\":\"v5e9\",\"role\":\"button\",\"label\":\"Reserve room\",\"region\":\"Floor 2 (available now)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v5e7\"}]}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01AdQLqGKxa8RqPDyfbN9cUS",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v5e9"
+            },
+            "final_click": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
   ]
 }
