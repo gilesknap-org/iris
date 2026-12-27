@@ -1310,6 +1310,68 @@ def test_workspace_shortcut_cancel(browser, tmp_path):
     expect(page.get_by_label("Notes")).to_have_value("")
 
 
+@pytest.mark.haiku
+def test_palette_search(browser):
+    page, visit, say = browser
+    visit("""<title>Home</title>
+    <section role="dialog" aria-label="Find a thread">
+      <input role="combobox" aria-label="Search threads"
+        oninput="result.hidden=!/garden club/i.test(this.value)">
+      <button hidden id="result" onclick="this.parentElement.hidden=true;
+        document.querySelector('h1').textContent=document.title='Garden Club'">Garden Club</button>
+    </section><h1>Home</h1>""")
+    say("Search threads for Garden Club and open it")
+    expect(page).to_have_title("Garden Club", timeout=20000)
+    expect_badge(page, "ON")
+
+
+@pytest.mark.haiku
+def test_selected_text_requires_approval(browser):
+    page, visit, say = browser
+    visit("""<input aria-label="City" value="Paris" onfocus="this.select()">""")
+    say("Iris, type London in the city field")
+    expect_badge(page, "?")
+    expect(page.get_by_label("City")).to_have_value("Paris")
+    say("Cancel")
+    expect_badge(page, "ON")
+    expect(page.get_by_label("City")).to_have_value("Paris")
+
+
+@pytest.mark.haiku
+def test_delete_just_saved_command(browser):
+    page, visit, say = browser
+    visit("""<title>Home</title>
+    <button onclick="options.hidden=false">Settings</button>
+    <div hidden id="options">
+      <button onclick="document.title='Environments'">Environments</button>
+    </div>""")
+    strip = status_reader(page)
+    say("Iris, open settings then environments")
+    expect(page).to_have_title("Environments", timeout=25000)
+    expect_badge(page, "ON")
+    say("Remember that")
+    strip("saved.*Rename.*Delete")
+    expect_badge(page, "?")
+    say("Delete")
+    expect_badge(page, "ON")
+    say("Iris help learned commands")
+    strip("No learned commands here")
+
+
+@pytest.mark.haiku
+def test_workspace_shortcut_alternative(browser, tmp_path):
+    page, visit, say = browser
+    (tmp_path / "simulate-keyboard").touch()
+    visit("""<title>Home</title>
+    <button onclick="document.title='Settings'">Settings</button>""")
+    say("Iris, press control plus alt plus arrow down")
+    expect_badge(page, "?")
+    say("Open settings instead")
+    expect(page).to_have_title("Settings", timeout=25000)
+    expect_badge(page, "ON")
+    assert not (tmp_path / "key-sent").exists()
+
+
 def test_local_debug_controls(browser, tmp_path):
     page, visit, say = browser
     visit("""<button onclick="document.title='Opened'">Open report</button>""")

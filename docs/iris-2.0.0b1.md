@@ -104,13 +104,14 @@ These names describe the interface. The exact wire format can evolve in trials.
 | `screenshot` | Request the current unmasked viewport only when enabled and permitted. |
 | `act` | Perform one operation and return its result, with fresh observations when useful. |
 | `ask` | Ask a question, optionally with choices, and wait for the reply. |
-| `finish` | End silently or give an answer or brief failure message. Preserve a structured way to return the original speech for local dictation if needed. |
+| `finish` | End silently or give an answer or brief failure message. |
+| `dictate` | Insert the original speech locally with normal auto-send settings. Available only with a focused editor and pending speech. Takes no arguments. |
 | `list_commands` | List the names and parameters of available learned commands. |
 | `get_command` | Inspect one definition and its ordered actions. |
 | `run_command` | Execute a named command locally with supplied arguments. |
 | `remember` | Create or propose an update to a command with named parameters and steps. |
-| `rename_command` | Rename a saved command after confirmation. |
-| `forget_command` | Remove the selected command after confirmation. |
+| `rename_command` | Rename a saved command without overwriting another. |
+| `forget_command` | Remove the selected command and report its name. |
 
 Keep the existing browser operations in `act` — click, focus, set state,
 scroll, move, resize, drag, type, run a browser navigation command and press a
@@ -130,10 +131,22 @@ Report local failures and rejected tool calls to Haiku with the original
 request. After an uncertain click, record its target and let Haiku inspect the
 page and continue without repeating it. After uncertain text, key or send
 delivery, allow inspection and reporting only for the rest of the request.
-Keep cancellations, private content and service outages local. Never resend a
+Keep Stop, local approval decisions, private content and service outages local. Never resend a
 click to compensate for losing access to the document after dispatch.
 
 ## Learning and recovery
+
+When Haiku asks a question, pass the full spoken reply back, including
+“Cancel”, “No”, “Back” and “Escape”. Stop still ends the request locally.
+For a local action preview, only “Yes” approves it. “Cancel” declines it.
+Any other answer leaves the action unapproved and goes to Haiku after the usual privacy checks.
+
+For a request to remember the preceding steps, save the successful actions
+under a short name describing the end result. Use a question to show the
+saved name and offer Okay, Rename or Delete. Okay, Stop and silence keep the saved command.
+Rename can include the new name or prompt for it. Delete requests removal.
+Only replacement requires a local confirmation. Rename and removal take
+effect immediately. A replacement overwrites the old definition.
 
 Expose the command library on demand. Haiku can list names, inspect one
 definition, use it or adapt it. Never preload the whole library into each
@@ -168,8 +181,8 @@ If the intended scope is unclear, Haiku can ask.
 1. Say “Open Settings”, then “Open Environment”. If Iris asks which
    environment, answer “ws03”. Verify that the requested screen opens.
 2. Focus an editor and say “Remember that”. Haiku should see the original
-   requests, the clarification and the actions that actually worked. If asked
-   for a name, say “Show ws03 environment”. Verify that the command is saved
+   requests, the clarification and the actions that actually worked. When shown
+   the saved name, say “Rename to Show ws03 environment”. Verify that the command is saved
    and no words appear in the editor.
 3. Return to the starting view and say “Show ws03 environment”. Check the
    destination and verify zero Haiku calls. Inspect the saved steps to confirm

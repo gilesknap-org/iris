@@ -49,7 +49,7 @@ function messageCard(root, box, final, confirmation = false) {
     ? "Say Yes to approve or Cancel to dismiss."
     : final
       ? "Normal dictation resumed. Say Stop to dismiss."
-      : "Speak your reply or say Back to dismiss.";
+      : "Speak your reply or say Stop to dismiss.";
   card.append(stop, title, box, footer);
   root.append(card);
 }
@@ -88,8 +88,8 @@ const topics = {
   replies: [
     ["One", "Choose the first numbered item"],
     ["Yes", "Approve a reviewed action"],
-    ["Cancel", "Dismiss the question"],
-    ["Resume", "Continue after Hold on"],
+    ["Cancel", "Decline a local approval"],
+    ["Stop", "End a question immediately"],
   ],
   privacy: [
     ["Iris describe this page", "Share visible context with Haiku"],
@@ -199,7 +199,7 @@ function helpFocus(open, activeTab) {
   }
 }
 
-function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUntil, offer }) {
+function show({ state, activeTab, help = "", helpScroll, toast, toastUntil, offer }) {
   if (!state) return;
   // Neither another site nor its dictation should meet an offer from this one.
   if (offer && offer[0] !== location.origin) {
@@ -210,7 +210,7 @@ function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUnt
   const guide = state === "help";
   helpFocus(guide, activeTab);
   const waiting = state === "question";
-  if (waiting && !paused && (notice || active?.preview?.isConnected))
+  if (waiting && (notice || active?.preview?.isConnected))
     return panel.remove();
   if (guide && help === "learned commands" && listHost.isConnected) {
     if (helpScroll) body.scrollBy(0, helpScroll * body.clientHeight * 0.85);
@@ -262,9 +262,7 @@ function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUnt
       : "Say Help drafts or another topic. Back, Stop or Cancel dismisses Help.";
   } else {
     body.textContent = help;
-    footer.textContent = paused
-      ? "Say Resume or Cancel."
-      : "Speak your reply or say Cancel.";
+    footer.textContent = "Speak your reply or say Stop.";
   }
   if (!panel.isConnected) document.documentElement.append(panel);
 }

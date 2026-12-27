@@ -29,7 +29,6 @@ from routing import (
     normalize,
     recognize,
     route,
-    scroll_command,
     scroll_followup,
     scroll_target,
 )
@@ -142,7 +141,6 @@ class Session:
         self.auto_pending = False
         self.task = self.waiting = self.timer = None
         self.drafts = []
-        self.paused = False
 
     def status(self, state="listening", note="", *, scroll=0):
         timing = {}
@@ -196,7 +194,6 @@ class Session:
                 if state == "listening"
                 else "",
                 "trace": list(self.trace),
-                "paused": self.paused,
                 "request": self.request,
                 "auto": self.store.auto_send,
                 "screenshots": self.store.screenshots,
@@ -256,7 +253,6 @@ class Session:
             self.timer.cancel()
         self.task = self.timer = self.waiting = None
         self.turn = self.reply_check = None
-        self.paused = False
         self.auto_pending = False
         self.request += 1
         emit({"reset": self.request})
@@ -465,7 +461,14 @@ class Session:
             words, wake, command = local
             fresh = bool(wake) or words.startswith("dictate ")
             intent = None
-            if self.scrolling and not fresh and command != "stop":
+            if (
+                self.answer_step is not None
+                and self.waiting == "reply"
+                and command != "stop"
+            ):
+                # A reply can itself begin with a wake word or a command.
+                intent = Result("reply", transcript, command or "")
+            elif self.scrolling and not fresh and command != "stop":
                 # Only a complete scroll phrase can override a filler.
                 phrase = self.store.alias("scroll", words) or words
                 if phrase == "done":
@@ -564,26 +567,21 @@ class Session:
                         self.drafts.append(transcript)
                     return
                 answer = intent.command
-                if (scroll := scroll_command(answer)) and scroll.direction:
-                    emit({"dialogScroll": scroll.direction, "request": self.request})
-                elif answer in ("wait", "hold on", "resume"):
-                    self.paused = answer != "resume"
-                    self.status(
-                        "question",
-                        "Paused. Say Resume." if self.paused else self.question,
-                    )
-                elif answer in ("cancel", "cancel all", "back", "escape") or (
-                    not self.natural and answer == "no"
-                ):
+                self.reply_utterance = self.utterance
+                if self.natural:
+                    self.advance(transcript)
+                elif answer in ("cancel", "cancel all"):
                     if answer == "cancel all":
                         self.interrupt()
                     else:
                         self.reset()
                     self.status(note="Cancelled")
                     self.drain()
-                elif not self.paused:
-                    self.reply_utterance = self.utterance
-                    self.advance(transcript if self.natural else answer)
+                elif answer == "yes" or self.at_limit:
+                    self.advance(answer)
+                else:
+                    # Not consent. Check the reply's own origin and privacy first.
+                    self.advance(transcript, declined=True)
                 return
             # A wake-prefixed cancellation or speech during a model call
             # belongs to the active task, never to a subsequent editor.
@@ -670,7 +668,7 @@ class Session:
                 self.status(note="Timed out. Check the page before retrying.")
                 self.drain()
 
-    def advance(self, value):
+    def advance(self, value, *, declined=False):
         if self.waiting == "reply":
             # Keep the reply window through follow-up processing. Speech
             # split by a pause must not drain into the editor as a new turn.
@@ -680,12 +678,12 @@ class Session:
         try:
             if isinstance(value, haiku.Failure):
                 raise value
-            if self.waiting == "reply" and self.natural:
-                self.reply_check = value
+            if self.waiting == "reply" and (self.natural or declined):
+                self.reply_check = (value, declined)
                 action = {"op": "replyCheck", "started": self.started}
             else:
                 if self.reply_check is not None:
-                    reply, self.reply_check = self.reply_check, None
+                    (reply, declined), self.reply_check = self.reply_check, None
                     if (
                         not value.get("ok")
                         or value.get("private") is not False
@@ -695,8 +693,18 @@ class Session:
                         raise haiku.Failure("Reply withheld locally.")
                     self.debug.write("reply", request=self.request, heard=reply)
                     self.turn = self.history.begin(reply, value)
-                    value = reply
-                action = self.task.send(value)
+                    if declined:
+                        self.pending_speech = None
+                        if self.model_calls:
+                            action = self.task.throw(dialogue.NotApproved(reply))
+                        else:
+                            self.task.close()
+                            self.task = self.reconsider(reply, value)
+                            action = next(self.task)
+                    else:
+                        action = self.task.send(reply)
+                else:
+                    action = self.task.send(value)
         except (
             haiku.Failure,
             KeyError,
@@ -731,6 +739,7 @@ class Session:
             if not self.questions or self.questions[-1][2] != self.step:
                 self.open_question(self.step)
             self.natural = action.get("natural", False)
+            self.at_limit = action.get("limit", False)
             if self.model_calls:
                 emit({"request": self.request, "progress": 0})
             self.question = action["question"]
@@ -790,6 +799,15 @@ class Session:
         self.timer.daemon = True
         self.timer.start()
 
+    def reconsider(self, reply, view):
+        yield {"op": "dismiss"}
+        self.route = "model"
+        return (
+            yield from dialogue.run(
+                self, reply, view, failure="Previous action not approved."
+            )
+        )
+
     def play(self, steps, *, variant=False):
         self.route = "learned"
         start = 0
@@ -806,7 +824,7 @@ class Session:
                     "op": "reply",
                     "question": "Review the highlighted action. Say Yes or Cancel.",
                 }
-                if answer not in ("yes", "ok", "okay"):
+                if answer != "yes":
                     raise haiku.Failure("Cancelled")
                 result = yield {**action, "confirmed": True}
             end = result.get("next", 0)
@@ -958,7 +976,7 @@ class Session:
                 "op": "reply",
                 "question": "Focus the main editor in this tab? Say Yes or Cancel.",
             }
-            if answer not in ("yes", "ok", "okay"):
+            if answer != "yes":
                 return "Cancelled"
             op = "main"
         if op == "hold":
@@ -1132,7 +1150,7 @@ class Session:
                     "Say Yes or Cancel."
                 )
             answer = yield {"op": "reply", "question": question}
-            if answer not in ("yes", "ok", "okay"):
+            if answer != "yes":
                 self.history.record(self.turn, op, target=target, status="cancelled")
                 return "Cancelled"
             result = yield dict(**action, confirmed=True)

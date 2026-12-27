@@ -137,7 +137,7 @@ function toggle() {
           checked: message.disabled,
           enabled: true,
         });
-    } else if ("progress" in message || message.dialogScroll) sendOverlay(message);
+    } else if ("progress" in message) sendOverlay(message);
     else if ("onset" in message) markOnset(message.onset);
     else if ("reset" in message) {
       clearView();
@@ -398,11 +398,10 @@ function sendOverlay(message) {
       .sendMessage(
         viewTab.id,
         {
-          op: "progress" in message ? "progress" : "dialogScroll",
+          op: "progress",
           progress: message.progress,
           activity: message.activity,
           token: viewTab.token,
-          direction: message.dialogScroll,
         },
         { frameId: 0 },
       )

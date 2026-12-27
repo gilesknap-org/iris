@@ -669,7 +669,6 @@ async function modelAct(msg) {
     { operation: op, args } = msg;
   const handle = lookup(
     args.target ??
-      args.field ??
       args.region ??
       args.from?.target ??
       args.point?.target,
@@ -692,7 +691,7 @@ async function modelAct(msg) {
       protectedFocus() ||
       location.href !== view.modelURL ||
       !inView(el) ||
-      lookup(args.target ?? args.field ?? args.region) !== handle
+      lookup(args.target ?? args.region) !== handle
     )
       return {
         status: "no_effect",
@@ -719,9 +718,31 @@ async function modelAct(msg) {
       status: "no_effect",
       effect: "Choose a different option instead.",
     };
+  // Focus handlers can select the entire value. Inspect the actual selection
+  // after focus, before asking for consent or dispatching any input.
+  if (op === "type" && el !== focusedElement()) {
+    if (msg.confirmed) return {};
+    focusEditor(el);
+    if (
+      active !== view ||
+      el !== focusedElement() ||
+      protectedFocus() ||
+      !document.hasFocus() ||
+      location.href !== view.modelURL ||
+      lookup(args.target) !== handle
+    )
+      return { status: "no_effect", effect: "Field changed on focus." };
+    view.observedFocus = el;
+    view.observedRevision = revision;
+  }
   const review =
     msg.review ||
-    op === "type" ||
+    (op === "type" &&
+      (el.isContentEditable
+        ? !document.getSelection()?.isCollapsed
+        : el.selectionStart == null
+          ? !!el.value
+          : el.selectionStart !== el.selectionEnd)) ||
     (["click", "set_state"].includes(op) && needsReview(el));
   const description =
     op === "type"

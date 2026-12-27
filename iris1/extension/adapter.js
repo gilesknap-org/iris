@@ -913,12 +913,11 @@ function handle(msg) {
     showProgress(msg);
     return {};
   }
-  if (msg.op === "dialogScroll") {
-    scrollBox(active.previewBox || noticeBox, msg.direction);
-    return {};
-  }
   if (msg.op === "dismiss") {
     dismissNotice();
+    active.preview?.remove();
+    active.highlight?.cancel();
+    active.approval = null;
     return { ok: true };
   }
   const model =

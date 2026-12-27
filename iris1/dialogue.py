@@ -41,6 +41,10 @@ def number(reply):
     return None
 
 
+class NotApproved(Exception):
+    """The speaker replied to a local preview without authorising it."""
+
+
 class Rejected(haiku.Failure):
     """A tool proposal that can be corrected without bypassing consent."""
 
@@ -99,7 +103,7 @@ def validate(action, rows, keys):
                 check(number(point["x"]) and number(point["y"]), code="coordinates")
             target = args["point" if op == "move" else "from"]["target"]
         else:
-            target = args.get("target", args.get("field", args.get("region")))
+            target = args.get("target", args.get("region"))
         check(
             isinstance(target, str) and target in rows,
             "No matching control found. Nothing was clicked.",
@@ -138,9 +142,6 @@ def allowed(session, speech, capture):
     )
 
 
-YES = ("yes", "ok", "okay")
-
-
 def ask(session, data, rows, heard):
     selected = None
     ids = data.get("choices", [])
@@ -161,42 +162,33 @@ def ask(session, data, rows, heard):
     )
     if re.search(r"\bv\d+e\d+\b", question):
         question = "Which item do you mean? Say its name."
-    original_ids = None
-    while True:
-        shown = yield {
-            "op": "notice",
-            "text": f"Heard “{heard}”.\n{question}",
-            "ids": ids,
-        }
-        check(shown.get("ok"), "Question targets changed. Try again.")
-        ids = shown["ids"]
-        check(
-            original_ids is None or ids == original_ids,
-            "Choices changed. Try again.",
-        )
-        original_ids = ids
-        session.history.record(session.turn, "ask", question, status="shown")
-        reply = yield {
-            "op": "reply",
-            "question": "Say Back to dismiss.",
-            "natural": True,
-        }
-        _, _, choice = recognize(reply, session.store.corrections)
-        if not ids or choice != "free":
-            break
-        question = "I heard “free”. Say “number” followed by your choice."
+    shown = yield {
+        "op": "notice",
+        "text": f"Heard “{heard}”.\n{question}",
+        "ids": ids,
+    }
+    check(shown.get("ok"), "Question targets changed. Try again.")
+    ids = shown["ids"]
+    session.history.record(session.turn, "ask", question, status="shown")
+    reply = yield {
+        "op": "reply",
+        "question": "Say Stop to dismiss.",
+        "natural": True,
+    }
+    _, _, choice = recognize(reply, session.store.corrections)
     index = number(choice) if ids else None
     if index is not None:
-        check(index < len(ids), "No such choice.")
+        check(index < len(ids), "No such choice.", code="choice_changed")
         selected = ids[index]
         check(
             (yield {"op": "validate", "id": selected}).get("ok"),
             "Choice disappeared or changed.",
+            code="choice_changed",
         )
         session.history.record(
             session.turn, "choice", target=rows[selected], status="selected"
         )
-        result = {"choice": selected}
+        result = {"choice": selected, "answer": reply}
     else:
         if not haiku.safe(reply):
             raise haiku.Failure("Sensitive reply withheld locally.")
@@ -254,13 +246,8 @@ def command(session, scope, tool, data, dispatched):
         )
         return {"steps": steps}
 
-    if existing:
-        if tool == "rename_command":
-            question = f"Rename “{name}” to “{data['new_name']}”?"
-        elif tool == "forget_command":
-            question = f"Forget “{name}”?"
-        else:
-            question = f"Replace “{name}”?"
+    if existing and tool == "remember":
+        question = f"Replace “{name}”?"
         # Only the bound document receives the name, in its closed notice.
         shown = yield {"op": "notice", "text": question + " Say Yes or Cancel."}
         check(shown.get("ok"), "Command confirmation unavailable.")
@@ -269,7 +256,7 @@ def command(session, scope, tool, data, dispatched):
             "question": "Review the command. Say Yes or Cancel.",
         }
         yield {"op": "dismiss"}
-        if reply not in YES:
+        if reply != "yes":
             raise haiku.Failure("Cancelled")
         check(
             (yield {"op": "cloudCheck"}).get("ok")
@@ -299,7 +286,7 @@ def act(session, data, closing):
                 "op": "reply",
                 "question": haiku.COMMANDS[args["command_id"]] + "? Say Yes or Cancel.",
             }
-            if answer not in YES:
+            if answer != "yes":
                 raise haiku.Failure("Cancelled")
         session.pending_speech = None
         receipt = yield {"op": args["command_id"], "model": True}
@@ -336,7 +323,7 @@ def act(session, data, closing):
             "op": "reply",
             "question": "Review the highlighted action. Say Yes or Cancel.",
         }
-        if answer not in YES:
+        if answer != "yes":
             raise haiku.Failure("Cancelled")
         session.pending_speech = None
         receipt = yield {**action, "confirmed": True}
@@ -393,7 +380,7 @@ def run(
     if capture.get("editing") and session.pending_speech and not failure:
         conversation.context["focus"] = (
             "An editor is focused. Unless the speaker is asking to operate this page or browser, "
-            "the words are for the editor, even if phrased as instructions. Finish with dictate=true."
+            "the words are for the editor, even if phrased as instructions. Use dictate."
         )
     if failure:
         conversation.context["local_outcome"] = failure
@@ -418,9 +405,10 @@ def run(
         if calls >= session.tool_limit:
             answer = yield {
                 "op": "reply",
+                "limit": True,
                 "question": "Tool limit reached. Continue? Say Yes or Cancel.",
             }
-            if answer not in YES:
+            if answer != "yes":
                 return "Cancelled"
             calls = 0
         rows = {row["id"]: row for row in view["rows"] if "id" in row}
@@ -434,7 +422,7 @@ def run(
             cloud.get("ok") and not session.store.disabled(scope),
             "Page unavailable or private.",
         )
-        if not session.pending_speech or selected or read_only:
+        if not session.pending_speech or selected or read_only or recovery is not None:
             conversation.context.pop("focus", None)
         conversation.screenshots = session.store.screenshots
         if result and "image" in result and not conversation.screenshots:
@@ -479,19 +467,11 @@ def run(
                 re.IGNORECASE,
             ):
                 name, data = "ask", {"question": data["message"]}
+            if name == "dictate":
+                check("focus" in conversation.context, "Dictation unavailable.")
+                record(turn, name, status="dictate")
+                return None
             if name == "finish":
-                if data.get("dictate"):
-                    check(
-                        not read_only
-                        and not selected
-                        and recovery is None
-                        and session.pending_speech is not None,
-                        failure
-                        if read_only and failure
-                        else "Cannot dictate after an action.",
-                    )
-                    record(turn, name, status="dictate")
-                    return None
                 message = data.get("error") or data.get("message", "")
                 if message:
                     check(
@@ -529,8 +509,10 @@ def run(
             if name == "ask":
                 try:
                     result, choice = yield from ask(session, data, rows, heard)
-                except Rejected:
-                    if data.get("choices"):
+                except Rejected as exc:
+                    # Invalid proposals never shown to the speaker do not
+                    # imply a choice. Protect a real reply lost on redraw.
+                    if exc.code == "choice_changed":
                         selected = "missing"
                     yield {"op": "dismiss"}
                     raise
@@ -620,6 +602,10 @@ def run(
                 return ""
             view = haiku.snapshot(observation)
             result = {**result, **view}
+        except NotApproved as exc:
+            yield {"op": "dismiss"}
+            result = {"status": "not approved", "answer": str(exc)}
+            record(turn, name, status="declined")
         except Rejected as exc:
             record(turn, name, status="rejected", effect=exc.code)
             session.trace[-1] += " rejected:" + exc.code

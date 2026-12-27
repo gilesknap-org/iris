@@ -47,7 +47,7 @@ OPERATIONS = {
     "move": "point",
     "resize": "target,width?,height?",
     "drag": "from,to",
-    "type": "field,text",
+    "type": "target,text",
     "run": "command_id",
     "press": "key",
 }
@@ -151,7 +151,7 @@ def tool(name, description, schema=None):
     }
 
 
-def tools(keys, rows, *, screenshots=False):
+def tools(keys, rows, *, screenshots=False, dictate=False):
     string = {"type": "string"}
     boolean = {"type": "boolean"}
     number = {"type": "number"}
@@ -172,7 +172,6 @@ def tools(keys, rows, *, screenshots=False):
             "target": string,
             "state": boolean,
             "region": string,
-            "field": string,
             "text": string,
             "key": string,
             "command_id": {**string, "enum": list(COMMANDS)},
@@ -223,19 +222,13 @@ def tools(keys, rows, *, screenshots=False):
         ),
         tool(
             "ask",
-            "Ask for clarification before acting when the request does not distinguish multiple targets. Optional choices are 2–10 distinct current control IDs in display order.",
+            "Ask the user a question and wait for the answer. Use this whenever you need a reply. A question in finish cannot be answered. Optional choices are 2–10 distinct current control IDs in display order.",
             fields({"question": string, "choices": strings}, "question"),
         ),
         tool(
             "finish",
-            "End silently with {}, give an answer with message, report a brief failure with error, or return the original speech for local dictation with dictate=true. Choose at most one.",
-            fields(
-                {
-                    "message": string,
-                    "error": string,
-                    "dictate": {**boolean, "enum": [True]},
-                }
-            ),
+            "End silently with {}, give an answer with message, or report a brief failure with error. Choose at most one.",
+            fields({"message": string, "error": string}),
         ),
         tool("list_commands", "List learned names and parameters on this site."),
         tool(
@@ -260,7 +253,10 @@ def tools(keys, rows, *, screenshots=False):
             "Save a requested command on this site or propose a replacement for confirmation. "
             "Use fixed wording with each {parameter} once in the name. List lowercase parameter names without braces, or [] for fixed commands. "
             "Steps identify controls in order by stable role and label, optional surrounding context strings and recorded event phase, never observation IDs. "
-            "Only searchbox steps require a query. Labels, context and queries can reuse {parameter} values.",
+            "Only searchbox steps require a query. Labels, context and queries can reuse {parameter} values. "
+            "When the user asks to remember what they just did, take the steps from the history and give the command a short name for where it ends up, leaving out the steps on the way, "
+            'such as "open environments". '
+            'Then use ask: I\'ve saved that as "name". Say Okay, Rename or Delete.',
             fields(
                 {
                     "name": string,
@@ -274,15 +270,22 @@ def tools(keys, rows, *, screenshots=False):
         ),
         tool(
             "rename_command",
-            "Rename a command on this site after confirmation, keeping its parameters.",
+            "Rename a command on this site, keeping its parameters. Report the new name.",
             fields({"name": string, "new_name": string}, "name", "new_name"),
         ),
         tool(
             "forget_command",
-            "Remove one saved command on this site after confirmation.",
+            "Remove one saved command on this site. Report the forgotten name.",
             named,
         ),
     ]
+    if dictate:
+        available.append(
+            tool(
+                "dictate",
+                "Type the user's original words into the focused text box, exactly as spoken.",
+            )
+        )
     if screenshots:
         available.append(
             tool(
@@ -451,7 +454,12 @@ class Conversation:
             }
             blocks = [{"type": "text", "text": block["content"]}, pixels]
             messages[-1] = {"role": "user", "content": [{**block, "content": blocks}]}
-        schemas = tools(self.keys, self.view["rows"], screenshots=self.screenshots)
+        schemas = tools(
+            self.keys,
+            self.view["rows"],
+            screenshots=self.screenshots,
+            dictate="focus" in self.context,
+        )
         content = self.transport(
             {
                 "model": "claude-haiku-5-5",

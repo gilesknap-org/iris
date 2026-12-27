@@ -1,6 +1,6 @@
-# Iris 1.0.0 Beta 4 (v1.0.0-beta.4)
+# Iris 2.0.0 Beta 1
 
-Chrome shows this build as version 1.0.0.183.
+Chrome shows this trial as version 2.0.0.3.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
@@ -60,22 +60,18 @@ unlabelled or long controls, virtual lists and full page loads can interrupt
 a route. A press-only menu must accept a synthetic mouse or pointer event.
 Stop cancels without undoing clicks.
 
-## Remember an explained request
+## Remember recent steps
 
-A question starts with the words Iris heard. If they are wrong, repeat the
-request. After you explain and Iris acts, it may show “Heard … Say
-‘Remember that’ to keep this”. This saves the words shown, not your
-explanation, as a fixed learned command on that site. Next time the same
-words replay the clicks without Haiku, even unaddressed while dictating.
-Ignore the offer to save nothing. It goes away with your next command, or
-when you switch tab or window or open another site.
+After navigating by voice, say “Remember that”. Check the name Iris shows.
+Say “Okay” to keep it, “Rename to morning routine” to change it, or
+“Delete” to remove it. “Rename” alone lets you give the new name next.
+Stop or silence leaves a saved command in place. Check learned commands
+in Help if the result is unclear.
 
-There is no offer for a request handled without a question, or unless Haiku
-judges in its last action that the same controls would be right every time.
-Every step must be a click that replay can repeat, with no approval,
-typing or scrolling, and must have revealed the next one. Phrases Iris
-handles itself, such as “Go to …” and “Click …”, cannot be learned either.
-Iris offers once the click is issued. Check that it worked before accepting.
+Voice requests to rename or forget take effect without a second approval.
+Renaming cannot overwrite a different command. Replacing a command requires
+“Yes” and discards the previous definition. Deleting the replacement
+does not restore the old one.
 
 This Linux beta recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -220,8 +216,9 @@ path a plain JavaScript button may delete data or send a message immediately.
 
 Iris always asks before activating form submit or reset controls, including
 default submit buttons, image submits and controls associated with a form
-elsewhere on the page. Risky keys still require approval. Iris previews
-Haiku-authored text because it can replace existing text. Dictation keeps
+elsewhere on the page. Risky keys still require approval. Iris asks before replacing
+a selection or typing into a nonempty field with an unreadable selection.
+Ordinary typing may trigger live search or autosave on the page. Dictation keeps
 your original words.
 
 Iris shows nearby context to help you choose, but it does not check
@@ -243,7 +240,7 @@ or scroll a virtual list. Offscreen actions scroll and recheck the target.
 Haiku can correct rejected proposals within the tool limit.
 Temporary search focus returns to the original visible editor on the same
 page if the search field still has focus when the turn ends. Natural replies and tool receipts can
-follow. Audio, editor contents and local confirmation answers stay local.
+follow. Audio and local approval decisions stay local. Other replies can reach Haiku.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
 private sites. With no text box focused, ordinary speech goes to Haiku as a
@@ -258,7 +255,7 @@ inspect a failed action and explain what happened. After an uncertain click,
 Iris blocks a repeat on that target. After uncertain typing, key delivery or
 sending, Iris blocks further actions for that request.
 
-The adapter offers click, focus, set_state, scroll, previewed type, known
+The adapter offers click, focus, set_state, scroll, type, known
 navigation commands and keys when available. An observation replaces old
 handles. Iris suppresses repeat clicks on the same role and name within
 that request. When a click detaches the page, Iris ends the request quietly.
@@ -397,12 +394,13 @@ out of logs and conversation history.
    ends the run. Cancel leaves text restored by Undo or Redo alone.
    “Cancel all” asks before clearing the focused
    field, including typed text and search queries. Check the highlight
-   and say “Yes” to clear. During a question, either cancellation dismisses
-   the question and leaves the field alone.
-7. For a form action, Haiku approval request, text edit or risky key, review
-   the local preview. Say “Yes” or “OK” to approve, “No”, “Cancel” or
-   “Back” to decline, or “Wait” and “Resume” to pause and continue within
-   30 seconds. Stop invalidates pending steps. Completed effects remain.
+   and say “Yes” to clear. During a local approval, cancellation
+   dismisses the question and leaves the field alone.
+7. For a form action, Haiku approval request, selection replacement or risky key, review
+   the local preview. Say “Yes” to approve or “Cancel” to
+   decline. Other replies go to Haiku without approving the action.
+   When Haiku asks a question, it receives the whole answer, including
+   “Cancel”. Say “Stop” to end the task locally. Completed effects remain.
 8. Click the icon while awake to disconnect. A lost connection shows !.
    Click again for a clean session.
 
