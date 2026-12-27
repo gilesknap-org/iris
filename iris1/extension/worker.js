@@ -76,8 +76,8 @@ function view(tab) {
   };
 }
 
-const defaults = { historyLength: 20, toolLimit: 30 };
-const revisions = { historyLength: 0, toolLimit: 0 };
+const defaults = { historyLength: 20, toolLimit: 30, matchThreshold: 90 };
+const revisions = { historyLength: 0, toolLimit: 0, matchThreshold: 0 };
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   for (const key of Object.keys(defaults)) {

@@ -43,6 +43,11 @@
         </p>
         <input id="toolLimit" type="number" min="1" step="1" required
           aria-describedby="toolHelp" disabled />
+        <p><label for="matchThreshold">Command similarity threshold (%)</label></p>
+        <p id="matchHelp">Higher values require closer wording. The default is 90%.
+          Choose 100% for exact matches only. Lower values may mistake dictation for a command.</p>
+        <input id="matchThreshold" type="number" min="1" max="100" step="1"
+          required aria-describedby="matchHelp" disabled />
         <button disabled>Save</button>
         <output role="status"></output>
       </form>

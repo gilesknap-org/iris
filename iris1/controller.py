@@ -18,7 +18,10 @@ import haiku
 import speech
 from commands import Commands
 from history import History
+from matching import match_command
 from routing import (
+    BUILTINS,
+    STANDALONE,
     Result,
     Scroll,
     match,
@@ -132,6 +135,7 @@ class Session:
         self.command_edit = self.command_input = None
         self.commands = Commands(store.db)
         self.tool_limit = 30
+        self.match_threshold = 1.0  # Until the saved preference arrives.
         self.reply_check = None
         self.actions = []
         self.trace = []
@@ -342,7 +346,11 @@ class Session:
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
-                if "toolLimit" in action:
+                if "matchThreshold" in action:
+                    percent = action["matchThreshold"]
+                    if type(percent) is int and 1 <= percent <= 100:
+                        self.match_threshold = percent / 100
+                elif "toolLimit" in action:
                     limit = action["toolLimit"]
                     if type(limit) is int and limit > 0:
                         self.tool_limit = limit
@@ -828,7 +836,32 @@ class Session:
         if phrase == "remember that" or op == "learn":
             op = "boundary"
         elif scope and not phrase.startswith("dictate "):
-            bound = self.commands.resolve(scope, phrase)
+            # Preserve filename punctuation and case in argument values. Only
+            # discard recogniser sentence punctuation and the recognised prefix.
+            spoken = initial.transcript.strip().rstrip(".?!")
+            if wake:
+                spoken = re.sub(
+                    r"^\W*(?:hey\W+)?[\w’']+[,.:!?\s]*", "", spoken, count=1, flags=re.I
+                )
+            bound = self.commands.resolve(scope, spoken)
+            if not bound and op in ("boundary", "insert") and self.match_threshold < 1:
+                # Fuzzy wording cannot supply an explicit Send or clear request.
+                fixed = BUILTINS | STANDALONE
+                names = {
+                    k
+                    for k, v in fixed.items()
+                    if v not in ("send", "clear_field", "stopped")
+                }
+                learned = {item["name"] for item in self.commands.list_commands(scope)}
+                winner = match_command(
+                    spoken, names | learned, threshold=self.match_threshold
+                )
+                if winner:
+                    name, arguments = winner
+                    if name in learned:
+                        bound = self.commands.bind(scope, name, arguments)
+                    else:
+                        op, arg = fixed[name], ""
             if bound:
                 if view.get("private") or not haiku.safe(bound):
                     return "Learning unavailable here."

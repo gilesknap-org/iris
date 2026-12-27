@@ -65,6 +65,7 @@ def install(lab):
         "commands.py",
         "controller.py",
         "history.py",
+        "matching.py",
         "haiku.py",
         "trial.py",
         "dialogue.py",
