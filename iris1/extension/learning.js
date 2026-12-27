@@ -80,10 +80,14 @@ function spoken(value) {
     .replace(/\b(\w) (?=\w\b)/g, "$1");
 }
 
-function findStep(step, intermediate = false) {
-  const modal = document.querySelector(
+function replayModal() {
+  return document.querySelector(
     ":modal,[role=dialog][aria-modal=true]:not([hidden])",
   );
+}
+
+function findStep(step, intermediate = false) {
+  const modal = replayModal();
   const numeric = "argument" in step && "numberPrefix" in step;
   const navigation =
     intermediate && !step.variable && step.role !== "searchbox";
@@ -264,9 +268,14 @@ async function replay({ steps, start, confirmed, variant }) {
   const step = steps[start];
   if (!Number.isInteger(start) || !step) return {};
   let el;
+  // A later step may still be waiting when the user navigates elsewhere.
+  const leftView = () =>
+    view.intervened &&
+    (view.modelURL !== location.href || view.modelModal !== replayModal());
   const deadline = performance.now() + (start ? 850 : 0);
   do {
-    if (view !== active || !document.hasFocus() || protectedFocus()) return {};
+    if (view !== active || !document.hasFocus() || protectedFocus() || leftView())
+      return {};
     drafts = drawnEditors();
     el = findStep(step, start < steps.length - 1);
     if (el === null) return {};
@@ -335,6 +344,7 @@ async function replay({ steps, start, confirmed, variant }) {
     );
     if (
       active !== view ||
+      leftView() ||
       location.href !== url ||
       !document.hasFocus() ||
       focusedElement() !== focus ||

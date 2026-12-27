@@ -75,6 +75,7 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
+    "No dictation to remove.": "No dictation to remove.",
     "Draft held.": "Focus a text box and say Recover draft.",
     "Insertion unverified. Draft saved locally.": "Check your draft.",
     "No steps saved. Try learning again.": "No steps saved.",
