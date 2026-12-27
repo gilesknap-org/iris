@@ -76,6 +76,13 @@ function view(tab) {
   };
 }
 
+let historyRevision = 0;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.historyLength) return;
+  historyRevision++;
+  port?.postMessage({ historyLength: changes.historyLength.newValue ?? 20 });
+});
+
 function toggle() {
   if (port) {
     if (current.state === "standby") return port.postMessage("wake");
@@ -87,6 +94,11 @@ function toggle() {
   display({ state: "starting" });
   const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
   port = session;
+  const revision = historyRevision;
+  chrome.storage.local.get({ historyLength: 20 }).then(({ historyLength }) => {
+    if (port === session && revision === historyRevision)
+      session.postMessage({ historyLength });
+  });
   refreshSite();
   session.onMessage.addListener((message) => {
     if (session !== port) return;

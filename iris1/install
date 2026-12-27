@@ -62,7 +62,9 @@ def install(lab):
     )
 
     for name in (
+        "commands.py",
         "controller.py",
+        "history.py",
         "haiku.py",
         "trial.py",
         "dialogue.py",

@@ -16,6 +16,7 @@ from pathlib import Path
 import dialogue
 import haiku
 import speech
+from history import History
 from routing import (
     Result,
     Scroll,
@@ -119,6 +120,10 @@ class Session:
     def __init__(self, store, keyboard, boundary=None, *, transport=haiku.post):
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
+        self.history = History(store.disabled, haiku.safe)
+        # Wait for the extension's saved preference before retaining any speech.
+        self.history.resize(0)
+        self.turn = None
         self.scrolling = None
         self.scroll_scope = None
         self.guide = None
@@ -263,6 +268,7 @@ class Session:
         if self.timer:
             self.timer.cancel()
         self.task = self.timer = self.waiting = None
+        self.turn = None
         self.paused = False
         self.auto_pending = False
         self.request += 1
@@ -341,7 +347,9 @@ class Session:
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
-                if "pageLeft" in action:
+                if "historyLength" in action:
+                    self.history.resize(action["historyLength"])
+                elif "pageLeft" in action:
                     self.scrolling = None
                     if self.offer:
                         self.offer = None
@@ -353,6 +361,8 @@ class Session:
                     scope = action["site"]
                     if "disabled" in action:
                         self.store.disable(scope, action["disabled"])
+                        if action["disabled"]:
+                            self.history.exclude(scope)
                         self.interrupt()
                         self.status("listening" if self.awake else "standby")
                     emit({"site": scope, "disabled": self.store.disabled(scope)})
@@ -854,10 +864,12 @@ class Session:
         if not provisional and self.may_need_model(initial):
             self.pending_speech = initial.transcript
         capture = {"op": "capture", "started": started}
-        if move := initial.scroll:
-            if move.pane is not None:
-                capture["scroll"] = "named" if move.pane else "ordinary"
-            view = yield capture
+        move = initial.scroll
+        if move and move.pane is not None:
+            capture["scroll"] = "named" if move.pane else "ordinary"
+        view = yield capture
+        self.turn = self.history.begin(initial.transcript, view)
+        if move:
             self.scroll_scope = view.get("scope")
             target = None
             if move.pane is not None:
@@ -876,7 +888,6 @@ class Session:
                 self.scrolling = None
                 return "Try the pane’s heading or position."
             return result["note"]
-        view = yield capture
         if provisional:
             self.drafts.pop()
         scope = view.get("scope")
