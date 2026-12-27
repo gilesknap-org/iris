@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "Iris 1 Beta",
   "version": "1.0.0.183",
-  "permissions": ["nativeMessaging", "contextMenus", "activeTab"],
+  "permissions": ["nativeMessaging", "contextMenus", "activeTab", "storage"],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
   "background": { "service_worker": "worker.js" },
   "action": { "default_title": "Iris 1 Beta · Click to listen" },
   "content_scripts": [

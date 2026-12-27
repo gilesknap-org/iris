@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Iris Options</title>
+    <script src="options.js" defer></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 1rem/1.5 system-ui, sans-serif;
+        accent-color: #b14116;
+      }
+      main {
+        max-width: 36rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+      }
+      label { font-weight: 600; }
+      input, button {
+        font: inherit;
+        padding: 0.35rem 0.75rem;
+      }
+      output { margin-inline-start: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Iris Options</h1>
+      <form>
+        <label for="historyLength">Conversation history length</label>
+        <p id="help">
+          Iris can share recent speech, dictation, replies and actions with Haiku
+          across sites. History stays in memory until Iris disconnects. Each
+          utterance counts once, regardless of how many actions it triggers.
+        </p>
+        <p id="range">Choose 0–100 utterances (default 20). Set 0 to clear and disable history.</p>
+        <input id="historyLength" type="number" min="0" max="100" required
+          aria-describedby="help range" disabled />
+        <button disabled>Save</button>
+        <output role="status"></output>
+      </form>
+    </main>
+  </body>
+</html>
