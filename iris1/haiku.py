@@ -216,7 +216,7 @@ def tools(keys, rows, *, screenshots=False):
         ),
         tool(
             "ask",
-            "Ask a question and wait for speech. Optional choices are 2–10 distinct current control IDs in display order.",
+            "Ask for clarification before acting when the request does not distinguish multiple targets. Optional choices are 2–10 distinct current control IDs in display order.",
             fields({"question": string, "choices": strings}, "question"),
         ),
         tool(
@@ -335,6 +335,24 @@ def history_safe(value):
     return True
 
 
+def browser_context(view):
+    """Expose repeated labels without choosing which target the speaker meant."""
+    controls = {}
+    for row in view["rows"]:
+        if row.get("label") and "click" in row.get("operations", []):
+            controls.setdefault(row["label"], []).append(row["id"])
+    repeated = {label: ids for label, ids in controls.items() if len(ids) > 1}
+    return {**view, "controls_with_same_label": repeated} if repeated else view
+
+
+def visible_content(view):
+    # Observation IDs change even when every visible control stays the same.
+    return [
+        {k: v for k, v in row.items() if k not in ("id", "parent", "inspect")}
+        for row in view["rows"]
+    ]
+
+
 class Conversation:
     """One request, one current observation, and one tool at a time."""
 
@@ -383,7 +401,12 @@ class Conversation:
             ):
                 raise Failure("Screenshot unavailable.")
             if "rows" in receipt:
-                self.view = snapshot(receipt)
+                updated = snapshot(receipt)
+                if previous == "observe":
+                    receipt["visible_content_changed"] = visible_content(
+                        self.view
+                    ) != visible_content(updated)
+                self.view = updated
                 for key in self.view:
                     receipt.pop(key, None)
                 receipt["view"] = self.view["view"]
@@ -404,12 +427,15 @@ class Conversation:
         if not safe(self.view) or not safe(context) or not history_safe(context):
             raise Failure("Sensitive request withheld locally.")
         if result is None:
-            context["browser"] = self.view
+            context["browser"] = browser_context(self.view)
         messages = [{"role": "user", "content": compact(context)}, *self.messages]
         # Put the current observation beside the latest receipt, never in the
         # retained tool log. Older receipts only refer to their view number.
         if result is not None:
-            block = {**block, "content": compact({**receipt, "browser": self.view})}
+            block = {
+                **block,
+                "content": compact({**receipt, "browser": browser_context(self.view)}),
+            }
             messages[-1] = {"role": "user", "content": [block]}
         if image:
             pixels = {
