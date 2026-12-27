@@ -76,11 +76,15 @@ function view(tab) {
   };
 }
 
-let historyRevision = 0;
+const defaults = { historyLength: 20, toolLimit: 30 };
+const revisions = { historyLength: 0, toolLimit: 0 };
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes.historyLength) return;
-  historyRevision++;
-  port?.postMessage({ historyLength: changes.historyLength.newValue ?? 20 });
+  if (area !== "local") return;
+  for (const key of Object.keys(defaults)) {
+    if (!changes[key]) continue;
+    revisions[key]++;
+    port?.postMessage({ [key]: changes[key].newValue ?? defaults[key] });
+  }
 });
 
 function toggle() {
@@ -94,10 +98,13 @@ function toggle() {
   display({ state: "starting" });
   const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
   port = session;
-  const revision = historyRevision;
-  chrome.storage.local.get({ historyLength: 20 }).then(({ historyLength }) => {
-    if (port === session && revision === historyRevision)
-      session.postMessage({ historyLength });
+  const initial = { ...revisions };
+  chrome.storage.local.get(defaults).then((settings) => {
+    if (port !== session) return;
+    for (const key of Object.keys(defaults)) {
+      if (initial[key] === revisions[key])
+        session.postMessage({ [key]: settings[key] });
+    }
   });
   refreshSite();
   session.onMessage.addListener((message) => {
@@ -306,7 +313,14 @@ async function dispatch(session, msg) {
         { ...data, token: target.token },
         { frameId: 0 },
       );
-    if (msg.op === "screenshot") {
+    if (msg.op === "replyCheck") {
+      if (tab.incognito || !(msg.started > target.started)) return;
+      const binding = await onsets.get(msg.started);
+      if (!valid() || binding?.id !== target.id || changed > target.started)
+        return;
+      const reply = await send({ ...msg, replyToken: binding.token });
+      if (changed <= target.started) result = reply;
+    } else if (msg.op === "screenshot") {
       result = await screenshot(
         tab,
         msg,

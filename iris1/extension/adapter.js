@@ -795,6 +795,19 @@ function keyCheck(el, msg) {
   }
   return { expires };
 }
+function takeMark(token, started, el) {
+  const marked = marks.get(token);
+  marks.delete(token);
+  if (
+    marked &&
+    marked.el === innermostFocus(el) &&
+    marked.url === location.href &&
+    document.hasFocus() &&
+    lastChange <= started
+  )
+    return marked;
+}
+
 function handle(msg) {
   const el = focusedElement();
   if (msg.op === "site") return location.origin;
@@ -820,21 +833,18 @@ function handle(msg) {
   }
   if (msg.op === "mark") {
     if (!document.hasFocus() || lastChange > msg.started) return {};
-    marks.set(msg.token, { el, url: location.href, editing: writing(el) });
+    marks.set(msg.token, {
+      el: innermostFocus(el),
+      url: location.href,
+      editing: writing(el),
+      private: protectedFocus(),
+    });
     if (marks.size > 128) marks.delete(marks.keys().next().value);
     return { ok: true };
   }
   if (msg.op === "capture") {
-    const marked = marks.get(msg.token);
-    marks.delete(msg.token);
-    if (
-      !marked ||
-      marked.el !== el ||
-      marked.url !== location.href ||
-      !document.hasFocus() ||
-      lastChange > msg.started
-    )
-      return {};
+    const marked = takeMark(msg.token, msg.started, el);
+    if (!marked) return {};
     dismissNotice();
     if (
       msg.scroll === "ordinary" &&
@@ -858,7 +868,7 @@ function handle(msg) {
       scope: location.origin,
       rows: active.rows,
       editing: marked.editing || writing(el),
-      private: protectedFocus(),
+      private: marked.private || protectedFocus(),
     };
   }
   if (!active || active.token !== msg.token) return {};
@@ -881,6 +891,7 @@ function handle(msg) {
   }
   const model =
     msg.model ||
+    msg.op === "replyCheck" ||
     ["notice", "cloudCheck", "observe", "validate", "modelAct"].includes(
       msg.op,
     );
@@ -899,6 +910,12 @@ function handle(msg) {
   if (msg.op === "shared" && msg.view === active.view) return indicateShare();
   if (msg.op === "notice") return showNotice(msg);
   if (msg.op === "cloudCheck") return { ok: true };
+  if (msg.op === "replyCheck") {
+    // Consume only the reply onset, preserving the question and observation.
+    const marked = takeMark(msg.replyToken, msg.started, el);
+    if (!marked || marked.private) return {};
+    return { ok: true, scope: location.origin, private: false };
+  }
   if (msg.op === "observe") {
     active.observedFocus = el;
     active.observedRevision = revision;

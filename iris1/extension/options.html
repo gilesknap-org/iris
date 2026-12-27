@@ -36,6 +36,13 @@
         <p id="range">Choose 0–100 utterances (default 20). Set 0 to clear and disable history.</p>
         <input id="historyLength" type="number" min="0" max="100" required
           aria-describedby="help range" disabled />
+        <p><label for="toolLimit">Tool calls per request</label></p>
+        <p id="toolHelp">
+          Choose a positive whole number (default 30). Iris pauses at this
+          limit and asks whether to continue.
+        </p>
+        <input id="toolLimit" type="number" min="1" step="1" required
+          aria-describedby="toolHelp" disabled />
         <button disabled>Save</button>
         <output role="status"></output>
       </form>
