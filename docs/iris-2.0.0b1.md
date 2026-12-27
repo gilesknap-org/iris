@@ -247,6 +247,13 @@ offline replay and explicit live Haiku comparisons against .183. Follow the
 Finish with hands-on trials and explicit owner acceptance before freezing the
 implementation. Report any capability lost or behaviour that materially changed.
 
+### Release preparation
+
+Once the main architecture and behaviour iterations are complete, revisit
+[Diamond Copier #93](https://github.com/gilesknap-org/iris/issues/93). Build on
+the existing Copier setup from PR #159 and adapt packaging, documentation, CI
+and release checks to the settled Beta 1 layout. Keep the voice suite end-to-end.
+
 ### Details to resolve in the trial
 
 Choose the similarity threshold and ambiguity margin from measured examples.
