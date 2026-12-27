@@ -13,6 +13,38 @@ function protectedFocus() {
     chrome.extension.inIncognitoContext
   );
 }
+// A task indicator is independent of the question and answer cards.
+let progress;
+function clearProgress() {
+  if (!progress) return;
+  clearTimeout(progress.timer);
+  progress.host.remove();
+  progress = null;
+}
+function showProgress(msg) {
+  if (!msg.progress) return clearProgress();
+  if (!progress) {
+    const host = document.createElement("div");
+    host.style.cssText =
+      "all:initial;position:fixed;right:12px;bottom:12px;pointer-events:none;z-index:2147483647";
+    const root = host.attachShadow({ mode: "closed" });
+    const box = document.createElement("div");
+    box.style.cssText =
+      "font:14px/1.4 system-ui;color:white;background:#17273c;padding:8px 12px;border-radius:6px;max-width:360px;overflow-wrap:anywhere";
+    privateText(root, box, "");
+    root.append(box);
+    const timer = setTimeout(() => {
+      if (
+        active?.token === msg.token &&
+        document.hasFocus() &&
+        !protectedFocus()
+      )
+        document.documentElement.append(host);
+    }, 5000);
+    progress = { host, box, timer };
+  }
+  progress.box.dataset.text = `Working: ${msg.activity} (step ${msg.progress}). Say Stop.`;
+}
 function dismissNotice() {
   notice?.remove();
   notice = noticeBox = null;

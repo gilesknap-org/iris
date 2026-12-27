@@ -2095,5 +2095,262 @@
   "test_editor_key_cancel[Tab-Tab-False]": [],
   "test_document_scroll": [],
   "test_workspace_shortcut_cancel": [],
-  "test_local_debug_controls": []
+  "test_local_debug_controls": [],
+  "test_focused_navigation": [
+    {
+      "sha256": "ca1bd0182547ce1e8f3afc53a41c0dbd93b290090cfbae687a4fc4bb77e9d45d",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Switch to Thread Garden Club.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Finish with dictate=true.\",\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"nav\",\"label\":\"Threads\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Garden Club\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"News\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"main\",\"label\":\"News\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e4\",\"role\":\"h1\",\"label\":\"News\",\"region\":\"News\",\"operations\":[],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"textarea\",\"label\":\"Message\",\"region\":\"News\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e3\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01JmZVEB2mDxqDwozDC1QADQ",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e1"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "1e7ac0d8b55b7c9f3daa3465dc58fafb67607ebd074433a34388242ac6deaae7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Switch to Thread Garden Club.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01JmZVEB2mDxqDwozDC1QADQ",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01JmZVEB2mDxqDwozDC1QADQ",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Garden Club\",\"context\":[\"nav\",\"Threads\"]},\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"nav\",\"label\":\"Threads\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"button\",\"label\":\"Garden Club\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"button\",\"label\":\"News\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"main\",\"label\":\"Garden Club\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e4\",\"role\":\"h1\",\"label\":\"Garden Club\",\"region\":\"Garden Club\",\"operations\":[],\"parent\":\"v2e3\"},{\"id\":\"v2e5\",\"role\":\"textarea\",\"label\":\"Message\",\"region\":\"Garden Club\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e3\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01SAWBZo38gbgCeLRCUCb2EF",
+          "name": "finish",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "c4cf78b1995bd454d08eafad93678eebbf8514d416fcb340f1e77c33c2c7c5c9",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[{\"user\":\"Switch to Thread Garden Club.\",\"events\":[{\"tool\":\"click\",\"status\":\"dispatched\",\"target\":{\"role\":\"button\",\"label\":\"Garden Club\",\"context\":[\"nav\",\"Threads\"]},\"verified\":false},{\"tool\":\"finish\",\"status\":\"finished\",\"verified\":false}]}],\"request\":\"Show me the test results, then fix the failures.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Finish with dictate=true.\",\"browser\":{\"view\":\"v3\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"nav\",\"label\":\"Threads\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e1\",\"role\":\"button\",\"label\":\"Garden Club\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"button\",\"label\":\"News\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"},{\"id\":\"v3e3\",\"role\":\"main\",\"label\":\"Garden Club\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e4\",\"role\":\"h1\",\"label\":\"Garden Club\",\"region\":\"Garden Club\",\"operations\":[],\"parent\":\"v3e3\"},{\"id\":\"v3e5\",\"role\":\"textarea\",\"label\":\"Message\",\"region\":\"Garden Club\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v3e3\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01He4k7HhbkSX7km6YCPJRP5",
+          "name": "finish",
+          "input": {
+            "dictate": true
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_unavailable_keyboard": [
+    {
+      "sha256": "a563dcb2bc70a75bd5df7db8675329a905ac673bb3737a6ab06916f822b951a6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris press escape.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"local_outcome\":\"Keyboard unavailable. No key pressed.\",\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"dialog\",\"label\":\"Preview\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Close preview\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01GSBALCWYbcRchUCbLmAaR2",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e1"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "90acf42c37130e8f24dd71dc559560d7d73cdc9b16a72fc20f338574ca600a54",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris press escape.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"local_outcome\":\"Keyboard unavailable. No key pressed.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01GSBALCWYbcRchUCbLmAaR2",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01GSBALCWYbcRchUCbLmAaR2",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Close preview\",\"context\":[]},\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"rows\":[]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01E5GYQJoU6gwLtsDV62kyyc",
+          "name": "finish",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_slow_answer": [
+    {
+      "sha256": "6cab3d7ee113fa85406208ca47b8c9db0c8c4717e501e98dfa77d43c35bda2c3",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, what does offline access do?\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Settings\",\"bounds\":[8,8,1264,112],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Settings\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"label\",\"label\":\"Offline access\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"input\",\"label\":\"Offline access\",\"region\":\"Settings\",\"state\":false,\"focused\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"p\",\"label\":\"Keep a copy of the map on this device for use without a connection.\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01KyiHsscznqnPsQKuS551pu",
+          "name": "finish",
+          "input": {
+            "message": "Offline access keeps a copy of the map on this device so you can use it without an internet connection. It's currently turned off."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_failed_dictation": [
+    {
+      "sha256": "c7430e13f2083e0f0d7159c1f4744b48d9523cd584fa11c49e57acf69d7b11d6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Dictate zoom in.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"local_outcome\":\"The user asked for these words to be typed, not carried out. Iris could not confirm they were typed, and has saved a copy.\",\"uncertain\":\"Action may have happened. Inspect before trying again.\",\"read_only\":\"Inspect and report only. No more actions this turn.\",\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Zoom in\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01UBpZ21bG9D8nYiQKUm1DhL",
+          "name": "observe",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "5e626936e4eb33e63aad65ba204a087eade2973aea4c13f4f3a7a082e6e5e407",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Dictate zoom in.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"local_outcome\":\"The user asked for these words to be typed, not carried out. Iris could not confirm they were typed, and has saved a copy.\",\"uncertain\":\"Action may have happened. Inspect before trying again.\",\"read_only\":\"Inspect and report only. No more actions this turn.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01UBpZ21bG9D8nYiQKUm1DhL",
+              "name": "observe",
+              "input": {}
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01UBpZ21bG9D8nYiQKUm1DhL",
+              "content": "{\"visible_content_changed\":false,\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"button\",\"label\":\"Zoom in\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01NKP1vR9HKub8BQG9GjBxAk",
+          "name": "finish",
+          "input": {
+            "message": "I couldn't confirm that \"zoom in\" was typed, so I didn't retry. The page shows a \"Zoom in\" button, and I haven't clicked it. Tell me if you want me to click it or dictate the text again."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ]
 }

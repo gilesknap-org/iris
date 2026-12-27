@@ -68,7 +68,6 @@ QUIET = {
     "Answer shown",
     "Cancelled",
     "Auto-send cancelled",
-    "No send pending.",
     "Dictation removed.",
     "Field cleared.",
     "Navigation requested",
@@ -77,30 +76,16 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
+    "Insertion unverified. Draft saved locally.": "Check your draft.",
     "No steps saved. Try learning again.": "No steps saved.",
     "Page changed. Nothing saved.": "Page changed. Nothing saved.",
     "Learning unavailable here.": "I can’t learn here.",
     "Choose a phrase outside built-in commands.": "Choose a different phrase.",
     "Demonstrate a result to select.": "Show which result to select.",
-    "No saved draft.": "No saved draft.",
-    "No unchanged dictation here.": "No dictation to remove.",
-    "No learned correction available.": "No saved correction.",
-    "Focus an editable field.": "Choose an editor.",
-    "Choose an editor first.": "Choose an editor.",
-    "No unique main editor. Choose an editor before dictating.": "Choose an editor.",
-    "Try the pane’s heading or position.": "Pane not found.",
-    "No safe dismissal available.": "I can’t close that.",
     "Learned control unavailable. Try again.": "I couldn’t find that.",
     "Private or sensitive request. Kept local.": "Kept private.",
     "Sensitive reply withheld locally.": "Reply kept private.",
-    "Target changed or unavailable. Check the page.": "Target unavailable.",
     "Timed out. Check the page before retrying.": "Request timed out.",
-    "Insertion unverified. Check the editor, then say Recover draft.": "Check your draft.",
-    "Removal unverified. Check the field.": "Check your draft.",
-    "Key not verified. Check the page.": "Check before repeating.",
-    "Key delivery uncertain.": "Check before repeating.",
-    "Inserted. Keyboard unavailable.": "Keyboard unavailable.",
-    "Keyboard unavailable. Draft retained.": "Keyboard unavailable.",
     "Page unavailable. Try again.": "Page unavailable.",
     "Page unavailable or private.": "Page unavailable.",
     "I couldn’t find that.": "I couldn’t find that.",
@@ -136,7 +121,7 @@ class Session:
         self.guide_closed = 0
         self.command_edit = self.command_input = None
         self.commands = Commands(store.db)
-        self.tool_limit = 30
+        self.tool_limit = 15
         self.match_threshold = 1.0  # Until the saved preference arrives.
         self.reply_check = None
         self.actions = []
@@ -244,7 +229,7 @@ class Session:
 
     def interrupt_queue(self):
         for intent, *_ in self.queue:
-            if intent.state == "insert" or intent.prose or self.may_need_model(intent):
+            if intent.state == "insert" or self.may_need_model(intent):
                 self.drafts.append(
                     intent.command if intent.state == "insert" else intent.transcript
                 )
@@ -746,10 +731,19 @@ class Session:
             if not self.questions or self.questions[-1][2] != self.step:
                 self.open_question(self.step)
             self.natural = action.get("natural", False)
+            if self.model_calls:
+                emit({"request": self.request, "progress": 0})
             self.question = action["question"]
             self.status("question", self.question)
         elif self.waiting == "network":
             self.model_calls += 1
+            emit(
+                {
+                    "request": self.request,
+                    "progress": self.model_calls,
+                    "activity": action["activity"],
+                }
+            )
             result = action["result"] or {}
             if self.trace and result.get("status") in (
                 "changed",
@@ -823,9 +817,7 @@ class Session:
                     "error": "Control unavailable before dispatch.",
                 }
             if end != start + 1:
-                raise haiku.Failure(
-                    "Action delivery uncertain. Check the page before retrying."
-                )
+                return {"status": "uncertain", "completed": start}
             self.history.record(
                 self.turn,
                 "replay",
@@ -839,9 +831,9 @@ class Session:
         # A failed capture can still handle Help and retain spoken text.
         # Retain provisional prose if another transcript interrupts capture.
         # A scoped alias can still claim it once the origin is known.
-        provisional = initial.state == "insert" or initial.prose
+        provisional = initial.state == "insert"
         if provisional:
-            self.drafts.append(initial.transcript if initial.prose else initial.command)
+            self.drafts.append(initial.command)
         if not provisional and self.may_need_model(initial):
             self.pending_speech = initial.transcript
         capture = {"op": "capture", "started": started}
@@ -857,6 +849,24 @@ class Session:
                 route=initial.state,
             )
         self.turn = self.history.begin(initial.transcript, view)
+
+        def failed(reason, *, uncertain=False, read_only=False, attempted=None):
+            self.route = "model"
+            self.pending_speech = None
+            self.auto_pending = False
+            return (
+                yield from dialogue.run(
+                    self,
+                    initial.transcript,
+                    view,
+                    failure=reason,
+                    attempted=attempted,
+                    uncertain=uncertain,
+                    read_only=read_only,
+                    closing=initial.state in ("close", "hide"),
+                )
+            )
+
         if move:
             self.scroll_scope = view.get("scope")
             target = None
@@ -864,7 +874,7 @@ class Session:
                 region = scroll_target(move.pane, view.get("regions", []))
                 if region is None:
                     self.scrolling = None
-                    return "Try the pane’s heading or position."
+                    return (yield from failed("Scroll pane unavailable."))
                 target = region["id"]
             result = yield {
                 "op": "scroll",
@@ -880,7 +890,7 @@ class Session:
             )
             if not result:
                 self.scrolling = None
-                return "Try the pane’s heading or position."
+                return (yield from failed("Scroll pane unavailable."))
             return result["note"]
         if provisional:
             self.drafts.pop()
@@ -898,7 +908,9 @@ class Session:
         if phrase == "remember that" or op == "learn":
             op = "boundary"
         elif (
-            scope and op in ("insert", "boundary") and not phrase.startswith("dictate ")
+            scope
+            and op in ("insert", "boundary", "switch")
+            and not phrase.startswith("dictate ")
         ):
             # Preserve filename punctuation and case in argument values. Only
             # discard recogniser sentence punctuation and the recognised prefix.
@@ -909,7 +921,7 @@ class Session:
                 )
             bound = self.commands.resolve(scope, spoken)
             variant = False
-            if not bound and self.match_threshold < 1:
+            if not bound and op != "switch" and self.match_threshold < 1:
                 # Fuzzy wording cannot supply an explicit Send or clear request.
                 fixed = BUILTINS | STANDALONE
                 names = {
@@ -939,13 +951,6 @@ class Session:
                         self, initial.transcript, view, recovery={**bound, **receipt}
                     )
                 )
-        if (
-            op == "boundary"
-            and not wake
-            and view.get("editing")
-            and phrase != "remember that"
-        ):
-            op, arg = "insert", initial.transcript
         if op == "help":
             return "help", arg
         if op == "clarify":
@@ -957,12 +962,12 @@ class Session:
                 return "Cancelled"
             op = "main"
         if op == "hold":
-            return "No send pending."
+            return (yield from failed("No send pending."))
         if op == "correction":
-            return "No learned correction available."
+            return (yield from failed("No learned correction available."))
         if op == "recover":
             if not self.drafts:
-                return "No saved draft."
+                return (yield from failed("No saved draft."))
             op, arg = "insert", self.drafts[-1]
         if op in (
             "destination",
@@ -997,9 +1002,7 @@ class Session:
                 command = f"click {arg}"
                 if label != command and f" {command} " in f" {label} ":
                     row = None
-            if row is None and intent.prose:
-                op, arg = "insert", intent.transcript
-            elif not row:
+            if not row:
                 op = "boundary"
             else:
                 arg = row["id"]
@@ -1062,7 +1065,16 @@ class Session:
                 status="inserted" if receipt.get("inserted") else "unverified",
             )
             if not receipt.get("inserted"):
-                return "Insertion unverified. Check the editor, then say Recover draft."
+                if not dialogue.allowed(self, initial.transcript, view):
+                    return "Insertion unverified. Draft saved locally."
+                return (
+                    yield from failed(
+                        "The user asked for these words to be typed, not carried out. Iris could not confirm they were typed, and has saved a copy."
+                        if phrase.startswith("dictate ")
+                        else "Insertion unverified. Draft saved locally.",
+                        uncertain=True,
+                    )
+                )
             self.drafts.pop()
             if (
                 intent.state == "recover"
@@ -1072,7 +1084,11 @@ class Session:
             ):
                 return "Inserted"
             if not self.keyboard:
-                return "Inserted. Keyboard unavailable."
+                return (
+                    yield from failed(
+                        "Inserted. Automatic send unavailable.", read_only=True
+                    )
+                )
             self.close_question()
             self.auto_pending = True
             yield {"op": "countdown"}
@@ -1086,7 +1102,7 @@ class Session:
                 "auto": "Enter",
             }.get(op, arg)
             if not self.keyboard:
-                return "Keyboard unavailable. Draft retained."
+                return (yield from failed("Keyboard unavailable. No key pressed."))
             action = {
                 "op": "key",
                 "key": key,
@@ -1098,7 +1114,7 @@ class Session:
         # Local control IDs expire after a redraw. Retain only the spoken target.
         target = next(
             (
-                {"label": r["name"]}
+                {"role": r["role"], "label": r["label"]}
                 for r in view.get("rows", [])
                 if r["id"] == action.get("target")
             ),
@@ -1135,9 +1151,22 @@ class Session:
             except OSError:
                 status = "unknown"
             if status != "pressed":
-                return "Key not verified. Check the page."
+                return (yield from failed("Key delivery unverified.", uncertain=True))
             return ""
-        return result.get("note", "Target changed or unavailable. Check the page.")
+        if result.get("status") in ("no_effect", "uncertain") or not result.get("note"):
+            return (
+                yield from failed(
+                    result.get("note", f"{op} unavailable or target changed."),
+                    uncertain=result.get("status") == "uncertain"
+                    or (not result and action["op"] not in ("key", "focus", "main")),
+                    attempted=target
+                    if not result
+                    and op in ("click", "select", "toggle", "hide", "close")
+                    else None,
+                    read_only=op in ("auto", "send"),
+                )
+            )
+        return result["note"]
 
 
 def controls(session, recorder):

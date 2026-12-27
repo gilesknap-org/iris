@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 
 from voice_trace import trace, without_images
@@ -42,6 +43,8 @@ if log:
 
 def transport(body):
     trace(log, "haiku_request", body)
+    if (root / "slow-response").exists() and not calls:
+        time.sleep(6)
     try:
         response = exchange(body)
     except Exception as error:

@@ -846,9 +846,6 @@ def test_no_editor_stays_local(browser, tmp_path):
 
     say("Yeah")
     say("Um")
-    say("Dictate zoom in")
-    toast("Check your draft.")
-    reset()
     say("My password is blue sky")
     toast("Check your draft.")
     reset()
@@ -1353,3 +1350,79 @@ def test_local_debug_controls(browser, tmp_path):
         "Debug mode off. Logs deleted."
     )
     assert not list(folder.glob("*.jsonl"))
+
+
+@pytest.mark.haiku
+def test_focused_navigation(browser, tmp_path):
+    page, visit, say = browser
+    visit(
+        """<title>Home</title><nav aria-label="Threads">
+        <button onclick="document.title='Garden Club';document.querySelector('h1').innerText='Garden Club'">Garden Club</button>
+        <button>News</button></nav><main><h1>News</h1><textarea aria-label="Message"></textarea></main>"""
+    )
+    box = page.get_by_role("textbox")
+    box.focus()
+    say("Switch to thread Garden Club")
+    expect(page).to_have_title("Garden Club", timeout=45000)
+    expect_badge(page, "ON")
+    expect(box).to_have_value("")
+    status_reader(page)("Answer · Finished", False)
+    box.focus()
+    say("Show me the test results, then fix the failures")
+    expect(box).to_have_value(
+        re.compile("Show me the test results.*fix the failures", re.I), timeout=15000
+    )
+    expect_badge(page, "ON")
+    box.fill("")
+    (tmp_path / "local-only").touch()
+    box.focus()
+    say("Dictate close side panel")
+    expect(box).to_have_value(re.compile("close side panel", re.I), timeout=15000)
+    say("Flowers are blue today")
+    expect(box).to_have_value(re.compile("flowers are blue today", re.I), timeout=15000)
+
+
+@pytest.mark.haiku
+def test_unavailable_keyboard(browser):
+    page, visit, say = browser
+    visit("""<title>Home</title><dialog open aria-label="Preview">
+    <button onclick="this.parentElement.close()">Close preview</button></dialog>""")
+    say("Iris, press escape")
+    expect(page.get_by_role("dialog")).to_be_hidden(timeout=20000)
+    expect_badge(page, "ON")
+    status_reader(page)("Answer · Finished", False)
+
+
+@pytest.mark.haiku
+def test_slow_answer(browser, tmp_path):
+    (tmp_path / "slow-response").touch()
+    page, visit, say = browser
+    visit("""<main><h1>Settings</h1><label><input type=checkbox>Offline access</label>
+    <p>Keep a copy of the map on this device for use without a connection.</p></main>""")
+    setting = page.get_by_role("checkbox")
+    setting.focus()
+    strip = status_reader(page)
+    say("Iris, what does offline access do?")
+    strip(r"Working: .*step 1.*Say Stop")
+    expect(setting).to_be_focused()
+    strip(r"Working: .*Say Stop", False)
+    strip(r"Answer · Finished.*(offline|without|map|internet|connection)")
+    expect(setting).not_to_be_checked()
+
+
+@pytest.mark.haiku
+def test_failed_dictation(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<main><button onclick="document.title='Larger'">Zoom in</button></main>""")
+    say("Dictate zoom in")
+    status_reader(page)(r"Answer · Finished.*(typed|typing|insert|dictat|draft|copy)")
+    expect(page).not_to_have_title("Larger")
+    (tmp_path / "local-only").touch()
+    page.evaluate(
+        "document.body.appendChild(document.createElement('textarea')).focus()"
+    )
+    say("Iris, recover draft")
+    expect(page.get_by_role("textbox")).to_have_value(
+        re.compile(r"^zoom in[.]?$", re.I), timeout=15000
+    )
+    expect(page).not_to_have_title("Larger")

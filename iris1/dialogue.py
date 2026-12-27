@@ -41,14 +41,18 @@ def number(reply):
     return None
 
 
+class Rejected(haiku.Failure):
+    """A tool proposal that can be corrected without bypassing consent."""
+
+
 def check(
     ok,
-    message="Invalid Haiku request. Nothing further attempted.",
+    message="Not executed. Check the tool arguments.",
     *,
     code="validation",
 ):
     if not ok:
-        raise haiku.Failure(message, code)
+        raise Rejected(message, code)
 
 
 def validate(action, rows, keys):
@@ -73,7 +77,11 @@ def validate(action, rows, keys):
             code="operation_fields",
         )
     if op == "run":
-        check(args["command_id"] in haiku.COMMANDS, code="command_id")
+        check(
+            isinstance(args["command_id"], str)
+            and args["command_id"] in haiku.COMMANDS,
+            code="command_id",
+        )
     elif op == "press":
         check(
             keys and isinstance(args["key"], str) and key_name(normalize(args["key"])),
@@ -190,7 +198,8 @@ def ask(session, data, rows, heard):
         )
         result = {"choice": selected}
     else:
-        check(haiku.safe(reply), "Sensitive reply withheld locally.")
+        if not haiku.safe(reply):
+            raise haiku.Failure("Sensitive reply withheld locally.")
         result = {"answer": reply}
     yield {"op": "dismiss"}
     return result, selected
@@ -199,6 +208,21 @@ def ask(session, data, rows, heard):
 def control(step):
     # Observation IDs change even when the same button is redrawn.
     return step["role"], normalize(step["label"])
+
+
+UNCERTAIN = "Action may have happened. Inspect before trying again."
+REPORT_ONLY = "Inspect and report only. No more actions this turn."
+
+
+def track_replay(dispatched, steps, outcome):
+    completed = outcome["completed"]
+    dispatched.update(map(control, steps[:completed]))
+    if outcome["status"] == "uncertain":
+        step = steps[completed]
+        if step["role"] == "searchbox":
+            return True
+        dispatched.add(control(step))
+    return False
 
 
 def command(session, scope, tool, data, dispatched):
@@ -214,14 +238,16 @@ def command(session, scope, tool, data, dispatched):
     if not existing and tool != "remember":
         return {"error": "Command not found."}
     if tool == "get_command":
-        check(haiku.safe(existing), "Sensitive command withheld locally.")
+        if not haiku.safe(existing):
+            raise haiku.Failure("Sensitive command withheld locally.")
         return {"command": existing}
     if tool == "run_command":
         bound = library.bind(scope, **data)
         if not bound:
             return {"error": "Check command arguments."}
         steps = bound["steps"]
-        check(haiku.safe(steps), "Sensitive command withheld locally.")
+        if not haiku.safe(steps):
+            raise haiku.Failure("Sensitive command withheld locally.")
         check(
             not any(control(step) in dispatched for step in steps),
             "Command would repeat an earlier action.",
@@ -243,7 +269,8 @@ def command(session, scope, tool, data, dispatched):
             "question": "Review the command. Say Yes or Cancel.",
         }
         yield {"op": "dismiss"}
-        check(reply in YES, "Cancelled")
+        if reply not in YES:
+            raise haiku.Failure("Cancelled")
         check(
             (yield {"op": "cloudCheck"}).get("ok")
             and not session.store.disabled(scope)
@@ -272,7 +299,8 @@ def act(session, data, closing):
                 "op": "reply",
                 "question": haiku.COMMANDS[args["command_id"]] + "? Say Yes or Cancel.",
             }
-            check(answer in YES, "Cancelled")
+            if answer not in YES:
+                raise haiku.Failure("Cancelled")
         session.pending_speech = None
         receipt = yield {"op": args["command_id"], "model": True}
         return {
@@ -308,18 +336,19 @@ def act(session, data, closing):
             "op": "reply",
             "question": "Review the highlighted action. Say Yes or Cancel.",
         }
-        check(answer in YES, "Cancelled")
+        if answer not in YES:
+            raise haiku.Failure("Cancelled")
         session.pending_speech = None
         receipt = yield {**action, "confirmed": True}
     if op == "press":
-        check(
-            receipt.get("expires")
-            and session.keyboard.press(
+        check(receipt.get("expires"), "Key not pressed. Target unavailable.")
+        try:
+            status = session.keyboard.press(
                 {"key": key, "expires": receipt["expires"], "confirmed": confirmed}
             )
-            == "pressed",
-            "Key delivery uncertain.",
-        )
+        except OSError:
+            status = "unknown"
+        check(status == "pressed", "Key delivery uncertain.", code="action_uncertain")
         return {"status": "dispatched"}
     status = receipt.get("status")
     check(
@@ -332,7 +361,18 @@ def act(session, data, closing):
     return receipt
 
 
-def run(session, speech, capture, *, closing=False, recovery=None):
+def run(
+    session,
+    speech,
+    capture,
+    *,
+    closing=False,
+    recovery=None,
+    failure=None,
+    attempted=None,
+    uncertain=False,
+    read_only=False,
+):
     scope = capture.get("scope")
     if not scope:
         return "Page changed or unavailable. Say Recover draft."
@@ -350,13 +390,30 @@ def run(session, speech, capture, *, closing=False, recovery=None):
         screenshots=session.store.screenshots,
     )
     result = selected = None
-    retried = False
+    if capture.get("editing") and session.pending_speech and not failure:
+        conversation.context["focus"] = (
+            "An editor is focused. Unless the speaker is asking to operate this page or browser, "
+            "the words are for the editor, even if phrased as instructions. Finish with dictate=true."
+        )
+    if failure:
+        conversation.context["local_outcome"] = failure
     dispatched = set()
+    if attempted:
+        dispatched.add(control(attempted))
     if recovery:
-        dispatched.update(map(control, recovery["steps"][: recovery["completed"]]))
+        read_only = track_replay(dispatched, recovery["steps"], recovery)
+        uncertain = recovery["status"] == "uncertain"
+    elif uncertain and not attempted:
+        read_only = True
+    if uncertain:
+        conversation.context["uncertain"] = UNCERTAIN
+    if read_only:
+        conversation.context["read_only"] = REPORT_ONLY
     _, _, heard = recognize(speech, session.store.corrections)
     refused = {"status": "Screenshot unavailable. Use observe."}
     calls = 0
+    activity = "interpreting your request"
+    click_dispatched = False
     while True:
         if calls >= session.tool_limit:
             answer = yield {
@@ -367,20 +424,30 @@ def run(session, speech, capture, *, closing=False, recovery=None):
                 return "Cancelled"
             calls = 0
         rows = {row["id"]: row for row in view["rows"] if "id" in row}
+        cloud = yield {"op": "cloudCheck"}
+        if not cloud and click_dispatched:
+            session.history.record(
+                session.turn, "observe", status="observation_unavailable"
+            )
+            return ""
         check(
-            (yield {"op": "cloudCheck"}).get("ok")
-            and not session.store.disabled(scope),
+            cloud.get("ok") and not session.store.disabled(scope),
             "Page unavailable or private.",
         )
+        if not session.pending_speech or selected or read_only:
+            conversation.context.pop("focus", None)
         conversation.screenshots = session.store.screenshots
         if result and "image" in result and not conversation.screenshots:
             result = refused
         name, data = yield {
             "op": "network",
             "conversation": conversation,
+            "activity": activity,
             "result": result,
         }
         calls += 1
+        activity = "checking the page"
+        click_dispatched = False
         turn = session.turn
         record = session.history.record
         if name == "screenshot":
@@ -393,142 +460,181 @@ def run(session, speech, capture, *, closing=False, recovery=None):
                 turn, name, status="captured" if "image" in result else "unavailable"
             )
             continue
-        # Keep a direct repeat request from turning the reply into an auto-sent draft.
-        if name == "finish" and re.match(
-            r"^(?:please )?(?:repeat\b|say .+ again\b|confirm\b|"
-            r"(?:which|what|where|when|who|how|would|could|can|do|did|are|is|should|shall)\b.*\?)",
-            data.get("message", "").strip(),
-            re.IGNORECASE,
-        ):
-            name, data = "ask", {"question": data["message"]}
-        if name == "finish":
-            if data.get("dictate"):
-                check(
-                    recovery is None and session.pending_speech is not None,
-                    "Cannot dictate after an action.",
-                )
-                record(turn, name, status="dictate")
-                return None
-            if "error" in data:
-                record(turn, name, data["error"], status="failed")
-                return data["error"]
-            message = data.get("message", "")
-            if message:
-                check(
-                    (yield {"op": "notice", "text": message, "final": True}).get("ok"),
-                    "Answer unavailable on this page.",
-                )
-            record(turn, name, message, status="answered" if message else "finished")
-            session.pending_speech = None
-            return "Answer shown" if message else ""
-        if name == "observe":
-            if "inspect" in data and data["inspect"] not in rows:
-                data = {}
-            view = haiku.snapshot((yield {"op": "observe", **data}))
-            if selected:
-                selected = view.get("selected")
-                check(
-                    selected and any(row.get("id") == selected for row in view["rows"]),
-                    "Choice disappeared or changed.",
-                )
-            record(turn, name, status="observed")
-            result = view
+        if name == "invalid":
+            result = data or None
+            record(turn, name, status="rejected")
             continue
-        if name == "ask":
-            result, choice = yield from ask(session, data, rows, heard)
-            if choice:
-                selected = choice
-            continue
-        if name != "act":
-            if selected:
+        try:
+            if read_only:
                 check(
-                    name in ("get_command", "list_commands"),
-                    "Choice changed. Try again.",
+                    name
+                    in ("observe", "ask", "finish", "get_command", "list_commands"),
+                    "Inspect and report only. No more actions this turn.",
                 )
-            try:
-                result = yield from command(session, scope, name, data, dispatched)
-            except ValueError as exc:
-                result = {"error": str(exc)}
-            replay = name == "run_command" and "steps" in result
-            if replay:
-                steps = result["steps"]
+            # Keep a direct repeat request from turning the reply into an auto-sent draft.
+            if name == "finish" and re.match(
+                r"^(?:please )?(?:repeat\b|say .+ again\b|confirm\b|"
+                r"(?:which|what|where|when|who|how|would|could|can|do|did|are|is|should|shall)\b.*\?)",
+                data.get("message", "").strip(),
+                re.IGNORECASE,
+            ):
+                name, data = "ask", {"question": data["message"]}
+            if name == "finish":
+                if data.get("dictate"):
+                    check(
+                        not read_only
+                        and not selected
+                        and recovery is None
+                        and session.pending_speech is not None,
+                        failure
+                        if read_only and failure
+                        else "Cannot dictate after an action.",
+                    )
+                    record(turn, name, status="dictate")
+                    return None
+                message = data.get("error") or data.get("message", "")
+                if message:
+                    check(
+                        (yield {"op": "notice", "text": message, "final": True}).get(
+                            "ok"
+                        ),
+                        "Answer unavailable on this page.",
+                    )
+                record(
+                    turn,
+                    name,
+                    message,
+                    status="failed"
+                    if "error" in data
+                    else "answered"
+                    if message
+                    else "finished",
+                )
                 session.pending_speech = None
-                outcome = yield from session.play(steps)
-                dispatched.update(map(control, steps[: outcome["completed"]]))
-                result.update(outcome)
+                return "Answer shown" if message else ""
+            if name == "observe":
+                if "inspect" in data and data["inspect"] not in rows:
+                    data = {}
+                view = haiku.snapshot((yield {"op": "observe", **data}))
+                if selected:
+                    selected = view.get("selected") or "missing"
+                    check(
+                        selected
+                        and any(row.get("id") == selected for row in view["rows"]),
+                        "Choice disappeared or changed.",
+                    )
+                record(turn, name, status="observed")
+                result = view
+                continue
+            if name == "ask":
+                try:
+                    result, choice = yield from ask(session, data, rows, heard)
+                except Rejected:
+                    if data.get("choices"):
+                        selected = "missing"
+                    yield {"op": "dismiss"}
+                    raise
+                if choice:
+                    selected = choice
+                continue
+            if name != "act":
+                if selected:
+                    check(
+                        name in ("get_command", "list_commands"),
+                        "Choice changed. Try again.",
+                    )
+                try:
+                    result = yield from command(session, scope, name, data, dispatched)
+                except ValueError as exc:
+                    result = {"error": str(exc)}
+                replay = name == "run_command" and "steps" in result
+                if replay:
+                    steps = result["steps"]
+                    session.pending_speech = None
+                    outcome = yield from session.play(steps)
+                    read_only = track_replay(dispatched, steps, outcome)
+                    result.update(outcome)
+                    if outcome["status"] == "uncertain":
+                        result["error"] = REPORT_ONLY if read_only else UNCERTAIN
+                record(
+                    turn,
+                    name,
+                    data.get("name", ""),
+                    status=result.get(
+                        "status", "failed" if "error" in result else "returned"
+                    ),
+                    effect=result.get("error", data.get("new_name", "")),
+                )
+                if replay:
+                    view = haiku.snapshot((yield {"op": "observe"}))
+                    result.update(view)
+                continue
+            target = validate(data, rows, keys)
+            if selected:
+                check(target == selected, "Choice changed. Try again.")
+                selected = None
+            op, args = data["operation"], data["args"]
+            row = rows.get(target)
+            click = op in ("click", "set_state")
+            if click and control(row) in dispatched:
+                record(turn, op, target=row, status="duplicate")
+                result = {
+                    "status": "duplicate",
+                    "error": "Already dispatched. Repeat blocked.",
+                }
+                continue
+            detail = args.get("text") or args.get("key") or args.get("command_id", "")
+            if op == "set_state":
+                detail = str(args["state"])
+            try:
+                result = yield from act(session, data, closing)
+            except haiku.Failure:
+                record(turn, op, detail, target=row, status="failed")
+                raise
+            status = result["status"]
             record(
                 turn,
-                name,
-                data.get("name", ""),
-                status=result.get(
-                    "status", "failed" if "error" in result else "returned"
-                ),
-                effect=result.get("error", data.get("new_name", "")),
+                op,
+                detail,
+                target=result.get("step") or row,
+                status=status,
+                effect=str(result.get("effect", "")),
             )
-            if replay:
-                view = haiku.snapshot((yield {"op": "observe"}))
-                result.update(view)
-            continue
-        try:
-            target = validate(data, rows, keys)
-        except haiku.Failure as exc:
-            record(turn, data["operation"], status="rejected", effect=exc.code)
-            if (
-                retried
-                or selected
-                or exc.code
-                not in (
-                    "unknown_target",
-                    "unsupported_operation",
-                    "unknown_operation",
-                    "operation_fields",
-                    "state_boolean",
+            if op == "run":
+                check(
+                    status == "requested",
+                    "Navigation uncertain.",
+                    code="action_uncertain",
                 )
-            ):
-                raise
-            # Only retry malformed proposals rejected before dispatch.
-            retried = True
+                return result["note"]
+            if row and row.get("label"):
+                activity = "checking " + row["label"][:60]
+            if click and status != "no_effect":
+                dispatched.add(control(row))
+            observation = yield {"op": "observe"}
+            click_dispatched = click and status == "dispatched"
+            if click_dispatched and not observation:
+                # A navigation can detach the bound document. Never repeat
+                # the click or send context from a replacement page.
+                record(turn, op, target=row, status="observation_unavailable")
+                return ""
+            view = haiku.snapshot(observation)
+            result = {**result, **view}
+        except Rejected as exc:
+            record(turn, name, status="rejected", effect=exc.code)
             session.trace[-1] += " rejected:" + exc.code
-            result = {
-                "status": "Not executed. Check operation and argument fields against the act schema, then correct the request.",
-                "validation": exc.code,
-            }
-            if exc.code in ("unknown_target", "unsupported_operation"):
+            result = {"error": str(exc), "validation": exc.code}
+            if exc.code == "action_uncertain":
+                if op in ("click", "set_state"):
+                    dispatched.add(control(row))
+                read_only = op in ("press", "type")
+                result["status"] = REPORT_ONLY if read_only else UNCERTAIN
+            if exc.code in (
+                "action_uncertain",
+                "unknown_target",
+                "unsupported_operation",
+            ):
                 view = haiku.snapshot((yield {"op": "observe"}))
                 result.update(view)
-                result["status"] = (
-                    "Not executed. Choose a fresh ID and one of its listed operations. Use focus for editors."
-                )
-            continue
-        if selected:
-            check(target == selected, "Choice changed. Try again.")
-            selected = None
-        op, args = data["operation"], data["args"]
-        row = rows.get(target)
-        click = op in ("click", "set_state")
-        if click and control(row) in dispatched:
-            record(turn, op, target=row, status="duplicate")
-            return ""
-        detail = args.get("text") or args.get("key") or args.get("command_id", "")
-        if op == "set_state":
-            detail = str(args["state"])
-        try:
-            result = yield from act(session, data, closing)
-        except haiku.Failure:
-            record(turn, op, detail, target=row, status="failed")
-            raise
-        status = result["status"]
-        record(
-            turn,
-            op,
-            detail,
-            target=result.get("step") or row,
-            status=status,
-            effect=str(result.get("effect", "")),
-        )
-        if op == "run":
-            return result["note"] or "Navigation outcome unknown. Check the page."
-        if click and status != "no_effect":
-            dispatched.add(control(row))
-        view = haiku.snapshot((yield {"op": "observe"}))
-        result = {**result, **view}
+                if selected:
+                    selected = view.get("selected") or "missing"

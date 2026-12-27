@@ -240,7 +240,7 @@ navigation commands. This includes rendered offscreen controls and text.
 Rows point to their parents. Long runs of offscreen siblings show both ends
 and a count. Haiku can inspect that subtree, page through large observations
 or scroll a virtual list. Offscreen actions scroll and recheck the target.
-A rejected target or operation gets one correction before dispatch.
+Haiku can correct rejected proposals within the tool limit.
 Temporary search focus returns to the original visible editor on the same
 page if the search field still has focus when the turn ends. Natural replies and tool receipts can
 follow. Audio, editor contents and local confirmation answers stay local.
@@ -248,18 +248,24 @@ Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
 private sites. With no text box focused, ordinary speech goes to Haiku as a
 request instead of being typed. If nothing on the page fits, Iris types
-nothing and shows a short failure, or finishes quietly after chatter. It asks only to choose between matching
-controls. A focused text box, “Dictate …”, unrecognised short phrases in scroll mode, lone
-fillers and places where Haiku is blocked keep speech local. Even prose beginning “Next …” may reach Haiku before
-it decides to dictate. Use “Dictate …” to keep that speech local.
+nothing and shows a short failure, or finishes quietly after chatter.
+With an editor focused, ordinary prose is typed locally. An unresolved command
+word such as “Switch” or “Show” still goes to Haiku. Use “Dictate …” to type
+those words literally. If insertion fails, Haiku can receive the words and the
+failure unless privacy settings or sensitive content prevent it. Short
+unrecognised phrases during scrolling and lone fillers stay local. Haiku can
+inspect a failed action and explain what happened. After an uncertain click,
+Iris blocks a repeat on that target. After uncertain typing, key delivery or
+sending, Iris blocks further actions for that request.
 
 The adapter offers click, focus, set_state, scroll, previewed type, known
 navigation commands and keys when available. An observation replaces old
-handles. Haiku can mark a final navigation click for a quiet finish on
-dispatch. Intermediate actions can request fresh rows for the next step. Iris suppresses repeat clicks on the same role and name within
-that request. Missing receipts and reviewed clicks stop the
-request. Check the page before repeating a consequential action.
-Each request allows 12 conversation steps and each wait lasts at most 30 seconds.
+handles. Iris suppresses repeat clicks on the same role and name within
+that request. When a click detaches the page, Iris ends the request quietly.
+Check the page before repeating a consequential action.
+After five seconds a small progress message shows the step and reminds you
+to say Stop. Iris asks whether to continue after 15 calls by default. You
+can change this in Options. Each wait lasts at most 30 seconds.
 Haiku uses ask to request speech. Final answers close the dialogue immediately.
 Only answer when Iris says it is waiting. Leave auto-send off during trials.
 Stop invalidates pending work and queued speech. A new “Iris, …” command

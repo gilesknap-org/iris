@@ -38,7 +38,6 @@ class Result:
     state: str
     transcript: str
     command: str = ""
-    prose: bool = False
     scroll: Scroll | None = None
 
 
@@ -178,7 +177,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=
         return result(action)
     verb, _, arg = command.partition(" ")
     switch = re.fullmatch(r"switch (?:from .+? )?to (?:the )?(.+)", command)
-    if switch and not {"thread", "tab", "window"}.intersection(command.split()):
+    if switch:
         target = switch[1]
         if target in ("main chat", "main pane", "main editor"):
             return result("main")
@@ -199,8 +198,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=
         ("select ", "select"),
     ):
         if command.startswith(prefix):
-            prose = not wake and prefix == "return to "
-            return Result(op, transcript, command[len(prefix) :], prose)
+            return result(op, command[len(prefix) :])
     if wake or verb in STARTERS or any(command.startswith(k + " ") for k in STANDALONE):
         return result("boundary", command)
     return result("insert", transcript)

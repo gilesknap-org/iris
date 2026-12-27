@@ -38,7 +38,7 @@ async function loadOptions() {
     const { historyLength, toolLimit, matchThreshold, debugMode } = await chrome.storage.local.get({
       debugMode: false,
       historyLength: 20,
-      toolLimit: 30,
+      toolLimit: 15,
       matchThreshold: 90,
     });
     debug.checked = debugMode;

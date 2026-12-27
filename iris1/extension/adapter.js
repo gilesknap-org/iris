@@ -204,7 +204,7 @@ function focusEditor(el) {
   const returning = focusedElement() !== el && el.isContentEditable;
   el.focus();
   if (focusedElement() !== el)
-    return { note: "Could not focus that destination." };
+    return { status: "no_effect", note: "Could not focus that destination." };
   if (returning) {
     // A live DOM range can grow across blocks when the page redraws a draft.
     const saved = savedCarets.get(el);
@@ -336,6 +336,7 @@ function requestMain(confirmed) {
   if (active.el.matches(editors)) unresolvedEditor = active.el;
   if (!sameCandidate(candidate, mainCandidate()))
     return {
+      status: "no_effect",
       note: "No unique main editor. Choose an editor before dictating.",
     };
   const { el, primary } = candidate;
@@ -365,7 +366,15 @@ function observe() {
       id = refs.push({ el, kind, label: nameOf(el) }) - 1;
       ids.set(el, id);
     }
-    rows.push({ id, name, ops, field: el.matches(editors) });
+    const subject = kind === "pane" ? disclosure(el) || el : el;
+    rows.push({
+      id,
+      name,
+      ops,
+      field: el.matches(editors),
+      role: subject.getAttribute("role") || subject.localName,
+      label: modelName(subject),
+    });
   }
   const modal = document.querySelector(
     ":modal, [role=dialog][aria-modal=true]:not([hidden])",
@@ -476,7 +485,7 @@ async function paneAction(pane, op) {
     (!pane.matches("details") &&
       toggle.getAttribute("aria-expanded") !== String(open))
   )
-    return { note: "No safe dismissal available." };
+    return { status: "no_effect", note: "No safe dismissal available." };
   toggle.click();
   if (open) await returnToEditor(view);
   return { note: open ? "Hidden" : "Opened" };
@@ -571,9 +580,9 @@ async function erase(el, all, confirmed) {
     !el.matches(editors) ||
     el.matches(":disabled,[readonly]")
   )
-    return { note: "Focus an editable field." };
+    return { status: "no_effect", note: "Focus an editable field." };
   const text = fieldText(el);
-  if (!text) return { note: "Field already empty." };
+  if (!text) return { status: "no_effect", note: "Field already empty." };
   let start = 0,
     end = text.length;
   if (all) {
@@ -588,10 +597,10 @@ async function erase(el, all, confirmed) {
       return { confirm: true };
     }
     if (text !== view.clearText || revision !== view.clearRevision)
-      return { note: "Field changed. Try again." };
+      return { status: "no_effect", note: "Field changed. Try again." };
   } else {
     if (draft?.el !== el || draft.url !== location.href || draft.after !== text)
-      return { note: "No unchanged dictation here." };
+      return { status: "no_effect", note: "No unchanged dictation here." };
     ({ start, end } = draft);
   }
   const expected = text.slice(0, start) + text.slice(end);
@@ -599,13 +608,16 @@ async function erase(el, all, confirmed) {
     document.getSelection().selectAllChildren(el);
   else if (!el.isContentEditable && all) el.select();
   else if (!selectDraft(el, start, end))
-    return { note: "Cannot isolate dictation." };
+    return { status: "no_effect", note: "Cannot isolate dictation." };
   if (focusedElement() !== el || !document.hasFocus() || fieldText(el) !== text)
     return {};
   draft = null;
   document.execCommand("delete");
   if (!(await settled(() => visible(el) && fieldText(el) === expected, view)))
-    return { note: "Removal unverified. Check the field." };
+    return {
+      status: "uncertain",
+      note: "Removal unverified. Check the field.",
+    };
   return {
     status: "changed",
     note: all ? "Field cleared." : "Dictation removed.",
@@ -828,6 +840,7 @@ function handle(msg) {
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
+      clearProgress();
       dismissNotice();
       active.release?.();
       active.preview?.remove();
@@ -860,6 +873,7 @@ function handle(msg) {
   if (msg.op === "capture") {
     const marked = takeMark(msg.token, msg.started, el);
     if (!marked) return {};
+    clearProgress();
     dismissNotice();
     if (
       msg.scroll === "ordinary" &&
@@ -895,6 +909,10 @@ function handle(msg) {
     lesson.box.textContent = msg.text || "Interpreting recorded steps…";
     return msg.op === "interpret" ? { ok: true } : { steps: lesson.steps };
   }
+  if (msg.op === "progress") {
+    showProgress(msg);
+    return {};
+  }
   if (msg.op === "dialogScroll") {
     scrollBox(active.previewBox || noticeBox, msg.direction);
     return {};
@@ -926,7 +944,10 @@ function handle(msg) {
     return { width: innerWidth, height: innerHeight, x: scrollX, y: scrollY };
   }
   if (msg.op === "shared" && msg.view === active.view) return indicateShare();
-  if (msg.op === "notice") return showNotice(msg);
+  if (msg.op === "notice") {
+    clearProgress();
+    return showNotice(msg);
+  }
   if (msg.op === "cloudCheck") return { ok: true };
   if (msg.op === "replyCheck") {
     // Consume only the reply onset, preserving the question and observation.
@@ -1009,7 +1030,7 @@ function handle(msg) {
     (["insert", "cancel", "clear_field"].includes(msg.op) ||
       msg.key === "Enter")
   )
-    return { note: "Choose an editor first." };
+    return { status: "no_effect", note: "Choose an editor first." };
   if (msg.op === "cancel" || msg.op === "clear_field")
     return erase(el, msg.op === "clear_field", msg.confirmed);
   if (msg.op === "insert") return insert(el, msg.text, msg.dictated);
@@ -1025,7 +1046,7 @@ function handle(msg) {
   if (ref.kind === "pane" && ["hide", "close", "toggle"].includes(msg.op))
     return paneAction(target, msg.op);
   if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))
-    return {};
+    return { status: "no_effect", note: "Control unavailable." };
   if (msg.op === "focus") return focusEditor(target);
   if (
     msg.op === "select" &&

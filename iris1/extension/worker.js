@@ -76,7 +76,7 @@ function view(tab) {
   };
 }
 
-const defaults = { debugMode: false, historyLength: 20, toolLimit: 30, matchThreshold: 90 };
+const defaults = { debugMode: false, historyLength: 20, toolLimit: 15, matchThreshold: 90 };
 const revisions = { debugMode: 0, historyLength: 0, toolLimit: 0, matchThreshold: 0 };
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
@@ -137,7 +137,7 @@ function toggle() {
           checked: message.disabled,
           enabled: true,
         });
-    } else if (message.dialogScroll) scrollDialog(message);
+    } else if ("progress" in message || message.dialogScroll) sendOverlay(message);
     else if ("onset" in message) markOnset(message.onset);
     else if ("reset" in message) {
       clearView();
@@ -392,13 +392,15 @@ async function dispatch(session, msg) {
   }
 }
 
-function scrollDialog(message) {
+function sendOverlay(message) {
   if (viewTab && message.request === request)
     return chrome.tabs
       .sendMessage(
         viewTab.id,
         {
-          op: "dialogScroll",
+          op: "progress" in message ? "progress" : "dialogScroll",
+          progress: message.progress,
+          activity: message.activity,
           token: viewTab.token,
           direction: message.dialogScroll,
         },
