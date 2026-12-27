@@ -355,7 +355,16 @@ class Session:
                     if type(limit) is int and limit > 0:
                         self.tool_limit = limit
                 elif "historyLength" in action:
+                    previous = self.history.turns.maxlen
                     self.history.resize(action["historyLength"])
+                    # A running conversation holds a detached copy of prior turns.
+                    if (
+                        self.history.turns.maxlen < previous
+                        and self.task
+                        and self.model_calls
+                    ):
+                        self.interrupt()
+                        self.status(note="History reduced. Request stopped.")
                 elif "pageLeft" in action:
                     self.scrolling = None
                 elif "commandsFor" in action:

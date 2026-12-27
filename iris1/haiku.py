@@ -19,7 +19,7 @@ SENSITIVE = re.compile(
     r"pass[ _-]?word|passphrase|pass[ _-]?code|security.code|\b(cvv|otp)\b|secret|credential|"
     r"private[ _-]?key|api[ _-]?key|token\b|bearer\s|authorization|one.time.code|verification.code|"
     r"recovery.code|cookie\s*[:=]|seed phrase|\bpin\b|\bsk[-_]|gh[pousr]_|github_pat_|AKIA|"
-    r"xox[baprs]-|\w+://[^/\s@]+:[^/\s@]+@|[?&](?:key|auth|sig|signature|code)=|"
+    r"xox[baprs]-|\w+://[^/\s@]+:[^/\s@]+@|[?&](?:key|auth|sig|signature|code|session(?:[_-]?(?:id|key|token))?|sid|(?:access|refresh|id)[_-]?token)=|"
     r"(?:\d[ -]?){13,}|\b(?:\d[ -]?){6,}\b",
     re.IGNORECASE,
 )

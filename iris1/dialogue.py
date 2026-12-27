@@ -235,7 +235,14 @@ def command(session, scope, tool, data, dispatched):
             question = f"Forget “{name}”?"
         else:
             question = f"Replace “{name}”?"
-        reply = yield {"op": "reply", "question": question + " Say Yes or Cancel."}
+        # Only the bound document receives the name, in its closed notice.
+        shown = yield {"op": "notice", "text": question + " Say Yes or Cancel."}
+        check(shown.get("ok"), "Command confirmation unavailable.")
+        reply = yield {
+            "op": "reply",
+            "question": "Review the command. Say Yes or Cancel.",
+        }
+        yield {"op": "dismiss"}
         check(reply in YES, "Cancelled")
         check(
             (yield {"op": "cloudCheck"}).get("ok")

@@ -273,9 +273,9 @@ let displayRevision = 0;
 chrome.runtime.onMessage.addListener((message) => {
   if (
     message.editCommands &&
-    marks.has(message.token) &&
     listHost.isConnected &&
-    document.hasFocus()
+    takeMark(message.token, message.editCommands, focusedElement())?.private === false &&
+    !protectedFocus()
   )
     chrome.runtime.sendMessage(message);
   if (message.commands && listHost.isConnected)
