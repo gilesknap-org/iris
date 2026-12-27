@@ -2093,5 +2093,6 @@
   "test_editor_key_cancel[Ctrl+Shift+Z-Control+Shift+z-False]": [],
   "test_editor_key_cancel[Ctrl+Y-Control+y-False]": [],
   "test_editor_key_cancel[Tab-Tab-False]": [],
-  "test_document_scroll": []
+  "test_document_scroll": [],
+  "test_workspace_shortcut_cancel": []
 }

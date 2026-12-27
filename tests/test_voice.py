@@ -1305,7 +1305,7 @@ def test_workspace_shortcut_cancel(browser, tmp_path):
     (tmp_path / "simulate-keyboard").touch()
     visit('<textarea aria-label="Notes"></textarea>')
     page.get_by_label("Notes").focus()
-    say("Iris, press control alt down")
+    say("Iris, press control plus alt plus arrow down")
     expect_badge(page, "?")
     say("Cancel")
     expect_badge(page, "ON")
