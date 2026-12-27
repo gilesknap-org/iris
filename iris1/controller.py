@@ -755,7 +755,7 @@ class Session:
         self.timer.daemon = True
         self.timer.start()
 
-    def play(self, steps):
+    def play(self, steps, *, variant=False):
         self.route = "learned"
         start = 0
         while start < len(steps):
@@ -763,6 +763,7 @@ class Session:
                 "op": "replay",
                 "steps": steps,
                 "start": start,
+                "variant": variant,
             }
             result = yield action
             if result.get("confirm"):
@@ -774,12 +775,16 @@ class Session:
                     raise haiku.Failure("Cancelled")
                 result = yield {**action, "confirmed": True}
             end = result.get("next", 0)
-            if not start < end <= len(steps):
+            if result.get("missing") is True and not variant:
                 return {
                     "status": "failed",
                     "completed": start,
-                    "error": "Control unavailable or effect uncertain. Inspect before retrying.",
+                    "error": "Control unavailable before dispatch.",
                 }
+            if end != start + 1:
+                raise haiku.Failure(
+                    "Action delivery uncertain. Check the page before retrying."
+                )
             self.history.record(
                 self.turn,
                 "replay",
@@ -844,7 +849,9 @@ class Session:
         _, wake, phrase = local
         if phrase == "remember that" or op == "learn":
             op = "boundary"
-        elif scope and not phrase.startswith("dictate "):
+        elif (
+            scope and op in ("insert", "boundary") and not phrase.startswith("dictate ")
+        ):
             # Preserve filename punctuation and case in argument values. Only
             # discard recogniser sentence punctuation and the recognised prefix.
             spoken = initial.transcript.strip().rstrip(".?!")
@@ -853,7 +860,8 @@ class Session:
                     r"^\W*(?:hey\W+)?[\w’']+[,.:!?\s]*", "", spoken, count=1, flags=re.I
                 )
             bound = self.commands.resolve(scope, spoken)
-            if not bound and op in ("boundary", "insert") and self.match_threshold < 1:
+            variant = False
+            if not bound and self.match_threshold < 1:
                 # Fuzzy wording cannot supply an explicit Send or clear request.
                 fixed = BUILTINS | STANDALONE
                 names = {
@@ -869,12 +877,13 @@ class Session:
                     name, arguments = winner
                     if name in learned:
                         bound = self.commands.bind(scope, name, arguments)
+                        variant = True
                     else:
                         op, arg = fixed[name], ""
             if bound:
                 if view.get("private") or not haiku.safe(bound):
                     return "Learning unavailable here."
-                receipt = yield from self.play(bound["steps"])
+                receipt = yield from self.play(bound["steps"], variant=variant)
                 if receipt["status"] == "completed":
                     return ""
                 return (

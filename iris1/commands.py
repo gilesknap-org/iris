@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from routing import normalize, route
 from store import substitute
 
 _SLOT = re.compile(r"\{([a-z_][a-z_0-9]*)\}")
@@ -38,6 +39,10 @@ def _validate_name(name, parameters):
         or not _SLOT.sub("", name).strip()
     ):
         raise ValueError("Use each parameter once, with fixed command wording")
+    # Check the same router used at replay. A key slot must not claim shortcuts.
+    sample = normalize(_SLOT.sub("a", name))
+    if sample == "remember that" or route("iris " + sample, True).state != "boundary":
+        raise ValueError("Choose a name outside built-in voice commands")
 
 
 def _validate_steps(steps, parameters, *, legacy=False):
