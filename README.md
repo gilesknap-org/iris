@@ -4,7 +4,7 @@ Control Chromium by voice on Linux. Dictate into a text box, ask Iris to
 find an item on a busy page, or show it a sequence of clicks you use often.
 Speech recognition runs on your computer.
 
-**Start with disposable data.** Iris 1.0 Beta 4 can click real controls
+**Start with disposable data.** Iris 2.0 Beta 1 can click real controls
 and send desktop keys. An ordinary button can send or delete immediately.
 Unresolved requests may send transcribed speech and page context to
 Anthropic. Read [what leaves your computer](iris1/README.md#cloud-boundary)
@@ -22,7 +22,7 @@ cd iris1
 ~/.local/share/iris1-beta/venv/bin/python trial.py
 ```
 
-In another terminal run `~/.local/share/iris1-beta/start`. Pin Iris 1 Beta
+In another terminal run `~/.local/share/iris1-beta/start`. Pin Iris 2.0.0 Beta 1
 and open [Garden club practice](http://127.0.0.1:18763/). Disconnect other
 listeners, click the Iris icon and keep auto-send off. Focus Notes and say
 “Dictate blue sky”. Check the words in Notes. Say “Help” to explore.
