@@ -193,7 +193,7 @@ def tools(keys, rows, *, screenshots=False):
     available = [
         tool(
             "observe",
-            "Refresh the view and IDs. Use inspect with a gap's parent ID or more=true for remaining rows.",
+            "The latest browser view is already supplied. Refresh it and its IDs after changes. Use inspect with a gap's parent ID or more=true for remaining rows.",
             fields({"inspect": string, "more": boolean}),
         ),
         tool(
@@ -400,10 +400,17 @@ class Conversation:
             raise Failure("Missing tool result.")
 
         # Replacing the observation keeps stale IDs and previous pages out.
-        context = {**self.context, "browser": self.view}
-        if not safe(context) or not history_safe(self.context):
+        context = dict(self.context)
+        if not safe(self.view) or not safe(context) or not history_safe(context):
             raise Failure("Sensitive request withheld locally.")
+        if result is None:
+            context["browser"] = self.view
         messages = [{"role": "user", "content": compact(context)}, *self.messages]
+        # Put the current observation beside the latest receipt, never in the
+        # retained tool log. Older receipts only refer to their view number.
+        if result is not None:
+            block = {**block, "content": compact({**receipt, "browser": self.view})}
+            messages[-1] = {"role": "user", "content": [block]}
         if image:
             pixels = {
                 "type": "image",

@@ -39,6 +39,7 @@ def test_catalogue(browser, tmp_path):
     """)
     say("Iris, open the available book please")
     expect(page).to_have_title("Hidden Garden", timeout=45000)
+    expect_badge(page, "ON")
 
 
 @pytest.mark.haiku
@@ -731,6 +732,7 @@ def test_no_editor_request(browser, html):
     assert page.evaluate("document.activeElement === document.body")
     say("Zoom in")
     expect(page).to_have_title("Larger", timeout=45000)
+    expect_badge(page, "ON")
     expect(page.locator("textarea,input")).to_have_value("")
 
 
@@ -747,6 +749,7 @@ def test_no_editor_choice(browser):
     status_reader(page)("Which do you want")
     say("Number two")
     expect(page).to_have_title("River", timeout=45000)
+    expect_badge(page, "ON")
 
 
 @pytest.mark.haiku
@@ -767,6 +770,7 @@ def test_no_editor_after_scroll(browser, tmp_path):
     expect_badge(page, "↕")
     say("Zoom in on the river map")
     expect(page).to_have_title("Larger", timeout=45000)
+    expect_badge(page, "ON")
 
 
 @pytest.mark.haiku

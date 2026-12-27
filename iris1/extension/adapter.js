@@ -1017,8 +1017,9 @@ function handle(msg) {
         (msg.op === "toggle" && panelToggle(target, ref.label));
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
+  const step = stepFor(target);
   target.click();
-  return { note: "Click issued. Check the result." };
+  return { note: "Click issued. Check the result.", status: "dispatched", step };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {

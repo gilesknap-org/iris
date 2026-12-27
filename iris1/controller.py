@@ -1021,7 +1021,7 @@ class Session:
             self.turn,
             op,
             action.get("key", ""),
-            target=target,
+            target=result.get("step") or target,
             status=result.get("status", "attempted"),
         )
         if result.get("expires") and action["op"] == "key":
