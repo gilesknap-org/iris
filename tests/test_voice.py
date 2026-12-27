@@ -169,12 +169,12 @@ def test_dictation(browser, tmp_path):
     say("Dictate counsel")
     expect(notes).to_have_value(re.compile(r"^Council", re.I))
     say("Seek legal counsel")
-    expect(notes).to_have_value(re.compile(r"Council.*Seek legal counsel", re.I))
+    expect(notes).to_have_value(re.compile(r"Council\.? Seek legal counsel", re.I))
     say("Cancel all")
     strip("Clear the entire")
     say("Council")
     strip("Clear the entire", False)
-    expect(notes).to_have_value(re.compile(r"Council.*Seek legal counsel", re.I))
+    expect(notes).to_have_value(re.compile(r"Council\.? Seek legal counsel", re.I))
 
     reply.focus()
     reply.evaluate("el => el.setSelectionRange(2, 2)")
@@ -219,7 +219,7 @@ def test_dictation(browser, tmp_path):
     expect(notes).to_have_value(re.compile(r"^yeah,? that works", re.I))
     worker.evaluate("port.postMessage({auto: false})")
     say("Dictate yeah")
-    expect(notes).to_have_value(re.compile(r"that works\.? *yeah", re.I))
+    expect(notes).to_have_value(re.compile(r"that works\.? yeah", re.I))
     say("Cancel all")
     strip("Clear the entire")
     say("Yeah")
@@ -1269,3 +1269,33 @@ def test_goal_directed(browser):
     expect_badge(page, "ON")
     assert page.evaluate("_clicks") == ["Floor 2 (available now): Reserve room"]
     assert page.locator("#list").evaluate("el => el.open")
+
+
+@pytest.mark.parametrize("rich", [False, True], ids=["plain", "rich"])
+def test_dictation_spacing(browser, rich):
+    page, visit, say = browser
+    visit(
+        '<article><div contenteditable="true" style="white-space:pre-wrap" role="textbox">Notes: </div></article>'
+        if rich
+        else "<form><textarea>Notes: </textarea></form>"
+    )
+    editor = page.get_by_role("textbox")
+    editor.focus()
+    editor.press("End")
+    check = expect(editor).to_have_text if rich else expect(editor).to_have_value
+    say("Dictate blue sky")
+    check(re.compile(r"^Notes: blue sky[.]?$", re.I), timeout=15000)
+    first = editor.text_content() if rich else editor.input_value()
+    say("Green grass")
+    check(re.compile(re.escape(first) + r" green grass[.]?$", re.I), timeout=15000)
+    say("Council")
+    check(re.compile("^Notes: $"), timeout=15000)
+
+    if not rich:
+        say("Dictate blue sky")
+        check(re.compile(r"^Notes: blue sky[.]?$", re.I), timeout=15000)
+        editor.press("Enter")
+        say("Green grass")
+        check(
+            re.compile(r"^Notes: blue sky[.]?\ngreen grass[.]?$", re.I), timeout=15000
+        )

@@ -495,7 +495,7 @@ function snapshot(el) {
 }
 
 // A pure insertion leaves both sides of the old caret intact.
-function recordAddition({ el, url, before, prior, start }, expected) {
+function recordAddition({ el, url, before, prior, start }, expected, dictated = false) {
   if (focusedElement() !== el || location.href !== url) return;
   const after = fieldText(el);
   const added = after.length - before.length;
@@ -515,6 +515,7 @@ function recordAddition({ el, url, before, prior, start }, expected) {
     el,
     url,
     after,
+    dictated,
     start: continuing ? prior.start : start,
     end: (continuing ? prior.end : start) + added,
   };
@@ -611,7 +612,7 @@ async function erase(el, all, confirmed) {
   };
 }
 
-async function insert(el, text) {
+async function insert(el, text, dictated = false) {
   const view = active;
   if (
     !visible(el) ||
@@ -621,6 +622,20 @@ async function insert(el, text) {
     return {};
   const before = value(el);
   const original = snapshot(el);
+  // Join only consecutive dictation at the same caret. The separator belongs
+  // to the draft so verification and Cancel account for it too.
+  const { prior, start } = original;
+  if (
+    dictated &&
+    prior?.dictated &&
+    start === prior.end &&
+    (el.isContentEditable
+      ? document.getSelection()?.isCollapsed
+      : el.selectionEnd === start) &&
+    /[\p{L}\p{M}\p{N}.,!?;:…»”’"')\]}]$/u.test(original.before.slice(0, start)) &&
+    /^[\p{L}\p{N}“"(\[]/u.test(text)
+  )
+    text = " " + text;
   draft = null;
   let expected;
   if (!el.isContentEditable && el.selectionStart != null)
@@ -663,7 +678,7 @@ async function insert(el, text) {
       : after !== before && after.includes(text);
   }, view);
   if (!verified || active !== view) return {};
-  recordAddition(original, text);
+  recordAddition(original, text, dictated);
   view.inserted = { revision: baseline, after: value(el) };
   return { inserted: true };
 }
@@ -990,7 +1005,7 @@ function handle(msg) {
     return { note: "Choose an editor first." };
   if (msg.op === "cancel" || msg.op === "clear_field")
     return erase(el, msg.op === "clear_field", msg.confirmed);
-  if (msg.op === "insert") return insert(el, msg.text);
+  if (msg.op === "insert") return insert(el, msg.text, msg.dictated);
   if (msg.op === "key") return keyCheck(el, msg);
   const ref = active.refs[msg.target];
   if (!ref || !ref.el.isConnected || nameOf(ref.el) !== ref.label) return {};

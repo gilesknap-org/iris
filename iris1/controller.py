@@ -994,7 +994,11 @@ class Session:
                     return ""
             if intent.state != "recover":
                 self.drafts.append(arg)
-            receipt = yield {"op": "insert", "text": arg}
+            receipt = yield {
+                "op": "insert",
+                "text": arg,
+                "dictated": intent.state != "recover",
+            }
             self.history.record(
                 self.turn,
                 "insert",
