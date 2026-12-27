@@ -297,23 +297,17 @@ move the desktop pointer or reproduce native hover. Pages that require
 trusted input or use custom drag handles may need manual adjustment.
 Iris does not learn resize preferences in this build.
 
-**Allow masked screenshots for Haiku** in the toolbar context menu starts
-off. Enabling it persists across tasks and restarts. Each capture requires
-a model request and Chrome’s temporary activeTab grant for the current
-page. Clicking the toolbar icon to connect on that page grants access.
-When access is absent, layout changes during capture or Chrome limits
-capture frequency, Haiku can continue using the DOM. Iris also declines
-out-of-flow generated text and images too large for the native connection
-(1 MiB including base64 encoding and message overhead). Uncheck the option
-during a task to refuse subsequent requests.
+**Allow unmasked screenshots for Haiku** in the toolbar context menu starts
+off and persists across restarts. When enabled, Haiku can request an image
+of the entire visible page, including drafts, visible passwords and QR codes.
+Text filters cannot protect pixels. Turn this off before viewing private
+material or keep the site local only.
 
-A counted indicator appears for each share. The worker masks text runs,
-editors, frames and media locally, leaving layout and colours visible.
-The model receives a PNG with view ID and pixels per CSS pixel on the
-next call only. Iris does not save images or include them in subsequent
-conversation history. Masking cannot guarantee privacy on arbitrary
-dynamic pages. Keep sharing off for private material and use the site
-restriction to prevent all model calls.
+Clicking the toolbar icon on the page grants temporary activeTab access.
+Without that grant, or if capture fails, Haiku can continue using the DOM.
+A counted notice appears when sharing. Large PNGs are downscaled to fit the
+native connection. Iris sends the image on the next call only and keeps it
+out of logs and conversation history.
 
 ## Try the controls
 

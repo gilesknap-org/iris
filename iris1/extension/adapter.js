@@ -921,7 +921,10 @@ function handle(msg) {
       active.modelModal !== modal)
   )
     return {};
-  if (msg.op === "mask" && msg.view === active.view) return maskPlan();
+  if (msg.op === "viewport" && msg.view === active.view) {
+    if (visualViewport.scale !== 1 || document.designMode === "on") return {};
+    return { width: innerWidth, height: innerHeight, x: scrollX, y: scrollY };
+  }
   if (msg.op === "shared" && msg.view === active.view) return indicateShare();
   if (msg.op === "notice") return showNotice(msg);
   if (msg.op === "cloudCheck") return { ok: true };

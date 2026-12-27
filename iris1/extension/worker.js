@@ -203,7 +203,7 @@ chrome.runtime.onInstalled.addListener(() => {
   });
   chrome.contextMenus.create({
     id: "screenshots",
-    title: "Allow masked screenshots for Haiku",
+    title: "Allow unmasked screenshots for Haiku (includes visible secrets)",
     contexts: ["action"],
     type: "checkbox",
     enabled: false,
@@ -399,41 +399,40 @@ async function screenshot(tab, msg, send, valid) {
       new URL(now.url).origin === msg.scope
     );
   };
-  const plan = () => send({ op: "mask", model: true, view: msg.view });
+  const viewport = () => send({ op: "viewport", model: true, view: msg.view });
   if (!(await permitted())) return;
-  const before = await plan();
-  if (!before?.masks || !(await permitted())) return;
+  const before = await viewport();
+  if (!before?.width || !before.height || !(await permitted())) return;
   const url = await chrome.tabs.captureVisibleTab(tab.windowId, {
     format: "png",
   });
-  if (
-    !(await permitted()) ||
-    JSON.stringify(before) !== JSON.stringify(await plan())
-  )
+  if (!(await permitted()) || JSON.stringify(before) !== JSON.stringify(await viewport()))
     return;
+
   const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-  const scale = bitmap.width / before.width;
-  if (Math.abs(bitmap.height - before.height * scale) > 2) {
+  let image = url.split(",")[1];
+  let width = bitmap.width;
+  try {
+    if (Math.abs(bitmap.height - before.height * (width / before.width)) > 2)
+      return;
+    // Keep the full viewport within the native message limit, including base64.
+    while (image.length > 1024 * 1024 - 4096) {
+      width = Math.floor(width * 0.75);
+      if (!width || !valid()) return;
+      const height = Math.max(1, Math.round(bitmap.height * width / bitmap.width));
+      const canvas = new OffscreenCanvas(width, height);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+      const png = await canvas.convertToBlob({ type: "image/png" });
+      image = new Uint8Array(await png.arrayBuffer()).toBase64();
+    }
+  } finally {
     bitmap.close();
-    return;
   }
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  ctx.scale(scale, scale);
-  for (const [x, y, w, h] of before.masks)
-    ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
-  const bytes = new Uint8Array(
-    await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
-  );
-  // Leave room for the JSON envelope under the native host’s 1 MiB limit.
-  if (4 * Math.ceil(bytes.length / 3) > 1024 * 1024 - 4096) return;
   if (
     !(await permitted()) ||
     !(await send({ op: "shared", model: true, view: msg.view }))?.ok ||
     !valid()
   )
     return;
-  return { view: msg.view, scale, image: bytes.toBase64() };
+  return { view: msg.view, scale: width / before.width, image };
 }

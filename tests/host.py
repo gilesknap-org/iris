@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from voice_trace import trace
+from voice_trace import trace, without_images
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "iris1"))
 import controller
@@ -75,7 +75,11 @@ def exchange(body):
     else:
         raise haiku.Failure("Unknown test mode")
     calls.append(
-        {"sha256": digest, "messages": body["messages"].copy(), "response": response}
+        {
+            "sha256": digest,
+            "messages": without_images(body["messages"]),
+            "response": response,
+        }
     )
     if mode != "live":
         (root / "calls").write_text(json.dumps(calls))
