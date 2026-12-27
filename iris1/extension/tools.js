@@ -280,7 +280,11 @@ function describe(el) {
     operations.push("resize");
   if (typeof PointerEvent === "function") {
     operations.push("move");
-    if (el.matches("[role=separator]") && !active.unsupported.has(el))
+    if (
+      (el.matches("[role=separator]") ||
+        /-resize$/.test(getComputedStyle(el).cursor)) &&
+      !active.unsupported.has(el)
+    )
       operations.push("drag");
   }
   const dest = destination(el);

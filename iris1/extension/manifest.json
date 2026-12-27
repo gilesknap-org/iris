@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Iris 2.0.0 Beta 1",
-  "version": "2.0.0.3",
+  "version": "2.0.0.8",
   "version_name": "2.0.0b1 debug",
   "permissions": ["nativeMessaging", "contextMenus", "activeTab", "storage"],
   "options_ui": { "page": "options.html", "open_in_tab": true },

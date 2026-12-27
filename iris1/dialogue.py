@@ -144,21 +144,18 @@ def allowed(session, speech, capture):
 
 def ask(session, data, rows, heard):
     selected = None
-    ids = data.get("choices", [])
+    choices = data.get("choices", [])
+    # Choices in words are read out. Only controls get numbers on the page.
+    ids = choices if all(i in rows and rows[i]["operations"] for i in choices) else []
     if ids:
-        check(2 <= len(ids) <= 10, code="choice_count")
         check(
-            all(isinstance(i, str) for i in ids) and len(set(ids)) == len(ids),
-            code="choice_ids",
-        )
-        check(
-            all(i in rows and rows[i]["operations"] for i in ids),
-            code="choice_target",
+            2 <= len(ids) <= 10 and len(set(ids)) == len(ids),
+            code="choice_count",
         )
     question = (
         "Which do you want? Say “number” followed by your choice."
         if ids
-        else data["question"]
+        else " ".join([data["question"], *(f"“{i}”" for i in choices)])
     )
     if re.search(r"\bv\d+e\d+\b", question):
         question = "Which item do you mean? Say its name."
@@ -377,9 +374,14 @@ def run(
         screenshots=session.store.screenshots,
     )
     result = selected = None
-    if capture.get("editing") and session.pending_speech and not failure:
+    if session.pending_speech and not failure:
+        conversation.dictate = "focused" if capture.get("editing") else "target"
         conversation.context["focus"] = (
-            "An editor is focused. Unless the speaker is asking to operate this page or browser, "
+            "An editor is focused. "
+            if capture.get("editing")
+            else "No editor is focused. "
+        ) + (
+            "Unless the speaker is asking to operate this page or browser, "
             "the words are for the editor, even if phrased as instructions. Use dictate."
         )
     if failure:
@@ -460,15 +462,30 @@ def run(
                     "Inspect and report only. No more actions this turn.",
                 )
             # Keep a direct repeat request from turning the reply into an auto-sent draft.
-            if name == "finish" and re.match(
-                r"^(?:please )?(?:repeat\b|say .+ again\b|confirm\b|"
-                r"(?:which|what|where|when|who|how|would|could|can|do|did|are|is|should|shall)\b.*\?)",
-                data.get("message", "").strip(),
-                re.IGNORECASE,
+            message = data.get("message", "").strip()
+            if name == "finish" and (
+                message.endswith("?")
+                or re.match(
+                    r"(?:please )?(?:repeat\b|say .+ again\b|confirm\b)",
+                    message,
+                    re.IGNORECASE,
+                )
             ):
                 name, data = "ask", {"question": data["message"]}
             if name == "dictate":
                 check("focus" in conversation.context, "Dictation unavailable.")
+                if "text_box_id" in data:
+                    typed = {
+                        "operation": "type",
+                        "args": {
+                            "target": data["text_box_id"],
+                            "text": session.store.clean_prose(speech),
+                        },
+                    }
+                    target = validate(typed, rows, keys)
+                    receipt = yield from act(session, typed, closing)
+                    record(turn, name, target=rows[target], status=receipt["status"])
+                    return "Inserted"
                 record(turn, name, status="dictate")
                 return None
             if name == "finish":

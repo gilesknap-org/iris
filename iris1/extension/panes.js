@@ -148,7 +148,7 @@ async function resizePane(el, args) {
       effect: { bounds: measured, restored: true },
     };
   }
-  return { status: "changed", effect: { bounds: measured } };
+  return { status: "changed", effect: { before, after: measured } };
 }
 
 function inside({ x, y }) {
@@ -159,7 +159,7 @@ function pointer(el, type, point, buttons) {
     new PointerEvent(type, {
       clientX: point.x,
       clientY: point.y,
-      pointerId: 101,
+      pointerId: 1, // The mouse, so pages can capture it.
       pointerType: "mouse",
       isPrimary: true,
       button: type === "pointermove" ? -1 : 0,
@@ -222,7 +222,7 @@ async function gesture(handle, op, args, view) {
     view.unsupported.add(el);
     return {
       status: "no_effect",
-      effect: "Synthetic drag unsupported or at limit.",
+      effect: "Synthetic drag unsupported or at limit. Try resize on the pane.",
     };
   }
   return { status: "changed", effect: { before, after } };

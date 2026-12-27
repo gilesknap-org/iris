@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 
 from virtual_keyboard import KEYS, MODIFIERS
 
-WAKE = re.compile(r"(?:hey )?(iris|irs|virus|hirus|irish|iris's|aris)(?: (.+))?")
+WAKE = re.compile(r"(?:hey )?(iris|irs|i risk|virus|hirus|irish|iris's|aris)(?: (.+))?")
 # Keep RC2's restricted aliases for known commands.
 FIXED = {
     "show links",
@@ -88,6 +88,19 @@ STARTERS = {
     "show",
     "list",
     "resize",
+    "make",
+    "maximize",
+    "minimize",
+    "expand",
+    "collapse",
+    "new",
+    "search",
+    "find",
+    "clear",
+    "increase",
+    "reduce",
+    "widen",
+    "shrink",
 }
 KEY_NAMES = {key.lower(): key for key in KEYS}
 KEY_NAMES.update({d: "Arrow" + d.capitalize() for d in ("left", "right", "up", "down")})
@@ -118,6 +131,10 @@ def accepted_wake(words):
         command in ("off", "stop")
         or command.removeprefix("please ") in FIXED | {"help"}
         or NEW_TAB.fullmatch(command)
+        or (
+            wake[1] == "i risk"
+            and command.split()[0] in STARTERS | {"dictate", "hide", "goto", "return"}
+        )
     ):
         return wake
     return None
@@ -155,7 +172,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=
         return result("stopped")
     if command == "dictate" or command.startswith("dictate "):
         prefix = re.match(
-            r"^\W*(?:(?:hey\W+)?(?:iris|irs)\W+)?dictate\b[,:.?!;]*\s*",
+            r"^\W*(?:(?:hey\W+)?(?:iris|irs|i\W+risk)\W+)?dictate\b[,:.?!;]*\s*",
             transcript,
             re.IGNORECASE,
         )

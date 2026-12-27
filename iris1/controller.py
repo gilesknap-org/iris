@@ -529,12 +529,17 @@ class Session:
                         self.guide = topic.command
                     self.status("help", self.guide)
                 return
-            # A short miss must not reach dictation or the model. The current
-            # page may still recognise it as an alias or a learned command.
+            # A short miss must not reach dictation or the model, unless it
+            # starts with another command word. The current page may still
+            # recognise it as an alias or a learned command.
             if (
                 self.scrolling
                 and not fresh
-                and intent.state in ("insert", "boundary")
+                and (
+                    intent.state == "insert"
+                    or intent.state == "boundary"
+                    and words.startswith("scroll ")
+                )
                 and len(words.split()) <= 3
                 and not self.store.alias(self.scroll_scope, command)
                 and command != "remember that"

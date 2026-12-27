@@ -835,6 +835,13 @@ function takeMark(token, started, el) {
     return marked;
 }
 
+function rebind(view, modal) {
+  view.handles?.clear();
+  view.modelFocus = null;
+  view.modelURL = location.href;
+  view.modelModal = modal;
+}
+
 function handle(msg) {
   const el = focusedElement();
   if (msg.op === "site") return location.origin;
@@ -930,6 +937,14 @@ function handle(msg) {
   const modal = document.querySelector(
     ":modal, [role=dialog][aria-modal=true]:not([hidden])",
   );
+  // Iris's own action can change the page some time after it was dispatched.
+  // Drop the old controls, so the next step must observe before acting.
+  if (
+    active.acted &&
+    ["observe", "cloudCheck", "modelAct"].includes(msg.op) &&
+    (active.modelURL !== location.href || active.modelModal !== modal)
+  )
+    rebind(active, modal);
   if (
     model &&
     (!document.hasFocus() ||
@@ -1002,12 +1017,9 @@ function handle(msg) {
         );
         // A dispatched click permits another observation, not reuse of
         // controls or implicit keystrokes from the preceding view.
-        if (view.modelURL !== location.href || view.modelModal !== nextModal) {
-          view.handles?.clear();
-          view.modelFocus = null;
-          view.modelURL = location.href;
-          view.modelModal = nextModal;
-        }
+        view.acted = true;
+        if (view.modelURL !== location.href || view.modelModal !== nextModal)
+          rebind(view, nextModal);
         if (
           msg.op === "modelAct" &&
           (msg.operation === "focus" || msg.operation === "type")
