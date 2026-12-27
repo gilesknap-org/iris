@@ -344,7 +344,7 @@ def run(session, speech, capture, *, closing=False, recovery=None):
         speech,
         view,
         keys,
-        session.transport,
+        session.debug.wrap(session.transport, session.request),
         history=session.history.recent(exclude=session.turn),
         recovery=recovery,
         screenshots=session.store.screenshots,

@@ -179,6 +179,22 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
    “Iris describe the news” should now explain the restriction locally.
    This setting persists for that origin. Disconnect before switching back.
 
+**Debug mode** in Iris Options is off by default. The checkbox takes effect
+immediately and persists across restarts. On this machine, hourly files in
+`~/.local/share/iris1-beta/debug/` record recognised requests, routing,
+browser operations, Haiku request bodies and tool replies, timings, and
+the host and running worker builds. The worker reports its own embedded
+version. Bump it alongside the manifest when changing the build.
+Private or excluded captures omit speech. Some control events record
+only the route. Logs can contain dictation, earlier conversation history,
+drafts and page content. Avoid sensitive material. Iris does not log audio,
+image blocks or HTTP headers.
+
+The host removes expired files at startup and before writes (seven days
+since the last write, 100 MB total). With Iris connected, **Stop and delete
+debug logs** switches off logging and removes these files. This does not
+delete learned commands or the separate summary below.
+
 The native host automatically keeps the last 50 question and completion
 records on this computer. Read them hands-free from an agent shell with
 

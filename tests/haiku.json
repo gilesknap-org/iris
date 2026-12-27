@@ -2094,5 +2094,6 @@
   "test_editor_key_cancel[Ctrl+Y-Control+y-False]": [],
   "test_editor_key_cancel[Tab-Tab-False]": [],
   "test_document_scroll": [],
-  "test_workspace_shortcut_cancel": []
+  "test_workspace_shortcut_cancel": [],
+  "test_local_debug_controls": []
 }

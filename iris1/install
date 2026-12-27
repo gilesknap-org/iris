@@ -63,6 +63,7 @@ def install(lab):
 
     for name in (
         "commands.py",
+        "debug_log.py",
         "controller.py",
         "history.py",
         "matching.py",

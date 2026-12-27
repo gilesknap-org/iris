@@ -76,8 +76,8 @@ function view(tab) {
   };
 }
 
-const defaults = { historyLength: 20, toolLimit: 30, matchThreshold: 90 };
-const revisions = { historyLength: 0, toolLimit: 0, matchThreshold: 0 };
+const defaults = { debugMode: false, historyLength: 20, toolLimit: 30, matchThreshold: 90 };
+const revisions = { debugMode: 0, historyLength: 0, toolLimit: 0, matchThreshold: 0 };
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   for (const key of Object.keys(defaults)) {
@@ -98,6 +98,8 @@ function toggle() {
   display({ state: "starting" });
   const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
   port = session;
+  // Embedded in the running script so a cached worker cannot claim a newer manifest.
+  session.postMessage({ workerBuild: "2.0.0.2" });
   const initial = { ...revisions };
   chrome.storage.local.get(defaults).then((settings) => {
     if (port !== session) return;
@@ -109,7 +111,10 @@ function toggle() {
   refreshSite();
   session.onMessage.addListener((message) => {
     if (session !== port) return;
-    if (message.editCommands) {
+    if ("debugDeleted" in message) {
+      debugReply?.(message.debugDeleted);
+      debugReply = undefined;
+    } else if (message.editCommands) {
       const started = message.editCommands;
       onsets.get(started)?.then((tab) => {
         if (tab && port === session && changed <= started)
@@ -151,7 +156,23 @@ function toggle() {
 }
 
 chrome.action.onClicked.addListener(toggle);
+let debugReply;
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message === "deleteDebug") {
+    if (sender.url !== chrome.runtime.getURL("options.html") || !port || debugReply) {
+      reply(false);
+      return;
+    }
+    debugReply = reply;
+    port.postMessage({ debugMode: false, deleteDebug: true });
+    setTimeout(() => {
+      if (debugReply === reply) {
+        debugReply = undefined;
+        reply(false);
+      }
+    }, 3000);
+    return true;
+  }
   if (
     (message === "commands" || message.editCommands) &&
     sender.tab?.active &&

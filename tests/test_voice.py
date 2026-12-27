@@ -1311,3 +1311,45 @@ def test_workspace_shortcut_cancel(browser, tmp_path):
     expect_badge(page, "ON")
     assert not (tmp_path / "key-sent").exists()
     expect(page.get_by_label("Notes")).to_have_value("")
+
+
+def test_local_debug_controls(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<button onclick="document.title='Opened'">Open report</button>""")
+    page.context.unroute("**/*")  # Allow the real extension Options script to load.
+    options = page.context.new_page()
+    worker = page.context.service_workers[0]
+    options.goto(worker.url.rsplit("/", 1)[0] + "/options.html")
+    debug = options.get_by_label("Debug mode")
+    expect(debug).to_be_enabled()
+    expect(debug).not_to_be_checked()
+    folder = tmp_path / "debug"
+    assert not folder.exists()
+    debug.check()
+    expect(options.get_by_role("status").first).to_have_text("Debug mode on")
+    page.bring_to_front()
+    say("Iris, click open report")
+    expect(page).to_have_title("Opened", timeout=15000)
+    expect_badge(page, "ON")
+    log = next(folder.glob("voice-*.jsonl"))
+    assert log.stat().st_mode & 0o077 == 0
+    events = [json.loads(line) for line in log.read_text().splitlines()]
+    assert any("open report" in e.get("heard", "").lower() for e in events)
+    assert all(e["host"] == e["worker"] != "unknown" for e in events)
+    assert any(e["event"] == "outcome" for e in events)
+    options.bring_to_front()
+    debug.uncheck()
+    expect(options.get_by_role("status").first).to_have_text("Debug mode off")
+    page.bring_to_front()
+    page.evaluate("document.title = 'Ready'")
+    before = log.read_bytes()
+    say("Iris, click open report")
+    expect(page).to_have_title("Opened", timeout=15000)
+    expect_badge(page, "ON")
+    assert log.read_bytes() == before
+    options.bring_to_front()
+    options.get_by_text("Stop and delete debug logs").click()
+    expect(options.get_by_role("status").first).to_have_text(
+        "Debug mode off. Logs deleted."
+    )
+    assert not list(folder.glob("*.jsonl"))

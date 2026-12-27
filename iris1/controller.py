@@ -17,6 +17,7 @@ import dialogue
 import haiku
 import speech
 from commands import Commands
+from debug_log import DebugLog
 from history import History
 from matching import match_command
 from routing import (
@@ -124,6 +125,7 @@ class Session:
     def __init__(self, store, keyboard, boundary=None, *, transport=haiku.post):
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
+        self.debug = DebugLog(ROOT, BUILD)
         self.history = History(store.disabled, haiku.safe)
         # Wait for the extension's saved preference before retaining any speech.
         self.history.resize(0)
@@ -173,10 +175,21 @@ class Session:
                     "Timed out. Check the page before retrying.": "timeout",
                     "Stopped after 12 tool calls. Check the page.": "limit",
                 }.get(note, state)
+                self.debug.write(
+                    "outcome",
+                    request=self.active_request,
+                    route=self.route,
+                    actions=self.actions,
+                    tools=self.trace,
+                    error=self.error,
+                    outcome=outcome,
+                    **timing,
+                )
                 self.store.record(
                     dict(
                         time=datetime.now(UTC).isoformat(),
                         build=BUILD,
+                        worker=self.debug.worker,
                         route=self.route,
                         tools=self.trace,
                         actions=self.actions,
@@ -346,7 +359,15 @@ class Session:
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
-                if "matchThreshold" in action:
+                if "workerBuild" in action:
+                    self.debug.worker = action["workerBuild"]
+                elif "debugMode" in action:
+                    ok = self.debug.configure(
+                        action["debugMode"], delete=action.get("deleteDebug") is True
+                    )
+                    if action.get("deleteDebug"):
+                        emit({"debugDeleted": ok})
+                elif "matchThreshold" in action:
                     percent = action["matchThreshold"]
                     if type(percent) is int and 1 <= percent <= 100:
                         self.match_threshold = percent / 100
@@ -408,6 +429,14 @@ class Session:
                             if not result
                             else "unverified"
                         )
+                    self.debug.write(
+                        "receipt",
+                        request=self.request,
+                        step=self.step,
+                        status=result.get("status"),
+                        confirmationRequested=bool(result.get("confirm")),
+                        received=bool(result),
+                    )
                     self.advance(result)
                 return
             self.scrolling = None
@@ -529,6 +558,13 @@ class Session:
             was_awake = self.awake
             self.awake = intent.state != "standby"
             if intent.state in ("standby", "stopped", "listening"):
+                self.debug.write(
+                    "control",
+                    route=intent.state,
+                    heard=transcript
+                    if words in {"stop", "iris stop", "iris off", "iris on", "iris"}
+                    else None,
+                )
                 self.interrupt()
                 self.status(intent.state)
                 return
@@ -593,6 +629,7 @@ class Session:
             self.start(entry)
 
     def start(self, entry):
+        self.active_request = self.request
         self.route = entry[0].state
         self.actions = []
         self.error = None
@@ -671,6 +708,7 @@ class Session:
                         or not dialogue.allowed(self, reply, value)
                     ):
                         raise haiku.Failure("Reply withheld locally.")
+                    self.debug.write("reply", request=self.request, heard=reply)
                     self.turn = self.history.begin(reply, value)
                     value = reply
                 action = self.task.send(value)
@@ -747,6 +785,9 @@ class Session:
                 "next_tab",
             ):
                 self.actions.append("attempted")
+            self.debug.write(
+                "browser", request=self.request, step=self.step, operation=self.waiting
+            )
             self.waiting = "browser"
             emit(dict(request=self.request, step=self.step, **action))
         self.timer = threading.Timer(
@@ -808,6 +849,13 @@ class Session:
         if move and move.pane is not None:
             capture["scroll"] = "named" if move.pane else "ordinary"
         view = yield capture
+        if self.debug.enabled and dialogue.allowed(self, initial.transcript, view):
+            self.debug.write(
+                "speech",
+                request=self.request,
+                heard=initial.transcript,
+                route=initial.state,
+            )
         self.turn = self.history.begin(initial.transcript, view)
         if move:
             self.scroll_scope = view.get("scope")

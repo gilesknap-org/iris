@@ -26,6 +26,18 @@
   <body>
     <main>
       <h1>Iris Options</h1>
+      <h2>Local debugging</h2>
+      <p id="debugHelp">
+        Logs can contain dictation, drafts, recent history, page text, Haiku
+        requests and replies, actions and timings. No audio or screenshots.
+        Keep this off around sensitive information. Stored on this computer
+        in <code>~/.local/share/iris1-beta/debug/</code> (100 MB maximum).
+        Iris removes logs older than seven days at startup and while logging.
+      </p>
+      <label><input type="checkbox" id="debugMode" aria-describedby="debugHelp" disabled />
+        Debug mode (applies immediately and persists)</label>
+      <button type="button" id="deleteDebug" disabled>Stop and delete debug logs</button>
+      <output id="debugStatus" role="status"></output>
       <h2>Screenshots for Haiku</h2>
       <p>
         Off by default. While Iris is connected, right-click its toolbar icon
