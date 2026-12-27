@@ -887,9 +887,8 @@ function handle(msg) {
     };
   }
   if (!active || active.token !== msg.token) return {};
-  if (["learn", "finish", "interpret", "replay"].includes(msg.op)) {
+  if (["learn", "finish", "interpret"].includes(msg.op)) {
     if (!document.hasFocus() || protectedFocus()) return {};
-    if (msg.op === "replay") return replay(msg);
     if (msg.op === "learn") return beginLesson(msg);
     if (lesson?.id !== msg.lesson) return {};
     lesson.finished = true;
@@ -906,6 +905,7 @@ function handle(msg) {
   }
   const model =
     msg.model ||
+    msg.op === "replay" ||
     msg.op === "replyCheck" ||
     ["notice", "cloudCheck", "observe", "validate", "modelAct"].includes(
       msg.op,
@@ -966,9 +966,10 @@ function handle(msg) {
     active.choice = msg.id;
     return { ok: !!lookup(msg.id) };
   }
-  if (msg.op === "modelAct") {
+  if (msg.op === "modelAct" || msg.op === "replay") {
     const view = active;
-    return modelAct(msg).then((result) => {
+    const action = msg.op === "replay" ? replay(msg) : modelAct(msg);
+    return action.then((result) => {
       if (
         active === view &&
         ["changed", "dispatched"].includes(result.status)
@@ -979,12 +980,15 @@ function handle(msg) {
         // A dispatched click permits another observation, not reuse of
         // controls or implicit keystrokes from the preceding view.
         if (view.modelURL !== location.href || view.modelModal !== nextModal) {
-          view.handles.clear();
+          view.handles?.clear();
           view.modelFocus = null;
           view.modelURL = location.href;
           view.modelModal = nextModal;
         }
-        if (msg.operation === "focus" || msg.operation === "type") {
+        if (
+          msg.op === "modelAct" &&
+          (msg.operation === "focus" || msg.operation === "type")
+        ) {
           view.modelFocus = focusedElement();
           view.modelRevision = revision;
         }

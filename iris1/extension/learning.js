@@ -259,114 +259,115 @@ function alreadyActive(el) {
 
 async function replay({ steps, start, confirmed, variant }) {
   const view = active;
+  const step = steps[start];
+  if (!Number.isInteger(start) || !step) return {};
+  let el;
   const deadline = performance.now() + (start ? 850 : 0);
   do {
     if (view !== active || !document.hasFocus() || protectedFocus()) return {};
     drafts = drawnEditors();
-    // Never jump past a required item to a generic action on the old item.
-    const binding = steps.findIndex((step, i) => i >= start && step.variable);
-    for (let i = binding < 0 ? steps.length - 1 : binding; i >= start; --i) {
-      const el = findStep(steps[i], i < steps.length - 1);
-      if (el === null) return {};
-      if (!el) {
-        if (
-          steps[i].role === "menuitem" &&
-          !steps[i].argument &&
-          [...descendants(document)].some(
-            (node) =>
-              node.matches("[aria-selected=true],[aria-pressed=true]") &&
-              visible(node) &&
-              modelName(node) === steps[i].label,
-          )
-        )
-          return { next: i + 1 };
-        continue;
-      }
-      const subject = activationTarget(el);
-      // A recognition variant is limited to navigation. An exact phrase
-      // is still required for typing, reviewed actions and ordinary buttons.
-      if (
-        variant &&
-        (needsReview(el) ||
-          subject.matches("input,select,textarea,[contenteditable]") ||
-          !(
-            ordinaryClick(subject) ||
-            panelToggle(subject, modelName(subject)) ||
-            el.matches("[role=menuitem],[role=treeitem]")
-          ))
+    el = findStep(step, start < steps.length - 1);
+    if (el === null) return {};
+    if (el) break;
+    if (confirmed) return {};
+    if (
+      step.role === "menuitem" &&
+      !step.argument &&
+      [...descendants(document)].some(
+        (node) =>
+          node.matches("[aria-selected=true],[aria-pressed=true]") &&
+          visible(node) &&
+          modelName(node) === step.label,
       )
-        return {};
-      if (confirmed && view.subject !== subject) return {};
-      if (steps[i].role === "searchbox") {
-        const query = steps[i].query;
-        if (!query || el.value || el.readOnly) return {};
-        if (!consent(el, "Search for " + query, confirmed))
-          return confirmed ? {} : { confirm: true };
-        el.focus();
-        if (active !== view || el.value || focusedElement() !== el) return {};
-        if (!(await insert(el, query)).inserted) return {};
-        view.preview?.remove();
-        return { next: i + 1 };
-      }
-      if (alreadyActive(el)) return { next: i + 1 };
-      if (
-        i < steps.length - 1 &&
-        !steps[i].variable &&
-        !confirmed &&
-        (steps[i].phase ||
-          el.matches("[aria-haspopup]:not([aria-haspopup=false])")) &&
-        !needsReview(el) &&
-        !openerExposed(el)
-      ) {
-        const url = location.href;
-        const href = subject.href;
-        const controls = el.getAttribute("aria-controls");
-        const focus = focusedElement();
-        el.scrollIntoView({
-          block: "nearest",
-          inline: "center",
-          behavior: "instant",
-        });
-        await new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        );
-        if (
-          active !== view ||
-          location.href !== url ||
-          !document.hasFocus() ||
-          focusedElement() !== focus ||
-          protectedFocus() ||
-          findStep(steps[i], true) !== el ||
-          activationTarget(el) !== subject ||
-          subject.href !== href ||
-          el.getAttribute("aria-controls") !== controls ||
-          needsReview(el) ||
-          !openerExposed(el) ||
-          stateOf(el)
-        )
-          return {};
-      }
-      if (confirmed || needsReview(el)) {
-        if (!consent(subject, "click", confirmed))
-          return confirmed ? {} : { confirm: true };
-      }
-      const phase = steps[i].phase;
-      if (phase) {
-        const EventType = phase === "pointerdown" ? PointerEvent : MouseEvent;
-        el.dispatchEvent(
-          new EventType(phase, {
-            bubbles: true,
-            composed: true,
-            cancelable: true,
-            buttons: 1,
-            pointerType: "mouse",
-            isPrimary: true,
-          }),
-        );
-      } else el.click();
-      return { next: i + 1, status: "dispatched" };
-    }
-    if (performance.now() >= deadline) return {};
+    )
+      return { next: start + 1, status: "satisfied" };
+    if (performance.now() >= deadline) return { missing: true };
     await new Promise((resolve) => setTimeout(resolve, 60));
   } while (true);
+
+  const subject = activationTarget(el);
+  // A recognition variant is limited to navigation. An exact phrase
+  // is still required for typing, reviewed actions and ordinary buttons.
+  if (
+    variant &&
+    (needsReview(el) ||
+      subject.matches("input,select,textarea,[contenteditable]") ||
+      !(
+        ordinaryClick(subject) ||
+        panelToggle(subject, modelName(subject)) ||
+        el.matches("[role=menuitem],[role=treeitem]")
+      ))
+  )
+    return {};
+  if (confirmed && view.subject !== subject) return {};
+  if (step.role === "searchbox") {
+    const query = step.query;
+    if (!query || el.value || el.readOnly) return {};
+    if (!consent(el, "Search for " + query, confirmed))
+      return confirmed ? {} : { confirm: true };
+    el.focus();
+    if (active !== view || el.value || focusedElement() !== el) return {};
+    if (!(await insert(el, query)).inserted) return {};
+    return { next: start + 1, status: "changed" };
+  }
+  if (alreadyActive(el)) return { next: start + 1, status: "satisfied" };
+  if (
+    start < steps.length - 1 &&
+    !step.variable &&
+    !confirmed &&
+    (step.phase || el.matches("[aria-haspopup]:not([aria-haspopup=false])")) &&
+    !needsReview(el) &&
+    !openerExposed(el)
+  ) {
+    const url = location.href;
+    const href = subject.href;
+    const controls = el.getAttribute("aria-controls");
+    const focus = focusedElement();
+    el.scrollIntoView({
+      block: "nearest",
+      inline: "center",
+      behavior: "instant",
+    });
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    if (
+      active !== view ||
+      location.href !== url ||
+      !document.hasFocus() ||
+      focusedElement() !== focus ||
+      protectedFocus() ||
+      findStep(step, true) !== el ||
+      activationTarget(el) !== subject ||
+      subject.href !== href ||
+      el.getAttribute("aria-controls") !== controls ||
+      needsReview(el) ||
+      !openerExposed(el) ||
+      stateOf(el)
+    )
+      return {};
+  }
+  if (confirmed || needsReview(el)) {
+    if (!consent(subject, "click", confirmed))
+      return confirmed ? {} : { confirm: true };
+  }
+  const phase = step.phase;
+  if (phase) {
+    const EventType = phase === "pointerdown" ? PointerEvent : MouseEvent;
+    el.dispatchEvent(
+      new EventType(phase, {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        buttons: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+      }),
+    );
+  } else el.click();
+  // As for modelAct, allow an intermediate dialog to mount before rebinding.
+  if (start < steps.length - 1)
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  if (active !== view || !document.hasFocus() || protectedFocus()) return {};
+  return { next: start + 1, status: "dispatched" };
 }
