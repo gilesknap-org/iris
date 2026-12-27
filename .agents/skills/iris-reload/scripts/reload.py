@@ -1,4 +1,7 @@
-"""Reload Iris in Giles's Chrome through AT-SPI. No arguments: check only. --go: do it."""
+"""Reload Iris in Giles's Chrome through AT-SPI. No arguments: check only.
+
+--go: reload. --icon: press the Iris icon once and print its label.
+"""
 
 import json
 import pathlib
@@ -125,6 +128,15 @@ def drafts():
     return out
 
 
+def label():
+    return icon().get_name().split("\n")[0]
+
+
+if "--icon" in sys.argv:
+    icon().do_action(0)
+    time.sleep(4)
+    print("icon", label())
+    raise SystemExit
 u0 = uri()
 assert u0.startswith("http://127.0.0.1:3773"), "not the T3 tab"
 k0 = [i for i, t in enumerate(tabs()) if t.get_state_set().contains(S.SELECTED)][0]
@@ -136,6 +148,9 @@ assert d and not any(d), "unsent text present"
 log = pathlib.Path.home() / ".local/share/iris1-beta/turns.jsonl"
 wait(lambda: time.time() - log.stat().st_mtime > 6, 40)
 if host():
+    if "Standby" in label():  # pressing the icon in standby only wakes Iris
+        icon().do_action(0)
+        wait(lambda: "Listening" in label())
     icon().do_action(0)
     wait(lambda: not host())
 print("iris off")
@@ -179,20 +194,20 @@ finally:
     if uri() != u0:
         tabs()[k0].do_action(0)
         time.sleep(0.7)
-    print("back on T3", uri() == u0)
-if not any(drafts()):
+if uri() != u0:
+    raise SystemExit("not back on the T3 tab; Iris is off")
+d = drafts()
+if d and not any(d):
     find(("button",), lambda n: n == "Reload")[0].do_action(0)
     time.sleep(5)
     print("refreshed", uri() == u0)
 else:
-    print("NOT refreshed: text present")
-print("icon before", icon().get_name().split("\n")[0])
+    print("NOT refreshed: chat box missing or not empty")
 icon().do_action(0)
-wait(lambda: "Listening" in icon().get_name())
-print("icon after", icon().get_name().split("\n")[0], "host", host())
+wait(lambda: "Listening" in label())
+print("icon", label())
 w = (E / "worker.js").read_bytes()
 c = pathlib.Path.home() / ".config/google-chrome/Default/Service Worker/ScriptCache"
-print(
-    "Chrome holds the installed worker.js",
-    any(w in f.read_bytes() for f in c.glob("*_*")),
-)
+if not any(w in f.read_bytes() for f in c.glob("*_*")):
+    raise SystemExit("Chrome does NOT hold the installed worker.js")
+print("Chrome holds the installed worker.js")

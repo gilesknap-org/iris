@@ -15,19 +15,24 @@ Giles's T3 tab must be in front.
 ```sh
 /usr/bin/python3 -W ignore .agents/skills/iris-reload/scripts/reload.py       # check only
 /usr/bin/python3 -W ignore .agents/skills/iris-reload/scripts/reload.py --go  # about 30 s
+/usr/bin/python3 -W ignore .agents/skills/iris-reload/scripts/reload.py --icon  # on, off or wake
 ```
 
-It stops if the chat box holds unsent text. It waits for a pause in speech, turns
-Iris off, opens Extensions > Manage extensions, presses Reload on the Iris card,
-closes that tab, refreshes the T3 tab and turns Iris on. Other open tabs still
-need Ctrl+R before Iris works in them. If it fails partway, look before retrying.
+Tell Giles before `--go`, so he stops talking. It stops if the chat box holds
+unsent text. It waits until Iris has logged nothing for 6 s, turns Iris off, opens
+Extensions > Manage extensions, presses Reload on the Iris card, closes that tab,
+refreshes the T3 tab and turns Iris on. Other open tabs still need Ctrl+R before
+Iris works in them.
+
+If it fails partway, look at what is on screen before retrying. Iris is probably
+off: put the T3 tab in front and turn it on with `--icon`.
 
 ## Prove what is running
 
 - **`build` in `turns.jsonl` is NOT proof.** The host reads it from
   `manifest.json` on disk, so it changes as soon as files are copied.
-- Good proof: the last line of the script ("Chrome holds the installed worker.js
-  True"), and the icon label while listening.
+- The script checks that Chrome holds the installed `worker.js` and fails if not.
+  That proves the build only if `worker.js` differs from the previous build.
 - Restarting Chrome is not enough. It kept a cached old `worker.js` on
   27 Dec 2026. Always press Reload.
 - Expect one `controller.py` and one `pw-record`.
