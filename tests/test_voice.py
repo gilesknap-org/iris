@@ -1288,6 +1288,9 @@ def test_dictation_spacing(browser, rich):
     first = editor.text_content() if rich else editor.input_value()
     say("Green grass")
     check(re.compile(re.escape(first) + r" green grass[.]?$", re.I), timeout=15000)
+    second = editor.text_content() if rich else editor.input_value()
+    say("Dictate blue sky")
+    check(re.compile(re.escape(second) + r" blue sky[.]?$", re.I), timeout=15000)
     say("Council")
     check(re.compile("^Notes: $"), timeout=15000)
 

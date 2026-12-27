@@ -106,7 +106,9 @@ function findStep(step, intermediate = false) {
     } else if (
       "argument" in step
         ? spoken(candidate.label) !== step.argument
-        : candidate.label !== step.label
+        : step.variable
+          ? candidate.label.toLowerCase() !== step.label.toLowerCase()
+          : candidate.label !== step.label
     )
       continue;
     matches.push({ el, context: candidate.context });
