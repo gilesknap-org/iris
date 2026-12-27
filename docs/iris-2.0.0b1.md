@@ -1,6 +1,6 @@
 # Iris 2.0.0 Beta 1
 
-**Design for `2.0.0b1` · 27 December 2026 · awaiting implementation**
+**Design for `2.0.0b1` · 27 December 2026 · implementation in progress**
 
 Build the trial from Iris 1.0.0.183, local branch `rapid/combined-183`, commit
 `db889d72e27a1cffae801aa5087d97232501610f`. Keep its document and pane
@@ -209,6 +209,21 @@ Develop outside the installed checkout in an isolated worktree. Keep .183
 available for daily use until an agreed switch. Choosing .183 as the starting
 point does not approve its pending PR. This design changes no installed code,
 release metadata or saved data.
+
+### Exploratory trials on T3
+
+Use the agreed trial build on the real T3 page with synthetic speech, the
+real recogniser and live Haiku. Let the agent invent goals and phrasing.
+For example, teach a route, redraw the sidebar, then ask for the route again.
+Drive the task through Iris alone. Independently verify the destination and
+count interventions, including retries or manual help. Preserve existing work,
+use disposable lessons and empty test editors, and never send or approve anything.
+
+Report the observed failure, investigate what Haiku could see and do, then
+review and check the fix before an agreed trial switch. Retry the original
+scenario and nearby variations. Promote useful cases to the automated suite
+using synthetic layouts and data. Keep the suite end-to-end only, with no
+unit tests. Judge success by the resulting behaviour across architecture changes.
 
 ### Acceptance checks
 
