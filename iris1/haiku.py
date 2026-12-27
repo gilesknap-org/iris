@@ -456,6 +456,8 @@ class Conversation:
             raise Failure("Sensitive request withheld locally.")
         if result is None:
             context["browser"] = browser_context(self.view)
+        # End the context with the speaker’s request, after the page and available commands.
+        context["request"] = context.pop("request")
         messages = [{"role": "user", "content": compact(context)}, *self.messages]
         # Put the current observation beside the latest receipt, never in the
         # retained tool log. Older receipts only refer to their view number.
