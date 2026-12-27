@@ -228,7 +228,7 @@ function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUnt
     guide ? "#83ede1" : waiting ? "#ffda83" : "#ffadad",
   );
   root.querySelector("header").textContent = guide
-    ? "Iris 1 Beta · Help"
+    ? "Iris 2.0.0 Beta 1 · Help"
     : "Waiting for you";
   const footer = root.querySelector("footer");
   footer.textContent = "";

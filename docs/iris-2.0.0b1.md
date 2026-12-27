@@ -235,7 +235,7 @@ offline replay and explicit live Haiku comparisons against .183. Follow the
 | Area | Evidence to collect |
 | --- | --- |
 | Everyday use | Dictation, explicit clicks, shortcuts, document and pane scrolling still work. Confirm local routes make zero model calls. |
-| Voice navigation from [#173](https://github.com/gilesknap-org/iris/pull/173) | Click a uniquely named button once without calling Haiku. Reach a tutorial through two nested menus. Reveal room availability and activate only the available room’s Reserve button once, despite identical labels. |
+| Voice navigation from [#173](https://github.com/gilesknap-org/iris/pull/173) | Click a uniquely named button once without calling Haiku. Reach a tutorial through two nested menus. Show the available rooms without activating either Reserve button. Booking is deferred to [#174](https://github.com/gilesknap-org/iris/issues/174). |
 | One prompt | Unfamiliar tasks, clarification, learning and recovery use the same prompt. Compare production complexity and removed special cases with .183. |
 | History | Follow up on a local action and a clarification. Change the history length, verify eviction and check that protected content stays excluded. |
 | Learning | Save the settings sequence after clarification. Replay it and a two-argument command with new values. List, inspect, rename and forget commands. Verify persistence and migration. |

@@ -57,7 +57,7 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
   const detail = message.toast ? " · " + message.toast : "";
   const tools = trace.length ? "\n" + trace.join(" → ") : "";
   chrome.action.setTitle({
-    title: "Iris 1 Beta · " + title + detail + tools + timing,
+    title: "Iris 2.0.0 Beta 1 · " + title + detail + tools + timing,
   });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {

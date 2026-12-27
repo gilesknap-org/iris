@@ -1247,13 +1247,7 @@ def test_goal_directed(browser):
     assert page.locator("#guides").evaluate("el => el.open")
     assert not page.locator("#downloads").evaluate("el => el.open")
 
-    # Layout 2: a collapsed list with articles inside. Each
-    # article heading carries availability status and an equally labelled
-    # booking button. The unsuitable floor appears first. The model must
-    # expand the list, read the article headings and pick the available room.
-    # The structure (details > article > button) differs from
-    # layout 1 (details > details > button): expansion reveals status text
-    # alongside competing destinations.
+    # Layout 2: reveal availability without making a reservation.
     page.evaluate("""document.body.innerHTML = `
     <style>* {font:16px/24px sans-serif;margin:0}</style>
     <main><h1>Rooms</h1>
@@ -1264,11 +1258,13 @@ def test_goal_directed(browser):
     <button>Reserve room</button></article>
     </details></main>`""")
     page.evaluate("document.title = 'Rooms'; window._clicks = []")
-    say("Iris, reserve the available room")
-    expect(page).to_have_title(re.compile("Reserve room"), timeout=45000)
+    say("Iris, show me the available rooms")
+    available = page.get_by_role("heading", name="Floor 2 (available now)")
+    expect(available).to_be_visible(timeout=45000)
     expect_badge(page, "ON")
-    assert page.evaluate("_clicks") == ["Floor 2 (available now): Reserve room"]
-    assert page.locator("#list").evaluate("el => el.open")
+    expect(available).to_be_in_viewport()
+    assert page.evaluate("_clicks") == []
+    expect(page).to_have_title("Rooms")
 
 
 @pytest.mark.parametrize("rich", [False, True], ids=["plain", "rich"])
