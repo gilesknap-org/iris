@@ -300,10 +300,7 @@ def tools(keys, rows, *, screenshots=False, dictate=None, done=True):
                 "dictate",
                 "Type the user's original words, exactly as spoken, into the focused text box."
                 if dictate == "focused"
-                else "Type the user's original words, exactly as spoken, into a text box.",
-                None
-                if dictate == "focused"
-                else fields({"text_box_id": string}, "text_box_id"),
+                else "Keep the user's original words in a local draft. No text box is focused.",
             ),
         )
     if screenshots:

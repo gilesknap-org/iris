@@ -75,6 +75,7 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
+    "Draft held.": "Focus a text box and say Recover draft.",
     "Insertion unverified. Draft saved locally.": "Check your draft.",
     "No steps saved. Try learning again.": "No steps saved.",
     "Page changed. Nothing saved.": "Page changed. Nothing saved.",
@@ -449,6 +450,19 @@ class Session:
                 if self.auto_pending:
                     self.reset()
                     self.status(note="Auto-send cancelled")
+
+    def sustained(self, epoch, started):
+        with self.lock:
+            if (
+                epoch == self.epoch
+                and self.awake
+                and not self.task
+                and not self.busy_at_onset
+                and self.answer_step is None
+                and self.guide is None
+                and not self.scrolling
+            ):
+                emit({"focusHint": started})
 
     def report(self, epoch, transcript):
         with self.lock:
@@ -1176,6 +1190,10 @@ class Session:
             if status != "pressed":
                 return (yield from failed("Key delivery unverified.", uncertain=True))
             return ""
+        # Cancel is limited to the last unchanged dictation. There is no
+        # alternative action to find when that span is gone.
+        if op == "cancel" and result.get("status") == "no_effect":
+            return result["note"]
         if result.get("status") in ("no_effect", "uncertain") or not result.get("note"):
             return (
                 yield from failed(
@@ -1223,6 +1241,7 @@ def main(recorder=RECORDER, keyboard_factory=Keyboard, transport=haiku.post):
                     lambda: session.epoch,
                     session.report,
                     session.onset,
+                    session.sustained,
                 )
             finally:
                 proc.terminate()

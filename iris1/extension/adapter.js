@@ -600,7 +600,7 @@ async function erase(el, all, confirmed) {
       return { status: "no_effect", note: "Field changed. Try again." };
   } else {
     if (draft?.el !== el || draft.url !== location.href || draft.after !== text)
-      return { status: "no_effect", note: "No unchanged dictation here." };
+      return { status: "no_effect", note: "No dictation to remove." };
     ({ start, end } = draft);
   }
   const expected = text.slice(0, start) + text.slice(end);
@@ -835,7 +835,24 @@ function takeMark(token, started, el) {
     return marked;
 }
 
+// A real interaction can start navigation while Iris is waiting on a tool.
+// Synthetic DOM clicks from Iris do not set isTrusted.
+function userIntervened(event) {
+  if (active && event.isTrusted) active.intervened = true;
+}
+for (const event of ["pointerdown", "keydown", "click"])
+  window.addEventListener(event, userIntervened, true);
+window.addEventListener("blur", userIntervened);
+window.navigation?.addEventListener("navigate", (event) => {
+  if (event.userInitiated) userIntervened(event);
+});
+
 function rebind(view, modal) {
+  if (view.intervened) return;
+  view.acted = false;
+  view.view = null;
+  view.continuation = null;
+  view.choice = null;
   view.handles?.clear();
   view.modelFocus = null;
   view.modelURL = location.href;
@@ -865,6 +882,15 @@ function handle(msg) {
       active = null;
     }
     return;
+  }
+  if (msg.op === "focusHint") {
+    const mark = marks.get(msg.token);
+    if (
+      mark && !mark.editing && !mark.private && mark.url === location.href &&
+      document.hasFocus() && !writing(el) && !protectedFocus()
+    )
+      showToast("No text box focused", Date.now() + 3500);
+    return {};
   }
   if (msg.op === "mark") {
     if (!document.hasFocus() || lastChange > msg.started) return {};
@@ -1017,7 +1043,7 @@ function handle(msg) {
         );
         // A dispatched click permits another observation, not reuse of
         // controls or implicit keystrokes from the preceding view.
-        view.acted = true;
+        view.acted = result.status === "dispatched";
         if (view.modelURL !== location.href || view.modelModal !== nextModal)
           rebind(view, nextModal);
         if (

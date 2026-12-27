@@ -375,11 +375,11 @@ def run(
     )
     result = selected = None
     if session.pending_speech and not failure:
-        conversation.dictate = "focused" if capture.get("editing") else "target"
+        conversation.dictate = "focused" if capture.get("editing") else "draft"
         conversation.context["focus"] = (
             "An editor is focused. "
             if capture.get("editing")
-            else "No editor is focused. "
+            else "No editor is focused. Dictation stays in a local draft. "
         ) + (
             "Unless the speaker is asking to operate this page or browser, "
             "the words are for the editor, even if phrased as instructions. Use dictate."
@@ -474,18 +474,10 @@ def run(
                 name, data = "ask", {"question": data["message"]}
             if name == "dictate":
                 check("focus" in conversation.context, "Dictation unavailable.")
-                if "text_box_id" in data:
-                    typed = {
-                        "operation": "type",
-                        "args": {
-                            "target": data["text_box_id"],
-                            "text": session.store.clean_prose(speech),
-                        },
-                    }
-                    target = validate(typed, rows, keys)
-                    receipt = yield from act(session, typed, closing)
-                    record(turn, name, target=rows[target], status=receipt["status"])
-                    return "Inserted"
+                if conversation.dictate == "draft":
+                    # reset() retains the original pending speech for Recover draft.
+                    record(turn, name, status="held")
+                    return "Draft held."
                 record(turn, name, status="dictate")
                 return None
             if name == "finish":

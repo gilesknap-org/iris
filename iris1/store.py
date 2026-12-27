@@ -189,8 +189,6 @@ class Store:
                 ('*', 'clothes', 'close'),
                 ('*', 'clays', 'close'),
                 ('*', 'clause', 'close'),
-                ('*', 'console', 'cancel'),
-                ('*', 'bach', 'back'),
                 ('scroll', 'oh', 'up'),
                 ('scroll', 'dale', 'down'),
                 ('scroll', 'page now', 'page down'),

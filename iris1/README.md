@@ -1,6 +1,11 @@
 # Iris 2.0.0 Beta 1
 
-Chrome shows this trial as version 2.0.0.3.
+Chrome shows this trial as version 2.0.0.9.
+
+If you speak for about two seconds without a text box focused, Iris shows
+“No text box focused”. You can keep talking. When Iris recognises dictation
+without a focused editor, it keeps the words locally. Focus the intended
+editor and say “Recover draft”.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next

@@ -99,7 +99,7 @@ function toggle() {
   const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
   port = session;
   // Embedded in the running script so a cached worker cannot claim a newer manifest.
-  session.postMessage({ workerBuild: "2.0.0.2" });
+  session.postMessage({ workerBuild: "2.0.0.9" });
   const initial = { ...revisions };
   chrome.storage.local.get(defaults).then((settings) => {
     if (port !== session) return;
@@ -139,7 +139,14 @@ function toggle() {
         });
     } else if ("progress" in message) sendOverlay(message);
     else if ("onset" in message) markOnset(message.onset);
-    else if ("reset" in message) {
+    else if ("focusHint" in message) {
+      onsets.get(message.focusHint)?.then((tab) => {
+        if (tab && port === session && changed <= tab.started)
+          chrome.tabs
+            .sendMessage(tab.id, { op: "focusHint", token: tab.token }, { frameId: 0 })
+            .catch(() => {});
+      });
+    } else if ("reset" in message) {
       clearView();
       request = message.reset;
     } else if (message.op) {

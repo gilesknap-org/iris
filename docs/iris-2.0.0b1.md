@@ -56,7 +56,9 @@ spoken “Iris”, for Haiku. Ignore the optional prefix for local command match
    Tell Haiku when an editor is focused so it can return instructions intended
    for that editor as dictation.
 6. With an editor focused, dictate other speech locally.
-7. Otherwise, ask Haiku to interpret the utterance.
+7. Otherwise, ask Haiku to interpret the utterance. While speech continues
+   without a focused editor, show a delayed “No text box focused” hint.
+   Hold dictation locally for “Recover draft” without choosing an editor.
 
 Privacy and site permissions apply before any cloud call. If the call is
 unavailable, report that briefly and keep local commands usable.
@@ -104,8 +106,8 @@ These names describe the interface. The exact wire format can evolve in trials.
 | `screenshot` | Request the current unmasked viewport only when enabled and permitted. |
 | `act` | Perform one operation and return its result, with fresh observations when useful. |
 | `ask` | Ask a question, optionally with choices, and wait for the reply. |
-| `finish` | End silently or give an answer or brief failure message. |
-| `dictate` | Insert the original speech locally with normal auto-send settings. Available only with a focused editor and pending speech. Takes no arguments. |
+| `done`, `answer`, `fail` | End silently, give an answer or explain a failure. |
+| `dictate` | Insert the original speech locally with normal auto-send settings. With no editor focused, keep pending speech locally for recovery. Takes no arguments. |
 | `list_commands` | List the names and parameters of available learned commands. |
 | `get_command` | Inspect one definition and its ordered actions. |
 | `run_command` | Execute a named command locally with supplied arguments. |
