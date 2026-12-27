@@ -16,6 +16,7 @@ from pathlib import Path
 import dialogue
 import haiku
 import speech
+from commands import Commands
 from history import History
 from routing import (
     Result,
@@ -28,7 +29,7 @@ from routing import (
     scroll_followup,
     scroll_target,
 )
-from store import Store, binding, number_argument, number_prefix
+from store import Store, number_argument
 from virtual_keyboard import Keyboard, risky_key
 
 ROOT = Path(__file__).resolve().parent
@@ -129,10 +130,9 @@ class Session:
         self.guide = None
         self.guide_closed = 0
         self.command_edit = self.command_input = None
-        self.learning = None
-        # A clarified command, held only until the next utterance.
-        self.offer = self.accepting = None
-        self.offered = 0
+        self.commands = Commands(store.db)
+        self.tool_limit = 30
+        self.reply_check = None
         self.actions = []
         self.trace = []
         self.queue = []
@@ -195,8 +195,6 @@ class Session:
                 else "",
                 "trace": list(self.trace),
                 "paused": self.paused,
-                "lesson": self.learning and self.learning[0],
-                "offer": self.offer and self.offer[:2],
                 "request": self.request,
                 "auto": self.store.auto_send,
                 "screenshots": self.store.screenshots,
@@ -222,20 +220,7 @@ class Session:
             "select",
         )
 
-    def end_lesson(self):
-        self.learning = None
-        self.guide_closed = time.time_ns() // 1000000
-
-    def propose(self, scope, phrase, steps):
-        # Learned commands never replace built-in ones.
-        if haiku.safe(steps) and route("iris " + phrase, True).state == "boundary":
-            self.offer = scope, phrase, steps
-            self.offered = time.time_ns() // 1000000
-
     def interrupt(self):
-        self.offer = None
-        if self.learning:
-            self.end_lesson()
         self.save_pending()
         self.interrupt_queue()
         self.reset()
@@ -268,7 +253,7 @@ class Session:
         if self.timer:
             self.timer.cancel()
         self.task = self.timer = self.waiting = None
-        self.turn = None
+        self.turn = self.reply_check = None
         self.paused = False
         self.auto_pending = False
         self.request += 1
@@ -279,7 +264,11 @@ class Session:
         document = action["document"]
 
         def visible():
-            return [row for row in self.store.commands(scope) if haiku.safe(row[0])]
+            return [
+                (row["name"], "", row["name"])
+                for row in self.commands.list_commands(scope)
+                if haiku.safe(row["name"])
+            ]
 
         rows = visible()
         note = ""
@@ -296,8 +285,14 @@ class Session:
                     and words == pending[3]
                 ):
                     try:
-                        note = self.store.edit_command(scope, pending[2], pending[4])
-                    except sqlite3.Error:
+                        old = pending[2][0]
+                        if words == "forget":
+                            self.commands.forget_command(scope, old)
+                            note = "Command removed."
+                        else:
+                            self.commands.rename_command(scope, old, pending[4])
+                            note = "Command renamed."
+                    except (sqlite3.Error, ValueError):
                         note = "Couldn’t save. Try again."
                     rows = visible()
                 else:
@@ -347,13 +342,14 @@ class Session:
     def control(self, action):
         with self.lock:
             if isinstance(action, dict):
-                if "historyLength" in action:
+                if "toolLimit" in action:
+                    limit = action["toolLimit"]
+                    if type(limit) is int and limit > 0:
+                        self.tool_limit = limit
+                elif "historyLength" in action:
                     self.history.resize(action["historyLength"])
                 elif "pageLeft" in action:
                     self.scrolling = None
-                    if self.offer:
-                        self.offer = None
-                        self.status()
                 elif "commandsFor" in action:
                     if self.guide == "learned commands":
                         self.show_commands(action)
@@ -499,10 +495,6 @@ class Session:
                         self.guide = topic.command
                     self.status("help", self.guide)
                 return
-            # Speech that began before the offer appeared cannot answer it.
-            accepting = None
-            if command == "remember that" and self.started > self.offered:
-                accepting = self.offer
             # A short miss must not reach dictation or the model. The current
             # page may still recognise it as an alias or a learned command.
             if (
@@ -511,37 +503,17 @@ class Session:
                 and intent.state in ("insert", "boundary")
                 and len(words.split()) <= 3
                 and not self.store.alias(self.scroll_scope, command)
-                and self.store.steps(self.scroll_scope, command) is None
+                and command != "remember that"
+                and self.commands.resolve(self.scroll_scope, command) is None
             ):
                 return
             if not intent.scroll:
                 self.scrolling = None
             was_awake = self.awake
             self.awake = intent.state != "standby"
-            if self.learning and intent.state == "listening":
-                return  # The wake word may arrive separately from Done or Save.
             if intent.state in ("standby", "stopped", "listening"):
                 self.interrupt()
                 self.status(intent.state)
-                return
-            if self.learning:
-                if command in ("cancel", "cancel all"):
-                    self.interrupt()
-                    self.status(note="Cancelled")
-                elif self.waiting == "reply" and self.answer_step == self.step:
-                    if command in (
-                        "save",
-                        "yes",
-                        "save as fixed",
-                        "retry",
-                        "retry teaching",
-                    ):
-                        self.advance(command)
-                elif command == "done" and not self.task:
-                    self.reset()
-                    self.start(
-                        (Result("done", transcript), True, self.started, self.utterance)
-                    )
                 return
             if intent.state == "reply" or (
                 intent.state == "scroll" and self.waiting == "reply"
@@ -601,10 +573,9 @@ class Session:
                 self.interrupt()
             else:
                 self.reset()
-            self.start(entry, accepting)
+            self.start(entry)
 
-    def start(self, entry, accepting=None):
-        self.offer, self.accepting = None, accepting
+    def start(self, entry):
         self.route = entry[0].state
         self.actions = []
         self.error = None
@@ -616,9 +587,7 @@ class Session:
         self.advance(None)
 
     def drain(self):
-        if self.learning:
-            self.queue.clear()
-        elif self.guide is not None:
+        if self.guide is not None:
             self.interrupt_queue()
         elif self.queue:
             self.start(self.queue.pop(0))
@@ -655,13 +624,9 @@ class Session:
         with self.lock:
             if step != self.step or not self.task:
                 return
-            if self.learning and self.waiting == "network":
-                self.advance(("unavailable", {}))
-            elif self.waiting == "countdown":
+            if self.waiting == "countdown":
                 self.advance(None)
             else:
-                if self.learning:
-                    self.end_lesson()
                 self.reset()
                 self.status(note="Timed out. Check the page before retrying.")
                 self.drain()
@@ -676,7 +641,22 @@ class Session:
         try:
             if isinstance(value, haiku.Failure):
                 raise value
-            action = self.task.send(value)
+            if self.waiting == "reply" and self.natural:
+                self.reply_check = value
+                action = {"op": "replyCheck", "started": self.started}
+            else:
+                if self.reply_check is not None:
+                    reply, self.reply_check = self.reply_check, None
+                    if (
+                        not value.get("ok")
+                        or value.get("private") is not False
+                        or not value.get("scope")
+                        or not dialogue.allowed(self, reply, value)
+                    ):
+                        raise haiku.Failure("Reply withheld locally.")
+                    self.turn = self.history.begin(reply, value)
+                    value = reply
+                action = self.task.send(value)
         except (
             haiku.Failure,
             KeyError,
@@ -685,8 +665,6 @@ class Session:
             OSError,
             OverflowError,
         ) as exc:
-            if self.learning:
-                self.end_lesson()
             self.error = (
                 exc.code if isinstance(exc, haiku.Failure) else "invalid_action"
             )
@@ -760,7 +738,7 @@ class Session:
         self.timer.daemon = True
         self.timer.start()
 
-    def replay(self, steps, variant=False):
+    def play(self, steps):
         self.route = "learned"
         start = 0
         while start < len(steps):
@@ -768,7 +746,6 @@ class Session:
                 "op": "replay",
                 "steps": steps,
                 "start": start,
-                "variant": variant,
             }
             result = yield action
             if result.get("confirm"):
@@ -777,82 +754,23 @@ class Session:
                     "question": "Review the highlighted action. Say Yes or Cancel.",
                 }
                 if answer not in ("yes", "ok", "okay"):
-                    return "Cancelled"
+                    raise haiku.Failure("Cancelled")
                 result = yield {**action, "confirmed": True}
-            if result.get("next", 0) <= start:
-                return "Learned control unavailable. Try again."
-            start = result["next"]
-        return ""
-
-    def finish_lesson(self, view, scope):
-        lesson, origin, phrase = self.learning
-        result = yield {"op": "finish", "lesson": lesson}
-        steps = result.get("steps")
-        if not steps or not haiku.safe(steps) or scope != origin or view.get("private"):
-            self.end_lesson()
-            return "No steps saved. Try learning again."
-        proposal = {}
-        name = "local"
-        if not self.store.disabled(origin) and (yield {"op": "cloudCheck"}).get("ok"):
-            name, proposal = yield {
-                "op": "network",
-                "conversation": haiku.Lesson(phrase, steps, self.transport),
-                "result": None,
-            }
-        prefix = binding(phrase, steps, proposal)
-        if not any(s["role"] != "searchbox" for s in steps):
-            self.end_lesson()
-            return "Demonstrate a result to select."
-        interpretation = "Fixed command: " + phrase
-        if prefix:
-            argument = phrase[len(prefix) + 1 :]
-            digits = number_argument(argument)
-            labels = []
-            for i, (step, part) in enumerate(zip(steps, proposal["values"])):
-                label = step["label"]
-                if step["role"] == "searchbox" and any(proposal["values"][i + 1 :]):
-                    step["query"] = argument
-                    label = "Search [value]"
-                elif part:
-                    start = number_prefix(label, part, digits)
-                    if start is not None:
-                        label = start + "[number] (title may vary)"
-                    else:
-                        label = label.replace(part, "[value]")
-                labels.append(label)
-            interpretation = prefix + " [value] → " + " → ".join(labels)
-        elif name != "fixed":
-            interpretation = "Local fallback · " + interpretation
-        shown = yield {"op": "interpret", "lesson": lesson, "text": interpretation}
-        if not shown.get("ok"):
-            self.end_lesson()
-            return "Page changed. Nothing saved."
-        answer = yield {
-            "op": "reply",
-            "question": "Say Save, Save as fixed, Retry or Cancel.",
-        }
-        if answer.startswith("retry"):
-            result = yield {"op": "learn", "lesson": lesson, "phrase": phrase}
-            if result.get("ok"):
-                return ""
-            self.end_lesson()
-            return "Learning unavailable here."
-        self.end_lesson()
-        if answer == "save as fixed":
-            prefix = None
-        if prefix:
-            for step, part in zip(steps, proposal["values"]):
-                if part:
-                    step["variable"] = part
-                    if (
-                        start := number_prefix(step["label"], part, digits)
-                    ) is not None:
-                        step["numberPrefix"] = start
-        steps = [
-            s for s in steps if s["role"] != "searchbox" or (prefix and s.get("query"))
-        ]
-        self.store.learn(origin, phrase, steps, prefix)
-        return "Command saved"
+            end = result.get("next", 0)
+            if not start < end <= len(steps):
+                return {
+                    "status": "failed",
+                    "completed": start,
+                    "error": "Control unavailable or effect uncertain. Inspect before retrying.",
+                }
+            self.history.record(
+                self.turn,
+                "replay",
+                target=steps[end - 1],
+                status=result.get("status", "unverified"),
+            )
+            start = end
+        return {"status": "completed", "completed": start}
 
     def execute(self, initial, awake, started, utterance):
         # A failed capture can still handle Help and retain spoken text.
@@ -897,22 +815,6 @@ class Session:
         if provisional:
             self.drafts.pop()
         scope = view.get("scope")
-        if initial.state == "done":
-            return (yield from self.finish_lesson(view, scope))
-        if initial.state == "learn":
-            phrase = initial.command
-            if not scope or view.get("private") or not haiku.safe(initial.transcript):
-                return "Learning unavailable here."
-            trial = "iris " + phrase
-            local = recognize(trial, self.store.corrections)
-            if route(trial, True, local=local).state != "boundary":
-                return "Choose a phrase outside built-in commands."
-            self.learning = (self.request, scope, phrase)
-            result = yield {"op": "learn", "lesson": self.request, "phrase": phrase}
-            if not result.get("ok"):
-                self.end_lesson()
-                return "Learning unavailable here."
-            return ""
         local = recognize(initial.transcript, self.store.corrections)
         intent = route(
             initial.transcript,
@@ -921,24 +823,30 @@ class Session:
             local=local,
         )
         self.pending_speech = None
-        # The page may have changed since. Elsewhere these are ordinary words.
-        if self.accepting and self.accepting[0] == scope and not view.get("private"):
-            self.store.learn(*self.accepting)
-            return "Command saved"
         op, arg = intent.state, intent.command
-        if scope and op in ("boundary", "insert"):
-            _, wake, phrase = local
-            if not phrase.startswith("dictate "):
-                steps = self.store.steps(scope, phrase)
-                variant = steps is None and bool(wake) and op == "boundary"
-                if variant:
-                    steps = self.store.navigation_variant(scope, phrase)
-                if steps == []:
-                    return "Learned control unavailable. Try again."
-                if steps:
-                    if view.get("private") or not haiku.safe(steps):
-                        return "Learning unavailable here."
-                    return (yield from self.replay(steps, variant))
+        _, wake, phrase = local
+        if phrase == "remember that" or op == "learn":
+            op = "boundary"
+        elif scope and not phrase.startswith("dictate "):
+            bound = self.commands.resolve(scope, phrase)
+            if bound:
+                if view.get("private") or not haiku.safe(bound):
+                    return "Learning unavailable here."
+                receipt = yield from self.play(bound["steps"])
+                if receipt["status"] == "completed":
+                    return ""
+                return (
+                    yield from dialogue.run(
+                        self, initial.transcript, view, recovery={**bound, **receipt}
+                    )
+                )
+        if (
+            op == "boundary"
+            and not wake
+            and view.get("editing")
+            and phrase != "remember that"
+        ):
+            op, arg = "insert", initial.transcript
         if op == "help":
             return "help", arg
         if op == "clarify":
@@ -1008,9 +916,7 @@ class Session:
                 return ""
             self.pending_speech = intent.transcript
             self.route = "model"
-            return (
-                yield from dialogue.run(self, intent.transcript, view, unfocused=True)
-            )
+            return (yield from dialogue.run(self, intent.transcript, view))
         if op == "boundary":
             if self.boundary is None:
                 self.pending_speech = intent.transcript

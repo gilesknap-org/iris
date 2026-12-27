@@ -88,11 +88,15 @@ class History:
         event["verified"] = status in ("changed", "satisfied", "inserted", "verified")
         turn.events.append(event)
 
-    def recent(self):
+    def recent(self, *, exclude=None):
         """Return detached JSON data for an independently permitted cloud request."""
         result = []
         for turn in self.turns:
-            if self.disabled(turn.scope) or not self._text(turn.transcript):
+            if (
+                turn is exclude
+                or self.disabled(turn.scope)
+                or not self._text(turn.transcript)
+            ):
                 continue
             events = [event for event in turn.events if self.safe(event)]
             result.append({"user": turn.transcript, "events": deepcopy(events)})
