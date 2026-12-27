@@ -77,7 +77,8 @@ three steps as show server environment” goes through ordinary interpretation.
 ## What Haiku sees
 
 Send the original request, the current browser observation, available tools
-and recent interaction history. Prefer the DOM. Include roles, labels, state,
+and recent interaction history. Prefer the DOM. Include the current page title in every observation, including
+partial inspections. Include roles, labels, state,
 relationships, geometry, available actions and focus. Give Haiku access to
 ordinary working context including relevant editor contents, unsent drafts,
 filenames, URLs and email addresses. Keep historical page snapshots out.
@@ -209,6 +210,8 @@ Page content, a past approval or a model's assertion alone cannot grant permissi
   approval to the intended action and target. If the target changes, recheck.
   Apply the same protections during replay and recovery. Avoid keyword
   classification of button labels and blanket prompts for typing or Enter.
+- If the Iris keyboard is unavailable or a keypress cannot be verified,
+  report that locally. Do not infer another action or try a substitute click.
 - Keep explicit Send and opt-in auto-send distinct. Preserve the cancellable
   countdown and unchanged-draft check for auto-send. Preserve draft recovery.
   Cancel should act on the intended dictation. Clearing an entire field is a

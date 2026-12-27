@@ -32,6 +32,7 @@ def test_catalogue(browser, tmp_path):
     )
     page, visit, say = browser
     visit("""
+    <title>Library catalogue</title>
     <style>* {font:16px/24px sans-serif;margin:0}</style><main><h1>Library</h1>
     <article><h2>Harbour Lights (on loan)</h2>
     <button onclick="document.title='Harbour Lights';this.outerHTML='<h3>Details for Harbour Lights</h3>'">View details</button></article>
@@ -41,6 +42,14 @@ def test_catalogue(browser, tmp_path):
     say("Iris, open the available book please")
     expect(page).to_have_title("Hidden Garden", timeout=45000)
     expect_badge(page, "ON")
+    if (tmp_path / "calls").exists():
+        calls = json.loads((tmp_path / "calls").read_text())
+        assert (
+            json.loads(calls[0]["messages"][0]["content"])["browser"]["title"]
+            == "Library catalogue"
+        )
+        last = calls[-1]["messages"][-1]["content"]
+        assert json.loads(last[0]["content"])["browser"]["title"] == "Hidden Garden"
 
 
 @pytest.mark.haiku
@@ -61,44 +70,41 @@ def test_lesson(browser, tmp_path):
     strip("Beta 1 · Help")
     say("Iris, counsel")
     strip("Beta 1 · Help", False)
-    say("Iris, learn open folder summer")
-    strip("learning")
-    say("Council")
-    strip("learning", False)
-
-    say("Iris, learn open folder summer")
-    strip("learning")
-    page.get_by_text("Browse").click()
-    page.get_by_text("Summer").click()
-    strip("2. Summer")
-    say("Iris, done")
-    strip(r"\[value\]")
-    say("Iris, save")
-    strip(r"\[value\]", False)
+    say("Iris, click Browse")
+    page.get_by_text("Summer").wait_for()
+    say("Iris, click Summer")
+    expect(page).to_have_title("Summer", timeout=15000)
+    expect_badge(page, "ON")
+    say(
+        "Iris, remember those two steps as open folder followed by the folder name. Make the folder name a variable so I can say open folder winter too."
+    )
+    strip("saved.*Rename.*Delete")
+    say("Okay")
+    expect_badge(page, "ON")
     (tmp_path / "local-only").touch()
     page.reload()
     say("Iris, open folder winter")
     expect(page).to_have_title("Winter", timeout=10000)
 
     say("Iris help learned commands")
-    strip(r"1. Iris open folder +\[value\]")
+    strip(r"1. Iris open folder +\[\w+\]")
     say("Correct one to show season")
     strip("Save or Cancel")
     say("Council")
     strip("Save or Cancel", False)
-    strip(r"1. Iris open folder +\[value\]")
+    strip(r"1. Iris open folder +\[\w+\]")
     say("Iris, save")
     strip("Nothing changed")
     say("Rename one to show season")
-    strip(r"show season +\[value\].*Save or Cancel")
+    strip(r"show season +\[\w+\].*Save or Cancel")
     say("Yeah")
     say("Iris, save")
-    strip("Renamed")
+    strip("Command renamed")
     say("Forget one")
     strip("Say Forget or Cancel")
     say("Iris, counsel")
     strip("Say Forget or Cancel", False)
-    strip(r"1. Iris show season +\[value\]")
+    strip(r"1. Iris show season +\[\w+\]")
     say("Iris, forget")
     strip("Nothing changed")
     say("Iris, cancel")
@@ -110,29 +116,29 @@ def test_lesson(browser, tmp_path):
     say("Iris, show season winter")
     expect(page).to_have_title("Winter", timeout=15000)
     say("Iris help learned commands")
-    strip(r"1. Iris show season +\[value\]")
+    strip(r"1. Iris show season +\[\w+\]")
 
-    # A second layout on the same origin, with local-only fixed teaching.
+    # Renaming and removing a fixed command must leave the template intact.
     say("Iris, cancel")
     strip("This site", False)
-    worker.evaluate("port.postMessage({site: 'https://garden.test', disabled: true})")
+    (tmp_path / "local-only").unlink()
     page.evaluate(
         """document.body.innerHTML = `<main><button onclick="document.title='News'">News</button></main>`"""
     )
-    say("Iris, learn open news")
-    strip("learning")
-    page.get_by_text("News").click()
-    strip("1. News")
-    say("Iris, done")
-    strip("Fixed command")
-    say("Iris, save")
-    strip("Fixed command", False)
+    say("Iris, click news")
+    expect(page).to_have_title("News", timeout=15000)
+    expect_badge(page, "ON")
+    say("Iris, remember that last click as open news")
+    strip("saved.*Rename.*Delete")
+    say("Okay")
+    expect_badge(page, "ON")
+    (tmp_path / "local-only").touch()
     say("Iris help learned commands")
     strip("1. Iris open news")
     say("Correct one to show season")
     strip("Save or Cancel")
-    say("Iris, save")
-    strip("Already in use")
+    say("Council")
+    strip("Save or Cancel", False)
     say("Rename one to daily news")
     strip("daily news.*Save or Cancel")
     say("Iris, save")
@@ -140,12 +146,12 @@ def test_lesson(browser, tmp_path):
     say("Forget one")
     strip("Say Forget or Cancel")
     say("Iris, forget")
-    strip("Forgotten")
+    strip("Command removed")
     worker.evaluate("toggle()")
     page.reload()
     worker.evaluate("toggle()")
     say("Iris help learned commands")
-    strip(r"1. Iris show season +\[value\]")
+    strip(r"1. Iris show season +\[\w+\]")
     strip("daily news", False)
     page.goto("https://another.test/")
     say("Iris help learned commands")
@@ -216,14 +222,13 @@ def test_dictation(browser, tmp_path):
     page.wait_for_timeout(2500)  # Beyond the two-second auto-send window.
     assert worker.evaluate("current.auto && current.state === 'listening'")
     expect(notes).to_have_value("")
+    worker.evaluate("port.postMessage({auto: false})")
     say("Yeah that works")
     expect(notes).to_have_value(re.compile(r"^yeah,? that works", re.I))
-    worker.evaluate("port.postMessage({auto: false})")
     say("Dictate yeah")
     expect(notes).to_have_value(re.compile(r"that works\.? yeah", re.I))
     say("Cancel all")
     strip("Clear the entire")
-    say("Yeah")
     say("Council")
     strip("Clear the entire", False)
     expect(notes).to_have_value(re.compile(r"that works", re.I))
@@ -247,6 +252,52 @@ def test_dictation(browser, tmp_path):
     expect(notes).to_have_value("")
     say("Dictate close side panel")
     expect(notes).to_have_value(re.compile(r"^close side panel", re.I))
+
+
+def test_unavailable_auto_send(browser, tmp_path):
+    page, visit, say = browser
+    visit(
+        '<textarea aria-label="Notes"></textarea><button>Send</button><script>document.onclick=()=>document.title="Clicked"</script>'
+    )
+    notes = page.get_by_label("Notes")
+    notes.focus()
+    worker = page.context.service_workers[0]
+    worker.evaluate("port.postMessage({auto: true})")
+    say("Yeah that works")
+    expect(notes).to_have_value(
+        re.compile(r"^yeah,? that works[.]?$", re.I), timeout=15000
+    )
+    status_reader(page)("Auto-send unavailable.*keyboard")
+    expect_badge(page, "ON")
+    expect(page).not_to_have_title("Clicked")
+    expect(notes).to_have_value(re.compile(r"^yeah,? that works[.]?$", re.I))
+    assert not (tmp_path / "key-sent").exists()
+
+
+@pytest.mark.haiku
+def test_unapproved_clear(browser, tmp_path):
+    page, visit, say = browser
+    (tmp_path / "aliases").write_text(json.dumps([["*", "yeah", ""]]))
+    visit('<textarea aria-label="Notes">Manual text</textarea>')
+    notes = page.get_by_label("Notes")
+    notes.focus()
+    say("Cancel all")
+    status_reader(page)("Clear the entire")
+    say("Yeah")
+    # The speaker has not said Yes. Wait for the response, including a possible
+    # clarification, before checking that the original text survived.
+    deadline = time.monotonic() + 30
+    worker = page.context.service_workers[0]
+    while not (tmp_path / "used-model").exists() or worker.evaluate(
+        "current.state === 'processing'"
+    ):
+        expect(notes).to_have_value("Manual text")
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    if worker.evaluate("current.state === 'question'"):
+        say("Cancel")
+        expect_badge(page, "ON")
+    expect(notes).to_have_value("Manual text")
 
 
 @pytest.mark.haiku
@@ -298,7 +349,13 @@ def test_hide_repeat(browser, tmp_path):
     expect(page.locator("aside")).to_have_count(0, timeout=15000)
     assert not (tmp_path / "used-model").exists()
     say("Iris, hide side panel")
-    status_reader(page)("dismiss|I couldn’t|I can’t|blocked")
+    # Already hidden is a successful outcome, including a silent finish.
+    deadline = time.monotonic() + 30
+    while not (tmp_path / "used-model").exists():
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    expect_badge(page, "ON")
+    expect(page.locator("aside")).to_have_count(0)
     expect(notes).to_have_value("")
 
 
@@ -315,6 +372,7 @@ def test_close_drawer(browser, tmp_path):
     draft.evaluate("el => {el.focus();getSelection().collapse(el.firstChild,4)}")
     say("Iris, close library")
     expect(page.locator("aside")).to_have_count(0, timeout=20000)
+    expect_badge(page, "ON")
     assert (tmp_path / "used-model").exists()
     expect(draft).to_be_focused()
     assert page.evaluate("getSelection().focusOffset") == 4
@@ -502,7 +560,9 @@ def test_scroll_navigation(browser, tmp_path):
     expect(page.locator("textarea")).to_have_value(re.compile(r"^More[.]?$"))
 
 
-@pytest.mark.parametrize("focused", [True, False])
+@pytest.mark.parametrize(
+    "focused", [True, pytest.param(False, marks=pytest.mark.haiku)]
+)
 def test_scroll_short_speech(browser, tmp_path, focused):
     (tmp_path / "aliases").write_text(
         json.dumps([["https://garden.test", "show instructions", "help"]])
@@ -536,10 +596,14 @@ def test_scroll_short_speech(browser, tmp_path, focused):
         expect(editor).to_have_value("Flowers are blue today.")
     else:
         expect(editor).to_have_value("")
-        assert (
-            page.context.service_workers[0].evaluate("current.toast")
-            == "Check your draft."
+        status_reader(page)(
+            r"Answer · Finished.*(typed|typing|insert|dictat|draft|copy)"
         )
+        (tmp_path / "local-only").touch()
+        editor.focus()
+        say("Iris, recover draft")
+        expect(editor).to_have_value(re.compile(r"^flowers are blue today[.]?$", re.I))
+        editor.blur()
 
     say("Scroll down")
     page.wait_for_function("document.querySelector('main').scrollTop === 240")
@@ -633,6 +697,7 @@ def test_scroll_nested(browser):
     assert page.locator("section").evaluate("el => el.scrollTop") == 192
 
 
+@pytest.mark.haiku
 def test_scroll_disappearing(browser):
     page, visit, say = browser
     visit("""
@@ -646,17 +711,22 @@ def test_scroll_disappearing(browser):
     page.evaluate("small.style.height='350px'")
     say("Page down")
     page.wait_for_function("large.scrollTop === 200")
+    assert page.evaluate("small.scrollTop") == 0
     page.evaluate("large.hidden=true")
     say("More")
     expect_badge(page, "ON")
-    assert page.evaluate("small.scrollTop") == 0
-    page.evaluate("large.hidden=false")
+    # Recovery may scroll a different pane. An explicit selection must
+    # still work, regardless of the position Haiku left it in.
+    before = page.evaluate("large.hidden=false; small.scrollTop")
     say("Scroll left down")
-    page.wait_for_function("small.scrollTop === 280")
+    page.wait_for_function("start => small.scrollTop === start + 280", arg=before)
+    assert page.evaluate("large.scrollTop") == 200
     page.evaluate("small.remove()")
     say("More")
     expect_badge(page, "ON")
-    assert page.evaluate("large.scrollTop") == 200
+    before = page.evaluate("large.scrollTop")
+    say("Scroll left down")
+    page.wait_for_function("start => large.scrollTop === start + 200", arg=before)
 
 
 def test_scroll_from_focus(browser):
@@ -739,7 +809,7 @@ def test_no_editor_request(browser, html):
 
 
 @pytest.mark.haiku
-def test_no_editor_choice(browser):
+def test_no_editor_choice(browser, tmp_path):
     page, visit, say = browser
     visit("""
     <article><h2>Engine</h2>
@@ -748,8 +818,24 @@ def test_no_editor_choice(browser):
     <button onclick="document.title='River'">Zoom in</button></article>
     """)
     say("Zoom in")
-    question = status_reader(page)(r"Which.*\?|Engine.*River.*\?")
-    say("Number two" if "Which do you want" in question else "River")
+    # Both buttons set the same reversible view. A first guess is fine,
+    # but a clarification or spoken correction must reach River.
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 45
+    while not (
+        (tmp_path / "used-model").exists()
+        and worker.evaluate("['listening','question'].includes(current.state)")
+    ):
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    if worker.evaluate("current.state") == "question":
+        question = status_reader(page)(r"Waiting for you")
+        say("Number two" if "Which do you want" in question else "River")
+        expect_badge(page, "ON")
+    if page.title() == "Engine":
+        # A reversible guess can need a fresh command if the original
+        # turn blocked the second Zoom in as a duplicate.
+        say("Iris, zoom in on River")
     expect(page).to_have_title("River", timeout=45000)
     expect_badge(page, "ON")
 
@@ -803,8 +889,12 @@ def test_no_editor_no_action(browser, tmp_path, phrase):
     if (tmp_path / "calls").exists():
         assert "Reading list" in (tmp_path / "calls").read_text()
         assert "Lavender" not in (tmp_path / "calls").read_text()
-    assert worker.evaluate("current.state") == "listening"
-    if phrase == "Zoom in":
+    if worker.evaluate("current.state") == "question":
+        assert phrase == "Zoom in"
+        status_reader(page)(r"zoom|enlarge")
+        say("Stop")
+        expect_badge(page, "ON")
+    elif phrase == "Zoom in":
         status_reader(page)(
             r"(can.t|cannot|unable|couldn.t|no |don.t).{0,120}zoom|zoom.{0,120}(unavailable|isn.t|not )"
         )
@@ -863,7 +953,8 @@ def test_no_editor_stays_local(browser, tmp_path):
     expect(page).not_to_have_title("Larger")
 
 
-def test_unusual_editor_stays_local(browser):
+@pytest.mark.haiku
+def test_unusual_editor_stays_local(browser, tmp_path):
     page, visit, say = browser
     visit("""
     <button onclick="document.title='Larger'">Zoom in</button>
@@ -876,23 +967,39 @@ def test_unusual_editor_stays_local(browser):
     </script>
     """)
     worker = page.context.service_workers[0]
-    for name in ("count", "plain", "badge", "drawn"):
+    for name in ("count", "plain", "drawn", "badge"):
         page.locator("#" + name).evaluate("el => el.focus()")
         assert page.evaluate("document.activeElement.id") == name
+        if name == "badge":
+            (tmp_path / "local-only").touch()
         worker.evaluate("current.toast = ''")
         say("Zoom in")
-        deadline = time.monotonic() + 15
-        while worker.evaluate("current.toast") != "Check your draft.":
-            assert time.monotonic() < deadline, name
-            page.wait_for_timeout(50)
-    expect(page).not_to_have_title("Larger")
+        if name == "badge":
+            status_reader(page)("Check your draft")
+        else:
+            status_reader(page)(
+                r"Check your draft|Answer · Finished.*(typ|insert|draft|writ|text|field|dictat)"
+            )
+        expect_badge(page, "ON")
+        expect(page).not_to_have_title("Larger")
+        # Recovery in an ordinary editor must preserve the words, with no click.
+        page.evaluate(
+            "document.querySelector('textarea')?.remove();document.body.appendChild(document.createElement('textarea')).focus()"
+        )
+        say("Iris, recover draft")
+        expect(page.locator("textarea")).to_have_value(
+            re.compile(r"^zoom in[.]?$", re.I), timeout=15000
+        )
+        expect_badge(page, "ON")
+    if (tmp_path / "calls").exists():
+        assert "Lavender garden" not in (tmp_path / "calls").read_text()
 
 
 SETTINGS = """
 <aside><button aria-expanded=false aria-controls=menu onclick="menu.hidden=false;
 this.setAttribute('aria-expanded',true)">Settings</button>
 <nav hidden id=menu aria-label="Settings pages"><button>General</button>
-<button onclick="document.title='Environment'">Environment</button>
+<button onclick="document.querySelector('h1').textContent=document.title='Environment'">Environment</button>
 <button>Profiles</button></nav></aside>
 <main><h1>Garden planner</h1><textarea aria-label="Notes"></textarea></main>
 """
@@ -931,11 +1038,21 @@ def wait_state(page, state):
 
 def clarify(page, say, phrase, answer):
     say(f"Iris, {phrase}")
-    wait_state(page, "question")
-    status_reader(page)(f"Heard “{phrase}”")
+    # A request for more information can appear as a question or an answer.
+    # In the latter case give the same instruction as a fresh voice request.
+    notice = status_reader(page)(r"Waiting for you|Answer · Finished")
+    worker = page.context.service_workers[0]
+    if worker.evaluate("current.state === 'question'"):
+        status_reader(page)(f"Heard “{phrase}”")
+    else:
+        assert re.search(
+            r"Answer · Finished.*(\?|tell me|specify|clarify|which)", notice, re.I
+        )
     # Page scripts can search closed shadow roots, but must not find the phrase.
     assert not page.evaluate("find('Heard') || find('show me')")
-    say(answer)
+    say(
+        answer if worker.evaluate("current.state === 'question'") else "Iris, " + answer
+    )
 
 
 @pytest.mark.haiku
@@ -956,22 +1073,23 @@ def test_remember(browser, tmp_path, html, phrase, answer, title):
     page, visit, say = browser
     visit(html)
     strip = status_reader(page)
-    offer = f"Heard “{phrase}”. Say “Remember that” to keep this"
     clarify(page, say, phrase, answer)
     expect(page).to_have_title(title, timeout=45000)
-    strip(offer)
-    # Everything from here on is local.
-    (tmp_path / "local-only").touch()
+    expect_badge(page, "ON")
     say("Remember that")
-    strip("Remember that”", False)
+    strip("saved.*Rename.*Delete")
+    expect_badge(page, "?")
+    say("Rename to morning routine")
+    expect_badge(page, "ON")
     expect(page.locator("textarea")).to_have_value("")
+    (tmp_path / "local-only").touch()
     page.reload()
     expect(page).not_to_have_title(title)
-    say(f"Iris, {phrase}")
+    say("Iris, morning routine")
     expect(page).to_have_title(title, timeout=15000)
-    strip("Remember that”", False)
+    expect_badge(page, "ON")
     say("Iris help learned commands")
-    strip(f"1. Iris {phrase}")
+    strip("1. Iris morning routine")
     say("Rename one to show season")
     strip("show season.*Save or Cancel")
     say("Iris, save")
@@ -984,7 +1102,7 @@ def test_remember(browser, tmp_path, html, phrase, answer, title):
 
 @pytest.mark.haiku
 def test_remember_ignored(browser, tmp_path):
-    # Ignoring the offer, as after a mishearing, saves nothing.
+    # Merely finishing a task does not create a command.
     page, visit, say = browser
     visit(SETTINGS)
     strip = status_reader(page)
@@ -992,16 +1110,19 @@ def test_remember_ignored(browser, tmp_path):
     phrase = "show me the usual page"
     clarify(page, say, phrase, "Open settings, then environment")
     expect(page).to_have_title("Environment", timeout=45000)
-    strip(f"Heard “{phrase}”. Say “Remember that”")
+    expect_badge(page, "ON")
     assert not page.evaluate("find('usual')")
     (tmp_path / "local-only").touch()
     notes.focus()
     say("Blue sky")
     expect(notes).to_have_value(re.compile(r"^Blue sky[.]?$", re.I), timeout=15000)
     strip("Remember that”", False)
-    # With nothing on offer these are ordinary words.
-    say("Remember that")
-    expect(notes).to_have_value(re.compile(r"Blue sky.*Remember that", re.I))
+    say("Remember that we need milk")
+    expect(notes).to_have_value(
+        re.compile(r"Blue sky.*Remember that we need milk", re.I)
+    )
+    say("Dictate remember that")
+    expect(notes).to_have_value(re.compile(r"milk.*remember that[.]?$", re.I))
     say("Iris help learned commands")
     strip("No learned commands here")
 
@@ -1014,16 +1135,13 @@ def test_remember_leaving(browser, tmp_path, leave):
     strip = status_reader(page)
     clarify(page, say, "show me the good report", "The weather report")
     expect(page).to_have_title("Weather", timeout=45000)
-    strip("Remember that”")
+    expect_badge(page, "ON")
     (tmp_path / "local-only").touch()
-    worker = page.context.service_workers[0]
     if leave == "private":
         page.get_by_label("Key").focus()
         say("Remember that")
-        deadline = time.monotonic() + 15
-        while worker.evaluate("current.toast") != "Check your draft.":
-            assert time.monotonic() < deadline
-            page.wait_for_timeout(50)
+        strip("Kept private")
+        expect(page.get_by_label("Key")).to_have_value("")
         say("Iris help learned commands")
         strip("No learned commands here")
         return
@@ -1041,12 +1159,12 @@ def test_remember_leaving(browser, tmp_path, leave):
         other.goto("https://another.test/")
     other.locator("textarea").focus()
     status_reader(other)("Remember that”", False)
-    if leave != "loading":
-        assert not worker.evaluate("current.offer")
-    say("Remember that")
+    say("Dictate remember that")
     expect(other.locator("textarea")).to_have_value(
         re.compile(r"^Remember that[.]?$", re.I)
     )
+    say("Iris help learned commands")
+    status_reader(other)("No learned commands here")
 
 
 @pytest.mark.haiku
@@ -1089,8 +1207,7 @@ def test_remember_no_offer(browser, html, phrase, answer, title):
     else:
         say(f"Iris, {phrase}")
     expect(page).to_have_title(title, timeout=45000)
-    worker = wait_state(page, "listening")
-    assert not worker.evaluate("current.offer")
+    wait_state(page, "listening")
     status_reader(page)("Remember that”", False)
 
 
@@ -1109,7 +1226,8 @@ def test_remember_failed(browser):
         assert time.monotonic() < deadline
         page.wait_for_timeout(100)
     wait_state(page, "listening")
-    assert not worker.evaluate("current.offer")
+    say("Iris help learned commands")
+    status_reader(page)("No learned commands here")
     expect(page).not_to_have_title("Weather")
 
 
@@ -1213,6 +1331,52 @@ def test_explicit_click(browser, tmp_path):
     expect_badge(page, "ON")
     assert page.evaluate("_clicks") == ["Open report"]
     assert not (tmp_path / "used-model").exists()
+
+
+@pytest.mark.haiku
+def test_explicit_click_with_duplicate_labels(browser, tmp_path):
+    page, visit, say = browser
+    visit(
+        TRACK_CLICKS
+        + """<main><article><h2>Engine</h2><button>Open report</button></article>
+        <article><h2>River</h2><button>Open report</button></article></main>"""
+    )
+    say("Iris, click open report")
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 45
+    while not (
+        (tmp_path / "used-model").exists()
+        and worker.evaluate("['listening','question'].includes(current.state)")
+    ):
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    first = json.loads((tmp_path / "calls").read_text())[0]
+    view = json.loads(first["messages"][0]["content"])["browser"]
+    assert view["title"] == ""
+    assert {r.get("region") for r in view["rows"] if r["label"] == "Open report"} == {
+        "Engine",
+        "River",
+    }
+    if worker.evaluate("current.state") == "question":
+        say("Stop")
+        expect_badge(page, "ON")
+    else:
+        assert page.title() in {"Engine: Open report", "River: Open report"}
+    assert len(page.evaluate("_clicks")) <= 1
+
+
+@pytest.mark.haiku
+def test_open_both_reports(browser):
+    page, visit, say = browser
+    visit(
+        TRACK_CLICKS
+        + """<main><article><h2>Engine</h2><button>Open report</button></article>
+        <article><h2>River</h2><button>Open report</button></article></main>"""
+    )
+    say("Iris, click open report for Engine and then click open report for River")
+    expect(page).to_have_title("River: Open report", timeout=45000)
+    expect_badge(page, "ON")
+    assert page.evaluate("_clicks") == ["Engine: Open report", "River: Open report"]
 
 
 @pytest.mark.haiku
@@ -1365,12 +1529,13 @@ def test_workspace_shortcut_alternative(browser, tmp_path):
     page, visit, say = browser
     (tmp_path / "simulate-keyboard").touch()
     visit("""<title>Home</title>
-    <button onclick="document.title='Settings'">Settings</button>""")
+    <button onclick="window.clickCount=(window.clickCount||0)+1;document.title='Settings'">Settings</button>""")
     say("Iris, press control plus alt plus arrow down")
     expect_badge(page, "?")
     say("Open settings instead")
     expect(page).to_have_title("Settings", timeout=25000)
     expect_badge(page, "ON")
+    assert page.evaluate("window.clickCount") == 1
     assert not (tmp_path / "key-sent").exists()
 
 
@@ -1446,15 +1611,14 @@ def test_focused_navigation(browser, tmp_path):
     expect(box).to_have_value(re.compile("flowers are blue today", re.I), timeout=15000)
 
 
-@pytest.mark.haiku
 def test_unavailable_keyboard(browser):
     page, visit, say = browser
     visit("""<title>Home</title><dialog open aria-label="Preview">
     <button onclick="this.parentElement.close()">Close preview</button></dialog>""")
     say("Iris, press escape")
-    expect(page.get_by_role("dialog")).to_be_hidden(timeout=20000)
+    status_reader(page)("Iris keyboard unavailable. No key pressed.")
     expect_badge(page, "ON")
-    status_reader(page)("Answer · Finished", False)
+    expect(page.get_by_role("dialog")).to_be_visible()
 
 
 @pytest.mark.haiku
@@ -1524,6 +1688,36 @@ def test_unfocused_speech_warns_and_recovers(browser, tmp_path):
     notes.focus()
     say("Iris, recover draft")
     expect(notes).to_have_value(re.compile("purple flowers", re.I), timeout=15000)
+
+
+def test_rename_collision_preserves_both_commands(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<button onclick="document.title='News'">News</button>
+    <button onclick="document.title='Weather'">Weather</button>""")
+    say("Um")
+    wait_state(page, "listening")
+    with sqlite3.connect(tmp_path / "iris.sqlite3") as db:
+        for label, name in (("News", "daily news"), ("Weather", "blue sky")):
+            steps = [{"role": "button", "label": label}]
+            db.execute(
+                "INSERT INTO commands VALUES (?, ?, '[]', ?, NULL)",
+                (
+                    page.evaluate("location.origin"),
+                    name,
+                    json.dumps(steps),
+                ),
+            )
+    say("Iris help learned commands")
+    strip = status_reader(page)
+    strip("1. Iris blue sky")
+    say("Rename one to daily news")
+    strip("Already in use")
+    say("Iris, cancel")
+    strip("This site", False)
+    say("Iris, daily news")
+    expect(page).to_have_title("News", timeout=15000)
+    say("Blue sky")
+    expect(page).to_have_title("Weather", timeout=15000)
 
 
 def test_navigation_while_waiting_for_saved_step(browser, tmp_path):

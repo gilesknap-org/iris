@@ -854,6 +854,7 @@ function rebind(view, modal) {
   view.continuation = null;
   view.choice = null;
   view.handles?.clear();
+  view.clickPeers = null;
   view.modelFocus = null;
   view.modelURL = location.href;
   view.modelModal = modal;

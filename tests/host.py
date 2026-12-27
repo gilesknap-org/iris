@@ -15,7 +15,10 @@ import haiku
 root = Path(sys.argv[1])
 mode = sys.argv[2]
 controller.ROOT = root
-calls = []
+# A scenario can restart the native host. Resume this test’s recording
+# and replay position across reconnects in the same disposable profile.
+calls_path = root / "calls"
+calls = json.loads(calls_path.read_text()) if calls_path.exists() else []
 
 
 log = root / "voice.jsonl" if (root / "voice.jsonl").exists() else None
@@ -84,8 +87,9 @@ def exchange(body):
             "response": response,
         }
     )
-    if mode != "live":
-        (root / "calls").write_text(json.dumps(calls))
+    # Keep synthetic requests available to the same privacy checks in all
+    # modes. Only --record can publish them to the replay fixture.
+    calls_path.write_text(json.dumps(calls))
     (root / "used-model").touch()
     failed.unlink()
     return response

@@ -489,6 +489,9 @@ function modelView({ inspect, more } = {}) {
       delete row.bounds;
       row.operations = row.operations.filter((op) => op !== "move");
     }
+    const peer = active.clickPeers?.get(activationTarget(el));
+    if (peer && peer.role === row.role && peer.label === row.label)
+      row.distinctFrom = peer.clicked;
     active.handles.set(id, {
       el,
       row,
@@ -556,7 +559,9 @@ function modelView({ inspect, more } = {}) {
   }
   return {
     view,
+    title: document.title,
     rows: page,
+    partial: !!root || start > 0,
     selected,
     remaining: output.length - end,
   };
@@ -810,6 +815,30 @@ async function modelAct(msg) {
   for (const node of descendants(document)) {
     const other = node.matches(controls + "," + rowControls) && stepFor(node);
     if (other) view.available.add(key(other));
+  }
+  // Two same-named controls may be separate choices. Only the original
+  // nodes seen together can prove this. A redraw loses that evidence.
+  if (review || msg.confirmed) {
+    view.clickPeers = null;
+  } else if (handle.row.distinctFrom) {
+    // Shrink the original set. Never admit a replacement after a redraw.
+    view.clickPeers.delete(subject);
+  } else {
+    view.clickPeers = new WeakMap();
+    for (const other of view.handles.values()) {
+      const node = activationTarget(other.el);
+      if (
+        node !== subject &&
+        other.row.role === handle.row.role &&
+        other.row.label === handle.row.label &&
+        inView(other.el)
+      )
+        view.clickPeers.set(node, {
+          clicked: args.target,
+          role: other.row.role,
+          label: other.row.label,
+        });
+    }
   }
   el.click();
   if (msg.closing && (op === "click" || !desired)) await returnToEditor(view);

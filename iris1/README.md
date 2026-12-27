@@ -16,54 +16,32 @@ Help, questions and lessons take priority while open.
 ## Learned commands
 
 Say “Iris help learned commands” directly or say “Learned commands” in
-Help. The list is local to this site. Say the whole phrase, replacing
-[number] or [value] with your own words. Examples use invented values.
-Say “Next” or “Previous” to scroll, “Back” for all topics or “Stop” to
-close Help before using a command.
+Help. The list is local to this site. Replace a bracketed parameter such
+as [folder] with your own words. Examples use invented values. Say “Next”
+or “Previous” to scroll, “Back” for all topics or “Stop” to close Help.
 
 Say “Rename one to show season” or “Correct one to show season”.
-Give just the new words before any [value] or [number]. Check the preview
-and say “Save”. To remove a command, say “Forget one”, check the phrase
-and say “Forget”. Say “Cancel” to drop the pending edit and keep the list
-open. Say “Cancel” again to close Help. Changes apply
-only to this site. If the name is taken, both commands stay as they were.
+For a command ending in one parameter, give just the new words before it.
+Check the preview and say “Save”. To remove a command, say “Forget one”,
+check the phrase and say “Forget”. Say “Cancel” to drop a pending edit
+and keep the list open. Say “Cancel” again to close Help. For a command
+with several parameters, close Help and ask Iris to rename it by voice,
+explaining where the parameters go.
 
 ## Teach a command
 
-Say “Iris learn open files”, then click the controls in order. Watch the
-top-centre strip for accepted steps. Stay in one document. Say “Iris done”.
-Iris asks Haiku once to interpret the phrase and recorded roles and labels.
-No page snapshot, editor text or search contents accompany that request.
-A local-only site or unavailable service gets a fixed command instead.
+Navigate by voice, then ask Iris to remember the steps. For example, say
+“Iris, click Browse” and “Iris, click Summer”. Once the folder opens, say
+“Iris, remember those steps as open folder followed by the folder name.
+Make the folder name a variable.” Check the name and try “Iris, open
+folder Winter” from the starting page.
 
-Check the interpretation. Say “Save”, “Save as fixed”, “Retry” to demonstrate
-again or “Cancel” to keep the previous route. Save replaces the exact phrase
-on this origin. After restarting, say “Iris open files”. Replay uses no model.
-It starts at the furthest available step and briefly waits for later controls.
-Active toggles are skipped. A missing control stops replay. Check the result
-yourself. Use “Dictate …” to insert a phrase literally.
-
-For a variable, teach “Iris learn open file README dot M D” and select
-README.md. Look for “open file [value]” before saving. Try “Iris open file
-PLAN dot M D”. One trailing value may occur in several control names.
-An exact phrase wins over a template. After both miss, an addressed
-“Iris open …” or “Iris show …” may match one unique learned navigation
-route with open/opened, show/showed or an added or missing final s on a
-word. Numbers and template arguments stay unchanged. Say the exact phrase
-for searches, ordinary buttons and reviewed actions. A dedicated search input can be
-demonstrated by typing, then selecting the result. On replay only an empty
-search field can receive the spoken query, with approval. Fixed commands
-omit search typing. Iris never captures the query from the editor.
-For a numbered destination, look for “[number] (title may vary)” at review.
-Say “one hundred and fifty”, “one fifty” or “one five zero” for 150.
-Iris requires one matching label prefix and whole number in the same role
-and region. The following title can change. Re-teach an old fixed command
-to enable this. Intermediate menu openers can survive a region name change.
-When several match, Iris prefers the recorded region, then a unique matching
-region role. Final destinations still require the original context. Duplicate,
-unlabelled or long controls, virtual lists and full page loads can interrupt
-a route. A press-only menu must accept a synthetic mouse or pointer event.
-Stop cancels without undoing clicks.
+Learning uses Haiku and recent voice history, including successful local
+actions and replies to questions. A site in local-only mode cannot send
+a new lesson. Existing exact matches replay locally. Iris uses the current
+page to find each control and waits briefly for the next one to appear.
+A missing control can interrupt replay. Where permitted, Iris can ask
+Haiku to help recover. Stop cancels without undoing completed clicks.
 
 ## Remember recent steps
 
@@ -118,7 +96,7 @@ before connecting.
 The launcher selects the beta user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Beta. Its profile-local native host
+the ID matches and pin Iris 2.0.0 Beta 1. Its profile-local native host
 registration allows only that ID. The beta has its own venv, models, extension
 and SQLite database. Reinstallation keeps its data. Settings and data from
 Beta 1 or other builds are not migrated, so turn on **Keep this site local

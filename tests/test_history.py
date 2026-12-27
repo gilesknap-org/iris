@@ -93,6 +93,8 @@ def test_two_argument_forecast(browser, tmp_path):
         "Iris, remember those two clicks as show summer in London. "
         "Make both the season and the city variable."
     )
+    wait_for_toolbar(page, "Waiting for your answer")
+    say("Okay")
     wait_for_toolbar(page, r"Listening.*Haiku attempts [1-9]")
     (tmp_path / "local-only").touch()
     for season, city in [

@@ -56,7 +56,7 @@ function messageCard(root, box, final, confirmation = false) {
 
 const topics = {
   "learned commands": [
-    ["Iris learn …", "Teach a command"],
+    ["Remember that", "Save the steps you just took by voice"],
     ["Help learned commands", "See commands saved on this site"],
   ],
   voice: [
@@ -152,7 +152,7 @@ function showCommands(commands, note) {
   }
   if (!commands.length)
     list.append(
-      "No learned commands here. Say “Iris learn open files”, click the controls, then say Done and Save.",
+      "No learned commands here. Close Help, navigate by voice, then say “Remember that”.",
     );
   for (const [index, [phrase, slot]] of commands.entries()) {
     const row = document.createElement("div");

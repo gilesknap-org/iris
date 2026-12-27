@@ -185,11 +185,11 @@ def ask(session, data, rows, heard):
         session.history.record(
             session.turn, "choice", target=rows[selected], status="selected"
         )
-        result = {"choice": selected, "answer": reply}
+        result = {"choice": selected, "spoken_reply_from_user": reply}
     else:
         if not haiku.safe(reply):
             raise haiku.Failure("Sensitive reply withheld locally.")
-        result = {"answer": reply}
+        result = {"spoken_reply_from_user": reply}
     yield {"op": "dismiss"}
     return result, selected
 
@@ -272,6 +272,13 @@ def command(session, scope, tool, data, dispatched):
         library.forget_command(scope, name)
         status = "forgotten"
     session.pending_speech = None
+    if status == "saved":
+        return {
+            "status": status,
+            "name": name,
+            "user_notified": False,
+            "reply_options": ["Okay", "Rename", "Delete"],
+        }
     return {"status": status}
 
 
@@ -325,14 +332,16 @@ def act(session, data, closing):
         session.pending_speech = None
         receipt = yield {**action, "confirmed": True}
     if op == "press":
-        check(receipt.get("expires"), "Key not pressed. Target unavailable.")
+        if not receipt.get("expires"):
+            raise haiku.Failure("Key not pressed. Target unavailable.")
         try:
             status = session.keyboard.press(
                 {"key": key, "expires": receipt["expires"], "confirmed": confirmed}
             )
         except OSError:
             status = "unknown"
-        check(status == "pressed", "Key delivery uncertain.", code="action_uncertain")
+        if status != "pressed":
+            raise haiku.Failure("Key delivery unverified.")
         return {"status": "dispatched"}
     status = receipt.get("status")
     check(
@@ -387,6 +396,7 @@ def run(
     if failure:
         conversation.context["local_outcome"] = failure
     dispatched = set()
+    last_click = None
     if attempted:
         dispatched.add(control(attempted))
     if recovery:
@@ -482,6 +492,11 @@ def run(
                 return None
             if name == "finish":
                 message = data.get("error") or data.get("message", "")
+                # A report-only turn cannot fix a local failure. Keep its
+                # feedback if the model finishes without a message.
+                if not message and read_only and failure:
+                    record(turn, name, failure, status="failed")
+                    return failure
                 if message:
                     check(
                         (yield {"op": "notice", "text": message, "final": True}).get(
@@ -567,7 +582,11 @@ def run(
             op, args = data["operation"], data["args"]
             row = rows.get(target)
             click = op in ("click", "set_state")
-            if click and control(row) in dispatched:
+            if (
+                click
+                and control(row) in dispatched
+                and not (last_click and row.get("distinctFrom") == last_click)
+            ):
                 record(turn, op, target=row, status="duplicate")
                 result = {
                     "status": "duplicate",
@@ -602,6 +621,14 @@ def run(
                 activity = "checking " + row["label"][:60]
             if click and status != "no_effect":
                 dispatched.add(control(row))
+                last_click = (
+                    row.get("distinctFrom", target) if status == "dispatched" else None
+                )
+                # The fresh view replaces the previous DOM. Keep the actual
+                # control beside its receipt, even if it has now disappeared.
+                result["observed_target"] = {
+                    key: row[key] for key in ("role", "label", "region") if key in row
+                }
             observation = yield {"op": "observe"}
             click_dispatched = click and status == "dispatched"
             if click_dispatched and not observation:
@@ -613,7 +640,7 @@ def run(
             result = {**result, **view}
         except NotApproved as exc:
             yield {"op": "dismiss"}
-            result = {"status": "not approved", "answer": str(exc)}
+            result = {"status": "not approved", "spoken_reply_from_user": str(exc)}
             record(turn, name, status="declined")
         except Rejected as exc:
             record(turn, name, status="rejected", effect=exc.code)
@@ -621,6 +648,7 @@ def run(
             result = {"error": str(exc), "validation": exc.code}
             if exc.code == "action_uncertain":
                 if op in ("click", "set_state"):
+                    last_click = None
                     dispatched.add(control(row))
                 read_only = op in ("press", "type")
                 result["status"] = REPORT_ONLY if read_only else UNCERTAIN

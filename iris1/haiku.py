@@ -84,8 +84,11 @@ def snapshot(result):
                 withheld.add(row["id"])
         else:
             rows.append(row)
+    title = result.get("title", "")
     return {
         "view": result["view"],
+        **({"title": title} if safe(title) else {}),
+        **({"partial": True} if result.get("partial") else {}),
         **({"remaining": result["remaining"]} if result.get("remaining") else {}),
         **({"selected": result["selected"]} if result.get("selected") else {}),
         **{k: result[k] for k in ("focused", "focus") if k in result},
@@ -265,8 +268,8 @@ def tools(keys, rows, *, screenshots=False, dictate=None, done=True):
             "Use fixed wording with each {parameter} once in the name. List lowercase parameter names without braces, or [] for fixed commands. "
             "Steps identify controls in order by stable role and label, optional surrounding context strings and recorded event phase, never observation IDs. "
             "Only searchbox steps require a query. Labels, context and queries can reuse {parameter} values. "
-            "When the user asks to remember what they just did, take the steps from the history and give the command a short name for where it ends up, leaving out the steps on the way, "
-            'such as "open environments". '
+            "For recent actions, copy every required target from history in order, including intermediate controls and exact context arrays. "
+            "Use a short name for the destination unless the user gave a name. "
             'Then use ask: I\'ve saved that as "name". Say Okay, Rename or Delete.',
             fields(
                 {
@@ -372,14 +375,6 @@ def browser_context(view):
     return {**view, "controls_with_same_label": repeated} if repeated else view
 
 
-def visible_content(view):
-    # Observation IDs change even when every visible control stays the same.
-    return [
-        {k: v for k, v in row.items() if k not in ("id", "parent", "inspect")}
-        for row in view["rows"]
-    ]
-
-
 class Conversation:
     """One request, one current observation, and one tool at a time."""
 
@@ -429,23 +424,22 @@ class Conversation:
             ):
                 raise Failure("Screenshot unavailable.")
             if "rows" in receipt:
-                updated = snapshot(receipt)
-                if previous == "observe":
-                    receipt["visible_content_changed"] = visible_content(
-                        self.view
-                    ) != visible_content(updated)
-                self.view = updated
+                self.view = snapshot(receipt)
                 for key in self.view:
                     receipt.pop(key, None)
                 receipt["view"] = self.view["view"]
             if not history_safe(receipt) or not safe(receipt):
                 raise Failure("Sensitive reply withheld locally.")
+            reply = receipt.pop("spoken_reply_from_user", None)
             block = {
                 "type": "tool_result",
                 "tool_use_id": self.call_id,
                 "content": compact(receipt),
             }
-            self.messages.append({"role": "user", "content": [block]})
+            # A spoken reply belongs to the user, outside the tool result
+            # that carries untrusted page content. Retain it on later turns.
+            replies = [{"type": "text", "text": reply}] if reply else []
+            self.messages.append({"role": "user", "content": [block, *replies]})
             self.call_id = None
         elif self.call_id:
             raise Failure("Missing tool result.")
@@ -468,7 +462,7 @@ class Conversation:
                 **block,
                 "content": compact({**receipt, "browser": browser_context(self.view)}),
             }
-            messages[-1] = {"role": "user", "content": [block]}
+            messages[-1] = {"role": "user", "content": [block, *replies]}
         if image:
             pixels = {
                 "type": "image",
@@ -518,8 +512,13 @@ class Conversation:
             or not isinstance(args, dict)
         ):
             # No usable tool call to pair with a receipt. Don't echo malformed data.
+            outcome = (
+                "Your last reply had no usable tool call. Earlier tool results still apply."
+                if self.messages
+                else "Nothing executed."
+            )
             self.context["response_error"] = (
-                "Nothing executed. The user cannot see text. Use one tool. If nothing is needed, use done."
+                f"{outcome} The user cannot see text. Use one tool. If nothing is needed, use done."
             )
             return "invalid", {}
         self.context.pop("response_error", None)

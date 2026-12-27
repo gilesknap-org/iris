@@ -10,7 +10,8 @@ function scrollPane({ target, direction, size }) {
   )
     return {};
   selectedPane = new WeakRef(box);
-  return direction ? scrollBox(box, direction, size) : { note: "" };
+  const result = direction ? scrollBox(box, direction, size) : { note: "" };
+  return { ...result, bounds: bounds(box), scrollTop: box.scrollTop };
 }
 
 function verticalPane(el) {

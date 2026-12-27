@@ -75,6 +75,11 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
+    "Inserted. Automatic send unavailable.": "Draft inserted. Auto-send unavailable. Check the keyboard.",
+    "Key not pressed. Target unavailable.": "Key not pressed. Target unavailable.",
+    "Keyboard unavailable. No key pressed.": "Iris keyboard unavailable. No key pressed.",
+    "Key delivery unverified.": "Iris couldn't verify the keypress. Check the keyboard.",
+    "Scroll pane unavailable.": "Scroll pane unavailable.",
     "No dictation to remove.": "No dictation to remove.",
     "Draft held.": "Focus a text box and say Recover draft.",
     "Insertion unverified. Draft saved locally.": "Check your draft.",
@@ -264,11 +269,22 @@ class Session:
         document = action["document"]
 
         def visible():
-            return [
-                (row["name"], "", row["name"])
-                for row in self.commands.list_commands(scope)
-                if haiku.safe(row["name"])
-            ]
+            rows = []
+            for row in self.commands.list_commands(scope):
+                key = row["name"]
+                if not haiku.safe(key):
+                    continue
+                # A numbered rename replaces the fixed phrase. Preserve the
+                # real parameter in the stored key, including migrated names.
+                prefix, _, tail = key.rpartition(" ")
+                if (
+                    len(row["parameters"]) == 1
+                    and tail == "{" + row["parameters"][0] + "}"
+                ):
+                    rows.append((prefix, row["parameters"][0], key))
+                else:
+                    rows.append((key, "", key))
+            return rows
 
         rows = visible()
         note = ""
@@ -285,7 +301,7 @@ class Session:
                     and words == pending[3]
                 ):
                     try:
-                        old = pending[2][0]
+                        old = pending[2][2]
                         if words == "forget":
                             self.commands.forget_command(scope, old)
                             note = "Command removed."
@@ -332,8 +348,15 @@ class Session:
             and haiku.safe(name)
             and route("iris " + name + key[len(old) :], True).state == "boundary"
         ):
+            if "{" in old:
+                return (
+                    "Use a voice request to rename a command with embedded parameters."
+                )
+            name += key[len(old) :]
+            if any(other[2] == name and other != row for other in rows):
+                return "Already in use. Choose another name."
             reply = "save"
-            prompt = f"“{old}{suffix}” → “{name}{suffix}”. Say Save or Cancel."
+            prompt = f"“{old}{suffix}” → “{match[3]}{suffix}”. Say Save or Cancel."
         else:
             return "Try “Rename one to …” with a new phrase."
         self.command_edit = scope, document, row, reply, name
@@ -924,11 +947,23 @@ class Session:
                 self.turn,
                 "scroll",
                 move.direction,
-                status=result.get("status", "attempted"),
+                status="completed" if result else "failed",
+                effect=(
+                    f"Pane bounds {result['bounds']}, scrollTop {result['scrollTop']}, moved {result.get('dy', 0)} pixels"
+                    if "bounds" in result
+                    else ""
+                ),
             )
             if not result:
                 self.scrolling = None
-                return (yield from failed("Scroll pane unavailable."))
+                return (
+                    yield from failed(
+                        "The previously selected pane is unavailable. The requested continuation "
+                        "moved it by 0 pixels. No other pane was selected."
+                        if target is None
+                        else "Scroll pane unavailable."
+                    )
+                )
             return result["note"]
         if provisional:
             self.drafts.pop()
@@ -943,7 +978,12 @@ class Session:
         self.pending_speech = None
         op, arg = intent.state, intent.command
         _, wake, phrase = local
-        if phrase == "remember that" or op == "learn":
+        if phrase == "remember that":
+            # This exact command requests learning even in a focused editor.
+            # It has no dictation fallback. “Dictate remember that” still types.
+            self.route = "model"
+            return (yield from dialogue.run(self, intent.transcript, view))
+        if op == "learn":
             op = "boundary"
         elif (
             scope
@@ -1122,11 +1162,10 @@ class Session:
             ):
                 return "Inserted"
             if not self.keyboard:
-                return (
-                    yield from failed(
-                        "Inserted. Automatic send unavailable.", read_only=True
-                    )
+                self.history.record(
+                    self.turn, "auto", status="failed", effect="Keyboard unavailable"
                 )
+                return "Inserted. Automatic send unavailable."
             self.close_question()
             self.auto_pending = True
             yield {"op": "countdown"}
@@ -1140,7 +1179,10 @@ class Session:
                 "auto": "Enter",
             }.get(op, arg)
             if not self.keyboard:
-                return (yield from failed("Keyboard unavailable. No key pressed."))
+                self.history.record(
+                    self.turn, op, key, status="failed", effect="Keyboard unavailable"
+                )
+                return "Keyboard unavailable. No key pressed."
             action = {
                 "op": "key",
                 "key": key,
@@ -1174,6 +1216,10 @@ class Session:
                 self.history.record(self.turn, op, target=target, status="cancelled")
                 return "Cancelled"
             result = yield dict(**action, confirmed=True)
+        if action["op"] == "key" and not result.get("expires"):
+            note = result.get("note") or "Key not pressed. Target unavailable."
+            self.history.record(self.turn, op, key, status="failed", effect=note)
+            return note
         self.history.record(
             self.turn,
             op,
@@ -1189,7 +1235,7 @@ class Session:
             except OSError:
                 status = "unknown"
             if status != "pressed":
-                return (yield from failed("Key delivery unverified.", uncertain=True))
+                return "Key delivery unverified."
             return ""
         # Cancel is limited to the last unchanged dictation. There is no
         # alternative action to find when that span is gone.
