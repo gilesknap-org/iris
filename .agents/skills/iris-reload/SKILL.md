@@ -1,6 +1,6 @@
 ---
 name: iris-reload
-description: Install, reload or switch the Iris build in Giles's live Chrome on ws03 without asking him to click anything, and prove which build Chrome is really running. Use whenever an Iris build is installed, reloaded, rolled back or turned on or off for live testing.
+description: Install, reload or switch the Iris build in Giles's live Chrome on ws03 without asking him to click anything, and prove which build Chrome is really running. Also how to run live tests with Giles. Use whenever an Iris build is installed, reloaded, rolled back, turned on or off, or tested live.
 ---
 
 # Reload Iris yourself
@@ -47,6 +47,19 @@ off: put the T3 tab in front and turn it on with `--icon`.
   write files from `git show <sha>:iris1/...`, compare bytes, then reload.
 - Keep his DB: commands, aliases, auto-send and screenshot settings.
 - Host-only changes need Iris off and on. Extension changes need the reload.
+
+## Test live with Giles
+
+1. Install the build and check what Chrome is really running, as above.
+2. Turn on Debug mode in Iris Options if the build has it. Check dictation first.
+3. Give Giles one test at a time: what to say and what should happen. Do every
+   click and setting yourself.
+4. After each test, read the debug log before saying what happened. Without a log,
+   say that you are guessing. Ignore background speech.
+5. Record the result and build SHA on the matching issue. Leave out his dictation,
+   page contents and raw logs.
+6. Leave product fixes to other threads. Keep the build stable until he agrees to
+   a switch.
 
 ## If Chrome's controls are invisible
 
