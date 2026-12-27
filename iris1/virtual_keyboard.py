@@ -27,6 +27,13 @@ for direction in ("Left", "Right", "Up", "Down"):
 SENSITIVE = {"Ctrl+W", "Ctrl+Q", "Ctrl+Shift+W", "Ctrl+Shift+Q", "Alt+F4", "Ctrl+F4"}
 
 
+SENSITIVE.update(
+    prefix + "Arrow" + direction
+    for prefix in ("Alt+Ctrl+", "Alt+Ctrl+Shift+")
+    for direction in ("Left", "Right", "Up", "Down")
+)
+
+
 def risky_key(key):
     return key in SENSITIVE or key.split("+")[-1] in (
         "Enter",

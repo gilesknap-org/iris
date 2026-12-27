@@ -93,4 +93,15 @@ if (root / "aliases").exists():
         )
     db.close()
 
-controller.main(["/usr/bin/cat", str(root / "audio")], lambda: None, transport)
+
+class TestKeyboard:
+    def press(self, request):
+        (root / "key-sent").touch()
+        return "blocked"
+
+
+controller.main(
+    ["/usr/bin/cat", str(root / "audio")],
+    TestKeyboard if (root / "simulate-keyboard").exists() else lambda: None,
+    transport,
+)

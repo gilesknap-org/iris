@@ -1298,3 +1298,16 @@ def test_dictation_spacing(browser, rich):
         check(
             re.compile(r"^Notes: blue sky[.]?\ngreen grass[.]?$", re.I), timeout=15000
         )
+
+
+def test_workspace_shortcut_cancel(browser, tmp_path):
+    page, visit, say = browser
+    (tmp_path / "simulate-keyboard").touch()
+    visit('<textarea aria-label="Notes"></textarea>')
+    page.get_by_label("Notes").focus()
+    say("Iris, press control alt down")
+    expect_badge(page, "?")
+    say("Cancel")
+    expect_badge(page, "ON")
+    assert not (tmp_path / "key-sent").exists()
+    expect(page.get_by_label("Notes")).to_have_value("")
