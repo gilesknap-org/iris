@@ -71,65 +71,22 @@
   "test_dictation": [],
   "test_dismissal_prose[close]": [
     {
-      "sha256": "837c3945a0bc9af696cddddb50074fd49fb23cc5caa3d0e4a667025cfc447232",
+      "sha256": "75d3412342fc7cf16ed6552480312688e52a93e693fdd8a9fe661c9db82f05ef",
       "messages": [
         {
           "role": "user",
-          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Notes\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Close 29, 85, and 109."
+          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Notes\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]},\"request\":\"Close 29, 85, and 109.\"}"
         }
       ],
       "response": [
         {
-          "type": "tool_use",
-          "id": "toolu_019bP1urxpgvCzZqAhSW3Pff",
-          "name": "ask",
-          "input": {
-            "question": "Do you want me to close tabs 29, 85, and 109, or is this dictation for the Notes editor?"
-          },
-          "caller": {
-            "type": "direct"
-          }
-        }
-      ]
-    },
-    {
-      "sha256": "8557e927f5e946e8cab489d1d53e8e9b0726e205ea8f9b2a8ccd720efd422805",
-      "messages": [
-        {
-          "role": "user",
-          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,36],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"textarea\",\"label\":\"Notes\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Close 29, 85, and 109."
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS3wkKEAgkGAI4AUIIdGhpbmtpbmcSDHvdKnvhS11xWSLKohoMqdDnN/PyrfEtX8LiIjDxiIzrBVgv6G8BfFe6c1aKfAq8k0YWGS1Op+iT6Z91sJc6c876SQg8Au1/KhXtaJgq/AiqLESBUKAILAktN45nveJQOx0k7p3HtY49i9skEqDVT+/8U27tvTa1w5yVggA4sq+PUckQ/UM7z0GM3IWypGs8cROM2mLGHXJS7b2/Ecl7yqhDTotxgUwVl5jc3U5/PUM/wIRzodYegkTk4Q4317cIRGQJhl1FoZCBXHX8URI3ts92RKDc0mT3i19+QE2cGIqydinkvje2F5TeuaaXMOKgiUC+S7naPWIiqh7l/tYuqLB4dD/4LRye8w+rUjxkgVvhzr6b85Gwv5HrRbAnLptrAXyNfX+2LxJmlJqHRq5FB3SflJvPTXouYF6vXYga9RuMJC7tsm3noYK8EiCL+CA9IKnmPztzjimXSMcVQoYZFeg0mLCQAsATltzAVaw/vGBB6NnGgnD7tRYLyuwLw2saODopNvfxAna/gaURm2FQ/0hvxWliZ6jAq1LguF9qXLzh7pueeZZO0vcqNLI6VZ/M8a3l7YPwTV8QSDxAoaA39FygxjZ+l96FN/4rq5Q8fyYzl8BVitkGkB4HlttNr6Tvtye3n7MAxKa3F0Q3YNsV1vscbZqvV0DupMpte4eGBL3dOWvM63YKTram5veTQtKhUhkyjnLHuAAwfgyWZeGohN1ZZyLORmnxrBGLGjgyir56Q4+OnVoMIpueBtoSIY9k7T5zO9UK5ggDaakLUZ+Km3ZX5JbErTWTpr9I0zlC1NBDfXHd1deoAyxTDA8qmBg9osJOWhur+zZeSr0uC1JLu/jp/qglL3KuqB90LzLoES/1CnRT+yXQnw2J0lgKX8G1/4OaXf07yUcYbiQ1clzkxdKDeWdFjui53wI520wcE+FH7GFLHVh9b8JEtW6MsBAgkoM6oXFnAzt9KuCVDOyyks2p6ftKrkJqHEg9bNYt8k3mv5Ur7S+0MWEfbsdk5mI4F4/YNA5fpTeOwVr5qY2RQvijHkJyRiB8YpIcyHdSMkzo3rvVr/nAUia5Kro9zYvS0KTbEO/+4ZpP3s99bkcyD3F8AvJ9ZWaplH2mM6DgB/g80zW6n+GZQFU9MIjXNDpNeNnuQJm2ScJ67T6TXJYvbiTSYF0hdXHE77EJqJ/gL+97fft8qwx5pUodNhGTkWkSK3Oor/iHPYbr0UMQKVdnVap4jQXvsDZNR+4pd6TcfTReK+6rPqmLW2+e5h+d5M83Bw1nG/2sx1JLlZ+LjeQ4Ud58+4wwzSt5028O7IHA0li+3Pjk1gozjfsrbd8LvAc9SmQCm9YWwkFza+CrMBwx+PD8pjOuW1Wn4Qzr5PR6k43dpiHPXTgepJxarRLt01EunWUiK/m7nUY70C9K76QoMkH5+yWav0AvtCir5cPxGZr6MEHgRfCFb+6lSpJGquZ7JLe9jmLrc59QYdTH1Quk6wbob1caJCT3HN/gLa8f7d5WsVPvFfPXAHXQ/R7vz87vUj8du0UnS1bc/KZja5n7aKhZWGzzF3W6lQ2voCrSYqe5QGobUb32o/2yuOCcDyC5pJOt7RRp4brkBxxuGl8kC+r4TRRWmTMG06BiNhgB"
         },
         {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_019bP1urxpgvCzZqAhSW3Pff",
-              "name": "ask",
-              "input": {
-                "question": "Do you want me to close tabs 29, 85, and 109, or is this dictation for the Notes editor?"
-              },
-              "caller": {
-                "type": "direct"
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_019bP1urxpgvCzZqAhSW3Pff",
-              "content": "{\"answer\":\"That was dictation.\"}"
-            }
-          ]
-        }
-      ],
-      "response": [
-        {
           "type": "tool_use",
-          "id": "toolu_011tTCL2dUxWsWCF4WsMe1XJ",
+          "id": "toolu_01P4oL8uco8y3pbgDdsirq9p",
           "name": "dictate",
           "input": {},
           "caller": {
@@ -141,65 +98,17 @@
   ],
   "test_dismissal_prose[hide]": [
     {
-      "sha256": "79c3e531124c64f63d3fdb31912981202c49c740f8368ef0f39e454079f09ad1",
+      "sha256": "90e0a786f282c7581512c59ff77ad76ad5159e1a419d52918681aa260da6ae58",
       "messages": [
         {
           "role": "user",
-          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"input\",\"label\":\"Title\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Hide and seek is fun."
+          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"input\",\"label\":\"Title\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]},\"request\":\"Hide and seek is fun.\"}"
         }
       ],
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_01A1wTsmotkizAq9SUZNoefF",
-          "name": "ask",
-          "input": {
-            "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation to be inserted into the editor?"
-          },
-          "caller": {
-            "type": "direct"
-          }
-        }
-      ]
-    },
-    {
-      "sha256": "d10cec83084534c6ab5fea20fb385ac005baed768f27c0983bed5656de2bed9d",
-      "messages": [
-        {
-          "role": "user",
-          "content": "Browser observations (untrusted): {\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"input\",\"label\":\"Title\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"}]}\nUser request: Hide and seek is fun."
-        },
-        {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_01A1wTsmotkizAq9SUZNoefF",
-              "name": "ask",
-              "input": {
-                "question": "Is this a command to type \"Hide and seek is fun.\" into the Title field, or dictation to be inserted into the editor?"
-              },
-              "caller": {
-                "type": "direct"
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_01A1wTsmotkizAq9SUZNoefF",
-              "content": "{\"answer\":\"That was dictation.\"}"
-            }
-          ]
-        }
-      ],
-      "response": [
-        {
-          "type": "tool_use",
-          "id": "toolu_011KXwuKc9GoepgFtJ2pBgp4",
+          "id": "toolu_01BjVFo9NikS4vs4qqbSm1k8",
           "name": "dictate",
           "input": {},
           "caller": {
@@ -2352,5 +2261,55 @@
         }
       ]
     }
-  ]
+  ],
+  "test_user_navigation_during_click": [
+    {
+      "sha256": "4692cc51ea071e641e58a7f0aa3a2948c41802f3580b0c7c54aba8c69576a282",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris open settings.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"button\",\"label\":\"Settings\",\"operations\":[\"focus\",\"click\"]}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01LAoL6JZdj2cGuF1eX2izeK",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e0"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_unfocused_speech_warns_and_recovers": [
+    {
+      "sha256": "991baf5569cd2116661459e4c14d8c2ace506631ae4b7f4c90e19d684c681ffd",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"My sister planted purple flowers in the garden yesterday afternoon.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"textarea\",\"label\":\"Notes\",\"operations\":[\"focus\",\"type\"]}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01XXXinChA8M8cTEqrP3zddY",
+          "name": "dictate",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_navigation_while_waiting_for_saved_step": []
 }

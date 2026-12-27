@@ -1,5 +1,6 @@
 import json
 import re
+import sqlite3
 import time
 
 import pytest
@@ -16,7 +17,7 @@ def status_reader(page):
             nodes = client.send("Accessibility.getFullAXTree")["nodes"]
             text = " ".join(n.get("name", {}).get("value", "") for n in nodes)
             if bool(re.search(pattern, text, re.I)) == visible:
-                return
+                return text
             page.wait_for_timeout(100)
         pytest.fail(text)
 
@@ -33,9 +34,9 @@ def test_catalogue(browser, tmp_path):
     visit("""
     <style>* {font:16px/24px sans-serif;margin:0}</style><main><h1>Library</h1>
     <article><h2>Harbour Lights (on loan)</h2>
-    <button onclick="document.title='Harbour Lights'">View details</button></article>
+    <button onclick="document.title='Harbour Lights';this.outerHTML='<h3>Details for Harbour Lights</h3>'">View details</button></article>
     <article><h2>Hidden Garden (available)</h2>
-    <button onclick="document.title='Hidden Garden'">View details</button></article></main>
+    <button onclick="document.title='Hidden Garden';this.outerHTML='<h3>Details for Hidden Garden</h3>'">View details</button></article></main>
     """)
     say("Iris, open the available book please")
     expect(page).to_have_title("Hidden Garden", timeout=45000)
@@ -57,9 +58,9 @@ def test_lesson(browser, tmp_path):
     """)
     strip = status_reader(page)
     say("Iris, show instructions")
-    strip("Beta · Help")
+    strip("Beta 1 · Help")
     say("Iris, counsel")
-    strip("Beta · Help", False)
+    strip("Beta 1 · Help", False)
     say("Iris, learn open folder summer")
     strip("learning")
     say("Council")
@@ -191,10 +192,10 @@ def test_dictation(browser, tmp_path):
     strip("This site", False)
     expect(notes).to_be_focused()
     say("Iris, show instructions")
-    strip("Beta · Help")
+    strip("Beta 1 · Help")
     notes.evaluate("el => el.blur()")
     say("Stop")
-    strip("Beta · Help", False)
+    strip("Beta 1 · Help", False)
     expect(notes).to_be_focused()
     say("Dictate blue sky")
     expect(notes).to_have_value(re.compile(r"blue sky", re.I))
@@ -343,6 +344,7 @@ def test_close_from_drawer(browser):
     expect(page.locator("#draft")).to_be_focused()
     assert page.evaluate("draft.selectionStart") == 4
     expect(page.locator("#side")).to_have_value("side draft")
+    expect_badge(page, "ON")
     say("Dictate blue sky")
     expect(page.locator("#draft")).to_have_value(
         re.compile("blue.*blue sky.*sky", re.I)
@@ -552,9 +554,9 @@ def test_scroll_short_speech(browser, tmp_path, focused):
         expect(page).to_have_title("Opened")
     else:
         say("Show instructions")
-        status_reader(page)("Beta · Help")
+        status_reader(page)("Beta 1 · Help")
         say("Stop")
-        status_reader(page)("Beta · Help", False)
+        status_reader(page)("Beta 1 · Help", False)
         say("Scroll down")
         expect_badge(page, "↕")
         say("Iris, stop")
@@ -602,9 +604,9 @@ def test_scroll_sizes_and_done(browser, tmp_path):
     expect(draft).to_have_value("draft")
     expect(search).to_have_value("query")
     say("Go down")
-    status_reader(page)("Beta · Help")
+    status_reader(page)("Beta 1 · Help")
     say("Stop")
-    status_reader(page)("Beta · Help", False)
+    status_reader(page)("Beta 1 · Help", False)
     move("Scroll a little bit up", "article", 0)
 
 
@@ -746,8 +748,8 @@ def test_no_editor_choice(browser):
     <button onclick="document.title='River'">Zoom in</button></article>
     """)
     say("Zoom in")
-    status_reader(page)("Which do you want")
-    say("Number two")
+    question = status_reader(page)(r"Which.*\?|Engine.*River.*\?")
+    say("Number two" if "Which do you want" in question else "River")
     expect(page).to_have_title("River", timeout=45000)
     expect_badge(page, "ON")
 
@@ -802,12 +804,12 @@ def test_no_editor_no_action(browser, tmp_path, phrase):
         assert "Reading list" in (tmp_path / "calls").read_text()
         assert "Lavender" not in (tmp_path / "calls").read_text()
     assert worker.evaluate("current.state") == "listening"
-    toast = worker.evaluate("current.toast")
-    assert toast in (
-        "I couldn’t find that.",
-        "I can’t do that.",
-        "I couldn’t do that.",
-    ) or (not toast and phrase != "Zoom in")
+    if phrase == "Zoom in":
+        status_reader(page)(
+            r"(can.t|cannot|unable|couldn.t|no |don.t).{0,120}zoom|zoom.{0,120}(unavailable|isn.t|not )"
+        )
+    else:
+        status_reader(page)("Focus a text box and say Recover draft")
     page.wait_for_timeout(500)
     expect(page.locator("textarea")).to_have_value("")
     expect(page).not_to_have_title("Clicked")
@@ -1488,3 +1490,61 @@ def test_failed_dictation(browser, tmp_path):
         re.compile(r"^zoom in[.]?$", re.I), timeout=15000
     )
     expect(page).not_to_have_title("Larger")
+
+
+@pytest.mark.haiku
+def test_user_navigation_during_click(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<button onclick="other.hidden=false">Settings</button>
+    <button id="other" hidden onclick="history.pushState({}, '', '/other');
+      document.body.innerHTML='<h1>Different workspace</h1>'">Other workspace</button>""")
+    say("Iris, open settings")
+    # A trusted click changes the same document during the action's settling time.
+    page.wait_for_function("!other.hidden", timeout=20000)
+    page.get_by_role("button", name="Other workspace").click(timeout=20000)
+    expect(page.get_by_role("heading")).to_have_text("Different workspace")
+    expect_badge(page, "ON")
+    if (tmp_path / "calls").exists():
+        assert "Different workspace" not in (tmp_path / "calls").read_text()
+
+
+@pytest.mark.haiku
+def test_unfocused_speech_warns_and_recovers(browser, tmp_path):
+    page, visit, say = browser
+    visit('<textarea aria-label="Notes"></textarea>')
+    notes = page.get_by_role("textbox")
+    say("My sister planted purple flowers in the garden yesterday afternoon")
+    status_reader(page)("No text box focused")
+    expect(notes).not_to_be_focused()
+    expect(notes).to_have_value("")
+    status_reader(page)("Focus a text box and say Recover draft")
+    expect_badge(page, "ON")
+    expect(notes).to_have_value("")
+    (tmp_path / "local-only").touch()
+    notes.focus()
+    say("Iris, recover draft")
+    expect(notes).to_have_value(re.compile("purple flowers", re.I), timeout=15000)
+
+
+def test_navigation_while_waiting_for_saved_step(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<button onclick="other.hidden=false">Browse</button>
+    <button hidden id="other" onclick="history.pushState({}, '', '/other');
+      document.body.innerHTML=document.querySelector('template').innerHTML">Other workspace</button>
+    <template><button onclick="document.title='Wrong workspace'">Settings</button></template>""")
+    steps = [{"role": "button", "label": label} for label in ("Browse", "Settings")]
+    say("Um")  # The listener initialises on its first audio block.
+    wait_state(page, "listening")
+    with sqlite3.connect(tmp_path / "iris.sqlite3") as db:
+        db.execute(
+            "INSERT INTO commands VALUES (?, ?, '[]', ?, NULL)",
+            (page.evaluate("location.origin"), "show my settings", json.dumps(steps)),
+        )
+    say("Iris, show my settings")
+    page.wait_for_function("!other.hidden", timeout=15000)
+    # The first click settles for 120 ms, then replay waits up to 850 ms.
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Other workspace").click()
+    expect(page.get_by_role("button", name="Settings")).to_be_visible()
+    expect_badge(page, "ON")
+    expect(page).not_to_have_title("Wrong workspace")
