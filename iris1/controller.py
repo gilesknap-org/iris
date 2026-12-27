@@ -884,6 +884,12 @@ class Session:
                 "direction": move.direction,
                 "size": move.size,
             }
+            self.history.record(
+                self.turn,
+                "scroll",
+                move.direction,
+                status=result.get("status", "attempted"),
+            )
             if not result:
                 self.scrolling = None
                 return "Try the pane’s heading or position."
@@ -1041,6 +1047,11 @@ class Session:
             if intent.state != "recover":
                 self.drafts.append(arg)
             receipt = yield {"op": "insert", "text": arg}
+            self.history.record(
+                self.turn,
+                "insert",
+                status="inserted" if receipt.get("inserted") else "unverified",
+            )
             if not receipt.get("inserted"):
                 return "Insertion unverified. Check the editor, then say Recover draft."
             self.drafts.pop()
@@ -1075,6 +1086,15 @@ class Session:
             }
         else:
             action = {"op": op, "target": arg}
+        # Local control IDs expire after a redraw. Retain only the spoken target.
+        target = next(
+            (
+                {"label": r["name"]}
+                for r in view.get("rows", [])
+                if r["id"] == action.get("target")
+            ),
+            None,
+        )
         result = yield action
         confirmed = bool(result.get("confirm"))
         if confirmed:
@@ -1088,8 +1108,16 @@ class Session:
                 )
             answer = yield {"op": "reply", "question": question}
             if answer not in ("yes", "ok", "okay"):
+                self.history.record(self.turn, op, target=target, status="cancelled")
                 return "Cancelled"
             result = yield dict(**action, confirmed=True)
+        self.history.record(
+            self.turn,
+            op,
+            action.get("key", ""),
+            target=target,
+            status=result.get("status", "attempted"),
+        )
         if result.get("expires") and action["op"] == "key":
             try:
                 status = self.keyboard.press(
