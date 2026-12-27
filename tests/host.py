@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+from voice_trace import trace
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "iris1"))
 import controller
 import haiku
@@ -15,7 +17,46 @@ controller.ROOT = root
 calls = []
 
 
+log = root / "voice.jsonl" if (root / "voice.jsonl").exists() else None
+if log:
+
+    class TracedSession(controller.Session):
+        def report(self, epoch, transcript):
+            if transcript is not None:
+                trace(log, "recognised", transcript)
+            return super().report(epoch, transcript)
+
+        def control(self, action):
+            trace(log, "extension_to_host", action)
+            return super().control(action)
+
+    emit = controller.emit
+
+    def traced_emit(message):
+        trace(log, "host_to_extension", message)
+        return emit(message)
+
+    controller.Session = TracedSession
+    controller.emit = traced_emit
+
+
 def transport(body):
+    trace(log, "haiku_request", body)
+    try:
+        response = exchange(body)
+    except Exception as error:
+        trace(log, "transport_error", type(error).__name__)
+        raise
+    if log:
+        trace(
+            log,
+            "haiku_response",
+            [block for block in response if block["type"] in ("text", "tool_use")],
+        )
+    return response
+
+
+def exchange(body):
     # Lesson failures can fall back to a fixed command. Fail the test even if
     # the browser still reaches its destination after a transport failure.
     failed = root / "transport-error"

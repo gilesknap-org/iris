@@ -45,6 +45,16 @@ Never put it in the repository. Use only synthetic pages and speech.
 CI rejects both flags. Environment variables cannot opt you in.
 The older test scripts remain for reference outside default discovery.
 
+For local debugging, add `--voice-trace` to any of the three modes above.
+For example, `uv run pytest --live --voice-trace -k goal_directed` uses Haiku.
+The flag alone keeps replay offline and never refreshes recordings.
+Pytest prints the path to each private `voice.jsonl` in its temporary
+directory, even on failure. Each event is appended immediately. Compare the
+synthetic phrase, recognition, host and extension messages, model request
+bodies (including history and tool definitions), replies and test outcomes.
+The log omits HTTP headers, audio and screenshot data. Keep it local and use
+only synthetic inputs. CI rejects tracing.
+
 After recording, inspect `git diff -- tests/haiku.json`. Review synthetic
 messages and actual tool responses for sensitive content and correct
 targets. Check that only intended cases changed. Never hand-edit a model

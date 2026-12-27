@@ -12,12 +12,19 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 
+from voice_trace import trace
+
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent / "iris1/extension"
 CASSETTE = HERE / "haiku.json"
 
 
 def pytest_addoption(parser):
+    parser.addoption(
+        "--voice-trace",
+        action="store_true",
+        help="Log synthetic voice exchanges locally in pytest temporary files",
+    )
     parser.addoption("--live", action="store_true")
     parser.addoption("--record", action="store_true")
 
@@ -33,6 +40,22 @@ def pytest_configure(config):
         raise pytest.UsageError("Use one explicit paid flag locally, outside CI")
     config.mode = flags[0][2:] if flags else "replay"
     config.recordings = {}
+    config.voice_logs = {}
+    if config.getoption("--voice-trace") and (
+        "CI" in os.environ or "GITHUB_ACTIONS" in os.environ
+    ):
+        raise pytest.UsageError("Voice traces are for local debugging only")
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = (yield).get_result()
+    trace(item.config.voice_logs.get(item.nodeid), report.when, report.outcome)
+
+
+def pytest_terminal_summary(terminalreporter):
+    for name, path in terminalreporter.config.voice_logs.items():
+        terminalreporter.write_line(f"{name} voice trace: {path}")
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -50,6 +73,12 @@ def pytest_sessionfinish(session, exitstatus):
 def browser(tmp_path, request):
     config = request.config
     name = request.node.name
+    log = None
+    if config.getoption("--voice-trace"):
+        log = tmp_path / "voice.jsonl"
+        log.touch(mode=0o600, exist_ok=False)
+        config.voice_logs[request.node.nodeid] = log
+        trace(log, "start", {"test": request.node.nodeid, "mode": config.mode})
     if config.mode == "replay":
         expected = json.loads(CASSETTE.read_text())[name]
         (tmp_path / "expected").write_text(json.dumps(expected))
@@ -111,6 +140,7 @@ def browser(tmp_path, request):
                 worker.evaluate("toggle()")
 
             def say(phrase):
+                trace(log, "say", phrase)
                 # eSpeak maintains synthesis state across phrases.
                 audio = subprocess.check_output(
                     [sys.executable, HERE / "voice.py", phrase]
