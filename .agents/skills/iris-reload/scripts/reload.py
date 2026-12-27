@@ -112,7 +112,9 @@ def drafts():
     out = []
     for x in nodes(doc(), True):
         s = x.get_state_set()
-        if x.get_role_name() in ("entry", "section") and s.contains(S.EDITABLE):
+        if x.get_role_name() in ("entry", "section", "paragraph") and s.contains(
+            S.EDITABLE
+        ):
             try:
                 t = Atspi.Text.get_text(x, 0, -1) if x.get_text_iface() else ""
             except Exception:
@@ -144,7 +146,7 @@ d = drafts()
 print("draft lengths", d)
 if "--go" not in sys.argv:
     raise SystemExit
-assert d and not any(d), "unsent text present"
+assert d and not any(d), "chat box missing or not empty"
 log = pathlib.Path.home() / ".local/share/iris1-beta/turns.jsonl"
 wait(lambda: time.time() - log.stat().st_mtime > 6, 40)
 if host():
