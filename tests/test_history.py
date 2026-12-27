@@ -1,0 +1,106 @@
+"""Learn from spoken browser actions and reuse the result on a fresh page."""
+
+import re
+import time
+
+import pytest
+from playwright.sync_api import expect
+
+
+def wait_for_toolbar(page, pattern):
+    # A silent finish and a spoken clarification both update the toolbar tooltip.
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        title = worker.evaluate("chrome.action.getTitle({})")
+        if re.search(pattern, title, re.S):
+            return
+        page.wait_for_timeout(100)
+    pytest.fail(f"Expected {pattern!r} in Iris toolbar, got {title!r}")
+
+
+@pytest.mark.haiku
+def test_remember_local_clicks(browser, tmp_path):
+    page, visit, say = browser
+    visit("""
+    <title>Dashboard</title>
+    <nav id="menu">
+      <button onclick="options.hidden=false">Settings</button>
+      <div id="options" hidden onclick="menu.hidden=true">
+        <button onclick="document.title='Display'">Display</button>
+        <button onclick="document.title='Environment'">Environment</button>
+      </div>
+    </nav>
+    <main>
+      <textarea aria-label="Notes">Meeting notes</textarea>
+    </main>
+    """)
+    say("Iris, click settings")
+    expect(page.get_by_role("button", name="Environment")).to_be_visible(timeout=15000)
+    say("Iris, click environment")
+    expect(page).to_have_title("Environment")
+    assert not (tmp_path / "used-model").exists()
+
+    # Neither control is visible when Iris gets the learning request.
+    expect(page.locator("#menu")).to_be_hidden()
+    notes = page.get_by_label("Notes")
+    notes.focus()
+    say("Remember that")
+    wait_for_toolbar(page, "Waiting for your answer")
+    expect(notes).to_have_value("Meeting notes")
+    say("Call those two steps morning routine")
+    wait_for_toolbar(page, r"Listening.*Haiku attempts [1-9]")
+    expect(notes).to_have_value("Meeting notes")
+
+    (tmp_path / "local-only").touch()
+    page.reload()
+    # Move both targets so replay must survive new nodes and a different order.
+    page.locator("#options").evaluate("el => el.prepend(el.lastElementChild)")
+    page.locator("#menu").evaluate("el => document.body.append(el)")
+    expect(page).to_have_title("Dashboard")
+    expect(page.get_by_role("button", name="Environment")).to_be_hidden()
+    notes.focus()
+    say("Morning routine")
+    expect(page).to_have_title("Environment", timeout=15000)
+    expect(notes).to_have_value("Meeting notes")
+
+
+@pytest.mark.haiku
+def test_two_argument_forecast(browser, tmp_path):
+    page, visit, say = browser
+    visit("""
+    <title>Forecasts</title>
+    <main>
+      <h1>Seasonal forecasts</h1>
+      <aside onclick="city.textContent=event.target.textContent; seasons.hidden=false">
+        <button>London</button>
+        <button>Paris</button>
+      </aside>
+      <section id="seasons" hidden>
+        <h2 id="city"></h2>
+        <button onclick="document.title='Summer in '+city.textContent">Summer</button>
+        <button onclick="document.title='Winter in '+city.textContent">Winter</button>
+      </section>
+    </main>
+    """)
+    say("Iris, click London")
+    expect(page.get_by_role("heading", name="London")).to_be_visible(timeout=15000)
+    say("Iris, click summer")
+    expect(page).to_have_title("Summer in London")
+    assert not (tmp_path / "used-model").exists()
+
+    say(
+        "Iris, remember those two clicks as show summer in London. "
+        "Make both the season and the city variable."
+    )
+    wait_for_toolbar(page, r"Listening.*Haiku attempts [1-9]")
+    (tmp_path / "local-only").touch()
+    for season, city in [
+        ("Winter", "Paris"),
+        ("Summer", "Paris"),
+        ("Winter", "London"),
+    ]:
+        page.reload()
+        expect(page).to_have_title("Forecasts")
+        say(f"Iris, show {season} in {city}")
+        expect(page).to_have_title(f"{season} in {city}", timeout=15000)
