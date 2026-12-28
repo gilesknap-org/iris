@@ -1,6 +1,6 @@
-# Iris 2.0.0 Beta 1
+# Iris 2.0.0 Beta 2
 
-Chrome shows this trial as version 2.0.0.9.
+The Chrome extension uses build 2.0.0.10 for release `2.0.0b2`.
 
 If you speak for about two seconds without a text box focused, Iris shows
 “No text box focused”. You can keep talking. When Iris recognises dictation
@@ -11,7 +11,7 @@ Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
 reply until answered, cancelled or timed out after 30 seconds. Requested
 answers stay in the current document until Stop, replacement or disconnect.
-Help, questions and lessons take priority while open.
+Help and questions take priority while open.
 
 ## Learned commands
 
@@ -97,7 +97,7 @@ before connecting.
 The launcher selects the beta user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 2.0.0 Beta 1. Its profile-local native host
+the ID matches and pin Iris 2.0.0 Beta 2. Its profile-local native host
 registration allows only that ID. The beta has its own venv, models, extension
 and SQLite database. Reinstallation keeps its data. Settings and data from
 Beta 1 or other builds are not migrated, so turn on **Keep this site local

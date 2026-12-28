@@ -67,9 +67,9 @@ def test_lesson(browser, tmp_path):
     """)
     strip = status_reader(page)
     say("Iris, show instructions")
-    strip("Beta 1 · Help")
+    strip("Beta 2 · Help")
     say("Iris, counsel")
-    strip("Beta 1 · Help", False)
+    strip("Beta 2 · Help", False)
     say("Iris, click Browse")
     page.get_by_text("Summer").wait_for()
     say("Iris, click Summer")
@@ -198,10 +198,10 @@ def test_dictation(browser, tmp_path):
     strip("This site", False)
     expect(notes).to_be_focused()
     say("Iris, show instructions")
-    strip("Beta 1 · Help")
+    strip("Beta 2 · Help")
     notes.evaluate("el => el.blur()")
     say("Stop")
-    strip("Beta 1 · Help", False)
+    strip("Beta 2 · Help", False)
     expect(notes).to_be_focused()
     say("Dictate blue sky")
     expect(notes).to_have_value(re.compile(r"blue sky", re.I))
@@ -619,9 +619,9 @@ def test_scroll_short_speech(browser, tmp_path, focused):
         expect(page).to_have_title("Opened")
     else:
         say("Show instructions")
-        status_reader(page)("Beta 1 · Help")
+        status_reader(page)("Beta 2 · Help")
         say("Stop")
-        status_reader(page)("Beta 1 · Help", False)
+        status_reader(page)("Beta 2 · Help", False)
         say("Scroll down")
         expect_badge(page, "↕")
         say("Iris, stop")
@@ -669,9 +669,9 @@ def test_scroll_sizes_and_done(browser, tmp_path):
     expect(draft).to_have_value("draft")
     expect(search).to_have_value("query")
     say("Go down")
-    status_reader(page)("Beta 1 · Help")
+    status_reader(page)("Beta 2 · Help")
     say("Stop")
-    status_reader(page)("Beta 1 · Help", False)
+    status_reader(page)("Beta 2 · Help", False)
     move("Scroll a little bit up", "article", 0)
 
 
@@ -1911,7 +1911,7 @@ def test_instant_navigation(browser):
     say("Iris, next tab")
     other.wait_for_function("document.hasFocus()")
     say("Go help", "en-gb")
-    status_reader(other)("Beta 1 · Help")
+    status_reader(other)("Beta 2 · Help")
 
 
 def test_unreachable_refresh(browser):
@@ -1984,7 +1984,7 @@ def test_help_pages(browser, tmp_path):
     visit("<textarea autofocus></textarea>")
     strip = status_reader(page)
     say("Go help", "en-gb")
-    strip("Beta 1 · Help")
+    strip("Beta 2 · Help")
     guide = page.locator("section.guide")
 
     def fits():
@@ -2002,9 +2002,9 @@ def test_help_pages(browser, tmp_path):
     strip("Resize left panel")
     fits()
     say("Go back")
-    strip("Beta 1 · Help")
+    strip("Beta 2 · Help")
     say("Stop")
-    strip("Beta 1 · Help", False)
+    strip("Beta 2 · Help", False)
     say("More, help", "en-gb")
     strip("Resize left panel")
     with sqlite3.connect(tmp_path / "iris.sqlite3") as db:

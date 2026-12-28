@@ -57,7 +57,7 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
   const detail = message.toast ? " · " + message.toast : "";
   const tools = trace.length ? "\n" + trace.join(" → ") : "";
   chrome.action.setTitle({
-    title: "Iris 2.0.0 Beta 1 · " + title + detail + tools + timing,
+    title: "Iris 2.0.0 Beta 2 · " + title + detail + tools + timing,
   });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
@@ -99,7 +99,7 @@ function toggle() {
   const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
   port = session;
   // Embedded in the running script so a cached worker cannot claim a newer manifest.
-  session.postMessage({ workerBuild: "2.0.0.9" });
+  session.postMessage({ workerBuild: "2.0.0.10" });
   const initial = { ...revisions };
   chrome.storage.local.get(defaults).then((settings) => {
     if (port !== session) return;

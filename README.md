@@ -4,11 +4,20 @@ Control Chromium by voice on Linux. Dictate into a text box, ask Iris to
 find an item on a busy page, or show it a sequence of clicks you use often.
 Speech recognition runs on your computer.
 
-**Start with disposable data.** Iris 2.0 Beta 1 can click real controls
+**Start with disposable data.** Iris 2.0.0 Beta 2 can click real controls
 and send desktop keys. An ordinary button can send or delete immediately.
 Unresolved requests may send transcribed speech and page context to
 Anthropic. Read [what leaves your computer](iris1/README.md#cloud-boundary)
 before trying private pages.
+
+## What’s new in Beta 2
+
+Say “Remember that” after navigating by voice to save a command. Open
+“Learned commands” to review it or change its name. Help now has two
+pages. Say “Wait” during the auto-send countdown to keep a draft, or
+“Recover draft” after focus moves while you speak. This release also
+updates click matching, scrolling and zoom shortcuts. The
+[Jev comparison](docs/jev-trial.md) remains opt-in.
 
 ## Try Iris
 
@@ -22,7 +31,7 @@ cd iris1
 ~/.local/share/iris1-beta/venv/bin/python trial.py
 ```
 
-In another terminal run `~/.local/share/iris1-beta/start`. Pin Iris 2.0.0 Beta 1
+In another terminal run `~/.local/share/iris1-beta/start`. Pin Iris 2.0.0 Beta 2
 and open [Garden club practice](http://127.0.0.1:18763/). Disconnect other
 listeners, click the Iris icon and keep auto-send off. Focus Notes and say
 “Dictate blue sky”. Check the words in Notes. Say “Show help” to explore.
