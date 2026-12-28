@@ -1835,3 +1835,14 @@ def test_abort_utterance(browser):
         expect(box).to_have_value("Original")
     say("Dictate please stop at the station")
     expect(box).to_have_value(re.compile("Original.*stop at the station", re.I))
+    say("Iris, stop.")
+    expect_badge(page, "ZZ")
+    previous = box.input_value()
+    before = worker.evaluate("current.request")
+    say("Iris, dictate blue sky, Iris abort, wrong window")
+    deadline = time.monotonic() + 8
+    while not worker.evaluate("before => current.request !== before", before):
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    expect_badge(page, "ZZ")
+    expect(box).to_have_value(previous)

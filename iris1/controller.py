@@ -502,11 +502,11 @@ class Session:
             words, wake, command = local
             # Reserved even inside explicit dictation. Discard this transcript
             # before it can become a reply, a draft, a model request or a send.
-            if self.awake and " iris abort " in f" {words} ":
+            if (self.awake or wake) and " iris abort " in f" {words} ":
                 self.debug.write("control", route="abort")
                 self.scrolling = None
                 self.interrupt()
-                self.status("stopped")
+                self.status("stopped" if self.awake else "standby")
                 return
             fresh = bool(wake) or words.startswith("dictate ")
             intent = None
