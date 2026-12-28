@@ -68,6 +68,7 @@ def install(lab):
         "history.py",
         "matching.py",
         "haiku.py",
+        "jev.py",
         "trial.py",
         "dialogue.py",
         "routing.py",

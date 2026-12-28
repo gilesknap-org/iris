@@ -74,6 +74,27 @@ and changes to recognition or browser layout can invalidate a recording.
 Replay checks the recorded path only. It cannot predict current model
 quality, microphone performance, desktop key delivery or real site behaviour.
 
+## Check the installed host
+
+After changing host imports, test a clean installation outside the checkout.
+From the repository root, use a disposable home and the verified models.
+This checks packaging without starting Chromium or the listener.
+
+```sh
+(
+  set -eu
+  home=$(mktemp -d)
+  trap 'rm -rf "$home"' EXIT
+  lab="$home/.local/share/iris1-beta"
+  mkdir -p "$lab"
+  ln -s "$PWD/.models" "$lab/models"
+  UV_PYTHON_INSTALL_DIR="$(uv python dir)" UV_CACHE_DIR="$(uv cache dir)" \
+    HOME="$home" .venv/bin/python -E -s iris1/install
+  cd "$lab"
+  HOME="$home" venv/bin/python -E -s -c 'import controller; print(controller.BUILD)'
+)
+```
+
 ## Maintaining the template
 
 The [Copier answers](.copier-answers.yml) record Diamond Light Source's
