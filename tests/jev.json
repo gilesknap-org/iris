@@ -1,7 +1,7 @@
 {
   "test_dismissal_prose[close]": [
     {
-      "sha256": "9752cef9c9331c3e060053ec64578706b3424ac2b8545bf44357d9d8982e5ea6",
+      "sha256": "f708d7d76e37eda0dcf5b703f61fa6889480dcb712449576621999e7100b65ad",
       "messages": [
         {
           "role": "user",
@@ -23,7 +23,7 @@
   ],
   "test_dismissal_prose[hide]": [
     {
-      "sha256": "dce1f0dfdd9db9bda3fe6cbf6ad85b0a6ad97d8e2d2822498a9b250164bfe01d",
+      "sha256": "74e1052c9be85efdd1bf0ef298904ab4b23d53a826d3cd2e1e065b3667fecd86",
       "messages": [
         {
           "role": "user",
@@ -45,7 +45,7 @@
   ],
   "test_explicit_click_with_duplicate_labels": [
     {
-      "sha256": "0fcc1b0993caaafcd5b0f7200288c59a9ff739af7b59d064e1c53cc1e7512e66",
+      "sha256": "8da738204d65f8ff930e341f705b7773d1474e1396e7e54a2087e41a548691c4",
       "messages": [
         {
           "role": "user",
@@ -57,12 +57,12 @@
           "type": "choice",
           "choice": "handoff",
           "probabilities": {
-            "handoff": 0.73,
-            "dictate": 0.05,
-            "v1e3": 0.16,
-            "v1e6": 0.06
+            "handoff": 0.61,
+            "dictate": 0.04,
+            "v1e3": 0.25,
+            "v1e6": 0.1
           },
-          "confidence": 0.64
+          "confidence": 0.48
         }
       }
     },
@@ -78,15 +78,11 @@
         {
           "type": "thinking",
           "thinking": "",
-          "signature": "CAQS9QcKEAgkGAI4AUIIdGhpbmtpbmcSDEKAj2SiegkPS6dlshoMT0muEJqjBeGNuBRxIjCMGbB1m8hMfQFAB6CqgY0eajPaFU/lKl0Qf+OPeorMAx4WPkvTRpHO8ObnRX/mBwMqkgeRm6czHobORpgVG28G60ezRMlbz/suGlIWdUJl42U3BDQwNeCZm+Rf9lRv6VGUC+1QeKXbgs3vrfe38VlQTqg6NMxZrse03d2ykZiQPF64eSlaU/prLtl/sOFQ3Cr4lDLQFTeKHnaxFyXk1cF8RpAl5dDQU4+gQGh69Y010H42CAtga9uQdf59D0LmCLY7Eb+tmGV/FPUOXxi/G5wX/cAMutUn7MT0mGLFU9brR4HdHfOe1KaKvBddl9WZXd+Uzu5lXsK6DEBQBYBHEwbew9C1MH6R2Z6o+aRg9jT3gzhSBv5xi//BUXYxdtwPhjo5fRR8vdMgCxjzlI/MBcynTPU5wFTCnSD1DSYNGaxZ0Wxy1x9iEt5R9J2mdujsRjUL6fA+MHRA1BHix9WdVK8jB2PIszIugC22XAvSkADTZA5fFhGAzp9CfOYrs42BZiKKoXCvlGzU3cBbZxnaVBqlsLFGYsQ7ea1hM0glaReQrOeLqYXG2JhxHfGj389aShcyY9iV33mnZnxSBXqvykbZuBc7cN0AyWn9p2pKqXYbMXVa7wO7fH4KgCVdAEBaX6Pgt0DVL0AZ+eJmkBY81ne8wEZq/kjiMl8NpqZ+O8G3yaU3Fb3fcyQ5byfB0zmIyCRAtGqiI+WHud48tIrUWvc8Kcr/zacad8VL+UjCuJg05kdded2Ke1GvxxyEcbSEqgcFh1IuQihvcvTKCuglGaHiJLrbci6eQJOCHXKS243FLk8yr0ABMa5lE8+mbMg/T4MPXOLpIEDLFO1/XWDJLD8p1SWOkfEeLxfhiSJtP2SmFdqm1oe5Rujm84/szThohVram+UGbxnXCni6WgASfFjJSh857YdnPwbAnumVTrxRuxa428rzrYayuaCraC6A6+brgLy+0sOksaMmk/hQqAofmCczz+V7RHVDAd1zM80Z6wYPf8HK1IYnBETpxMzGAvMe7pQ3lCVgAB2HavKDIhfeYz8r3L9CllYMvnpmqOWiEWcTkIV4NdDnlK6yrwgNb6jy1TW2cFfynWpS9uap4Fbo6/8ROWzdHCvd4Lk2PmZ4po5q8bIdeHJDyIVSWj++pAPRSTuibvQNIOheVKb65XwlF1XDJi3ZJgdCcRewJ85eB0VGW0zyBbHh3yWtH6/JxwgM0XbPbWWQg9bG971XDnZ5svkOlP3Fimk8yDJMdrfjgr1ofoW2tMiufAYKYq1Ze5KUP3JQ9hgB"
-        },
-        {
-          "type": "text",
-          "text": "There are two \"Open report\" buttons, one in the Engine section and one in the River section. Which one should I click?"
+          "signature": "CAQSkAkKEAgkGAI4AUIIdGhpbmtpbmcSDNXPh7lNcIiusVh3QRoMyFgkJ4ha0wHvLxiGIjB4v2PpLOXPBC1F5z0b37NaqG9fj04olRU2PL3HYk9AyEorpOdDXGpoy+iatwkPKL4qrQie8asxWkD7mhG5C6IcEP6ab+r4FWpiqxkK8W6f4dEyzC7OrPWdQkseQVD83IN+Zpf0auvjAFWf2D7aKFNb5q+vJOyswXO/7mnKqzDZiFUzL3scexKCwjXmmwaLgG7tfkimTW03e1ii4GczSjmGM1d6b99wjuAqt81I9MlUjGnmP9thvU9gO4prZWzxYAp+lynpQKtF/G/6QP3RD21xZWTHoDaOH5z15PNfuHTQwL76jD5m8vBz7jM4F6x98BAaougOVx/+XF2PhRDju1+UFPkKz7QBZ1pxpScFNm2w0Wx5w9LR/BVMSnLtwndzuL3Rctd/7aqVZoVsjUfSdyV/UEEIk7gpE0nugZliHddFJEQGtwQ5ma5cYiqOLAQM/HbIVpaF4a6wyAUSSDX6gP5iP/MsKAZ5+dPIGzRN2uwDw7l1ICpjd28G++o03364t6A46zitDSRuTXnFZs01fxf7QrLdKQ35EVrPVn56ssMYgcmKy5rj5az1uxIxa7jaqrYlxhjZtPvFJdgyIN8uqd/1+9A5Q425dAD18LtFasQDGRfTID0AF0QQr67Jv1BxMG0IMWzdIetaEBhdZbBVx7JMBqzxm8a1Dy54LsdOr8JjbQ+6/CE1EhNNiKywlnVLNe69OwvmgeafVHSrnFGhhsdvxnZqHeEOk7njhRPdzyJnClcKEfyiRoHm0vBLTNxq/z8tM1B3QbVqPSsr+jnq9aGghxLrE2OyGFEqAXJRvSEAKDVKrBotGJ+8slJHrt9OyG9M2gbW4ORlCze9eopzU8vBkGyEVtfjOeW61j+uHX2R+1RxGozQ/Fmzpol5A/w47AqRTbV8uVhWCpgQnbMIdfUUQBme98hZaUwXpT4XBLkUyGq++hFLls7GvBFafQXc072PZClVQz8HabuAjVTzlzxX0LphASCDL5fSPHDXfnMfOE5wqF9AP8M0T20agKIs24IC42Q4R3lWfeCir+8dferV6mLYVv96gPu2dJHVAMV6OMzThkdmkeFWVup0JARmV6HERznaYBg0jpu54K9IhPz8UPAhrwLq5gvfPKacV9BjzKHoY3iC8SgapMdPHWrMIqnGUputHODPWBGIpczXDIqG0HdNkyc70SJI6CWgHKkT31NM9imGDn1BnzT9zhvWjEDXRkergrPIqqFoGcvJbjoLWbsabL0sDMX49z/F6g3cXpJFlRxttgPH+wPqhzcbqa3u8ZnG0aXKAd4wXGmsysc2R+EvpzVw1RlpW9duK5DFMh8tuW99xCMT9qG0ThdgRSpEgHB9QEzM628a22BvlK7DaAxybujD1E7QSBaY3CxQKE0B5576I4uhgYUeKEGT61iBlS0RlrAuKJVuJvcUzQbhFZM9pDGjWyohks0QPKQVxIJhqnLNaau3frso9irAKhpfEWAX4akwZwRFjgiFVV7iGAE="
         },
         {
           "type": "tool_use",
-          "id": "toolu_01B9fYjo79o7ihU2AarzS28c",
+          "id": "toolu_016QdquCQy3gFbzXfVPmiNt5",
           "name": "ask",
           "input": {
             "question": "There are two \"Open report\" buttons, one in the Engine section and one in the River section. Which one should I click?",
@@ -104,11 +100,11 @@
   ],
   "test_focused_navigation": [
     {
-      "sha256": "19eace822731185cb27c7d0d8226625a11204640ec1700ab758a342937ab058f",
+      "sha256": "f526a4afabf01325720f9b46b84b9f963d6c4d80ab764d9e6e825e820c94d192",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"Home\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"main\", \"label\": \"News\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e4\", \"role\": \"h1\", \"label\": \"News\", \"region\": \"News\", \"operations\": [], \"parent\": \"v1e3\"}, {\"id\": \"v1e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"News\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e3\"}]}, \"request\": \"Switch to Thread Garden Club.\"}"
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"Home\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"main\", \"label\": \"News\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e4\", \"role\": \"h1\", \"label\": \"News\", \"region\": \"News\", \"operations\": [], \"parent\": \"v1e3\"}, {\"id\": \"v1e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"News\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e3\"}]}, \"request\": \"Switch to Thread Garden Club.\", \"iris\": {\"keyboard\": false, \"last_dictation_can_be_cancelled\": null, \"scroll_mode\": null, \"panes\": []}}"
         }
       ],
       "response": {
@@ -117,16 +113,28 @@
           "choice": "v1e1",
           "probabilities": {
             "handoff": 0,
-            "dictate": 0,
-            "v1e1": 1,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "dictate": 0.01,
+            "v1e1": 0.99,
             "v1e2": 0
           },
-          "confidence": 1
+          "confidence": 0.99
         }
       }
     },
     {
-      "sha256": "c1c99cb3e33288908ab62ce0d0a8b99b2f19335cd191c8331d93ca354d96531d",
+      "sha256": "a5ac6c4a4f43794d293ecb14dff38576673ad480dd30a35b9f024a1e25b1a63c",
       "messages": [
         {
           "role": "user",
@@ -149,11 +157,11 @@
           "type": "choice",
           "choice": "yes",
           "probabilities": {
-            "yes": 1,
+            "yes": 0.99,
             "no": 0,
-            "unknown": 0
+            "unknown": 0.01
           },
-          "confidence": 1
+          "confidence": 0.98
         },
         "goal": {
           "type": "choice",
@@ -168,11 +176,11 @@
       }
     },
     {
-      "sha256": "0c49c09afd65ef2312207dec4347746a236755335b3ad9bd594a051561702c0d",
+      "sha256": "31852c9438460a74a7158d0bf3327bb9d17e6a9d4db3b897f32509902f9c74a5",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v3\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v3e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v3e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}, {\"id\": \"v3e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}, {\"id\": \"v3e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v3e4\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v3e3\"}, {\"id\": \"v3e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v3e3\"}]}, \"request\": \"Show me the test results, then fix the failures.\"}"
+          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v3\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v3e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v3e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}, {\"id\": \"v3e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}, {\"id\": \"v3e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v3e4\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v3e3\"}, {\"id\": \"v3e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v3e3\"}]}, \"request\": \"Show me the test results, then fix the failures.\", \"iris\": {\"keyboard\": false, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
         }
       ],
       "response": {
@@ -181,6 +189,18 @@
           "choice": "dictate",
           "probabilities": {
             "handoff": 0.01,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
             "dictate": 0.99,
             "v3e1": 0,
             "v3e2": 0
@@ -190,11 +210,11 @@
       }
     },
     {
-      "sha256": "3d8380f4cb6991c2598dd7216b23acbec8198f5490cad214b3c71fd4b9298cb6",
+      "sha256": "fe892af22c03a231edaa93d2e7075a19ccbcd38ad0f3b1d4772dba01bc65b004",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}, {\"user\": \"Show me the test results, then fix the failures.\", \"events\": [{\"tool\": \"dictate\", \"status\": \"dictate\", \"verified\": false}, {\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Dictate close side panel.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v4\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v4e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v4e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v4e0\"}, {\"id\": \"v4e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v4e0\"}, {\"id\": \"v4e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v4e4\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v4e3\"}, {\"id\": \"v4e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v4e3\"}]}, \"request\": \"Flowers are blue today.\"}"
+          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}, {\"user\": \"Show me the test results, then fix the failures.\", \"events\": [{\"tool\": \"dictate\", \"status\": \"dictate\", \"verified\": false}, {\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Dictate close side panel.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v4\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v4e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v4e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v4e0\"}, {\"id\": \"v4e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v4e0\"}, {\"id\": \"v4e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v4e4\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v4e3\"}, {\"id\": \"v4e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v4e3\"}]}, \"request\": \"Flowers are blue today.\", \"iris\": {\"keyboard\": false, \"last_dictation_can_be_cancelled\": true, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
         }
       ],
       "response": {
@@ -203,6 +223,18 @@
           "choice": "dictate",
           "probabilities": {
             "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
             "dictate": 1,
             "v4e1": 0,
             "v4e2": 0
@@ -212,11 +244,11 @@
       }
     },
     {
-      "sha256": "9805541806f0da985accd8aa7e871a364dcbdc7ad917decdb329555c1308b7c0",
+      "sha256": "e8e509dcc03ea45f89d7ee9b2556d67d60f24f86d59640d4c0dd1053bcdeb540",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}, {\"user\": \"Show me the test results, then fix the failures.\", \"events\": [{\"tool\": \"dictate\", \"status\": \"dictate\", \"verified\": false}, {\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Dictate close side panel.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Flowers are blue today.\", \"events\": [{\"tool\": \"dictate\", \"status\": \"dictate\", \"verified\": false}, {\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v5\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v5e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v5e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v5e0\"}, {\"id\": \"v5e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v5e0\"}, {\"id\": \"v5e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 45, 1264, 134], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v5e4\", \"role\": \"p\", \"label\": \"We are trying Jev for our project.\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v5e3\"}, {\"id\": \"v5e5\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v5e3\"}, {\"id\": \"v5e6\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v5e3\"}]}, \"request\": \"Are we currently using dev to do this work?\"}"
+          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}, {\"user\": \"Show me the test results, then fix the failures.\", \"events\": [{\"tool\": \"dictate\", \"status\": \"dictate\", \"verified\": false}, {\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Dictate close side panel.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Flowers are blue today.\", \"events\": [{\"tool\": \"dictate\", \"status\": \"dictate\", \"verified\": false}, {\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v5\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v5e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v5e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v5e0\"}, {\"id\": \"v5e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v5e0\"}, {\"id\": \"v5e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 45, 1264, 134], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v5e4\", \"role\": \"p\", \"label\": \"We are trying Jev for our project.\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v5e3\"}, {\"id\": \"v5e5\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v5e3\"}, {\"id\": \"v5e6\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v5e3\"}]}, \"request\": \"Are we currently using dev to do this work?\", \"iris\": {\"keyboard\": false, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
         }
       ],
       "response": {
@@ -225,6 +257,18 @@
           "choice": "dictate",
           "probabilities": {
             "handoff": 0.01,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
             "dictate": 0.99,
             "v5e1": 0,
             "v5e2": 0
@@ -236,7 +280,7 @@
   ],
   "test_open_both_reports": [
     {
-      "sha256": "81ac1c75a36c5b454fa03fe90562974ab5d503354a472861578e71188dd78d26",
+      "sha256": "187f8fa76d886121bce523f1f5ec35a81f82b77213275ca576a91e5c9655c59b",
       "messages": [
         {
           "role": "user",
@@ -258,7 +302,7 @@
       }
     },
     {
-      "sha256": "d37007bb75aa9f64dd54a0eab116270c79517d1a30130ba786899ddfe6cb10c6",
+      "sha256": "6f4e92c5fb0a2c9720849212005279738e3fde3977196848a669d452da15b081",
       "messages": [
         {
           "role": "user",
@@ -281,11 +325,11 @@
           "type": "choice",
           "choice": "yes",
           "probabilities": {
-            "yes": 0.67,
-            "no": 0.15,
-            "unknown": 0.18
+            "yes": 0.63,
+            "no": 0.17,
+            "unknown": 0.2
           },
-          "confidence": 0.5
+          "confidence": 0.44
         },
         "goal": {
           "type": "choice",
@@ -337,18 +381,13 @@
         {
           "type": "thinking",
           "thinking": "",
-          "signature": "CAQSlwkKEAgkGAI4AUIIdGhpbmtpbmcSDIMxTwJG/nLT0I/e5RoMafY/KJCrO2shxQEwIjDmyC+XBehbM9mCAD4JWxttHIsEfVfE8eBFRKsKNVR227whBN4Z81MYXAmwyvBMXAgqtAgPaYv63njcIcJR7Du4k6gerZ2CuvgOT5EsL9fEMMZ1Eq2A4HApgg/tLmT8mXCZcwV0KrfTzzYLpH1wewTFYEEJFgKQbj5cDQH/NF1iG85vbNUx4PYUf5dKw4fPp9FDhocbZYl0Jq9FZcdHDqYgMqPC/F/V9oOxxflkvQkYQXTdTJ1UCQRLUYfswrwKBk2w7Ilg4qjoSQ8Ane7+V3by0nUy4ETEadbacJMqwKX87gEeSpt1QiCastnUNHFbz6aByWuqSZW9UpfK9TUd7YkRjV9R98mZDLhIhza3fGW/6Az9qSxAdIeauGz8dwNjWccqcvewOsHMPXZ+6gDXbNGcCmWwcRiVzlYhAQYhGG6SifIUEyKHHlnoSiclrevzFIgw5kr9c9Wy++GRs2tCT/3gOIgc458dIlVu1SaoVzbkKfr4o5hKcoXPEEUIGl4L6g5OvmsBsBuid1bjvKu4qVwU+EMluTQZWradqyykifZU3rtNnwLTEBaE9FRjeijIw+dzZ3xMIzTLPr2u2nSfj1DyjulV6v8/e+Ila/t0+p0DTYG5meYgrwKM05IKg5uOlicrOeI6ywssHw9XFq+3QHtZECKj4I/ntmYOXJs+sM2ePMVYPSSXBS3fLDjSgfyvWYZjv+w66dkiNxO9CyLiXPez2LdChGvzNDjC/XYSGnZGsgE7acZBL7jpCvEaFBsz7OH4A04ONhVmiINmH+GtGZKhItc1pI4Ko1UagVkYk+Pmi1Fam4hfJXTzYJdQdCFGHIV2GLbo+Gr7VtmXS5DUQ2SO/u/erIgNy42PKODkGk81X50Cs+OyB1qeW5v/LOq7J54Y4l7i+KBASILFXKJPSlAxMUIkdANIwCRG5o+fj410zH1hcwoOUy1k2pGXCLl5xORSY3MVD+r2Pu7EtFj0njKAID4eK26rZDRcmxlKsE4lEHWxhmhkG7WuZESiW0QIT4NBd9GqeBMX77zKlrM9oWSP+XoCJnPc+/86MJnWd4gV6OvQ0DCajkcFzN3K4OHFpIEOsvR1JQoHRZdEiSbEB5S1h96Xu8hAWllNmnzTG5yYZ0ZoT7xvJ1SHyGAexvbQGiO43fa7UygwrKY0C8sU6wbzRHtf/iDy3qZ3QMoJAAUWaoq/5O+5WXKxQ82IWI4LLoQj+o+jLMhYYP7cbtUKn0jblbwmnWLY9OiI9+KOBuW+4cMr6UUJykcEB9CoZ7hJFSfhCJ0JjTdEHyC9V6Idd/F9lkkTlB880Y8cpoybl00w7QMPUDD3UbTwsqE6sA4xyBz3U3rLlxymfZ7U5FZpY6lWRts/YGzmVcWAlembdhJoun51SuHSx6euLrZG3zjprDQ+5TpT4nr260rmNSWyDRPTeSMz/nybaglx1dWzGdc2hUQjxOPGGX8sC+Fx8lXLaDUAknAkNJFajF+eVllVib+Ir+CyAkha+RgB"
+          "signature": "CAQSnAkKEAgkGAI4AUIIdGhpbmtpbmcSDOex6ZnhEdbcx50ijhoM9QTfZgqJVjs3nDFlIjCsPYOQB+4s46QpRfci3VDYeMGZA2B5s6EN2oXs7Z2W97KUElu13dcYkRSVBuDqSBcquQgap97R46xFxOoeXSo45Aa6vzc80kJ3agSfkJcXq4L+bEmi6k6IviurbCXaFwnd7J3KXv/mVQvyvzM25wE8Sjf/wIZ0KOxjTjJ5PheAo/x+GmaEPLImT9x75TO4BABu5/0a1AkULBR+gBhMqfmNP/mJpolK3qXqWCjkvZQMAPdH8rLZik/s3NYUMDHFd4hSimenWP/p9spSB869fd2+NJRzWQIBMzLD2wsBDVHm6wpS9S3497PwBwXDxMiYgVhQ81BYWLzhJ5MEDyT6QTUhzeV/zTv6tdiDWgvPIl8XelXoqqV1ksEymz1hx04r9vB+QQGBlq6xSguvJDJ4RuPTw+cbv1APQ1vNKtD2s7t48gkiVGw0O1ccAEdOCQ2PQaq2TX2XW/q9IZhEzgVs+7LqNDqumS47pOcL271YjXb6HjOwngRMr7N4eGPHsJUISmmqm8+u4Y4WRwzeCWDWSoPkXquokZ2XY/utX0rJ/xmo1hMPfnIHxIPfsXO3zbhlR4knryV0/Dodc1IgRMaTnNk80edMN10NCVBxFPRqmz9Ccq2/i4YFGnIMMWHLpdw7hkr9V0XkOPDiN/dC/mY5VYS1RJAeVLI3Gz3OgeEr6vZS+uqQke7olfQT/dEfNnXTgx4O4j7WTkvQz/joYrjbuADHiU8wlOuFvkrfk7nXcmEfZmlEMVtr0233Rk6WPgDsdS6OqFNfUG+gBpT6RXKaDPTYFEODtXNH3ovhlC+w0S0EPhqLUUPqGGK4CLEamneCnb6he6oWwurDMG1ZCOrBLCxQFTtnYc4lFm+GPihE3D8XLbRv5y6S9dO5DFUc2dPZwy8MYqRNkDxuHYW0L6v6DEwtR7t44HaqFrKx7b/x/fGo44JzuWd2jat/8x2fgrr0+QbfGyOjHcajmBk7xbL91yC9/TC+ee1jlATxCuBeiSianhCVd+M4RC/pfAPJypepOnNRsZPriPJ/TYg5M9E1w4ELbXVZ5yKvh/YroLN9eA3Pac53woSuPuhoglafiWT4NV6u9GLHF/BXpfvFNrei/hnfbwz1xczvWdyQPs7626CTv5CwbVS5qVYGJ9b7vd6ImnjGLj4SWt+nCYuWZ23LJl7W8RZdKWZFC/Skv69RuFVxvFuR0M7QlWsvs5Xca7yAcS7imO07LqWSjPrMZuBm3CjqYJNiaasD55Rxrd45RMI3kIHzjNlnId5yBOP1c6P+JbJd3+eh4nHy9wAsEC1FM5V/+P7V5DFYvI9MbxIcEAW9uyAa1D9onT8yKqmICav3SHa1bgYhYz0WUtS6LNx4vHppks69dRlyR0/75dzirKQvj3llw69k0hj0WRTZnJnDaHBrsvbbahOgR8UM+eFzHkCmtCpJjCn1u52mJICLDEbWpBj/Zw8L1ivG131N1svqku146k8fLuyxgRi1BjeTO9Twi+fcivszJuExS3tJGAE="
         },
         {
           "type": "tool_use",
-          "id": "toolu_01Tq9jwJrF9KSSJYZ95cnSJz",
-          "name": "act",
-          "input": {
-            "operation": "click",
-            "args": {
-              "target": "v2e6"
-            }
-          },
+          "id": "toolu_01H7P5U1fXrTFWJUybaBaoLX",
+          "name": "observe",
+          "input": {},
           "caller": {
             "type": "direct"
           }
@@ -356,7 +395,7 @@
       ]
     },
     {
-      "sha256": "51bc7c67df0bcbe92cec033f08ccabb091f3bcee9f983afd11191b3abd505666",
+      "sha256": "bcb65e4f4e68200b70ed3a6eaca29a92a5be78b14ce67a2c0c914e176ae2c6ca",
       "messages": [
         {
           "role": "user",
@@ -393,12 +432,63 @@
           "content": [
             {
               "type": "tool_use",
-              "id": "toolu_01Tq9jwJrF9KSSJYZ95cnSJz",
+              "id": "toolu_01H7P5U1fXrTFWJUybaBaoLX",
+              "name": "observe",
+              "input": {}
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01H7P5U1fXrTFWJUybaBaoLX",
+              "content": "{\"view\":\"v3\",\"browser\":{\"view\":\"v3\",\"title\":\"Engine: Open report\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,156],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e1\",\"role\":\"article\",\"label\":\"Engine\",\"bounds\":[8,8,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"h2\",\"label\":\"Engine\",\"region\":\"Engine\",\"operations\":[],\"parent\":\"v3e1\"},{\"id\":\"v3e3\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"Engine\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e1\"},{\"id\":\"v3e4\",\"role\":\"article\",\"label\":\"River\",\"bounds\":[8,96,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e5\",\"role\":\"h2\",\"label\":\"River\",\"region\":\"River\",\"operations\":[],\"parent\":\"v3e4\"},{\"id\":\"v3e6\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"River\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e4\",\"distinctFrom\":\"v1e3\"}],\"controls_with_same_label\":{\"Open report\":[\"v3e3\",\"v3e6\"]}}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS5AcKEAgkGAI4AUIIdGhpbmtpbmcSDAilO6Yrji/TLmfKuBoMZ6aiEvlO6tihIFL8IjBoZTcUP0L/qO86yzxhXLIF8lCMv+r+kn/j/nE1pogsVbDonNOTwUADFiRpQq7o5hAqgQfahAtarjXfZFx6Xu1bk/k2QAm74zQbFbxjVX6opdBMGli+9K7rzzRGTNFZAiwPu+IavYMKINANzaXYnqrjS6dKadD5acMkObtq5O4biyc4U/7BQM8yBpIRT4OGLwKMW9lHaS4n9x+FvAfpgzt2zijDCPogrDAI3iIsXlZY9+UfxU795bFGfRWDbYiuMVOAbidRCG4anQBPCWPTyGsJbSOcoagx6XL/xlxoZ/HslNMcFEPJLqEwEutwaDt155tLi89lsLWsXAeHJm2lTaoJLHaZqo9KJXA2wtGjWmb3iUUcsDBDSz1FJk4GzKHVY3SUJRdeP+P3cMYVNO6jKBdnRR/e2kQgRQgRkc5Y88eL1BcvKh7C/VsJySsxkIYavqdaxxAUDVZHY4bS6HvwIOgB8QvJrFaifVPdLq7+OGkIWXYS1YGBsua3HZIAe2Me7RtCvWcviIt9zCA+pbbjtulNzqO2l23nZO+QP1V3mLh6mDSMcd+I/A+I2NCDnC0MEkFAgUBB1NQiFASxQ0lrXNUD3TFP5ivNzndmAWON1Y5DLEeQHXShyVp0MRoXicBpmjN9Ku6AFXDMfI4ZiGQ00a2tdOYBV69FuzRiC7rtnktBFnFM80HDLXR6UDv5r09/4TflgUIEYwiK2AlIeLf2ASQbb1c49MUChpSMIemkOGHjSppugbSzqSVpiaZIXbqSLkbMd4wIVKW9jlYhvnXkwysLoAsf/zIPTMDPTPbiOiqMPUUnVTbI+CRoojpXkxp/8yK/ADzMiZQBFltHNy+kfHGZ7d4gTLh/JTYSJJK6ByhFS28Ws4vjbsXT8qDnrm98DltDPdRdioHPbbG81e9rMRghewtKAR33cmfNlQsS+871USXk8HRz7ATgIZ3Ax+am9h7BprD/vtNfh5nw7NQJVLPaBbIAnz1T1Fh9n0DikpuIi0/n8lOCr/lzJu/Al6w5VVGeTE209WJSvyJTN8InNwn2yOcXvkqqxAA//CPVyJYP1WgvvQm/3BxAl7n4nJpQEdxCPuuzY/vkTOEXIBZkTGszejw/g0Ye2DQd6YoOUWRXKZH7HEzFSXKXlcL/K2s83AJ9kNlECflvdTv2d1vDJ0Vc18l89xXGEq1uxCfIZzVGjnoMZtIYkVPYG4b8Q7yEuU9jf7xucUvW9/UUVykBUp+WPC+nbPFHV4p/Ui5zi2NJ9wvHYjkYAQ=="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01Te5PVbYTA1M1X6dWmX7Rv8",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v3e6"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "ac6aaf6366a0400a759a0e5f45bff65f39a0ded54c491598a18adb6694a8c0dd",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, click open report for engine, and then click open report for river.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev_0",
               "name": "act",
               "input": {
                 "operation": "click",
                 "args": {
-                  "target": "v2e6"
+                  "target": "v1e3"
                 }
               }
             }
@@ -409,21 +499,63 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_01Tq9jwJrF9KSSJYZ95cnSJz",
-              "content": "{\"status\":\"dispatched\",\"observed_target\":{\"role\":\"button\",\"label\":\"Open report\",\"region\":\"River\"},\"view\":\"v3\",\"browser\":{\"view\":\"v3\",\"title\":\"River: Open report\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,156],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e1\",\"role\":\"article\",\"label\":\"Engine\",\"bounds\":[8,8,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"h2\",\"label\":\"Engine\",\"region\":\"Engine\",\"operations\":[],\"parent\":\"v3e1\"},{\"id\":\"v3e3\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"Engine\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e1\"},{\"id\":\"v3e4\",\"role\":\"article\",\"label\":\"River\",\"bounds\":[8,96,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e5\",\"role\":\"h2\",\"label\":\"River\",\"region\":\"River\",\"operations\":[],\"parent\":\"v3e4\"},{\"id\":\"v3e6\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"River\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e4\"}],\"controls_with_same_label\":{\"Open report\":[\"v3e3\",\"v3e6\"]}}}"
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"observed_target\":{\"role\":\"button\",\"label\":\"Open report\",\"region\":\"Engine\"},\"view\":\"v2\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01H7P5U1fXrTFWJUybaBaoLX",
+              "name": "observe",
+              "input": {}
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01H7P5U1fXrTFWJUybaBaoLX",
+              "content": "{\"view\":\"v3\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01Te5PVbYTA1M1X6dWmX7Rv8",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v3e6"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01Te5PVbYTA1M1X6dWmX7Rv8",
+              "content": "{\"status\":\"dispatched\",\"observed_target\":{\"role\":\"button\",\"label\":\"Open report\",\"region\":\"River\"},\"view\":\"v4\",\"browser\":{\"view\":\"v4\",\"title\":\"River: Open report\",\"rows\":[{\"id\":\"v4e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,156],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v4e1\",\"role\":\"article\",\"label\":\"Engine\",\"bounds\":[8,8,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e2\",\"role\":\"h2\",\"label\":\"Engine\",\"region\":\"Engine\",\"operations\":[],\"parent\":\"v4e1\"},{\"id\":\"v4e3\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"Engine\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v4e1\"},{\"id\":\"v4e4\",\"role\":\"article\",\"label\":\"River\",\"bounds\":[8,96,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e5\",\"role\":\"h2\",\"label\":\"River\",\"region\":\"River\",\"operations\":[],\"parent\":\"v4e4\"},{\"id\":\"v4e6\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"River\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v4e4\"}],\"controls_with_same_label\":{\"Open report\":[\"v4e3\",\"v4e6\"]}}}"
             }
           ]
         }
       ],
       "response": [
         {
-          "type": "thinking",
-          "thinking": "",
-          "signature": "CAQS1wYKEAgkGAI4AUIIdGhpbmtpbmcSDAuI15t7x6yQylYpVxoMHnGPg5yuXtqOORRPIjABp4QXrSrCDVGOomQJLJoEF+s9RiuVMm6ysStkT/BHA17yOa1QX9KDiQz/JDg7f1wq9AW4oCttGhA0wDlfTR9z+PzIW4nu9n2yR1eb7kQPOVzkjsh6C289vrz8qSSqHCCvTPdDmtTxa4ZQRkb9ap+IKx1/yBTHvgce4jS7mBBQfrvpn77xTcj2o8zj+MzUMV5amhGzgrvKlbVIje6QlyIE3ew8dpjr3qd2Qk4yo6U5+fGOS/XFiIel+3bQIcXOmCcoe2fx+aeSP1BFqJxS3CDFjSpsEMNZzVniWMg9KsLiBY9elCWC47Y3pviESyR80PsqebFsStLxAnSYfoOTefBNICM16OW71dtwxYQ/YMkETdH3AT80Bvd+QfDMUGx9pOFxMjcPVoeILo4VSZBptWxGYwVGav1GQB5bCbKSNuFOzTLcxEL1KmLwhHkj9Thl64JoxjsgLAM8xiy153yn5oMG7sBfe+eQef7piAvYBlOkZQWHVQl2opgN1BKoqUt1TIC2Wl2YQeVOmrk2xieydSKUJvWWjE/PYRgMofrZpflYCFFqEK3liJn+9ot/0sD+y4U/D8+1vQQZoMerSzEhIwEYulkjc4VnefJx5XUjbcXZck5Uc3Y2qEYEdgwBQ8Y14waoccP6zTVa80QzYZcQdJeT/ywqC8jkAMZyhrQF36LyOBZqMvZzoH5DE5FHrywqU8HvDrjEvwwbbNV6wUoY8ggaEDS6ojrNJqQCEcne6fF0NmJHWVUnwe4jTUHj+R/0eLcPFmnJPxqWm/wlotU8cX438nAB9vjP0WHPTFdZwuuSWbjd090UELZxkCpaGcmXCKfjbtBsSEPPnU1t+mrGuFxKcCcazIw8+zWqtUaCHa08e+SyHiS1/M9EkphH77x/mR8UHNnnQrvnsUTYHupnZTz/LIZ+CPOAqWHxtkMZuQl/t8OVgKZRNdi/j87TkGzlW9npvnr9YxPGBgQ2F3t20jcjQTs5nNsVmEft+5UKeWdOXFZU3Gjqwth2iPsIpNKFrOk4HDwvr6e76uNhcY/j+1ZQDBoEuwZITn8jVJ5TVb4nKBZKKpDtr3cYAQ=="
-        },
-        {
           "type": "tool_use",
-          "id": "toolu_01AHAyhEpD1EbDSNUnmwHWF4",
+          "id": "toolu_01Q1MgWok2C5HXBg8kSBmwrP",
           "name": "done",
           "input": {},
           "caller": {
@@ -435,11 +567,11 @@
   ],
   "test_goal_directed": [
     {
-      "sha256": "5746d8c97d8cde0a7f68bae9b8bf75cf271e4c37190c69d88c81bfc83a5ae0b1",
+      "sha256": "3ad7ef96ae270502c44337bac9fc0f439febc6bb1bcaf637c8fd26049993354c",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"Project\", \"bounds\": [0, 0, 1280, 126], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Project\", \"region\": \"Project\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"textarea\", \"label\": \"Notes\", \"region\": \"Project\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"details\", \"label\": \"Documentation\", \"region\": \"Project\", \"bounds\": [0, 78, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e4\", \"role\": \"summary\", \"label\": \"Documentation\", \"region\": \"Documentation\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v1e3\"}, {\"id\": \"v1e5\", \"role\": \"details\", \"label\": \"Downloads\", \"region\": \"Project\", \"bounds\": [0, 102, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e6\", \"role\": \"summary\", \"label\": \"Downloads\", \"region\": \"Downloads\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v1e5\"}]}, \"request\": \"Iris, go to the quick start tutorial.\"}"
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"Project\", \"bounds\": [0, 0, 1280, 126], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Project\", \"region\": \"Project\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"textarea\", \"label\": \"Notes\", \"region\": \"Project\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"details\", \"label\": \"Documentation\", \"region\": \"Project\", \"bounds\": [0, 78, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e4\", \"role\": \"summary\", \"label\": \"Documentation\", \"region\": \"Documentation\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v1e3\"}, {\"id\": \"v1e5\", \"role\": \"details\", \"label\": \"Downloads\", \"region\": \"Project\", \"bounds\": [0, 102, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e6\", \"role\": \"summary\", \"label\": \"Downloads\", \"region\": \"Downloads\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v1e5\"}]}, \"request\": \"Iris, go to the quick start tutorial.\", \"iris\": {\"keyboard\": false, \"last_dictation_can_be_cancelled\": null, \"scroll_mode\": null, \"panes\": []}}"
         }
       ],
       "response": {
@@ -448,259 +580,87 @@
           "choice": "v1e4",
           "probabilities": {
             "handoff": 0.02,
-            "dictate": 0.42,
-            "v1e4": 0.56,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "dictate": 0.05,
+            "v1e4": 0.93,
             "v1e6": 0
           },
-          "confidence": 0.41
+          "confidence": 0.93
         }
       }
     },
     {
-      "sha256": "c3cc47c64a931fbe5b601bf62a277a2b14d14754d5821d392f870817c1e5c658",
+      "sha256": "0054d6ad1bb5b0a4b2c4dc04560f78b5af4b3d685a6fc766b25d6a4e0d0ff7ec",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,126],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e3\"},{\"id\":\"v1e5\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e6\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e5\"}]},\"request\":\"Iris, go to the quick start tutorial.\"}"
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"request\": \"Iris, go to the quick start tutorial.\", \"browser\": {\"view\": \"v2\", \"title\": \"\", \"rows\": [{\"id\": \"v2e0\", \"role\": \"main\", \"label\": \"Project\", \"bounds\": [0, 0, 1280, 150], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v2e1\", \"role\": \"h1\", \"label\": \"Project\", \"region\": \"Project\", \"operations\": [], \"parent\": \"v2e0\"}, {\"id\": \"v2e2\", \"role\": \"textarea\", \"label\": \"Notes\", \"region\": \"Project\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v2e0\"}, {\"id\": \"v2e3\", \"role\": \"details\", \"label\": \"Documentation\", \"region\": \"Project\", \"bounds\": [0, 78, 1280, 48], \"operations\": [\"resize\", \"move\"], \"parent\": \"v2e0\"}, {\"id\": \"v2e4\", \"role\": \"summary\", \"label\": \"Documentation\", \"region\": \"Documentation\", \"state\": true, \"expanded\": true, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v2e3\"}, {\"id\": \"v2e5\", \"role\": \"details\", \"label\": \"Tutorials\", \"region\": \"Documentation\", \"bounds\": [0, 102, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v2e3\"}, {\"id\": \"v2e6\", \"role\": \"summary\", \"label\": \"Tutorials\", \"region\": \"Tutorials\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v2e5\"}, {\"id\": \"v2e7\", \"role\": \"details\", \"label\": \"Downloads\", \"region\": \"Project\", \"bounds\": [0, 126, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v2e0\"}, {\"id\": \"v2e8\", \"role\": \"summary\", \"label\": \"Downloads\", \"region\": \"Downloads\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v2e7\"}]}, \"receipts\": [{\"status\": \"dispatched\", \"step\": {\"role\": \"summary\", \"label\": \"Documentation\", \"context\": [\"main\", \"\"]}, \"observed_target\": {\"role\": \"summary\", \"label\": \"Documentation\", \"region\": \"Documentation\"}, \"view\": \"v2\"}]}"
         }
       ],
-      "response": [
-        {
-          "type": "thinking",
-          "thinking": "",
-          "signature": "CAQS5gcKEAgkGAI4AUIIdGhpbmtpbmcSDAehvhb+CZ8vzFwH7hoMSqPOcFAyY60NTv8vIjAu3y31i0L+LT+NV0XCQoAB26hlLx7uGeBXx9AKb7UT0gE4w+amv2IdZETNAkZ+8I4qgwcomo5mra7E9bGbtIe7PmMrULSIeXpOd5CLrt99018YRFkPnQN+RcX/sILfnAvydtLn9h8mf3bWY93rXAgY0pzklqdOP81R50/f4JqO7/kov0r1j5N12LHrqvADoAa59QFbADSWXNdOUGiPuHEhgHU0NXYn44ZnSa2nmQMi3HU0ZqJbhrXfva5m77xHV8Pki6yrCYawDo8/cnGzew+CrXdjSjXGa4lezWOLRdPuHWqZZPApVo5saXY7zD52gm0knpkNSl/2voLkxmFP+vO10GIBINxuk/B0H7+nzImfmqt5IWe4QGlEkF07LVi4i8FbDUfFylxkeaoHc34He4GPUGikb2uZCax5oaO/qj7Lyoo+Idi8fOnY4VIToA7/8QJii/pK+OTgrGdy23tJJN/iCI3d+dXm8H6qFw+5zA+495iVZKmCehEJbJiSs2/4j6bKCgiU4RkK4CN8l8q5+ckztFaDeNBYHcMdwI8JYiVKbTGBOTQBX5Tervb4+IeAhvpXkxgZJrJcO/6eeQQN5dLKRZw8V3EAPNuy/IDYS7m0zNui592i66OpMbMDYCffNa5Zhx2hqrDYJJzE3HSDONdXpAv82n1cC3hf+O6zronSZVXOsD7pWhxMv0Ny5W39VdCdnG3+GJLBlggiYPZNrUpUaFPrGAqYq49yco4q4VQ63Ofk4xYLSjvBwILrtyHIpst/RsSjK32XxZDfx2RYKa1f5B+Vsek/hi/xJwNShrj3e9ZfBElGo0s51XYuP9c06HeNPiB9IVMz1BICZ20toSSUQgfIvYsuIv1Ynp3lAYv57Ifp41uoXChW5DMvH09xmkSACNXnmA7nDW3GG8ahvW8fDzWphUFPcwqE5S31jmj23XQ3Sbh+R/du2Gxjd3KMcB3Qd2PYzoqEvoU5+HI/5F8LurBDKqsvIZ+c7Z/BbsxI3tzwQW+q1OmZ+mOzSZ5EvZpOSSB2kOTzMAZ3+0ojksnaVPNLHRuCNF1wGAS1UxPS1D2HzbMnkqBmq55ClfEOnT5OMOU0qCUrLHMDhsZYdZME08drLfh1mWcTsXbK94UGkHc5L0KC5AlJV+cvRUhMHps4LhDSw79Whcd1q7ZWWA631CyQfQOCGrUESlj0LRu7ACieFHcorDzcnQoc6D+fD+dYHc9bpQiAmTFYtaM9/gbaHT7s7jDpgOQGbGSetXKOZSIhAwZs9hgB"
-        },
-        {
-          "type": "tool_use",
-          "id": "toolu_0126yYubMhY8tFmFtQxSDNu8",
-          "name": "act",
-          "input": {
-            "operation": "set_state",
-            "args": {
-              "target": "v1e4",
-              "state": true
-            }
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "v2e6",
+          "probabilities": {
+            "handoff": 0,
+            "done": 0,
+            "v2e4": 0,
+            "v2e6": 1,
+            "v2e8": 0
           },
-          "caller": {
-            "type": "direct"
-          }
+          "confidence": 1
+        },
+        "effect": {
+          "type": "choice",
+          "choice": "yes",
+          "probabilities": {
+            "yes": 0.82,
+            "no": 0.14,
+            "unknown": 0.04
+          },
+          "confidence": 0.73
+        },
+        "goal": {
+          "type": "choice",
+          "choice": "no",
+          "probabilities": {
+            "yes": 0,
+            "no": 1,
+            "unknown": 0
+          },
+          "confidence": 1
         }
-      ]
+      }
     },
     {
-      "sha256": "de3a689babace1ce9b089334d65bfb10a74c38b8c9b161084fdedbc837eda175",
+      "sha256": "977c8c16ed96cf32c96813df6dec36a3e2ec8791920f2a33dd3bb41fff2c317d",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"request\":\"Iris, go to the quick start tutorial.\"}"
+          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,150],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,48],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e3\"},{\"id\":\"v2e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e3\"},{\"id\":\"v2e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e5\"},{\"id\":\"v2e7\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,126,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e8\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e7\"}]},\"request\":\"Iris, go to the quick start tutorial.\"}"
         },
         {
           "role": "assistant",
           "content": [
             {
               "type": "tool_use",
-              "id": "toolu_0126yYubMhY8tFmFtQxSDNu8",
-              "name": "act",
-              "input": {
-                "operation": "set_state",
-                "args": {
-                  "target": "v1e4",
-                  "state": true
-                }
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_0126yYubMhY8tFmFtQxSDNu8",
-              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Documentation\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\"},\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,150],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,48],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e3\"},{\"id\":\"v2e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e3\"},{\"id\":\"v2e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e5\"},{\"id\":\"v2e7\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,126,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e8\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v2e7\"}]}}"
-            }
-          ]
-        }
-      ],
-      "response": [
-        {
-          "type": "thinking",
-          "thinking": "",
-          "signature": "CAQS3QcKEAgkGAI4AUIIdGhpbmtpbmcSDBj6N+elZgQhqgveWRoMA2TIaw6UZsf5plb8IjAtebmA4YbLX4GVFa59CMPzH4KsQg7zRHyHjZEMNOcyeZduYszi+wYHaJuQTptG0xEq+gbV7P/wnls+ek1oZMXR4/xFJhK2IDI2Ry9lygMxuEEkgM3p++/6Xe/qq0ysznmBNNiSU10X2DhipUVFgfVtwhuyvKohPhW4CYQ+DU1NbRbo0WIh2dNSS8sFQZ3ogTkYAz9GWKr5eELvabyGyh28TF9wo8/hp0ZSqr7V/D8sLePILF0MIHReLOFyO/BuMkh1kvss1PByWBBKYPB+d9wZIgH4yWk8jLY03esbiIkD/7oWYPPhSe6Tzsqh7Zlki90LHit2JEZZdtCkYsrwT/sFkDOBtlUwVJ1Cl0ospi4lRs5Ccs7be/ET+UCyKofqO13oS93bQVklJwfA434Kb4kGHD0S3U3bI17QN+kZxRc5vfON8Dy5oyNsx1j9OUf1fFIo9SldzthhzgeWqqTKfkgamFYXgX05PKNb8YXnArvuycbOuO0GRB1Vsg7xpQitK7X63j6FV/EEDjeS50vwjHw7POYLuohVyvIBM5d1ZawXb0fSK28Flu2o0Tb3qn5sPi3ZZjANvrjI15qltnnDn2nCXuqV1vqAmUbQfqWmzdAgcpmTj6ZD6ddm5FQcvIaDUwpXCGDMbzdnKFY3JQJF4+j99bz4IvL14OKXDSUrSM0kRydJx4ry26pFk0JOCzO+hTRCq89hw9gFknZTU1NHVQhaRnxIF3tFDv0mwspdt/SLzn9DxBAZHK0JMajENUvhiHEwCTpLpKVOSzG96+aLw3Rvn0bOpXYex3MZUGiSzlrudIkKXel/OBTgWDXBTG0buebIig4uMpXl2a6j8vJAmeldNFVSznQi9MFkpEaiMeRRkHyic8sarLGUHSSn0+J7nzcj5/ifQ/JIIm06mjN0AaD09DETBTyXXEAMijOqZP17QCcvJutB0r7i+KLxN+EYAb7oPlWtoXVJJ7DcMAq36lawd6mF6JsuXTZVBtOE3G/GWWZqlAcDR27Kolp0DvjZRGDe+NO8bb2wImua3CWQ8XHAMFvKpYwq88IAkrczU+dU2kjdtMDsQLCBCXC09UctPXp4k/cSTYmLP7Lsh4jy+TkhOe3bzgHhShM6dNTCrvyb0u3rjnyTMnenbcEyPEUSiw29kTQsgobuA+sYpue3oPb+74U14V1K93RFXNfRaZbPSGFQQxt0+1lG8xo1NddeoZs9ih2UeeEeBRsXPfr47WIZvNM8a2GeahkVbleieBgB"
-        },
-        {
-          "type": "tool_use",
-          "id": "toolu_01ELzEQK1hvmNH4BACf8CPEm",
-          "name": "act",
-          "input": {
-            "operation": "set_state",
-            "args": {
-              "target": "v2e6",
-              "state": true
-            }
-          },
-          "caller": {
-            "type": "direct"
-          }
-        }
-      ]
-    },
-    {
-      "sha256": "a53934e48fc303ade146abce202400bdcdbb5cf865e82e60f13d796d8eadf1f2",
-      "messages": [
-        {
-          "role": "user",
-          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"request\":\"Iris, go to the quick start tutorial.\"}"
-        },
-        {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_0126yYubMhY8tFmFtQxSDNu8",
-              "name": "act",
-              "input": {
-                "operation": "set_state",
-                "args": {
-                  "target": "v1e4",
-                  "state": true
-                }
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_0126yYubMhY8tFmFtQxSDNu8",
-              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Documentation\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\"},\"view\":\"v2\"}"
-            }
-          ]
-        },
-        {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_01ELzEQK1hvmNH4BACf8CPEm",
-              "name": "act",
-              "input": {
-                "operation": "set_state",
-                "args": {
-                  "target": "v2e6",
-                  "state": true
-                }
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_01ELzEQK1hvmNH4BACf8CPEm",
-              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\"},\"view\":\"v3\",\"browser\":{\"view\":\"v3\",\"title\":\"\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,180],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v3e0\"},{\"id\":\"v3e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,78],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e3\"},{\"id\":\"v3e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e3\"},{\"id\":\"v3e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e5\"},{\"id\":\"v3e7\",\"role\":\"button\",\"label\":\"Quick start\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e5\"},{\"id\":\"v3e8\",\"role\":\"button\",\"label\":\"Advanced setup\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e5\"},{\"id\":\"v3e9\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,156,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e10\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e9\"}]}}"
-            }
-          ]
-        }
-      ],
-      "response": [
-        {
-          "type": "thinking",
-          "thinking": "",
-          "signature": "CAQSqgYKEAgkGAI4AUIIdGhpbmtpbmcSDKwVwBBsqYIIXGnQchoMM55PzWeFfJ4/yn1zIjDnIsVGQW77tM5WHfJSwS9b1LEToYfx++vdOh/3qxi72u8uhcsnGPOSbkKyAhvsPXUqxwWkbccV3DFQMk8V/W2wqxKaS2XsnpsUy4+7wAHyOAfpw517dH8krHf+/12kx3XfVnz0X3hVrJBV/clCClYYPLa36sFxfrpr5b0918v+c1mT0cwxjJG7JqPfghHbGM2qQ3fJ/g+k13gNPIdWD2hcYqB8oehnPQkCsT0JEjz6hlWixfHwhys2v+9xccuGh6MnhQbOCBmgg2cb0Em6ILScM+IwaMV7NwUTWlGw/ITiHmtAWeqw/3oAjfz5Yl8kzO4KNn7uhY0NR6zLjZAUPdhANFhEaKc8N9zz33Tw8FJI1RWkUf/2H4MieRfdoiWBkPQL/G/Ms/w53NEf+/gJLsng28DvSZtkm8hzBnI73TlHU6lLYgzqCdYOaEtfup/gwD8+WN/AtthwDYii4CCr+2nRxkJ2JjucYZwHRsqAHK30dyqdZ7p5m7J5qEy2B/IRI6Sjhzm/LKK+S/ei06lfAhLKeVO+fKyM//UOmFZDLrj6G5In2H8n7u3NLA5FHkVYghxa6OnQHGJ5WiDMbEQxrcmu36hxn1mT0HCQ5voZvyPPMV3DKlJj0tlPVLSli1SnrZawTU8Dm3oD83wMH093x92dWXfW9utvFKSvRGOS3hkabx0UpGWsuSEBh2nyk4yumaUEn30BSyKrAHjyyKadKiHzFdCG11m3hBKii4W2nnTGeOxyfVDlXWGyALqRlLMob/CNUvlhRwsiFoBcZ7m6uC7pUDY0jHO2GGq6/JEteahebZN/fo8st3g1xZXx+G+6ulLGw3ho8wGieqE7u1neZuvHhvowt5agg8kRu54V6tZS8/vFOuCcOesGChJxuqCvnldYtsd6DB5JpG1eFVMzVjN1TvM5HGMNTATcttI4Y4q+wVJr9FwHEVc6fXT47MIZnk/nN9kD1nr/dgKR70GloXj0g/L777wJG76VxSfKZxah0euSmS/AWkMrxGQYAQ=="
-        },
-        {
-          "type": "tool_use",
-          "id": "toolu_01THfqWwvyE49wEdQTVDGPa8",
-          "name": "act",
-          "input": {
-            "operation": "click",
-            "args": {
-              "target": "v3e7"
-            }
-          },
-          "caller": {
-            "type": "direct"
-          }
-        }
-      ]
-    },
-    {
-      "sha256": "2a2eb1c0e49e749f1df5e899f35568ab907a0fa2dfbc6651f97b2485c1a87d93",
-      "messages": [
-        {
-          "role": "user",
-          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"request\":\"Iris, go to the quick start tutorial.\"}"
-        },
-        {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_0126yYubMhY8tFmFtQxSDNu8",
-              "name": "act",
-              "input": {
-                "operation": "set_state",
-                "args": {
-                  "target": "v1e4",
-                  "state": true
-                }
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_0126yYubMhY8tFmFtQxSDNu8",
-              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Documentation\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\"},\"view\":\"v2\"}"
-            }
-          ]
-        },
-        {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_01ELzEQK1hvmNH4BACf8CPEm",
-              "name": "act",
-              "input": {
-                "operation": "set_state",
-                "args": {
-                  "target": "v2e6",
-                  "state": true
-                }
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_01ELzEQK1hvmNH4BACf8CPEm",
-              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\"},\"view\":\"v3\"}"
-            }
-          ]
-        },
-        {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_01THfqWwvyE49wEdQTVDGPa8",
+              "id": "toolu_jev_0",
               "name": "act",
               "input": {
                 "operation": "click",
                 "args": {
-                  "target": "v3e7"
+                  "target": "v1e4"
                 }
               }
             }
@@ -711,8 +671,316 @@
           "content": [
             {
               "type": "tool_result",
-              "tool_use_id": "toolu_01THfqWwvyE49wEdQTVDGPa8",
-              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Quick start\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"button\",\"label\":\"Quick start\",\"region\":\"Tutorials\"},\"view\":\"v4\",\"browser\":{\"view\":\"v4\",\"title\":\"Quick start\",\"rows\":[{\"id\":\"v4e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,180],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v4e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v4e0\"},{\"id\":\"v4e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v4e0\"},{\"id\":\"v4e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,78],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e3\"},{\"id\":\"v4e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e3\"},{\"id\":\"v4e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e5\"},{\"id\":\"v4e7\",\"role\":\"button\",\"label\":\"Quick start\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v4e5\"},{\"id\":\"v4e8\",\"role\":\"button\",\"label\":\"Advanced setup\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v4e5\"},{\"id\":\"v4e9\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,156,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e10\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e9\"}]}}"
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Documentation\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\"},\"view\":\"v2\"}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSswcKEAgkGAI4AUIIdGhpbmtpbmcSDIxEfNdoDI9/z6EUqBoMIK1Fwhx2ULPm93QwIjCGVDUJ2IwsMIOt8TapivxgmZywaG/OmR5iEuyWei+xQ6JXI4JzGsIEqfppkoBqwToq0AZrwSVnUQbsaU5e1Cq6jrlaOoUYh9fLdiYQwGu0t1etirAX3jRkXzUsIajq9R1wZNJZgKDLKThIkQLrzxQmpSU3KEr9iISw8qLdWLAfZo3HS5Wt6W9S6zUuOa7hhWNJR5cVazjkAQU8y52lPjCsJmmMeifkjrs/mNEycwmkYKpM+HY4qWmpGqraJKWI3MIDspu61eDixJ/GKPSrLswAY+gMlDH4XeJlKrFLzb68U+DHmC5Hx7XzuQA/DoCRrRRJAvQVVyDHj5F/YJIvGltGHfpX/keRWvv9lhI7/amFfY1KU/aO1wzW+8ovNFBm1Lzn6o2WFdMMON7bFaTZQD3njcsokM7/Tlg3UbXvDxX08L5nKQFJ62CHluYJrUXiQG0QJ3gXWAyFfK508IsTUfJn8Gi0FcXJis46PaAx2+3uUBqxILiE07nlv7Mir8WeszJrePlWbCIawiOuYIF6tdtyAVf9MbR1VrY5Se2nhYvFFtT3MOgJTRFTH0E+ByybuhWiXCG40qwvITa748WjP4DJa1tPXm6s4AfdfS0dffDrd5zYYkhSDBvC4/YdqEuG4GuW+OzI6MmoUCaYPuZiumpILvlSQS48HOuyJjpRCAUWhTXv/2z3RI7x6APBcHMV4HrUMYsYUUHtqVGwIgrlBz7rrYJdX9yzaGdy68AvisaV55DciOLKpePpSGfr9Hkmm1llgFKTYztfLHD2pnM9V/rvvx9AiVlyWJURIDek0P7HbCj5pgrhtIPbzq6GQDw/3ixDJQ6fZzZ+Ea9KmoNXSNZzm/btPuDUX3irFtK9KOSMJuTlcmtGeV4xDWI6zRyNg3+031+g5O7bMneJ4TtvX8WtnRXGV7n3PEOCFNZRxWjVt5ZWVCW5R4TSHXVB0wxmo3nfPQies3E0xd+WVLuw+g5AH1ZEO1j5hdKtUqTiS/pCKuiu97vBLUgloBYrsV2l/+6Mb99ek82/uL8rZQurFAaNFq0FeQ5eub5+vAhBxuY7CI2av+9LfqFRY/TFjScXIPSgwuONj2IGQ+1Dt97Ge0MMVZ7ydjA9iEnBUfIO58YjC1C1MmKLRCnZBtoza8UC5YhYN7+FkoYZFmS3M9sHPn9ZN0NgXNeec/wnXjt6tZtpbCme/hgB"
+        },
+        {
+          "type": "text",
+          "text": "I clicked the wrong row. I used an ID from an old view, and it hit the Documentation summary, which may have collapsed it. I'll check the current state before going further."
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01L4YzkUqjZaYddy38M4k9PE",
+          "name": "observe",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "088cc2dd33c1bb6205c64af3c61765ed04e1a6e63181617676d049ba66ad9364",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"request\":\"Iris, go to the quick start tutorial.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev_0",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e4"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Documentation\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\"},\"view\":\"v2\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01L4YzkUqjZaYddy38M4k9PE",
+              "name": "observe",
+              "input": {}
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01L4YzkUqjZaYddy38M4k9PE",
+              "content": "{\"view\":\"v3\",\"browser\":{\"view\":\"v3\",\"title\":\"\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,150],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v3e0\"},{\"id\":\"v3e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,48],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e3\"},{\"id\":\"v3e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e3\"},{\"id\":\"v3e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e5\"},{\"id\":\"v3e7\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,126,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v3e0\"},{\"id\":\"v3e8\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v3e7\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSgAYKEAgkGAI4AUIIdGhpbmtpbmcSDHr4MpjdCR8nbHjl0xoMIEVm5fyFiCua4M+nIjAhGSpzDM1Jt1JAXWOTTo8h1Fzy6m+USX7x7Z52kSltvtfoAqBpnY9FPKpRnYooMCcqnQXLF3HGC/cVcIPGHSTUOIIWs8vHIev5FlsTJccoshjHMKSClr4hdpZqXuXAFVYXP3VfIVbCV+sBJ6ETZTQKt5lWfCCcrsDSM3Bhrn2KpYj8FYZQRNecdS+T4B2utFaZ0H3EIwPwmGePDpOc+UG2BdalGjtlJLSpV6gF5/+N22AXE/qbM5FxqM84C8KnCbY3Qx+7UPk75ZVeAkMxceECi1m1wg3B6ODJxoiEb2EKDTbPKpyQCZGQEG9pIRoGEkwf3/nR1LbZAWmF18Gx+29VutBOGFJQbzWF0mcDxnrvV79+nm8uPaiKK4xivplRqE3Vns01yBrBGMYL1AGLQvE3dr+ebhCJH1b3iYhuoPJN1hpRc+zQZk1l4mZdCqeGbDp4X20/UvuLXoagXJ3fu9kNVONQUvB1zCOuHvaV9dGaTaA/NYc2LAtDtGUf0ZqmTHWR2a1hqbJYAf0pnxy+jlfHlj97U4nBo8rV8lBYLlgnViN1P1PKOCnxr/FhUIRB11uJkBIQnJgRT86abIBcMP8NymHr+1JuWoGMRyYRk9WyEhc4NwwKgEZ7VoSGGpJHyH+23FO7er58R+3CDdtiUfxGRHh3/Os/6AYLWFoZUweghOLbPpeq6R1K8NqXqnFwEdRMsQA0VDnxkKLA8A8VsoU5fp/U6CbQI3PKJb2Bvoo2YPPjYsIjzGPrIVGt1dCU49s/DYRj0zqANc9ls++nf9cn0S0AOVfDUmExevohjZWxr04so/voUpxrp52/k8ssIwHtJRRuhXzgaUKAKYVWuyRZCDSbLWJPwL8KI7wEudLQSNafRTkq1X63pzAT+HJVzrWr3RK/9f1BsDIJ8SQ5OamSReZh1mmGYEc9i5Hpu9mOzvRu1WMCw3POOqGlfUcJTgEYAQ=="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01Fk19P6wyWGw9gvJwXJXBGH",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v3e6"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "754c3875b854422bf1d648b4fa8aa86e80e97a2d983a102603a8e0618783293c",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"request\":\"Iris, go to the quick start tutorial.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev_0",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e4"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Documentation\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\"},\"view\":\"v2\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01L4YzkUqjZaYddy38M4k9PE",
+              "name": "observe",
+              "input": {}
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01L4YzkUqjZaYddy38M4k9PE",
+              "content": "{\"view\":\"v3\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01Fk19P6wyWGw9gvJwXJXBGH",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v3e6"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01Fk19P6wyWGw9gvJwXJXBGH",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\"},\"view\":\"v4\",\"browser\":{\"view\":\"v4\",\"title\":\"\",\"rows\":[{\"id\":\"v4e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,180],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v4e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v4e0\"},{\"id\":\"v4e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v4e0\"},{\"id\":\"v4e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,78],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e3\"},{\"id\":\"v4e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e3\"},{\"id\":\"v4e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e5\"},{\"id\":\"v4e7\",\"role\":\"button\",\"label\":\"Quick start\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v4e5\"},{\"id\":\"v4e8\",\"role\":\"button\",\"label\":\"Advanced setup\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v4e5\"},{\"id\":\"v4e9\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,156,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v4e0\"},{\"id\":\"v4e10\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v4e9\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSoAYKEAgkGAI4AUIIdGhpbmtpbmcSDKsX72X6CqgMWuU9EhoMUZEqxPGG+MhH35z1IjA9ZyLh+5HjPhw4CQ1jRE5S1MEb6AA4b37xn/zks2hDXhUAsEchvGmYo70Ar8DJzxQqvQXBqc8cssPLejo1hbRGTLe1299bFEOveqvT/YHE7trkxlCTJP3s++/Ho+bb8NPLQAaDW0kEsdcmZCVv4uYYpzLVrVHWfvt3j7aPHPvrZ48gYLj1ZgRLPH+zlKqmeN0i/cGEK24CobgGvX9h+x0da3+cSvJ5vbFYaDGfL5gy36D+5bDbnAD6C2hTHhRfK3ImcGUtsBzCKC4YSH4ELQNgvRvJ2kN/klHxELFcONkZsp+06VQFYsR8OwccmK4tjIaB395xJGKn4T3jWVIVO5zrccXyuKPo1DHGYyN+UyMKkbvm5Vgyb0c5aTNPFfgrvTpL8h6rpCh2dz9nHkBlqttF3TC22iueU1T6YkQC0qpxcjQsLI30GPR70VKrdi0L4llUL58ojv8wkzFNxw7xP63zhwQCHW40/mWeuBXBdOTc8kht1dIu3Nbf47SRGybb5LFQhlplZ55yktaqnORe94+EVcBYvN08SmKCqTWa02dDtN/pvk+IfHHSkG5Kiya+041D/0zc5T4gfinUJvh5rj/XFSITIGADHBmA0V7swEmoq3M7fwCTOHnbCb4CC9CMr7VLmylY0CFxtp5FzeTQZ3ur6o50fk5hsHCITMn2p2I9JlvJENhoP57WnjmbI6q8YsG+2L8gdLsgnRnC/bMVSRqsnxSbAduU65vRjoPOcVowyjSJr0+VH9PuKkTq3gS4ULkaGeDuqfA4mVzkCXe9X7htD+DhzhbNy6Kik8Hq3vbReVjZRwJruZiQM358pMcZJpkHlAciXDorF7YYZXcFpA2auVAL2b5Vc5ayOtQ1ZELZ06DFix+f9Q9HVeEzWrqYA30U8Lm/OicnWyZb18RH9bRaOqygwKBy2grk7LWiPD4Ourd+FuxI4gifMf7Y7XDIkhQvlxL9oVan0VGtMRi8obVF7by+ra0NK3gOCSpPZs1gJBgB"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_0199PK8PDsXMuGpaNf4SHe7R",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v4e7"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "3211cc4e9db7189d40dbd207b7dce81cf14e166b44abbc0358d12e90744bd69e",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"request\":\"Iris, go to the quick start tutorial.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev_0",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e4"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Documentation\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\"},\"view\":\"v2\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01L4YzkUqjZaYddy38M4k9PE",
+              "name": "observe",
+              "input": {}
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01L4YzkUqjZaYddy38M4k9PE",
+              "content": "{\"view\":\"v3\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01Fk19P6wyWGw9gvJwXJXBGH",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v3e6"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01Fk19P6wyWGw9gvJwXJXBGH",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\"},\"view\":\"v4\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_0199PK8PDsXMuGpaNf4SHe7R",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v4e7"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_0199PK8PDsXMuGpaNf4SHe7R",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Quick start\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"button\",\"label\":\"Quick start\",\"region\":\"Tutorials\"},\"view\":\"v5\",\"browser\":{\"view\":\"v5\",\"title\":\"Quick start\",\"rows\":[{\"id\":\"v5e0\",\"role\":\"main\",\"label\":\"Project\",\"bounds\":[0,0,1280,180],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v5e1\",\"role\":\"h1\",\"label\":\"Project\",\"region\":\"Project\",\"operations\":[],\"parent\":\"v5e0\"},{\"id\":\"v5e2\",\"role\":\"textarea\",\"label\":\"Notes\",\"region\":\"Project\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v5e0\"},{\"id\":\"v5e3\",\"role\":\"details\",\"label\":\"Documentation\",\"region\":\"Project\",\"bounds\":[0,78,1280,78],\"operations\":[\"resize\",\"move\"],\"parent\":\"v5e0\"},{\"id\":\"v5e4\",\"role\":\"summary\",\"label\":\"Documentation\",\"region\":\"Documentation\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v5e3\"},{\"id\":\"v5e5\",\"role\":\"details\",\"label\":\"Tutorials\",\"region\":\"Documentation\",\"bounds\":[0,102,1280,54],\"operations\":[\"resize\",\"move\"],\"parent\":\"v5e3\"},{\"id\":\"v5e6\",\"role\":\"summary\",\"label\":\"Tutorials\",\"region\":\"Tutorials\",\"state\":true,\"expanded\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v5e5\"},{\"id\":\"v5e7\",\"role\":\"button\",\"label\":\"Quick start\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v5e5\"},{\"id\":\"v5e8\",\"role\":\"button\",\"label\":\"Advanced setup\",\"region\":\"Tutorials\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v5e5\"},{\"id\":\"v5e9\",\"role\":\"details\",\"label\":\"Downloads\",\"region\":\"Project\",\"bounds\":[0,156,1280,24],\"operations\":[\"resize\",\"move\"],\"parent\":\"v5e0\"},{\"id\":\"v5e10\",\"role\":\"summary\",\"label\":\"Downloads\",\"region\":\"Downloads\",\"state\":false,\"expanded\":false,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v5e9\"}]}}"
             }
           ]
         }
@@ -720,7 +988,7 @@
       "response": [
         {
           "type": "tool_use",
-          "id": "toolu_018FXWHzFd5ScCtXS9cPbsDC",
+          "id": "toolu_01CWeToFvp6Niyp4Kb9RVYzo",
           "name": "done",
           "input": {},
           "caller": {
@@ -730,32 +998,44 @@
       ]
     },
     {
-      "sha256": "4e1c392a69ee46c27959ba1490b283dfcab7e73a179a1865f1487cb9896f721e",
+      "sha256": "aa026056b4c99c4366f8c2e9e8abc1d4cc8ab2155f80e7380c3959d5813ee7d6",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [{\"user\": \"Iris, go to the quick start tutorial.\", \"events\": [{\"tool\": \"set_state\", \"status\": \"dispatched\", \"detail\": \"True\", \"target\": {\"role\": \"summary\", \"label\": \"Documentation\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"set_state\", \"status\": \"dispatched\", \"detail\": \"True\", \"target\": {\"role\": \"summary\", \"label\": \"Tutorials\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Quick start\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}], \"request\": \"Iris, show me the available rooms.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v5\", \"title\": \"Rooms\", \"rows\": [{\"id\": \"v5e0\", \"role\": \"main\", \"label\": \"Rooms\", \"bounds\": [0, 0, 1280, 48], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v5e1\", \"role\": \"h1\", \"label\": \"Rooms\", \"region\": \"Rooms\", \"operations\": [], \"parent\": \"v5e0\"}, {\"id\": \"v5e2\", \"role\": \"details\", \"label\": \"Room list\", \"region\": \"Rooms\", \"bounds\": [0, 24, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v5e0\"}, {\"id\": \"v5e3\", \"role\": \"summary\", \"label\": \"Room list\", \"region\": \"Room list\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v5e2\"}]}}"
+          "content": "{\"history\": [{\"user\": \"Iris, go to the quick start tutorial.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"summary\", \"label\": \"Documentation\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"observe\", \"status\": \"observed\", \"verified\": false}, {\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"summary\", \"label\": \"Tutorials\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Quick start\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}], \"request\": \"Iris, show me the available rooms.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v6\", \"title\": \"Rooms\", \"rows\": [{\"id\": \"v6e0\", \"role\": \"main\", \"label\": \"Rooms\", \"bounds\": [0, 0, 1280, 48], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v6e1\", \"role\": \"h1\", \"label\": \"Rooms\", \"region\": \"Rooms\", \"operations\": [], \"parent\": \"v6e0\"}, {\"id\": \"v6e2\", \"role\": \"details\", \"label\": \"Room list\", \"region\": \"Rooms\", \"bounds\": [0, 24, 1280, 24], \"operations\": [\"resize\", \"move\"], \"parent\": \"v6e0\"}, {\"id\": \"v6e3\", \"role\": \"summary\", \"label\": \"Room list\", \"region\": \"Room list\", \"state\": false, \"expanded\": false, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v6e2\"}]}, \"iris\": {\"keyboard\": false, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 921600}]}}"
         }
       ],
       "response": {
         "step": {
           "type": "choice",
-          "choice": "v5e3",
+          "choice": "v6e3",
           "probabilities": {
             "handoff": 0,
-            "dictate": 0.01,
-            "v5e3": 0.99
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "dictate": 0,
+            "v6e3": 1
           },
-          "confidence": 0.98
+          "confidence": 1
         }
       }
     },
     {
-      "sha256": "180171d1ef18e7f7647a81524784401b766b6f4555e44f9dac05a1402abfb2cb",
+      "sha256": "d54a6e823e4912690bbf7fc1143062bb876c08a2b8353640ffe3f1b7c5d73483",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [{\"user\": \"Iris, go to the quick start tutorial.\", \"events\": [{\"tool\": \"set_state\", \"status\": \"dispatched\", \"detail\": \"True\", \"target\": {\"role\": \"summary\", \"label\": \"Documentation\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"set_state\", \"status\": \"dispatched\", \"detail\": \"True\", \"target\": {\"role\": \"summary\", \"label\": \"Tutorials\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Quick start\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}], \"request\": \"Iris, show me the available rooms.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"browser\": {\"view\": \"v6\", \"title\": \"Rooms\", \"rows\": [{\"id\": \"v6e0\", \"role\": \"main\", \"label\": \"Rooms\", \"bounds\": [0, 0, 1280, 156], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v6e1\", \"role\": \"h1\", \"label\": \"Rooms\", \"region\": \"Rooms\", \"operations\": [], \"parent\": \"v6e0\"}, {\"id\": \"v6e2\", \"role\": \"details\", \"label\": \"Room list\", \"region\": \"Rooms\", \"bounds\": [0, 24, 1280, 132], \"operations\": [\"resize\", \"move\"], \"parent\": \"v6e0\"}, {\"id\": \"v6e3\", \"role\": \"summary\", \"label\": \"Room list\", \"region\": \"Room list\", \"state\": true, \"expanded\": true, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v6e2\"}, {\"id\": \"v6e4\", \"role\": \"article\", \"label\": \"Floor 1 (booked until 3 pm)\", \"region\": \"Room list\", \"bounds\": [0, 48, 1280, 54], \"operations\": [\"resize\", \"move\"], \"parent\": \"v6e2\"}, {\"id\": \"v6e5\", \"role\": \"h2\", \"label\": \"Floor 1 (booked until 3 pm)\", \"region\": \"Floor 1 (booked until 3 pm)\", \"operations\": [], \"parent\": \"v6e4\"}, {\"id\": \"v6e6\", \"role\": \"button\", \"label\": \"Reserve room\", \"region\": \"Floor 1 (booked until 3 pm)\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v6e4\"}, {\"id\": \"v6e7\", \"role\": \"article\", \"label\": \"Floor 2 (available now)\", \"region\": \"Room list\", \"bounds\": [0, 102, 1280, 54], \"operations\": [\"resize\", \"move\"], \"parent\": \"v6e2\"}, {\"id\": \"v6e8\", \"role\": \"h2\", \"label\": \"Floor 2 (available now)\", \"region\": \"Floor 2 (available now)\", \"operations\": [], \"parent\": \"v6e7\"}, {\"id\": \"v6e9\", \"role\": \"button\", \"label\": \"Reserve room\", \"region\": \"Floor 2 (available now)\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v6e7\"}], \"controls_with_same_label\": {\"Reserve room\": [\"v6e6\", \"v6e9\"]}}, \"receipts\": [{\"status\": \"dispatched\", \"step\": {\"role\": \"summary\", \"label\": \"Room list\", \"context\": [\"main\", \"\"]}, \"observed_target\": {\"role\": \"summary\", \"label\": \"Room list\", \"region\": \"Room list\"}, \"view\": \"v6\"}]}"
+          "content": "{\"history\": [{\"user\": \"Iris, go to the quick start tutorial.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"summary\", \"label\": \"Documentation\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"observe\", \"status\": \"observed\", \"verified\": false}, {\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"summary\", \"label\": \"Tutorials\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Quick start\", \"context\": [\"main\", \"\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}], \"request\": \"Iris, show me the available rooms.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"browser\": {\"view\": \"v7\", \"title\": \"Rooms\", \"rows\": [{\"id\": \"v7e0\", \"role\": \"main\", \"label\": \"Rooms\", \"bounds\": [0, 0, 1280, 156], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v7e1\", \"role\": \"h1\", \"label\": \"Rooms\", \"region\": \"Rooms\", \"operations\": [], \"parent\": \"v7e0\"}, {\"id\": \"v7e2\", \"role\": \"details\", \"label\": \"Room list\", \"region\": \"Rooms\", \"bounds\": [0, 24, 1280, 132], \"operations\": [\"resize\", \"move\"], \"parent\": \"v7e0\"}, {\"id\": \"v7e3\", \"role\": \"summary\", \"label\": \"Room list\", \"region\": \"Room list\", \"state\": true, \"expanded\": true, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v7e2\"}, {\"id\": \"v7e4\", \"role\": \"article\", \"label\": \"Floor 1 (booked until 3 pm)\", \"region\": \"Room list\", \"bounds\": [0, 48, 1280, 54], \"operations\": [\"resize\", \"move\"], \"parent\": \"v7e2\"}, {\"id\": \"v7e5\", \"role\": \"h2\", \"label\": \"Floor 1 (booked until 3 pm)\", \"region\": \"Floor 1 (booked until 3 pm)\", \"operations\": [], \"parent\": \"v7e4\"}, {\"id\": \"v7e6\", \"role\": \"button\", \"label\": \"Reserve room\", \"region\": \"Floor 1 (booked until 3 pm)\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v7e4\"}, {\"id\": \"v7e7\", \"role\": \"article\", \"label\": \"Floor 2 (available now)\", \"region\": \"Room list\", \"bounds\": [0, 102, 1280, 54], \"operations\": [\"resize\", \"move\"], \"parent\": \"v7e2\"}, {\"id\": \"v7e8\", \"role\": \"h2\", \"label\": \"Floor 2 (available now)\", \"region\": \"Floor 2 (available now)\", \"operations\": [], \"parent\": \"v7e7\"}, {\"id\": \"v7e9\", \"role\": \"button\", \"label\": \"Reserve room\", \"region\": \"Floor 2 (available now)\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v7e7\"}], \"controls_with_same_label\": {\"Reserve room\": [\"v7e6\", \"v7e9\"]}}, \"receipts\": [{\"status\": \"dispatched\", \"step\": {\"role\": \"summary\", \"label\": \"Room list\", \"context\": [\"main\", \"\"]}, \"observed_target\": {\"role\": \"summary\", \"label\": \"Room list\", \"region\": \"Room list\"}, \"view\": \"v7\"}]}"
         }
       ],
       "response": {
@@ -765,9 +1045,9 @@
           "probabilities": {
             "handoff": 0,
             "done": 1,
-            "v6e3": 0,
-            "v6e6": 0,
-            "v6e9": 0
+            "v7e3": 0,
+            "v7e6": 0,
+            "v7e9": 0
           },
           "confidence": 1
         },
@@ -785,22 +1065,22 @@
           "type": "choice",
           "choice": "yes",
           "probabilities": {
-            "yes": 0.96,
-            "no": 0.04,
+            "yes": 0.93,
+            "no": 0.07,
             "unknown": 0
           },
-          "confidence": 0.94
+          "confidence": 0.89
         }
       }
     }
   ],
   "test_slow_answer": [
     {
-      "sha256": "29db97e0ea1868e27a4f14df9b8db52931a1ab27fa5c5a44168ab18a651e5156",
+      "sha256": "b6573697679b3e027eeb30fa9fc88fb88c24b36941d130b2dd16ad145b15f24c",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\": [], \"request\": \"Iris, what does offline access do?\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"Settings\", \"bounds\": [8, 8, 1264, 112], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Settings\", \"region\": \"Settings\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"label\", \"label\": \"Offline access\", \"region\": \"Settings\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"input\", \"label\": \"Offline access\", \"region\": \"Settings\", \"state\": false, \"focused\": true, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v1e2\"}, {\"id\": \"v1e4\", \"role\": \"p\", \"label\": \"Keep a copy of the map on this device for use without a connection.\", \"region\": \"Settings\", \"operations\": [], \"parent\": \"v1e0\"}]}}"
+          "content": "{\"history\": [], \"request\": \"Iris, what does offline access do?\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"Settings\", \"bounds\": [8, 8, 1264, 112], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Settings\", \"region\": \"Settings\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"label\", \"label\": \"Offline access\", \"region\": \"Settings\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"input\", \"label\": \"Offline access\", \"region\": \"Settings\", \"state\": false, \"focused\": true, \"operations\": [\"focus\", \"click\", \"set_state\"], \"parent\": \"v1e2\"}, {\"id\": \"v1e4\", \"role\": \"p\", \"label\": \"Keep a copy of the map on this device for use without a connection.\", \"region\": \"Settings\", \"operations\": [], \"parent\": \"v1e0\"}]}, \"iris\": {\"keyboard\": false, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 879744}]}}"
         }
       ],
       "response": {
@@ -808,40 +1088,645 @@
           "type": "choice",
           "choice": "handoff",
           "probabilities": {
-            "handoff": 0.67,
-            "dictate": 0.33,
+            "handoff": 0.96,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "dictate": 0.04,
             "v1e3": 0
           },
-          "confidence": 0.5
+          "confidence": 0.96
         }
       }
     },
     {
-      "sha256": "fcd0feee346f64c03292ff45a22dc05acba6c43117c47f64a90f7af958a78ea6",
+      "sha256": "e46feaba4833ab52e1da2a6b0f03f08840059b650c7336b9826faf3b49985ac8",
       "messages": [
         {
           "role": "user",
-          "content": "{\"history\":[],\"request\":\"Iris, what does offline access do?\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Settings\",\"bounds\":[8,8,1264,112],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Settings\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"label\",\"label\":\"Offline access\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"input\",\"label\":\"Offline access\",\"region\":\"Settings\",\"state\":false,\"focused\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"p\",\"label\":\"Keep a copy of the map on this device for use without a connection.\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"}]}}"
+          "content": "{\"history\":[],\"request\":\"Iris, what does offline access do?\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Settings\",\"bounds\":[8,8,1264,112],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Settings\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"label\",\"label\":\"Offline access\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"input\",\"label\":\"Offline access\",\"region\":\"Settings\",\"state\":false,\"focused\":true,\"operations\":[\"focus\",\"click\",\"set_state\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"p\",\"label\":\"Keep a copy of the map on this device for use without a connection.\",\"region\":\"Settings\",\"operations\":[],\"parent\":\"v1e0\"}]}}"
         }
       ],
       "response": [
         {
           "type": "thinking",
           "thinking": "",
-          "signature": "CAQSmwcKEAgkGAI4AUIIdGhpbmtpbmcSDMkqwh02jqiiyBG4yxoMWKPirWr5PUJK87U8IjBqvC7Awl3hxR7bylUrMVCH1oPdIBI08s1xOWxlyINnXzgJmBXlUiqQvLUoGAZMWBUquAYGjpUhOA+3Zo6wm+F1kBvxNo3rZfCmd/D5iHU2qJJL45ylh09XzzxNEI8bq5+3ddVqm3pSdI70leLUwUkrmK+iTvPhiFv4WMNc08eVWryhaMlqeJ1vg+YGm5YzDUGEEH/tRdtwy5l3W3OheHFjS7wUkIN8prR89DHcJNlF/17SZArqjy7tLIPjYGjny/Ml2bL1/83WUOn8LFUUsT6QZXAg12hAGej5HfRfxh9EfUClD3uWrKEQTwup9SBM7CWyjueKgiIQslaHEps/cJ63lXn6SgS1WQvZVZXnf8lZ2zuxLiSc3c/nBtG3R+glOQTxoNlViwgV2sCooKki7O4+7yy5yqsrdx9PCNLbNbQJy6CVsi1mnOEEG9wczjB0UF4qKBwtyrVM/8l9FJb3Uj5UenOUWrPFnljSdyN4Orft0LyHM09nnSojnqygWxvmiJjcz3QaIui6Zsni2KsVeevCe8yek5m3DP9X4Ni6MYS9aLh7oueQVlGJbUmSqqKqTDbbo23+nd4L22bU+txHmeFB62OnR5Btq2c/XcXh4TQ79NM5UvOR5kgzgFWOyUm9YWHYNouss8HvAf/dJo+ki2KD3Phf3CdbV8NY/lBELVx4kCHdV7JIE8xNwB73KHQdV/aOsFIMdwVqvRo5+s/JHMYQDbk7XE/AA03HGHUhW43hHgP9G+OeydoBmpc9qgqJpZSp3jhwvgXu5Mhafd6BBfI0B7TXzvPctg/v+LzorXquQbAx4MfgjS6vaWlevKyigBkJ7ZXhINyR27afZEZLk4Ua6M8Oawhv9ikIjKhHDe+Jp7vSmN8qhLezz31WzYka3SOb/fG13FLk4zgt/ALCLNciySpndo986GN4aD9N+C+OJxDgQ18KeZbjGs1DZGsZnitGZCOEjUV50RmPSSc+ZgwcbbkjjDI4VrIt22XETPeofuL+bBDyMgpjION6OlKtMDcfCcOY9jIjM782ytfv0ouCXRDWO5MskA2kDxPwpW37wVqg2hf6tQjXNaHJVN7OX8QF5foFD5p3BpdRuuaEeNGdODMsNUCNcnbsXUqqk1UZ9ari6Uk4FJ4FjpOvGn5isxJ11xITr1BWlww43hgB"
+          "signature": "CAQS6gcKEAgkGAI4AUIIdGhpbmtpbmcSDPpJoBxovgO9eUmv5RoM75tHSrvptVxHCxqjIjAc7wceMSd4luAqyDApls/cVslpAj6+ivNaCGke+bEBWe5GtG4UNlj7UHXQLZDFJXwqhwerhY5K5JHra5+cxnf0IlRZNW39sF00XgDvNLTrUDtDLmRF/U7AkwXPydoplUjqE/QcazG00IPjHkKAFR2kEPJiSl/ZWG+XuakYRs19ac68SpKHKi9gMLmjkNpmMc7s0GaoPWsosZLzacSRTmM2gVXRTFnKQrcW/0mepoqi/NcUXp6CyAYscWb0ON476KogQIg/2uf0YJ9l2zcWJafHpghI/HJ/kq7QFb69gmoV+J02jHvkekx2xC7u9ySf9Vnd4GMxsd3xGAD+fdBdTlpYYNDGN4/wi6bdY/eZE8kcL/IJLq8GyxthvhMx+oC4HsDEyQiU7e8CB7v8N/CvOmUKgevcEAkr5ky+/uAS9GjE5p/mwVME5DWuVIJtslxNTnaXXaWZKHIPO4hUjn1zO5G1csaSykiLhCiscW9DYWcYqcj97MTw86K2adO8PFXMhD54YDy7rK8J3fJo3nCdYBJgsUgp+a/DCmaXz9qjDoRIJWg3hi3GD8XM4TjzmRJNAqH4eIlS09BQt5hb0XM+oBT7yIVFBLNg0dYbkU4Bkj0xeOQl1SIp2ljIYNaQggHkogxUSaC+vWF/bnSRSIqefK+aAW+27JWfpIbhfpRtLjmh3HGdr6Pe/GJZiLTKSceYE0G6FPoC+KIFNnsBvsSlyOi/a4sRv0G3S3cQb6dnJssnl571/n3zn3RknSXHmhYGxKJW6IGvDHv//kYS0wc/wQ+jdE9yOT7d8jMd+O7mXgAJypywT78zFi63hfA6jMspibjripqbLi79/vQLrdhL4gsONrLRnne3nPmnFbWj3ixMP9NrHe4H9znPuPTt+qooehRbKJGwKYfZ43AxW/hMWatmsLibz/RLAz+x5d4WpRDn32YCwcpj2d8jodrMWUvPB7rt9nGUr/IOQtPGHr+L8x4FdCFc7L5sJSdoAi46hj/OxidWN96u3M+KPgDa0liMZH5iEksRzTLO5pGckbT4jgOQzWmmJulfkGIgB4sOw8qA3z1+18cvjVROej8skNgIjEFWk7COgpDPrRCH+XIWrCklNh6QeX7YdUMhP0VjFB1LwqGxtTTmq+z0K9yoEnrbh+gdaxhu3u02aNuO3l7zKCaD4l70v76dKLMmPUrldo7YLcGSJWKyeOP42gvXf5bV0waQUz7dyShIGnZ47+InUtK9JG/+Vrj4QFYwzyndh8pZVTXMdO+uxgsd2wUYAQ=="
         },
         {
           "type": "tool_use",
-          "id": "toolu_019MJcVEEFA79WwZ1HXpd39e",
+          "id": "toolu_01JQffDCNNviDo2BbgeNLa4J",
           "name": "answer",
           "input": {
-            "message": "On this Settings page, Offline access keeps a copy of the map on this device so you can use it without a connection. It's currently off."
+            "message": "According to this page, Offline access keeps a copy of the map on this device so you can use it without a connection. The toggle is currently off. I haven't changed it."
           },
           "caller": {
             "type": "direct"
           }
         }
       ]
+    }
+  ],
+  "test_cancel_phrase[Cancel that last dictation please]": [
+    {
+      "sha256": "96861523a2289bac99a6f31ac9a957c262a8ece41a6b67d9f4e0ccfa4e2d87bd",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Dictate blue sky.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"textarea\", \"label\": \"Notes\", \"focused\": true, \"operations\": [\"focus\", \"type\"]}]}, \"request\": \"Cancel that last dictation please.\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": true, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "cancel",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 1,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 0
+          },
+          "confidence": 1
+        }
+      }
+    }
+  ],
+  "test_cancel_phrase[Iris, cancel that]": [
+    {
+      "sha256": "63b5403aff44429d233de252915a8685e43998fb598e20dc893e92ea470b4db7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Dictate blue sky.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"textarea\", \"label\": \"Notes\", \"focused\": true, \"operations\": [\"focus\", \"type\"]}]}, \"request\": \"Iris cancelled out.\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": true, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "cancel",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0.92,
+            "clear_field": 0,
+            "stopped": 0.01,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0.01,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 0.06
+          },
+          "confidence": 0.92
+        }
+      }
+    }
+  ],
+  "test_stop_phrase": [
+    {
+      "sha256": "b39ac188569d6975b80b44ad060e8270488bdb8dee50b10b6ed5c2d99d100d3b",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris, please stop now.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"button\", \"label\": \"Continue\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "stopped",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0.91,
+            "standby": 0.05,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 0.04,
+            "v1e1": 0
+          },
+          "confidence": 0.91
+        }
+      }
+    }
+  ],
+  "test_scroll_phrase": [
+    {
+      "sha256": "1e59e6027c745f9dac5de954d2f100f2412c937a54354b790dd0a197b2b86d1f",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris, could you scroll down please?\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 0, 1264, 2000]}, {\"id\": \"v1e1\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 8, 1264, 2000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 379200}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "scroll",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0.99,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 0.01
+          },
+          "confidence": 0.99
+        }
+      }
+    },
+    {
+      "sha256": "a8e9531838701cd141f5fae5d291e1984caf2c94aab287ebc2bdecf5b4195752",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris, could you scroll down please?\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 0, 1264, 2000]}, {\"id\": \"v1e1\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 8, 1264, 2000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 379200}]}}"
+        }
+      ],
+      "response": {
+        "direction": {
+          "type": "choice",
+          "choice": "down",
+          "probabilities": {
+            "up": 0,
+            "down": 1,
+            "top": 0,
+            "bottom": 0,
+            "select": 0
+          },
+          "confidence": 1
+        },
+        "size": {
+          "type": "choice",
+          "choice": "normal",
+          "probabilities": {
+            "normal": 1,
+            "small": 0,
+            "large": 0
+          },
+          "confidence": 1
+        }
+      }
+    }
+  ],
+  "test_key_phrase": [
+    {
+      "sha256": "bf0c402e7c14582d0a42762849432c35529520124b3d0c2f90ec3f2bd7e020ad",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"textarea\", \"label\": \"Notes\", \"focused\": true, \"operations\": [\"focus\", \"type\"]}]}, \"request\": \"Iris, could you press Ctrl plus Alt plus Arrow down?\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "keyboard",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0.96,
+            "dictate": 0.04
+          },
+          "confidence": 0.96
+        }
+      }
+    },
+    {
+      "sha256": "1e6fef81e878d8a08df53a1c29414f950a78cf88716576e01be12095f4f88a09",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"textarea\", \"label\": \"Notes\", \"focused\": true, \"operations\": [\"focus\", \"type\"]}]}, \"request\": \"Iris, could you press Ctrl plus Alt plus Arrow down?\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "key": {
+          "type": "choice",
+          "choice": "ArrowDown",
+          "probabilities": {
+            "0": 0,
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 0,
+            "5": 0,
+            "6": 0,
+            "7": 0,
+            "8": 0,
+            "9": 0,
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 0,
+            "E": 0,
+            "F": 0,
+            "G": 0,
+            "H": 0,
+            "I": 0,
+            "J": 0,
+            "K": 0,
+            "L": 0,
+            "M": 0,
+            "N": 0,
+            "O": 0,
+            "P": 0,
+            "Q": 0,
+            "R": 0,
+            "S": 0,
+            "T": 0,
+            "U": 0,
+            "V": 0,
+            "W": 0,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "F1": 0,
+            "F2": 0,
+            "F3": 0,
+            "F4": 0,
+            "F5": 0,
+            "F6": 0,
+            "F7": 0,
+            "F8": 0,
+            "F9": 0,
+            "F10": 0,
+            "F11": 0,
+            "F12": 0,
+            "Tab": 0,
+            "Enter": 0,
+            "Backspace": 0,
+            "Space": 0,
+            "Delete": 0,
+            "Home": 0,
+            "End": 0,
+            "PageUp": 0,
+            "PageDown": 0,
+            "Escape": 0,
+            "ArrowLeft": 0,
+            "ArrowRight": 0,
+            "ArrowUp": 0,
+            "ArrowDown": 1
+          },
+          "confidence": 1
+        },
+        "modifiers": {
+          "type": "choice",
+          "choice": "Alt+Ctrl",
+          "probabilities": {
+            "none": 0,
+            "Alt": 0,
+            "Ctrl": 0,
+            "Shift": 0,
+            "Alt+Ctrl": 1,
+            "Alt+Shift": 0,
+            "Ctrl+Shift": 0,
+            "Alt+Ctrl+Shift": 0
+          },
+          "confidence": 1
+        }
+      }
+    }
+  ],
+  "test_cancel_prose": [
+    {
+      "sha256": "543892d6fde90ad9b9c13a1ec34afb7ff44955624e57b190f6b3374f38245d9e",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Dictate tomorrow.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 40], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"label\", \"label\": \"Message\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"textarea\", \"label\": \"Message\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e1\"}]}, \"request\": \"Please cancel the meeting and stop the reminders.\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": true, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "dictate",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 1
+          },
+          "confidence": 1
+        }
+      }
+    }
+  ],
+  "test_scroll_continuation": [
+    {
+      "sha256": "c051ca3ae470e85f790925fc9a3af9dda86c422b083f2fa27ff79694c79c9522",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Scroll right pane down a bit.\", \"events\": [{\"tool\": \"scroll\", \"status\": \"completed\", \"detail\": \"down\", \"effect\": \"Pane bounds [956, 8, 316, 300], scrollTop 60, moved 60 pixels\", \"verified\": false}]}], \"request\": \"A little further down please.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"aside\", \"label\": \"\", \"bounds\": [956, 8, 316, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 60, 316, 3000]}, {\"id\": \"v1e1\", \"role\": \"article\", \"label\": \"Notes\", \"bounds\": [956, -52, 316, 3000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 948, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 0, 948, 3000]}, {\"id\": \"v1e3\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 8, 948, 3000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e2\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": {\"direction\": \"down\", \"distance_in_panes\": 0.2, \"selected_bounds\": [956, 8, 316, 300]}, \"panes\": [{\"id\": 0, \"names\": [\"sidebar\"], \"selected\": true, \"side\": \"right\", \"area\": 94800}, {\"id\": 1, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 284400}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "scroll",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 1,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "ignore": 0,
+            "dictate": 0
+          },
+          "confidence": 1
+        }
+      }
+    },
+    {
+      "sha256": "a3cf5511db192b48de15b5717b42406852cd951c0818990beec9b90cca8a4f23",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Scroll right pane down a bit.\", \"events\": [{\"tool\": \"scroll\", \"status\": \"completed\", \"detail\": \"down\", \"effect\": \"Pane bounds [956, 8, 316, 300], scrollTop 60, moved 60 pixels\", \"verified\": false}]}], \"request\": \"A little further down please.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"aside\", \"label\": \"\", \"bounds\": [956, 8, 316, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 60, 316, 3000]}, {\"id\": \"v1e1\", \"role\": \"article\", \"label\": \"Notes\", \"bounds\": [956, -52, 316, 3000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 948, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 0, 948, 3000]}, {\"id\": \"v1e3\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 8, 948, 3000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e2\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": {\"direction\": \"down\", \"distance_in_panes\": 0.2, \"selected_bounds\": [956, 8, 316, 300]}, \"panes\": [{\"id\": 0, \"names\": [\"sidebar\"], \"selected\": true, \"side\": \"right\", \"area\": 94800}, {\"id\": 1, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 284400}]}}"
+        }
+      ],
+      "response": {
+        "direction": {
+          "type": "choice",
+          "choice": "down",
+          "probabilities": {
+            "up": 0,
+            "down": 1,
+            "top": 0,
+            "bottom": 0,
+            "select": 0
+          },
+          "confidence": 1
+        },
+        "size": {
+          "type": "choice",
+          "choice": "small",
+          "probabilities": {
+            "normal": 0.01,
+            "small": 0.99,
+            "large": 0
+          },
+          "confidence": 0.98
+        },
+        "pane": {
+          "type": "choice",
+          "choice": "current",
+          "probabilities": {
+            "1": 0,
+            "current": 1
+          },
+          "confidence": 1
+        }
+      }
+    }
+  ],
+  "test_clear_review": [
+    {
+      "sha256": "6649c07fb7b02e777b2ac5e1544555bc68db9633f57d8d04060d310800df89d7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"textarea\", \"label\": \"Notes\", \"focused\": true, \"operations\": [\"focus\", \"type\"]}]}, \"request\": \"Iris, please clear the entire text box.\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "clear_field",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0.96,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0.01,
+            "dictate": 0.03
+          },
+          "confidence": 0.96
+        }
+      }
+    }
+  ],
+  "test_cancel_during_task": [
+    {
+      "sha256": "c947dc52c77c3e70d46451fc899b2bbbf0d896477aca0ed18e0fe82b5ab745cd",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Dictate blue sky.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 0, 1264, 2036]}, {\"id\": \"v1e1\", \"role\": \"textarea\", \"label\": \"Editor\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 44, 1264, 2000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}]}, \"request\": \"Iris, could you scroll down please?\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": true, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 379200}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "scroll",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 1,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 0
+          },
+          "confidence": 1
+        }
+      }
+    },
+    {
+      "sha256": "a9dfd230ac382999d77cf97a6c77f7b5bf333d25c04b0a5ff09fe5e8603643c7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Dictate blue sky.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 0, 1264, 2036]}, {\"id\": \"v1e1\", \"role\": \"textarea\", \"label\": \"Editor\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 44, 1264, 2000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}]}, \"request\": \"Iris, could you scroll down please?\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": true, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 379200}]}}"
+        }
+      ],
+      "response": {
+        "direction": {
+          "type": "choice",
+          "choice": "down",
+          "probabilities": {
+            "up": 0,
+            "down": 1,
+            "top": 0,
+            "bottom": 0,
+            "select": 0
+          },
+          "confidence": 1
+        },
+        "size": {
+          "type": "choice",
+          "choice": "normal",
+          "probabilities": {
+            "normal": 0.99,
+            "small": 0.01,
+            "large": 0
+          },
+          "confidence": 0.98
+        }
+      }
+    },
+    {
+      "sha256": "f34b2410cf9fd34c67542b2a2f5ff91a7eabcc3e754a8b56584cbea10687998e",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Dictate blue sky.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Iris, could you scroll down please?\", \"events\": [{\"tool\": \"shortcut\", \"status\": \"chosen\", \"detail\": \"scroll\", \"verified\": false}, {\"tool\": \"scroll\", \"status\": \"completed\", \"detail\": \"down\", \"effect\": \"Pane bounds [8, 8, 1264, 300], scrollTop 240, moved 240 pixels\", \"verified\": false}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v2\", \"title\": \"\", \"rows\": [{\"id\": \"v2e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 300], \"operations\": [\"scroll\", \"resize\", \"move\"], \"scroll\": [0, 240, 1264, 2036]}, {\"id\": \"v2e1\", \"role\": \"textarea\", \"label\": \"Editor\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v2e0\", \"offscreen\": true}, {\"id\": \"v2e2\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, -196, 1264, 2000], \"operations\": [\"resize\", \"move\"], \"parent\": \"v2e0\"}]}, \"request\": \"Cancel that last dictation please.\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": true, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [\"main\"], \"selected\": true, \"side\": \"middle\", \"area\": 379200}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "cancel",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 1,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 0
+          },
+          "confidence": 1
+        }
+      }
     }
   ]
 }

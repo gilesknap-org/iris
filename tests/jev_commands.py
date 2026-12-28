@@ -1,0 +1,141 @@
+"""Opt-in Jev voice trials on disposable pages. No desktop keys."""
+
+import re
+import time
+
+import pytest
+from playwright.sync_api import expect
+
+from test_voice import expect_badge, status_reader
+
+pytestmark = pytest.mark.haiku
+
+
+@pytest.fixture(autouse=True)
+def keyboard(tmp_path):
+    # Advertise the same shortcuts as a desktop, but block physical keys.
+    (tmp_path / "simulate-keyboard").touch()
+
+
+@pytest.mark.parametrize(
+    "phrase", ["Cancel that last dictation please", "Iris, cancel that"]
+)
+def test_cancel_phrase(browser, phrase):
+    page, visit, say = browser
+    visit('<textarea aria-label="Notes">Original</textarea>')
+    box = page.get_by_role("textbox")
+    box.focus()
+    box.press("End")
+    say("Dictate blue sky")
+    expect(box).to_have_value(re.compile("blue sky", re.I), timeout=10000)
+    say(phrase)
+    expect(box).to_have_value("Original", timeout=10000)
+
+
+def test_stop_phrase(browser):
+    page, visit, say = browser
+    visit("<main><button>Continue</button></main>")
+    say("Iris, please stop now")
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 10
+    while worker.evaluate("current.state") != "stopped":
+        assert time.monotonic() < deadline, worker.evaluate("current.state")
+        page.wait_for_timeout(100)
+
+
+def test_scroll_phrase(browser):
+    page, visit, say = browser
+    visit(
+        '<main style="height:300px;overflow:auto"><article style="height:2000px">News</article></main>'
+    )
+    say("Iris, could you scroll down please")
+    page.wait_for_function(
+        "document.querySelector('main').scrollTop > 0", timeout=10000
+    )
+
+
+def test_key_phrase(browser, tmp_path):
+    page, visit, say = browser
+    visit('<textarea aria-label="Notes"></textarea>')
+    page.get_by_role("textbox").focus()
+    say("Iris, could you press control plus alt plus arrow down")
+    expect_badge(page, "?")
+    status_reader(page)(r"Confirm Press Alt\+Ctrl\+ArrowDown")
+    say("Cancel")
+    expect_badge(page, "ON")
+    assert not (tmp_path / "key-sent").exists()
+
+
+def test_cancel_prose(browser):
+    page, visit, say = browser
+    visit("<main><label>Message<textarea></textarea></label></main>")
+    box = page.get_by_role("textbox")
+    box.focus()
+    say("Dictate tomorrow")
+    expect(box).to_have_value(re.compile("tomorrow", re.I), timeout=10000)
+    say("Please cancel the meeting and stop the reminders")
+    expect(box).to_have_value(
+        re.compile("tomorrow.*cancel the meeting.*stop", re.I), timeout=10000
+    )
+
+
+def test_scroll_continuation(browser):
+    page, visit, say = browser
+    visit("""<style>main,aside {height:300px;overflow:auto}
+    aside {width:25%;float:right} article {height:3000px}</style>
+    <aside><article>Notes</article></aside><main><article>News</article></main>""")
+    say("Scroll right pane down a bit")
+    page.wait_for_function(
+        "document.querySelector('aside').scrollTop === 60", timeout=10000
+    )
+    say("A little further down please")
+    page.wait_for_function(
+        "document.querySelector('aside').scrollTop === 120", timeout=10000
+    )
+    expect_badge(page, "↕")
+    say("More")
+    page.wait_for_function(
+        "document.querySelector('aside').scrollTop === 180", timeout=10000
+    )
+    assert page.locator("main").evaluate("el => el.scrollTop") == 0
+
+
+def test_clear_review(browser):
+    page, visit, say = browser
+    visit('<textarea aria-label="Notes">Original</textarea>')
+    box = page.get_by_role("textbox")
+    box.focus()
+    say("Iris, please clear the entire text box")
+    expect_badge(page, "?")
+    expect(box).to_have_value("Original")
+    say("Cancel")
+    expect_badge(page, "ON")
+    expect(box).to_have_value("Original")
+
+
+def test_cancel_during_task(browser, tmp_path):
+    page, visit, say = browser
+    (tmp_path / "slow-response").touch()
+    visit(
+        '<main style="height:300px;overflow:auto"><textarea></textarea><article style="height:2000px">News</article></main>'
+    )
+    box = page.get_by_role("textbox")
+    box.focus()
+    say("Dictate blue sky")
+    expect(box).to_have_value(re.compile("blue sky", re.I), timeout=10000)
+    original = box.input_value()
+    say("Iris, could you scroll down please")
+    worker = page.context.service_workers[0]
+    deadline = time.monotonic() + 10
+    while worker.evaluate("current.state") != "processing":
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(50)
+    previous = worker.evaluate("current.request")
+    say("Cancel that last dictation please")
+    deadline = time.monotonic() + 20
+    while not worker.evaluate(
+        "p => current.request > p + 1 && current.state === 'listening'", previous
+    ):
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(100)
+    expect(box).to_have_value(original)

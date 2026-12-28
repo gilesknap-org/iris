@@ -573,6 +573,13 @@ function selectDraft(el, start, end) {
   return false;
 }
 
+function canCancel(el) {
+  return (
+    !!draft && draft.el === el &&
+    draft.url === location.href && draft.after === fieldText(el)
+  );
+}
+
 async function erase(el, all, confirmed) {
   const view = active;
   if (
@@ -599,7 +606,7 @@ async function erase(el, all, confirmed) {
     if (text !== view.clearText || revision !== view.clearRevision)
       return { status: "no_effect", note: "Field changed. Try again." };
   } else {
-    if (draft?.el !== el || draft.url !== location.href || draft.after !== text)
+    if (!canCancel(el))
       return { status: "no_effect", note: "No dictation to remove." };
     ({ start, end } = draft);
   }
@@ -927,6 +934,7 @@ function handle(msg) {
     };
     active.modelModal = active.modal;
     return {
+      canCancel: msg.scroll ? canCancel(el) : undefined,
       regions: msg.scroll ? scrollRegions(msg.scroll) : undefined,
       scope: location.origin,
       rows: active.rows,

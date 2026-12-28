@@ -124,6 +124,7 @@ class Session:
         self.turn = None
         self.scrolling = None
         self.scroll_scope = None
+        self.scroll_bounds = None
         self.guide = None
         self.guide_closed = 0
         self.command_edit = self.command_input = None
@@ -568,11 +569,13 @@ class Session:
                         self.guide = topic.command
                     self.status("help", self.guide)
                 return
+            # The Jev trial can interpret short follow-ups with scroll context.
             # A short miss must not reach dictation or the model, unless it
             # starts with another command word. The current page may still
             # recognise it as an alias or a learned command.
             if (
                 self.scrolling
+                and not self.decision
                 and not fresh
                 and (
                     intent.state == "insert"
@@ -585,6 +588,7 @@ class Session:
                 and self.commands.resolve(self.scroll_scope, command) is None
             ):
                 return
+            previous_scroll = self.scrolling
             if not intent.scroll:
                 self.scrolling = None
             was_awake = self.awake
@@ -629,9 +633,10 @@ class Session:
                 return
             # A wake-prefixed cancellation or speech during a model call
             # belongs to the active task, never to a subsequent editor.
-            if intent.state in ("cancel", "clear_field") and (
+            during_task = bool(
                 self.task or self.busy_at_onset or self.answer_step is not None
-            ):
+            )
+            if intent.state in ("cancel", "clear_field") and during_task:
                 if not self.task:
                     self.status(note="Task already ended.")
                     return
@@ -645,7 +650,14 @@ class Session:
                 last = move if move.direction else previous
                 self.scrolling = Scroll(None, last.direction, last.size)
                 intent = Result("scroll", transcript, scroll=move)
-            entry = (intent, was_awake, self.started, self.utterance)
+            entry = (
+                intent,
+                was_awake,
+                self.started,
+                self.utterance,
+                previous_scroll,
+                during_task,
+            )
             if self.task and not fresh:
                 self.queue.append(entry)
                 return
@@ -771,7 +783,8 @@ class Session:
         except StopIteration as done:
             self.reset()
             if isinstance(done.value, tuple):
-                self.guide = done.value[1]
+                if done.value[0] == "help":
+                    self.guide = done.value[1]
                 self.status(*done.value)
             else:
                 self.status(note=done.value or "")
@@ -889,7 +902,15 @@ class Session:
             start = end
         return {"status": "completed", "completed": start}
 
-    def execute(self, initial, awake, started, utterance):
+    def execute(
+        self,
+        initial,
+        awake,
+        started,
+        utterance,
+        previous_scroll=None,
+        during_task=False,
+    ):
         # A failed capture can still handle Help and retain spoken text.
         # Retain provisional prose if another transcript interrupts capture.
         # A scoped alias can still claim it once the origin is known.
@@ -902,6 +923,8 @@ class Session:
         move = initial.scroll
         if move and move.pane is not None:
             capture["scroll"] = "named" if move.pane else "ordinary"
+        elif self.decision and initial.state in ("insert", "boundary"):
+            capture["scroll"] = "named"
         view = yield capture
         if self.debug.enabled and dialogue.allowed(self, initial.transcript, view):
             self.debug.write(
@@ -929,11 +952,16 @@ class Session:
                 )
             )
 
-        if move:
+        def scroll(move, region_id=None):
             self.scroll_scope = view.get("scope")
             target = None
             if move.pane is not None:
-                region = scroll_target(move.pane, view.get("regions", []))
+                regions = view.get("regions", [])
+                region = (
+                    next((r for r in regions if str(r["id"]) == region_id), None)
+                    if region_id is not None
+                    else scroll_target(move.pane, regions)
+                )
                 if region is None:
                     self.scrolling = None
                     return (yield from failed("Scroll pane unavailable."))
@@ -965,7 +993,11 @@ class Session:
                         else "Scroll pane unavailable."
                     )
                 )
+            self.scroll_bounds = result.get("bounds")
             return result["note"]
+
+        if move:
+            return (yield from scroll(move))
         if provisional:
             self.drafts.pop()
         scope = view.get("scope")
@@ -1039,6 +1071,49 @@ class Session:
                         self, initial.transcript, view, recovery={**bound, **receipt}
                     )
                 )
+        if op == "boundary" and model_first and self.boundary is None:
+            if not self.store.clean_prose(intent.transcript):
+                return ""
+            self.pending_speech = intent.transcript
+            self.route = "model"
+            mode = None
+            if previous_scroll and self.scroll_scope == scope:
+                mode = {
+                    "direction": previous_scroll.direction,
+                    "distance_in_panes": previous_scroll.size,
+                    "selected_bounds": self.scroll_bounds,
+                }
+            outcome = yield from dialogue.run(
+                self, intent.transcript, view, shortcuts=True, scroll_mode=mode
+            )
+            if self.reply_utterance:
+                utterance = self.reply_utterance
+            self.pending_speech = None
+            if outcome is None:
+                op, arg = "insert", intent.transcript
+            elif isinstance(outcome, Result):
+                op, arg = outcome.state, outcome.command
+                self.history.record(self.turn, "shortcut", op, status="chosen")
+                # The original task has already ended by the time a queued
+                # utterance reaches Jev. It must not erase a dictation instead.
+                if during_task and op in ("cancel", "clear_field"):
+                    return "Task already ended."
+                if op in ("stopped", "standby"):
+                    self.interrupt_queue()
+                    self.awake = op != "standby"
+                    self.scrolling = None
+                    return op, ""
+                if op == "ignore":
+                    self.scrolling = previous_scroll
+                    return ""
+                if op == "scroll":
+                    move = outcome.scroll
+                    last = move if move.direction else previous_scroll or Scroll()
+                    self.scrolling = Scroll(None, last.direction, last.size)
+                    return (yield from scroll(move, arg if arg.isdigit() else None))
+                intent = outcome
+            else:
+                return outcome
         if op == "help":
             return "help", arg
         if op == "clarify":

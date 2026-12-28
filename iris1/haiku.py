@@ -395,6 +395,7 @@ class Conversation:
         self.dictate = None
         self.transport = transport
         self.decision = None
+        self.iris = None
         self.screenshots = screenshots
         self.view = snapshot(view)
         self.context = {
@@ -505,6 +506,8 @@ class Conversation:
                 self.decision = None
         if self.decision:
             state = dict(context)
+            if self.iris is not None and not self.messages:
+                state["iris"] = self.iris
             if result is not None:
                 state["browser"] = browser_context(self.view)
                 state["receipts"] = [
@@ -519,6 +522,8 @@ class Conversation:
                 self.decision = None
                 return "handoff", {}
             name, arguments = proposal
+            if name == "shortcut":
+                return name, arguments
             # Route through the same schema, approval and receipt handling.
             content = [
                 {

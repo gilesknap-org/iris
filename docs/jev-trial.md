@@ -31,9 +31,28 @@ Keep direct handoff as the baseline. If failed tasks reveal missing visual
 information, compare a Jev image retry with immediate Haiku handoff on
 the same synthetic cases, measuring success, latency and screen exposure.
 
-Run the seven recorded cases offline from the trial worktree with models set up.
+## Local command experiment
+
+Exact shortcuts, Dictate and learned commands still run first. On a new
+turn Jev can also propose Cancel, clear field, Stop, standby, Help, recover
+draft, focus main, Back, Forward, previous or next tab, scrolling and
+keyboard shortcuts. The existing checks still apply. Enter chosen by Jev
+is a proposed key press requiring review. Jev cannot approve an action.
+
+Jev sees whether the last insertion is still removable, whether a keyboard
+is available, and the current scroll mode, selected pane, direction and
+distance. When needed, a second decision chooses the scroll parameters
+or a base key and modifiers. Uncertain decisions pass to Haiku. The
+keyboard in the command scenarios is simulated and never sends desktop keys.
+
+Only exact Stop and Cancel reliably interrupt an ongoing action immediately.
+A paraphrase can wait in the voice queue. A cancellation spoken during a
+task must not remove a previous dictation after that task ends.
+
+Run both recorded sets offline from the trial worktree with models set up.
 
 ```sh
+uv run pytest --jev tests/jev_commands.py
 uv run pytest --jev -k 'focused_navigation or slow_answer or dismissal_prose or explicit_click_with_duplicate_labels or goal_directed or open_both_reports'
 ```
 
