@@ -180,6 +180,7 @@ def browser(tmp_path, request):
                 os.close(fd)
         finally:
             context.close()
+    assert not (tmp_path / "jev-error").exists(), "Jev unavailable during comparison"
     assert not (tmp_path / "transport-error").exists(), (
         "Failed or unexpected Haiku call"
     )

@@ -1,6 +1,7 @@
 """Native messaging entry point for a single disposable browser."""
 
 import hashlib
+import http.client
 import json
 import sys
 import time
@@ -89,7 +90,20 @@ def exchange(body):
             raise haiku.Failure("Synthetic request changed")
         response = expected["response"]
     elif mode in ("record", "live") and body["model"] == jev.MODEL:
-        response = jev.post(body, Path(sys.argv[3]).read_text().strip())
+        try:
+            response = jev.post(body, Path(sys.argv[3]).read_text().strip())
+        except (
+            OSError,
+            http.client.HTTPException,
+            LookupError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            # Allow a live Haiku fallback. Never record an incomplete exchange.
+            if mode == "live":
+                failed.rename(root / "jev-error")
+                trace(log, "jev_error", type(exc).__name__)
+            raise
     elif mode in ("record", "live"):
         response = haiku.post(body)
     else:
