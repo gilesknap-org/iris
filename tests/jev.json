@@ -6167,5 +6167,73 @@
         }
       ]
     }
+  ],
+  "test_decline_clear": [
+    {
+      "sha256": "0b4d57e7ffe8469ae350890cab9f3adb30425455de44a76091bc5d330ebba89c",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Consider whether the speaker is continuing their conversation with someone through that editor, even when discussing the application itself. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"textarea\", \"label\": \"Notes\", \"focused\": true, \"operations\": [\"focus\", \"type\"]}]}, \"request\": \"Iris, please clear the entire text box.\", \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "clear_field",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0.92,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "zoom_in": 0,
+            "zoom_out": 0,
+            "keyboard": 0,
+            "dictate": 0.08
+          },
+          "confidence": 0.92
+        }
+      }
+    },
+    {
+      "sha256": "f1c41acb8493e0ca8971fcf8dda488ceebc673fd5998feae15177393a080a68e",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[{\"user\":\"Iris, please clear the entire text box.\",\"events\":[{\"tool\":\"shortcut\",\"status\":\"chosen\",\"detail\":\"clear_field\",\"verified\":false}]}],\"request\":\"No\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"local_outcome\":\"The speaker was replying to a confirmation, not dictating. The previous action was not approved. They may request a different action.\",\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"textarea\",\"label\":\"Notes\",\"focused\":true,\"operations\":[\"focus\",\"type\"]}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_017bJKvgoBnGZL6FJPpFHpTY",
+          "name": "ask",
+          "input": {
+            "question": "Okay, I won't clear the Notes box. What would you like me to do instead?"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
   ]
 }

@@ -7,6 +7,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
+from test_history import wait_for_toolbar
 from test_voice import expect_badge, status_reader, wait_for_key
 
 pytestmark = pytest.mark.haiku
@@ -511,3 +512,25 @@ def test_absent_folder(browser):
     say("Iris, collapse the winter folder")
     status_reader(page)("winter")
     assert not page.evaluate("word => window.find(word)", "winter")
+
+
+def test_decline_clear(browser, tmp_path):
+    page, visit, say = browser
+    visit('<textarea aria-label="Notes">Original</textarea>')
+    box = page.get_by_role("textbox")
+    box.focus()
+    say("Iris, please clear the entire text box")
+    expect_badge(page, "?")
+    status_reader(page)("Clear the entire")
+    preview = wait_for_toolbar(page, "Waiting for your answer")
+    say("No")
+    # Iris may ask what to do instead. Dismiss that follow-up by voice.
+    result = wait_for_toolbar(page, "Listening|Waiting for your answer", preview)
+    if "Waiting for your answer" in result:
+        say("Stop")
+        expect_badge(page, "ON")
+    expect(box).to_have_value("Original")
+    assert not (tmp_path / "key-events").exists()
+    say("Iris help learned commands")
+    status_reader(page)("This site")
+    expect(box).to_have_value("Original")

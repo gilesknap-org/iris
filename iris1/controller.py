@@ -763,10 +763,11 @@ class Session:
                     self.turn = self.history.begin(reply, value)
                     if declined:
                         self.pending_speech = None
-                        if self.model_calls:
+                        # An active dialogue can handle the refusal itself.
+                        # A Jev shortcut has already returned to local control.
+                        try:
                             action = self.task.throw(dialogue.NotApproved(reply))
-                        else:
-                            self.task.close()
+                        except dialogue.NotApproved:
                             self.task = self.reconsider(reply, value)
                             action = next(self.task)
                     else:
