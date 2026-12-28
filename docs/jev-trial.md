@@ -18,13 +18,23 @@ exploratory. There is no claim that the scores are calibrated.
 
 The original session checks page eligibility again before Haiku. The
 existing receipt, permission, Stop and duplicate-action paths still apply.
-Haiku handles follow-up observations after a click. The first decision
-can be fast while the whole interaction still takes a second or longer.
+After a Jev click, the next request includes the updated DOM, the original
+request, recent history and the sequence of click receipts. Jev answers three
+questions in parallel. Did the last action work? Is the goal complete?
+Which step should come next? A dispatched click alone does not prove success.
+All three answers must meet the confidence threshold and agree. Jev can
+then finish or choose a new clickable target. It cannot change a partially
+executed request into dictation. Uncertain effects, unsupported actions
+and inconsistent answers pass the entire remaining turn to Haiku. The
+existing tool budget still applies. No screenshot goes to Jev.
+Keep direct handoff as the baseline. If failed tasks reveal missing visual
+information, compare a Jev image retry with immediate Haiku handoff on
+the same synthetic cases, measuring success, latency and screen exposure.
 
-Run the four recorded cases offline from the trial worktree with models set up.
+Run the six recorded cases offline from the trial worktree with models set up.
 
 ```sh
-uv run pytest --jev -k 'focused_navigation or dismissal_prose or explicit_click_with_duplicate_labels'
+uv run pytest --jev -k 'focused_navigation or dismissal_prose or explicit_click_with_duplicate_labels or goal_directed or open_both_reports'
 ```
 
 Paid runs require explicit local `--live --jev` or `--record --jev` and

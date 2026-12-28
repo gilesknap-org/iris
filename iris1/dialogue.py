@@ -448,7 +448,9 @@ def run(
             "result": result,
         }
         if name == "handoff":
-            # Repeat cloudCheck after Jev, before sending anything to Haiku.
+            # The conversation has already consumed this receipt. Recheck
+            # the page before handing the history and latest view to Haiku.
+            result = None
             continue
         calls += 1
         activity = "checking the page"

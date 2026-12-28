@@ -496,16 +496,34 @@ class Conversation:
             or "response_error" in self.context,
         )
         if self.decision:
-            decide, self.decision = self.decision, None
-            proposal = jev.choose(decide, context, {item["name"] for item in schemas})
+            # Only continue a Jev chain on a fresh, dispatched click receipt.
+            # All other outcomes go through the existing Haiku recovery path.
+            if result is not None and (
+                receipt.get("status") != "dispatched"
+                or "observed_target" not in receipt
+            ):
+                self.decision = None
+        if self.decision:
+            state = dict(context)
+            if result is not None:
+                state["browser"] = browser_context(self.view)
+                state["receipts"] = [
+                    json.loads(m["content"][0]["content"])
+                    for m in self.messages
+                    if m["role"] == "user"
+                ]
+            proposal = jev.choose(
+                self.decision, state, {item["name"] for item in schemas}
+            )
             if proposal is None:
+                self.decision = None
                 return "handoff", {}
             name, arguments = proposal
             # Route through the same schema, approval and receipt handling.
             content = [
                 {
                     "type": "tool_use",
-                    "id": "toolu_jev",
+                    "id": f"toolu_jev_{len(self.messages)}",
                     "name": name,
                     "input": arguments,
                 }
