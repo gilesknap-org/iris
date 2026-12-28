@@ -246,11 +246,11 @@ navigation commands and keys when available. An observation replaces old
 handles. Iris suppresses repeat clicks on the same role and name within
 that request. When a click detaches the page, Iris ends the request quietly.
 Check the page before repeating a consequential action.
-While Iris decides what to do with speech in a focused editor, a “Checking…”
-preview shows the recognised words beside the editor. It leaves the draft
-and selection alone. Changing focus or stopping Iris clears the preview.
-For other steps, after five seconds a small progress message shows the step and reminds you
-to say Stop. Iris asks whether to continue after 15 calls by default. You
+After 0.8 seconds, a small box appears at the bottom right if Iris is still
+working. In a focused editor, “Checking…” shows the recognised words without
+changing the draft or selection. Changing focus clears the transcript.
+As work continues, the same box shows progress and reminds you to say Stop.
+Iris asks whether to continue after 15 calls by default. You
 can change this in Options. Each wait lasts at most 30 seconds.
 Haiku uses ask to request speech. Final answers close the dialogue immediately.
 Only answer when Iris says it is waiting. Leave auto-send off during trials.

@@ -165,7 +165,15 @@ def test_conversation_followup(browser, tmp_path):
         box.fill("")
         say(phrase)
         if phrase.startswith("Can"):
+            expect_badge(page, "…")
+            started = time.monotonic()
             strip("Checking.*move this thread into that project")
+            assert time.monotonic() - started >= 0.6
+            assert page.evaluate("""() => [...document.querySelectorAll("div")].some(el => {
+                const r = el.getBoundingClientRect();
+                return r.width > 100 && Math.abs(innerWidth - r.right) < 20 &&
+                    Math.abs(innerHeight - r.bottom) < 20;
+            })""")
             expect(box).to_be_focused()
             expect(box).to_have_value("")
         expect(box).to_have_value(

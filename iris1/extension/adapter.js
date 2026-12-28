@@ -63,10 +63,10 @@ function closestAcrossRoots(el, selector) {
 
 // Walk open components in place, including when inspecting a host directly.
 function* descendants(area) {
-  if (area.shadowRoot && area !== panel && area !== share)
+  if (area.shadowRoot && area !== panel && area !== corner)
     yield* descendants(area.shadowRoot);
   for (const el of area.querySelectorAll("*")) {
-    if (el === panel || el === share) continue;
+    if (el === panel || el === corner) continue;
     yield el;
     if (el.shadowRoot) yield* descendants(el.shadowRoot);
   }
@@ -958,8 +958,13 @@ function handle(msg) {
     };
   }
   if (!active || active.token !== msg.token) return {};
-  if (progress?.checking && !["cloudCheck", "progress"].includes(msg.op))
-    clearProgress();
+  if (progress?.checking && !["cloudCheck", "progress"].includes(msg.op)) {
+    if (msg.op === "insert" || protectedFocus()) clearProgress();
+    else {
+      progress.checking = false;
+      progress.box.dataset.text = "Working… Say Stop.";
+    }
+  }
   if (["learn", "finish", "interpret"].includes(msg.op)) {
     if (!document.hasFocus() || protectedFocus()) return {};
     if (msg.op === "learn") return beginLesson(msg);

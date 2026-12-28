@@ -289,18 +289,27 @@ window.addEventListener("pageshow", async () => {
   if (revision === displayRevision) show(message);
 });
 
-// Keep the share indicator independent of listening and dialogue updates.
-let shares = 0,
-  shareTimer;
-const share = document.createElement("div");
-share.style.cssText =
-  "all:initial;position:fixed;bottom:12px;right:12px;z-index:2147483647;padding:10px;background:#17273c;color:white;font:16px system-ui";
+// Stack independent notices so a long task cannot cover the privacy notice.
+const corner = document.createElement("div");
+corner.style.cssText =
+  "all:initial;position:fixed;bottom:12px;right:12px;z-index:2147483647;pointer-events:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px";
+const cornerRoot = corner.attachShadow({ mode: "closed" });
+function updateCorner() {
+  if (!cornerRoot.childElementCount) corner.remove();
+  else if (!corner.isConnected) document.documentElement.append(corner);
+}
+let shares = 0, shareTimer;
 const shareLabel = document.createElement("strong");
-share.attachShadow({ mode: "open" }).append(shareLabel);
+shareLabel.style.cssText =
+  "padding:10px;background:#17273c;color:white;font: bold 16px system-ui";
 function indicateShare() {
   shareLabel.textContent = "Sharing unmasked screenshot " + ++shares;
-  document.documentElement.append(share);
+  cornerRoot.append(shareLabel);
+  updateCorner();
   clearTimeout(shareTimer);
-  shareTimer = setTimeout(() => share.remove(), 3500);
+  shareTimer = setTimeout(() => {
+    shareLabel.remove();
+    updateCorner();
+  }, 3500);
   return { ok: true };
 }

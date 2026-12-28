@@ -18,57 +18,36 @@ let progress;
 function clearProgress() {
   if (!progress) return;
   clearTimeout(progress.timer);
-  progress.host.remove();
+  progress.box.remove();
   progress = null;
+  updateCorner();
+}
+function canShowProgress(token, checking) {
+  return active?.token === token && document.hasFocus() && !protectedFocus() &&
+    (!checking || (writing(active.el) && active.el === focusedElement() &&
+      active.modelRevision === revision && active.url === location.href));
 }
 function showProgress(msg) {
-  if (!msg.progress) return clearProgress();
   const checking = !!msg.transcript;
-  if (checking && (
-    !document.hasFocus() || protectedFocus() || !writing(active.el) ||
-    active.el !== focusedElement() || active.modelRevision !== revision ||
-    active.url !== location.href
-  )) return clearProgress();
-  if (progress && progress.checking !== checking) clearProgress();
+  if (!msg.progress || !canShowProgress(msg.token, checking))
+    return clearProgress();
   if (!progress) {
-    const host = document.createElement("div");
-    host.style.cssText =
-      "all:initial;position:fixed;right:12px;bottom:12px;pointer-events:none;z-index:2147483647";
-    const root = host.attachShadow({ mode: "closed" });
     const box = document.createElement("div");
     box.style.cssText =
-      "font:14px/1.4 system-ui;color:white;background:#17273c;padding:8px 12px;border-radius:6px;max-width:360px;overflow-wrap:anywhere";
-    privateText(root, box, "");
-    root.append(box);
-    progress = { host, box, checking };
-    if (checking) {
-      const rect = active.el.getBoundingClientRect();
-      const above = rect.top > innerHeight - rect.bottom;
-      const gap = Math.max(rect.top, innerHeight - rect.bottom);
-      host.style.left = Math.max(8, Math.min(rect.left, innerWidth - 392)) + "px";
-      host.style.right = host.style.bottom = "auto";
-      host.style[above ? "bottom" : "top"] =
-        Math.max(8, Math.min(innerHeight - 90, innerHeight - gap + 6)) + "px";
-      box.style.maxHeight = "min(25vh, 130px)";
-      box.style.maxWidth = "min(360px, 100vw - 40px)";
-      box.style.overflow = "hidden";
-      document.documentElement.append(host);
-    } else {
-      progress.timer = setTimeout(() => {
-        if (
-          active?.token === msg.token &&
-          document.hasFocus() &&
-          !protectedFocus()
-        )
-          document.documentElement.append(host);
-      }, 5000);
-    }
+      "font:14px/1.4 system-ui;color:white;background:#17273c;padding:8px 12px;border-radius:6px;max-width:min(360px, 100vw - 48px);overflow-wrap:anywhere;max-height:min(25vh, 130px);overflow:hidden";
+    privateText(cornerRoot, box, "");
+    progress = { box };
+    const token = msg.token;
+    progress.timer = setTimeout(() => {
+      if (!canShowProgress(token, progress.checking)) return clearProgress();
+      cornerRoot.prepend(box);
+      updateCorner();
+    }, 800);
   }
-  if (checking) {
-    progress.box.dataset.text = `Checking… ${msg.transcript}`;
-    return;
-  }
-  progress.box.dataset.text = `Working: ${msg.activity} (step ${msg.progress}). Say Stop.`;
+  progress.checking = checking;
+  progress.box.dataset.text = checking
+    ? `Checking… ${msg.transcript}`
+    : `Working: ${msg.activity} (step ${msg.progress}). Say Stop.`;
 }
 function dismissNotice() {
   notice?.remove();
