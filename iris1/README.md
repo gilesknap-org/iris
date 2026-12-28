@@ -1,6 +1,11 @@
-# Iris 1.0.0 Beta 4 (v1.0.0-beta.4)
+# Iris 2.0.0 Beta 1
 
-Chrome shows this build as version 1.0.0.169.
+Chrome shows this trial as version 2.0.0.9.
+
+If you speak for about two seconds without a text box focused, Iris shows
+“No text box focused”. You can keep talking. When Iris recognises dictation
+without a focused editor, it keeps the words locally. Focus the intended
+editor and say “Recover draft”.
 
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
@@ -10,55 +15,46 @@ Help, questions and lessons take priority while open.
 
 ## Learned commands
 
-Say “Iris help learned commands” directly or say “Learned commands” in
-Help. The list is local to this site. Say the whole phrase, replacing
-[number] or [value] with your own words. Examples use invented values.
-Say “Next” or “Previous” to scroll, “Back” for all topics or “Stop” to
-close Help before using a command.
+Say “Learned commands” directly or while Help is open. The list is local to
+this site. Replace a bracketed parameter such
+as [folder] with your own words. Examples use invented values. Say “Next”
+or “Previous” to change pages, “Back” for the overview or “Stop” to close Help.
 
 Say “Rename one to show season” or “Correct one to show season”.
-Give just the new words before any [value] or [number]. Check the preview
-and say “Save”. To remove a command, say “Forget one”, check the phrase
-and say “Forget”. Say “Cancel” to drop the pending edit and keep the list
-open. Say “Cancel” again to close Help. Changes apply
-only to this site. If the name is taken, both commands stay as they were.
+For a command ending in one parameter, give just the new words before it.
+Check the preview and say “Save”. To remove a command, say “Forget one”,
+check the phrase and say “Forget”. Say “Cancel” to drop a pending edit
+and keep the list open. Say “Cancel” again to close Help. For a command
+with several parameters, close Help and ask Iris to rename it by voice,
+explaining where the parameters go.
 
 ## Teach a command
 
-Say “Iris learn open files”, then click the controls in order. Watch the
-top-centre strip for accepted steps. Stay in one document. Say “Iris done”.
-Iris asks Haiku once to interpret the phrase and recorded roles and labels.
-No page snapshot, editor text or search contents accompany that request.
-A local-only site or unavailable service gets a fixed command instead.
+Navigate by voice, then ask Iris to remember the steps. For example, say
+“Iris, click Browse” and “Iris, click Summer”. Once the folder opens, say
+“Iris, remember those steps as open folder followed by the folder name.
+Make the folder name a variable.” Check the name and try “Iris, open
+folder Winter” from the starting page.
 
-Check the interpretation. Say “Save”, “Save as fixed”, “Retry” to demonstrate
-again or “Cancel” to keep the previous route. Save replaces the exact phrase
-on this origin. After restarting, say “Iris open files”. Replay uses no model.
-It starts at the furthest available step and briefly waits for later controls.
-Active toggles are skipped. A missing control stops replay. Check the result
-yourself. Use “Dictate …” to insert a phrase literally.
+Learning uses Haiku and recent voice history, including successful local
+actions and replies to questions. A site in local-only mode cannot send
+a new lesson. Existing exact matches replay locally. Iris uses the current
+page to find each control and waits briefly for the next one to appear.
+A missing control can interrupt replay. Where permitted, Iris can ask
+Haiku to help recover. Stop cancels without undoing completed clicks.
 
-For a variable, teach “Iris learn open file README dot M D” and select
-README.md. Look for “open file [value]” before saving. Try “Iris open file
-PLAN dot M D”. One trailing value may occur in several control names.
-An exact phrase wins over a template. After both miss, an addressed
-“Iris open …” or “Iris show …” may match one unique learned navigation
-route with open/opened, show/showed or an added or missing final s on a
-word. Numbers and template arguments stay unchanged. Say the exact phrase
-for searches, ordinary buttons and reviewed actions. A dedicated search input can be
-demonstrated by typing, then selecting the result. On replay only an empty
-search field can receive the spoken query, with approval. Fixed commands
-omit search typing. Iris never captures the query from the editor.
-For a numbered destination, look for “[number] (title may vary)” at review.
-Say “one hundred and fifty”, “one fifty” or “one five zero” for 150.
-Iris requires one matching label prefix and whole number in the same role
-and region. The following title can change. Re-teach an old fixed command
-to enable this. Intermediate menu openers can survive a region name change.
-When several match, Iris prefers the recorded region, then a unique matching
-region role. Final destinations still require the original context. Duplicate,
-unlabelled or long controls, virtual lists and full page loads can interrupt
-a route. A press-only menu must accept a synthetic mouse or pointer event.
-Stop cancels without undoing clicks.
+## Remember recent steps
+
+After navigating by voice, say “Remember that”. Check the name Iris shows.
+Say “Okay” to keep it, “Rename to morning routine” to change it, or
+“Delete” to remove it. “Rename” alone lets you give the new name next.
+Stop or silence leaves a saved command in place. Check learned commands
+in Help if the result is unclear.
+
+Voice requests to rename or forget take effect without a second approval.
+Renaming cannot overwrite a different command. Replacing a command requires
+“Yes” and discards the previous definition. Deleting the replacement
+does not restore the old one.
 
 This Linux beta recognizes speech locally. Unresolved commands can send
 speech and visible page context to Anthropic. Use disposable pages and
@@ -67,8 +63,9 @@ issue real desktop keys.
 
 The toolbar shows ZZ for standby, ON for listening, … for processing,
 ? for a question and ↵ during the two-second send delay. Say “Wait” to
-keep the draft. Say “Help” for an overview, “Help drafts” or another
-topic title for details. While Help is open, speech only controls Help.
+keep the draft. Say “Show help” for an overview, “More help” for the second
+page. Older topic phrases such as “Help drafts” also open that page.
+While Help is open, speech only controls Help.
 Back returns to the overview or dismisses it from there. Stop closes Help.
 Cancel also closes Help unless you are editing a learned command. When
 Help closes, Iris returns focus to the original control on the same page
@@ -100,7 +97,7 @@ before connecting.
 The launcher selects the beta user-data directory. If the browser ignores
 --load-extension, enable developer mode at chrome://extensions in that
 window and load the unpacked directory printed by the installer. Confirm
-the ID matches and pin Iris 1 Beta. Its profile-local native host
+the ID matches and pin Iris 2.0.0 Beta 1. Its profile-local native host
 registration allows only that ID. The beta has its own venv, models, extension
 and SQLite database. Reinstallation keeps its data. Settings and data from
 Beta 1 or other builds are not migrated, so turn on **Keep this site local
@@ -124,7 +121,10 @@ still listens. This build only locks out a second copy of itself. Switching betw
 - “Cancel” after an answer can also remove your latest unchanged dictation.
   Use Undo in the editor to restore it.
 - Iris can report success when the result is wrong. Check the page.
-- A command without “Iris” in front can be taken as dictation.
+- A command without “Iris” in front can be taken as dictation while a text
+  box has focus.
+- With no text box focused, background speech can reach Haiku and could
+  occasionally cause a click. Say “Iris off” while talking to someone else.
 
 ## First trial
 
@@ -159,6 +159,31 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
    “Iris describe the news” should now explain the restriction locally.
    This setting persists for that origin. Disconnect before switching back.
 
+**Debug mode** in Iris Options is off by default. The checkbox takes effect
+immediately and persists across restarts. On this machine, hourly files in
+`~/.local/share/iris1-beta/debug/` record recognised requests, routing,
+browser operations, Haiku request bodies and tool replies, timings, and
+the host and running worker builds. In the Jev trial, decision events include
+choice IDs, confidence scores, thresholds, option counts, elapsed time and
+the reason for any handoff to Haiku. Jev can choose dictation at 65%
+confidence when an editor has focus. Other choices still require 80%.
+After a Jev click, a confident done decision finishes the request even when
+the other scores are low. Continuing to another click still requires evidence
+that the previous click worked and the goal remains incomplete. After a
+Haiku action reports dispatched or changed with a fresh view, Jev can compare
+the previous and current browser views to decide whether to finish. Haiku
+handles further steps and uncertainty. The worker reports its own embedded
+version. Bump it alongside the manifest when changing the build.
+Private or excluded captures omit speech. Some control events record
+only the route. Logs can contain dictation, earlier conversation history,
+drafts and page content. Avoid sensitive material. Iris does not log audio,
+image blocks or HTTP headers.
+
+The host removes expired files at startup and before writes (seven days
+since the last write, 100 MB total). With Iris connected, **Stop and delete
+debug logs** switches off logging and removes these files. This does not
+delete learned commands or the separate summary below.
+
 The native host automatically keeps the last 50 question and completion
 records on this computer. Read them hands-free from an agent shell with
 
@@ -184,8 +209,9 @@ path a plain JavaScript button may delete data or send a message immediately.
 
 Iris always asks before activating form submit or reset controls, including
 default submit buttons, image submits and controls associated with a form
-elsewhere on the page. Risky keys still require approval. Iris previews
-Haiku-authored text because it can replace existing text. Dictation keeps
+elsewhere on the page. Risky keys still require approval. Iris asks before replacing
+a selection or typing into a nonempty field with an unreadable selection.
+Ordinary typing may trigger live search or autosave on the page. Dictation keeps
 your original words.
 
 Iris shows nearby context to help you choose, but it does not check
@@ -204,24 +230,42 @@ navigation commands. This includes rendered offscreen controls and text.
 Rows point to their parents. Long runs of offscreen siblings show both ends
 and a count. Haiku can inspect that subtree, page through large observations
 or scroll a virtual list. Offscreen actions scroll and recheck the target.
-A rejected target or operation gets one correction before dispatch.
+Haiku can correct rejected proposals within the tool limit.
 Temporary search focus returns to the original visible editor on the same
 page if the search field still has focus when the turn ends. Natural replies and tool receipts can
-follow. Audio, editor contents and local confirmation answers stay local.
+follow. Audio and local approval decisions stay local. Other replies can reach Haiku.
 Incognito, disabled origins and protected focus block cloud requests.
 Filtering cannot identify all private material. Disable cloud access on
-private sites. Even prose beginning “Next …” may reach Haiku before
-it decides to dictate. Use “Dictate …” to keep that speech local.
+private sites. With no text box focused, ordinary speech goes to Haiku as a
+request instead of being typed. If nothing on the page fits, Iris types
+nothing and shows a short failure, or finishes quietly after chatter.
+With an editor focused, ordinary prose is typed locally. An unresolved command
+word such as “Switch” or “Show” still goes to Haiku. Use “Dictate …” to type
+those words literally. If insertion fails, Haiku can receive the words and the
+failure unless privacy settings or sensitive content prevent it. Short
+unrecognised phrases during scrolling and lone fillers stay local. Haiku can
+inspect a failed action and explain what happened. After an uncertain click,
+Iris blocks a repeat on that target. After uncertain typing, key delivery or
+sending, Iris blocks further actions for that request.
 
-The adapter offers click, focus, set_state, scroll, previewed type, known
+The adapter offers click, focus, set_state, scroll, type, known
 navigation commands and keys when available. An observation replaces old
-handles. Haiku can mark a final navigation click for a quiet finish on
-dispatch. Intermediate actions can request fresh rows for the next step. Iris suppresses repeat clicks on the same role and name within
-that request. Missing receipts and reviewed clicks stop the
-request. Check the page before repeating a consequential action.
-Each request allows 12 conversation steps and each wait lasts at most 30 seconds.
+handles. Iris suppresses repeat clicks on the same role and name within
+that request. When a click detaches the page, Iris ends the request quietly.
+Check the page before repeating a consequential action.
+After 0.8 seconds, a small box appears at the bottom right if Iris is still
+working. In a focused editor, “Checking…” shows the recognised words without
+changing the draft or selection. Changing focus clears the transcript.
+As work continues, the same box shows progress and reminds you to say Stop.
+Iris asks whether to continue after 15 calls by default. You
+can change this in Options. Each wait lasts at most 30 seconds.
 Haiku uses ask to request speech. Final answers close the dialogue immediately.
 Only answer when Iris says it is waiting. Leave auto-send off during trials.
+Say “Iris abort” anywhere in the same breath to discard the entire utterance,
+even during explicit dictation. Those two words together are reserved.
+Iris checks them locally when recognition finishes. They also stop pending
+work, just like a standalone “Stop”. Earlier insertions stay in place.
+
 Stop invalidates pending work and queued speech. A new “Iris, …” command
 or explicit dictation takes priority. Other speech waits in order with
 its original target. Answers belong to the question active at speech onset.
@@ -231,58 +275,82 @@ effects and data already sent to the service cannot be recalled.
 
 ## Panes and optional vision
 
-“Scroll down”, “Scroll to top” and “Scroll to the bottom” use the largest
-visible vertical scrolling region, falling back to the document. Try
+For an initial “Scroll down”, “Scroll to top” or “Scroll to the bottom”,
+Iris starts at the focused element and works outwards until it finds a
+scrollable region or a group containing one. It picks the largest visible
+scrolling area there. With nothing focused it uses the largest on the page,
+falling back to the document. Named and remembered panes take priority. Try
 “Scroll the right pane up”, “Scroll the sidebar to the bottom” or
 “Scroll Notices down”. Iris uses headings, accessible names, landmarks and
-the horizontal third containing the pane’s centre. Missing or competing
-matches give a retry hint. A limit stops that pane. Focus and selection
+the horizontal third containing the pane’s centre. For a position with
+several candidates, Iris picks the largest visible area. Missing or
+ambiguous names give a retry hint. A limit stops that pane. Focus and selection
 stay put. A question or review takes priority over page scrolling.
 A completed answer takes an unqualified scroll only if the answer overflows.
 Try “Scroll Notices pane down” or “Scroll the main conversation down”.
 An exact name takes precedence over a generic description.
 
-For “Resize the right pane”, Haiku can request CSS width or height changes.
-Iris measures the result and restores an ineffective inline override.
-A page with an accessible separator may also accept a synthetic pointer
-drag. Iris reports the separator and adjacent elements’ bounds. A move
-delivers a pointer event to the specified element. Synthetic events cannot
-move the desktop pointer or reproduce native hover. Pages that require
+While ↕ is on the toolbar, Iris keeps scrolling the same element even
+when other panes appear. If it disappears, the next scroll ends the mode
+instead of moving another pane. “Scroll right pane”
+selects it without moving. Say “Left pane”, “Middle pane” or “Right pane”
+to switch. “Up”, “Down”, “Page up” and “Page down” move 80% of a pane.
+Add “a bit”, “a little” or “a little bit” to “Up” or “Down” for 20%, or
+“a lot” for three normal steps. The size can come first or last, including
+in full commands like “Scroll a little bit up” or “Scroll down a lot”.
+While ↕ is showing you can also say “Go down” or “Go up a little”.
+“More” and “Again” repeat the last move.
+“Top” and “Bottom” jump to an end. Leaving the page ends scroll mode.
+“Done” ends it and runs “Focus main” to return to the main editor.
+Iris ignores unrecognised phrases of up to three words and keeps the
+last pane and movement, even without editor focus. For a short reply,
+say “Dictate” before the text or say “Done” first. Other commands and
+longer speech leave the mode and run normally. A lone filler is
+ignored unless it matches a whole phrase in the SQLite `scroll` alias scope.
+
+For “Resize the right pane”, Iris can drag the page’s own divider with
+synthetic pointer events. The page controls the layout. Iris measures the
+divider and neighbouring elements and reports when nothing moves.
+A move delivers a pointer event to the specified element. Synthetic events
+cannot move the desktop pointer or reproduce native hover. Pages that require
 trusted input or use custom drag handles may need manual adjustment.
 Iris does not learn resize preferences in this build.
 
-**Allow masked screenshots for Haiku** in the toolbar context menu starts
-off. Enabling it persists across tasks and restarts. Each capture requires
-a model request and Chrome’s temporary activeTab grant for the current
-page. Clicking the toolbar icon to connect on that page grants access.
-When access is absent, layout changes during capture or Chrome limits
-capture frequency, Haiku can continue using the DOM. Iris also declines
-out-of-flow generated text and images too large for the native connection
-(1 MiB including base64 encoding and message overhead). Uncheck the option
-during a task to refuse subsequent requests.
+**Allow unmasked screenshots for Haiku** in the toolbar context menu starts
+off and persists across restarts. When enabled, Haiku can request an image
+of the entire visible page, including drafts, visible passwords and QR codes.
+Text filters cannot protect pixels. Turn this off before viewing private
+material or keep the site local only.
 
-A counted indicator appears for each share. The worker masks text runs,
-editors, frames and media locally, leaving layout and colours visible.
-The model receives a PNG with view ID and pixels per CSS pixel on the
-next call only. Iris does not save images or include them in subsequent
-conversation history. Masking cannot guarantee privacy on arbitrary
-dynamic pages. Keep sharing off for private material and use the site
-restriction to prevent all model calls.
+Clicking the toolbar icon on the page grants temporary activeTab access.
+Without that grant, or if capture fails, Haiku can continue using the DOM.
+A counted notice appears when sharing. Large PNGs are downscaled to fit the
+native connection. Iris sends the image on the next call only and keeps it
+out of logs and conversation history.
 
 ## Try the controls
 
-1. Click the toolbar icon and wait for ON. Say “Help”, then “Stop” or click
+“Go back”, “Go forward”, “Go help” and “Show help” work immediately.
+You can also say “Iris” instead of “Go”. Bare navigation words go to the model.
+“Down a bit” and “Up a bit” work even before you start scrolling.
+If the toolbar warns that Iris cannot reach a tab, save any unsent work before
+saying “Iris, refresh”. Restricted pages may still block extensions.
+
+1. Click the toolbar icon and wait for ON. Say “Show help”, then “Stop” or click
    Stop. “Iris off” and “Iris stop” enter standby. Click or say “Iris”,
    “Hey Iris” or “Iris on” to wake. “Iris help” works directly from standby.
-2. Say “Next tab”, “Previous tab”, “Click Settings”, “Focus Search”,
+2. Say “Go to next tab”, “Go to previous tab”, “Click Settings”, “Focus Search”,
    “Select Details” or “Toggle Filters”. Named commands try compatible
    visible controls by exact name, whole words, then a clear fuzzy match.
    Ambiguous targets can produce numbered choices through Haiku.
+   “Click” activates the control even if already expanded. “Open” leaves it
+   open. Say “Collapse” to fold an expanded section.
 3. “Hide side chat” and “Close side chat” work locally with a named pane and
    a linked disclosure control or native details element. Without a unique
    match, Iris asks Haiku when permitted, even if a previous request
    removed the pane. “Toggle side chat” can
-   reopen it. “Focus main editor”, “Main pane”, “Return to main chat” and
+   reopen it. “Focus main”, “Focus main chat”, “Focus main editor”, “Main pane”,
+   “Return to main chat” and
    “Go to main chat” move focus without hiding a pane. “Go to side chat”
    needs a visible editor in that named pane. “Goto” and “go-to” work too.
    “Switch to” and “Switch from … to” focus an exactly named visible
@@ -295,10 +363,10 @@ restriction to prevent all model calls.
    editors across the page. It focuses a sole candidate directly. When several
    compete, Iris suggests an editor only if exactly one has been used,
    regardless of when it appeared. Check the highlight and say “Yes” to
-   focus it or “Cancel” to leave focus alone. Local dismissal skips focus
-   confirmation. With competing editors, it restores only an editor you confirmed
-   in the same unchanged page context during this session. Header and search
-   fields are excluded. If main focus is unresolved,
+   focus it or “Cancel” to leave focus alone. Header and search fields are
+   excluded from main focus. When a close or hide leaves no editor focused,
+   Iris returns to the most recently focused visible text box, including
+   search fields. If main focus is unresolved,
    click or focus the intended editor before dictating or sending. Use
    “Recover draft” for speech held back during that ambiguity. A page that
    recreates its editors must preserve its own drafts.
@@ -306,13 +374,13 @@ restriction to prevent all model calls.
    end of the previous selection. If the draft changed or the position is
    gone, Iris places the caret at the end. While you stay in the editor,
    dictation replaces the live selection.
-   Dictate ordinary prose at the caret. Say “Dictate next tab” for literal
+   Dictate ordinary prose at the caret of a focused text box. Say “Dictate next tab” for literal
    text beginning with commands. “Dictate stop” inserts “stop”. On failed
    or uncertain insertion, check the editor first, then focus a safe editor
    and say “Recover draft”. This also recovers speech interrupted during capture, newest first. Recovery never starts auto-send.
    Recovery data exists only in the current session. Disconnecting or
    losing the connection clears it. Reconnecting starts with no held drafts.
-5. “Press Tab”, “Hit B”, “Press Control C”, “Escape”, “Undo” and “Redo”
+5. “Press Tab”, “Hit B”, “Press Control C”, “Press Escape”, “Undo” and “Redo”
    request a key. Bare “Tab”, “B” and “Control C” are prose unless mapped.
    Ordinary shortcuts such as Ctrl+A, Ctrl+F, Ctrl+V and navigation keys
    run directly. Enter, Space, Delete, Backspace and close or quit shortcuts
@@ -325,16 +393,22 @@ restriction to prevent all model calls.
    two seconds**. It starts off. Only verified insertion starts the timer. Speech begun before the insertion acknowledgement prevents that timer.
    Editing, leaving, Escape or starting another utterance cancels it.
    “Wait”, “Hold on” and “Cancel send” keep the text. During the delay or
-   afterwards, “Cancel” removes consecutive unchanged dictation at the
-   same caret, leaving surrounding text alone. Moving focus, editing or
-   sending ends that run. “Cancel all” asks before clearing the focused
+   afterwards, “Cancel” removes the latest uninterrupted run of text Iris
+   added, leaving surrounding text alone. This includes dictation and text
+   inserted next to it or within it by Iris keystrokes, such as an accepted
+   suggestion. A key can also start a new run. Iris may miss suggestions
+   that arrive after 250 ms or mistake simultaneous typing for part of the
+   key’s insertion. Moving focus, editing by hand, sending, Undo or Redo
+   ends the run. Cancel leaves text restored by Undo or Redo alone.
+   “Cancel all” asks before clearing the focused
    field, including typed text and search queries. Check the highlight
-   and say “Yes” to clear. During a question, either cancellation dismisses
-   the question and leaves the field alone.
-7. For a form action, Haiku approval request, text edit or risky key, review
-   the local preview. Say “Yes” or “OK” to approve, “No”, “Cancel” or
-   “Back” to decline, or “Wait” and “Resume” to pause and continue within
-   30 seconds. Stop invalidates pending steps. Completed effects remain.
+   and say “Yes” to clear. During a local approval, cancellation
+   dismisses the question and leaves the field alone.
+7. For a form action, Haiku approval request, selection replacement or risky key, review
+   the local preview. Say “Yes” to approve or “Cancel” to
+   decline. Other replies go to Haiku without approving the action.
+   When Haiku asks a question, it receives the whole answer, including
+   “Cancel”. Say “Stop” to end the task locally. Completed effects remain.
 8. Click the icon while awake to disconnect. A lost connection shows !.
    Click again for a clean session.
 

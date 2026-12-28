@@ -186,7 +186,18 @@ class Store:
                                                PRIMARY KEY(scope,phrase));
             INSERT OR IGNORE INTO aliases VALUES
                 ('*', 'counsel', 'cancel'), ('*', 'council', 'cancel'),
+                ('*', 'clothes', 'close'),
+                ('*', 'clays', 'close'),
+                ('*', 'clause', 'close'),
+                ('scroll', 'oh', 'up'),
+                ('scroll', 'dale', 'down'),
+                ('scroll', 'page now', 'page down'),
                 ('*', 'mm', ''), ('*', 'err', ''), ('*', 'er', ''),
+                ('scroll', 'uh', 'up'), ('scroll', 'town', 'down'),
+                ('scroll', 'page town', 'page down'),
+                ('scroll', 'left pain', 'left pane'),
+                ('scroll', 'middle pain', 'middle pane'),
+                ('scroll', 'right pain', 'right pane'),
                 ('filler', 'uh', ''), ('filler', 'um', ''), ('filler', 'umm', ''),
                 ('filler', 'mmm', ''), ('filler', 'hmm', '');
         """)

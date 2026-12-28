@@ -62,7 +62,11 @@ def install(lab):
     )
 
     for name in (
+        "commands.py",
+        "debug_log.py",
         "controller.py",
+        "history.py",
+        "matching.py",
         "haiku.py",
         "trial.py",
         "dialogue.py",
@@ -83,7 +87,7 @@ def install(lab):
     launcher(lab / "host", [python, "-E", "-s", lab / "controller.py"])
     manifest = {
         "name": HOST,
-        "description": "Iris 1 Beta",
+        "description": "Iris 2.0.0 Beta 1",
         "path": str(lab / "host"),
         "type": "stdio",
         "allowed_origins": [f"chrome-extension://{identity}/"],

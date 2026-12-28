@@ -11,10 +11,42 @@ let active,
   lastChange = performance.timeOrigin,
   revision = 0;
 
+window.navigation?.addEventListener("currententrychange", (event) => {
+  if (event.from.url !== location.href)
+    chrome.runtime.sendMessage("pageLeft").catch(() => {});
+});
+
 function focusedElement() {
   let el = document.activeElement;
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
   return el;
+}
+
+// Privacy checks also look inside closed components.
+function innermostFocus(el = focusedElement()) {
+  while (el instanceof HTMLElement) {
+    const inner = chrome.dom.openOrClosedShadowRoot(el)?.activeElement;
+    if (!inner) break;
+    el = inner;
+  }
+  return el;
+}
+
+function customEditor(el) {
+  return !!el.editContext || el.matches("[role=textbox]");
+}
+
+// Include text fields that Iris cannot type into.
+function writing(focused) {
+  const el = innermostFocus(focused);
+  return (
+    (!!el && customEditor(el)) ||
+    // Read-only fields too. An unknown or empty type reads as text.
+    /^(text|search|url|email|tel|password|number)$/.test(el?.type) ||
+    !!el?.matches(
+      editors + ",:read-write," + protectedFields,
+    )
+  );
 }
 
 function parentOf(el) {
@@ -31,10 +63,10 @@ function closestAcrossRoots(el, selector) {
 
 // Walk open components in place, including when inspecting a host directly.
 function* descendants(area) {
-  if (area.shadowRoot && area !== panel && area !== share)
+  if (area.shadowRoot && area !== panel && area !== corner)
     yield* descendants(area.shadowRoot);
   for (const el of area.querySelectorAll("*")) {
-    if (el === panel || el === share) continue;
+    if (el === panel || el === corner) continue;
     yield el;
     if (el.shadowRoot) yield* descendants(el.shadowRoot);
   }
@@ -92,6 +124,8 @@ function remember(el) {
   else savedCarets.delete(el);
 }
 function changedFocus() {
+  if (progress?.checking) clearProgress();
+  pendingKey = null;
   draft = null;
   lastChange = Date.now();
   revision++;
@@ -105,7 +139,8 @@ document.addEventListener(
   true,
 );
 // Caret history alone cannot distinguish a composer from a file editor.
-let confirmedMain, unresolvedEditor;
+let unresolvedEditor;
+let recentEditors = [];
 const usedPrimary = new WeakSet();
 document.addEventListener(
   "focusin",
@@ -113,8 +148,13 @@ document.addEventListener(
     const target = event.composedPath()[0];
     changedFocus();
     unresolvedEditor = null;
-    if (target.matches?.(editors) && primaryEditor(target))
-      usedPrimary.add(target);
+    if (target.matches?.(editors)) {
+      recentEditors = recentEditors.filter(
+        (el) => el !== target && el.isConnected,
+      );
+      recentEditors.unshift(target);
+      if (primaryEditor(target)) usedPrimary.add(target);
+    }
   },
   true,
 );
@@ -135,6 +175,13 @@ document.addEventListener(
   (event) => {
     const target = event.composedPath()[0];
     if (target === draft?.el) draft = null;
+    if (
+      target === pendingKey?.el &&
+      Date.now() <= pendingKey.expires &&
+      !event.inputType?.startsWith("history")
+    )
+      recordAddition(pendingKey);
+    pendingKey = null;
     revision++;
   },
   true,
@@ -149,16 +196,29 @@ document.addEventListener(
 );
 
 function highlight(el) {
-  el.animate(
+  return el.animate(
     [{ outline: "4px solid #ff9d00" }, { outline: "4px solid transparent" }],
     { duration: 1400 },
   );
+}
+// Mark the click position even if the page immediately removes the control.
+function highlightClick(el) {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  if (!width || !height) return;
+  const ring = document.createElement("div");
+  ring.setAttribute("aria-hidden", "true");
+  ring.style.cssText =
+    "all:initial;position:fixed;pointer-events:none;z-index:2147483647;" +
+    `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
+  document.documentElement.append(ring);
+  const animation = highlight(ring);
+  animation.onfinish = animation.oncancel = () => ring.remove();
 }
 function focusEditor(el) {
   const returning = focusedElement() !== el && el.isContentEditable;
   el.focus();
   if (focusedElement() !== el)
-    return { note: "Could not focus that destination." };
+    return { status: "no_effect", note: "Could not focus that destination." };
   if (returning) {
     // A live DOM range can grow across blocks when the page redraws a draft.
     const saved = savedCarets.get(el);
@@ -288,9 +348,9 @@ function sameCandidate(a, b) {
 function requestMain(confirmed) {
   const candidate = active.main;
   if (active.el.matches(editors)) unresolvedEditor = active.el;
-  confirmedMain = null;
   if (!sameCandidate(candidate, mainCandidate()))
     return {
+      status: "no_effect",
       note: "No unique main editor. Choose an editor before dictating.",
     };
   const { el, primary } = candidate;
@@ -306,9 +366,7 @@ function requestMain(confirmed) {
       count: primary.length,
     };
   }
-  const result = focusEditor(el);
-  if (confirmed && focusedElement() === el) confirmedMain = candidate;
-  return result;
+  return focusEditor(el);
 }
 
 function observe() {
@@ -322,7 +380,15 @@ function observe() {
       id = refs.push({ el, kind, label: nameOf(el) }) - 1;
       ids.set(el, id);
     }
-    rows.push({ id, name, ops, field: el.matches(editors) });
+    const subject = kind === "pane" ? disclosure(el) || el : el;
+    rows.push({
+      id,
+      name,
+      ops,
+      field: el.matches(editors),
+      role: subject.getAttribute("role") || subject.localName,
+      label: modelName(subject),
+    });
   }
   const modal = document.querySelector(
     ":modal, [role=dialog][aria-modal=true]:not([hidden])",
@@ -401,9 +467,30 @@ async function settled(check, view, timeout = 192) {
   return false;
 }
 
+async function returnToEditor(view) {
+  if (view.el.matches(editors))
+    await settled(() => !visible(view.el), view, 1000);
+  const current = focusedElement();
+  if (
+    active !== view ||
+    !document.hasFocus() ||
+    location.href !== view.url ||
+    protectedFocus() ||
+    (current.matches(editors) && visible(current)) ||
+    document.querySelector(":modal,[role=dialog][aria-modal=true]")
+  )
+    return;
+  const last = recentEditors.find(
+    (el) =>
+      visible(el) &&
+      el.matches(editors) &&
+      !closestAcrossRoots(el, protectedFields + ",:disabled,[readonly]"),
+  );
+  if (last) focusEditor(last);
+}
+
 async function paneAction(pane, op) {
   const view = active;
-  const focused = focusedElement();
   const toggle = disclosure(pane);
   const open = pane.matches("details") ? pane.open : visible(pane);
   if (!open && op !== "toggle") return { note: "Already hidden" };
@@ -412,39 +499,52 @@ async function paneAction(pane, op) {
     (!pane.matches("details") &&
       toggle.getAttribute("aria-expanded") !== String(open))
   )
-    return { note: "No safe dismissal available." };
-  const restore =
-    open &&
-    pane.contains(document.activeElement) &&
-    view.main &&
-    !pane.contains(view.main.el) &&
-    (view.main.primary.length === 1 || sameCandidate(view.main, confirmedMain));
+    return { status: "no_effect", note: "No safe dismissal available." };
+  highlightClick(toggle);
   toggle.click();
-  if (
-    restore &&
-    !(await settled(
-      () => (pane.matches("details") ? pane.open : visible(pane)) !== open,
-      view,
-      1000,
-    ))
-  )
-    return { note: "", status: "dispatched" };
-  if (
-    restore &&
-    active === view &&
-    document.hasFocus() &&
-    location.href === view.url &&
-    [focused, document.body].includes(focusedElement()) &&
-    sameCandidate(view.main, mainCandidate()) &&
-    !document.querySelector(":modal,[role=dialog][aria-modal=true]")
-  )
-    return focusEditor(view.main.el);
+  if (open) await returnToEditor(view);
   return { note: open ? "Hidden" : "Opened" };
 }
 
-// Keep only the uninterrupted run of verified dictation in this document.
+// Keep only the uninterrupted run of Iris text in this document.
 // Text offsets exclude rich-editor markup and placeholder line breaks.
-let draft;
+let draft, pendingKey;
+function snapshot(el) {
+  const before = fieldText(el);
+  const prior =
+    draft?.el === el && draft.url === location.href && draft.after === before
+      ? draft
+      : null;
+  return { el, before, prior, url: location.href, start: insertionStart(el) };
+}
+
+// A pure insertion leaves both sides of the old caret intact.
+function recordAddition({ el, url, before, prior, start }, expected, dictated = false) {
+  if (focusedElement() !== el || location.href !== url) return;
+  const after = fieldText(el);
+  const added = after.length - before.length;
+  if (added <= 0) return;
+  if (
+    start == null ||
+    after.slice(0, start) + after.slice(start + added) !== before
+  ) {
+    start = 0;
+    while (start < before.length && before[start] === after[start]) start++;
+    if (after.slice(start + added) !== before.slice(start)) return;
+  }
+  if (expected != null && after.slice(start, start + added) !== expected)
+    return;
+  const continuing = prior && prior.start <= start && start <= prior.end;
+  draft = {
+    el,
+    url,
+    after,
+    dictated,
+    start: continuing ? prior.start : start,
+    end: (continuing ? prior.end : start) + added,
+  };
+}
+
 function fieldText(el) {
   return el.isContentEditable ? el.textContent : el.value;
 }
@@ -488,6 +588,13 @@ function selectDraft(el, start, end) {
   return false;
 }
 
+function canCancel(el) {
+  return (
+    !!draft && draft.el === el &&
+    draft.url === location.href && draft.after === fieldText(el)
+  );
+}
+
 async function erase(el, all, confirmed) {
   const view = active;
   if (
@@ -495,9 +602,9 @@ async function erase(el, all, confirmed) {
     !el.matches(editors) ||
     el.matches(":disabled,[readonly]")
   )
-    return { note: "Focus an editable field." };
+    return { status: "no_effect", note: "Focus an editable field." };
   const text = fieldText(el);
-  if (!text) return { note: "Field already empty." };
+  if (!text) return { status: "no_effect", note: "Field already empty." };
   let start = 0,
     end = text.length;
   if (all) {
@@ -512,10 +619,10 @@ async function erase(el, all, confirmed) {
       return { confirm: true };
     }
     if (text !== view.clearText || revision !== view.clearRevision)
-      return { note: "Field changed. Try again." };
+      return { status: "no_effect", note: "Field changed. Try again." };
   } else {
-    if (draft?.el !== el || draft.url !== location.href || draft.after !== text)
-      return { note: "No unchanged dictation here." };
+    if (!canCancel(el))
+      return { status: "no_effect", note: "No dictation to remove." };
     ({ start, end } = draft);
   }
   const expected = text.slice(0, start) + text.slice(end);
@@ -523,20 +630,23 @@ async function erase(el, all, confirmed) {
     document.getSelection().selectAllChildren(el);
   else if (!el.isContentEditable && all) el.select();
   else if (!selectDraft(el, start, end))
-    return { note: "Cannot isolate dictation." };
+    return { status: "no_effect", note: "Cannot isolate dictation." };
   if (focusedElement() !== el || !document.hasFocus() || fieldText(el) !== text)
     return {};
   draft = null;
   document.execCommand("delete");
   if (!(await settled(() => visible(el) && fieldText(el) === expected, view)))
-    return { note: "Removal unverified. Check the field." };
+    return {
+      status: "uncertain",
+      note: "Removal unverified. Check the field.",
+    };
   return {
     status: "changed",
     note: all ? "Field cleared." : "Dictation removed.",
   };
 }
 
-async function insert(el, text, dictation = false) {
+async function insert(el, text, dictated = false) {
   const view = active;
   if (
     !visible(el) ||
@@ -545,9 +655,21 @@ async function insert(el, text, dictation = false) {
   )
     return {};
   const before = value(el);
-  const original = fieldText(el);
-  const start = insertionStart(el);
-  const prior = draft;
+  const original = snapshot(el);
+  // Join only consecutive dictation at the same caret. The separator belongs
+  // to the draft so verification and Cancel account for it too.
+  const { prior, start } = original;
+  if (
+    dictated &&
+    prior?.dictated &&
+    start === prior.end &&
+    (el.isContentEditable
+      ? document.getSelection()?.isCollapsed
+      : el.selectionEnd === start) &&
+    /[\p{L}\p{M}\p{N}.,!?;:…»”’"')\]}]$/u.test(original.before.slice(0, start)) &&
+    /^[\p{L}\p{N}“"(\[]/u.test(text)
+  )
+    text = " " + text;
   draft = null;
   let expected;
   if (!el.isContentEditable && el.selectionStart != null)
@@ -590,26 +712,7 @@ async function insert(el, text, dictation = false) {
       : after !== before && after.includes(text);
   }, view);
   if (!verified || active !== view) return {};
-  const after = fieldText(el);
-  if (
-    dictation &&
-    start != null &&
-    focusedElement() === el &&
-    after === original.slice(0, start) + text + original.slice(start)
-  ) {
-    const continuing =
-      prior?.el === el &&
-      prior.url === location.href &&
-      prior.after === original &&
-      prior.end === start;
-    draft = {
-      el,
-      url: view.url,
-      after,
-      start: continuing ? prior.start : start,
-      end: start + text.length,
-    };
-  }
+  recordAddition(original, text, dictated);
   view.inserted = { revision: baseline, after: value(el) };
   return { inserted: true };
 }
@@ -706,7 +809,8 @@ function keyCheck(el, msg) {
   if (el.matches("input[type=password],iframe") || !visible(el)) return {};
   if (el.isContentEditable && !el.contains(document.getSelection()?.anchorNode))
     return {};
-  if (["send", "auto"].includes(msg.mode)) {
+  const sending = ["send", "auto"].includes(msg.mode);
+  if (sending) {
     if (
       !el.matches(editors) ||
       !value(el)?.trim() ||
@@ -723,14 +827,67 @@ function keyCheck(el, msg) {
     if (!consent(el, "Press " + msg.key, msg.confirmed))
       return msg.confirmed ? {} : { confirm: true };
   }
-  if (msg.key === "Enter") draft = null;
-  return { expires: Date.now() + 250 };
+  const expires = Date.now() + 250;
+  pendingKey = null;
+  // History can restore manual text without dispatching an input event.
+  if (sending || ["Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+Y"].includes(msg.key))
+    draft = null;
+  else if (el.matches(editors) && !closestAcrossRoots(el, protectedFields)) {
+    const pending = { ...snapshot(el), expires };
+    pendingKey = pending;
+    // Some suggestions change the field without firing input.
+    setTimeout(() => {
+      if (pendingKey !== pending) return;
+      pendingKey = null;
+      recordAddition(pending);
+    }, 250);
+  }
+  return { expires };
 }
+function takeMark(token, started, el) {
+  const marked = marks.get(token);
+  marks.delete(token);
+  if (
+    marked &&
+    marked.el === innermostFocus(el) &&
+    marked.url === location.href &&
+    document.hasFocus() &&
+    lastChange <= started
+  )
+    return marked;
+}
+
+// A real interaction can start navigation while Iris is waiting on a tool.
+// Synthetic DOM clicks from Iris do not set isTrusted.
+function userIntervened(event) {
+  if (active && event.isTrusted) active.intervened = true;
+}
+for (const event of ["pointerdown", "keydown", "click"])
+  window.addEventListener(event, userIntervened, true);
+window.addEventListener("blur", userIntervened);
+window.navigation?.addEventListener("navigate", (event) => {
+  if (event.userInitiated) userIntervened(event);
+});
+
+function rebind(view, modal) {
+  if (view.intervened) return;
+  view.acted = false;
+  view.view = null;
+  view.continuation = null;
+  view.choice = null;
+  view.handles?.clear();
+  view.clickPeers = null;
+  view.modelFocus = null;
+  view.modelURL = location.href;
+  view.modelModal = modal;
+}
+
 function handle(msg) {
   const el = focusedElement();
   if (msg.op === "site") return location.origin;
   if (msg.op === "clear") {
     if (msg.token === active?.token) {
+      clearProgress();
       dismissNotice();
       active.release?.();
       active.preview?.remove();
@@ -749,23 +906,30 @@ function handle(msg) {
     }
     return;
   }
+  if (msg.op === "focusHint") {
+    const mark = marks.get(msg.token);
+    if (
+      mark && !mark.editing && !mark.private && mark.url === location.href &&
+      document.hasFocus() && !writing(el) && !protectedFocus()
+    )
+      showToast("No text box focused", Date.now() + 3500);
+    return {};
+  }
   if (msg.op === "mark") {
     if (!document.hasFocus() || lastChange > msg.started) return {};
-    marks.set(msg.token, { el, url: location.href });
+    marks.set(msg.token, {
+      el: innermostFocus(el),
+      url: location.href,
+      editing: writing(el),
+      private: protectedFocus(),
+    });
     if (marks.size > 128) marks.delete(marks.keys().next().value);
     return { ok: true };
   }
   if (msg.op === "capture") {
-    const marked = marks.get(msg.token);
-    marks.delete(msg.token);
-    if (
-      !marked ||
-      marked.el !== el ||
-      marked.url !== location.href ||
-      !document.hasFocus() ||
-      lastChange > msg.started
-    )
-      return {};
+    const marked = takeMark(msg.token, msg.started, el);
+    if (!marked) return {};
+    clearProgress();
     dismissNotice();
     if (
       msg.scroll === "ordinary" &&
@@ -785,38 +949,59 @@ function handle(msg) {
     };
     active.modelModal = active.modal;
     return {
-      regions: msg.scroll ? scrollRegions() : undefined,
+      canCancel: msg.scroll ? canCancel(el) : undefined,
+      regions: msg.scroll ? scrollRegions(msg.scroll) : undefined,
       scope: location.origin,
       rows: active.rows,
-      private: protectedFocus(),
+      editing: marked.editing || writing(el),
+      private: marked.private || protectedFocus(),
     };
   }
   if (!active || active.token !== msg.token) return {};
-  if (["learn", "finish", "interpret", "replay"].includes(msg.op)) {
+  if (progress?.checking && !["cloudCheck", "progress"].includes(msg.op)) {
+    if (msg.op === "insert" || protectedFocus()) clearProgress();
+    else {
+      progress.checking = false;
+      progress.box.dataset.text = "Working… Say Stop.";
+    }
+  }
+  if (["learn", "finish", "interpret"].includes(msg.op)) {
     if (!document.hasFocus() || protectedFocus()) return {};
-    if (msg.op === "replay") return replay(msg);
     if (msg.op === "learn") return beginLesson(msg);
     if (lesson?.id !== msg.lesson) return {};
     lesson.finished = true;
     lesson.box.textContent = msg.text || "Interpreting recorded steps…";
     return msg.op === "interpret" ? { ok: true } : { steps: lesson.steps };
   }
-  if (msg.op === "dialogScroll") {
-    scrollBox(active.previewBox || noticeBox, msg.direction);
+  if (msg.op === "progress") {
+    showProgress(msg);
     return {};
   }
   if (msg.op === "dismiss") {
     dismissNotice();
+    active.preview?.remove();
+    active.highlight?.cancel();
+    active.approval = null;
     return { ok: true };
   }
   const model =
     msg.model ||
+    msg.op === "replay" ||
+    msg.op === "replyCheck" ||
     ["notice", "cloudCheck", "observe", "validate", "modelAct"].includes(
       msg.op,
     );
   const modal = document.querySelector(
     ":modal, [role=dialog][aria-modal=true]:not([hidden])",
   );
+  // Iris's own action can change the page some time after it was dispatched.
+  // Drop the old controls, so the next step must observe before acting.
+  if (
+    active.acted &&
+    ["observe", "cloudCheck", "modelAct"].includes(msg.op) &&
+    (active.modelURL !== location.href || active.modelModal !== modal)
+  )
+    rebind(active, modal);
   if (
     model &&
     (!document.hasFocus() ||
@@ -825,10 +1010,22 @@ function handle(msg) {
       active.modelModal !== modal)
   )
     return {};
-  if (msg.op === "mask" && msg.view === active.view) return maskPlan();
+  if (msg.op === "viewport" && msg.view === active.view) {
+    if (visualViewport.scale !== 1 || document.designMode === "on") return {};
+    return { width: innerWidth, height: innerHeight, x: scrollX, y: scrollY };
+  }
   if (msg.op === "shared" && msg.view === active.view) return indicateShare();
-  if (msg.op === "notice") return showNotice(msg);
+  if (msg.op === "notice") {
+    clearProgress();
+    return showNotice(msg);
+  }
   if (msg.op === "cloudCheck") return { ok: true };
+  if (msg.op === "replyCheck") {
+    // Consume only the reply onset, preserving the question and observation.
+    const marked = takeMark(msg.replyToken, msg.started, el);
+    if (!marked || marked.private) return {};
+    return { ok: true, scope: location.origin, private: false };
+  }
   if (msg.op === "observe") {
     active.observedFocus = el;
     active.observedRevision = revision;
@@ -864,9 +1061,10 @@ function handle(msg) {
     active.choice = msg.id;
     return { ok: !!lookup(msg.id) };
   }
-  if (msg.op === "modelAct") {
+  if (msg.op === "modelAct" || msg.op === "replay") {
     const view = active;
-    return modelAct(msg).then((result) => {
+    const action = msg.op === "replay" ? replay(msg) : modelAct(msg);
+    return action.then((result) => {
       if (
         active === view &&
         ["changed", "dispatched"].includes(result.status)
@@ -876,13 +1074,13 @@ function handle(msg) {
         );
         // A dispatched click permits another observation, not reuse of
         // controls or implicit keystrokes from the preceding view.
-        if (view.modelURL !== location.href || view.modelModal !== nextModal) {
-          view.handles.clear();
-          view.modelFocus = null;
-          view.modelURL = location.href;
-          view.modelModal = nextModal;
-        }
-        if (msg.operation === "focus" || msg.operation === "type") {
+        view.acted = result.status === "dispatched";
+        if (view.modelURL !== location.href || view.modelModal !== nextModal)
+          rebind(view, nextModal);
+        if (
+          msg.op === "modelAct" &&
+          (msg.operation === "focus" || msg.operation === "type")
+        ) {
           view.modelFocus = focusedElement();
           view.modelRevision = revision;
         }
@@ -892,10 +1090,7 @@ function handle(msg) {
       return result;
     });
   }
-  if (msg.op === "scroll") {
-    const box = active.regions[msg.target];
-    return scrollBox(box, msg.direction);
-  }
+  if (msg.op === "scroll") return scrollPane(msg);
   if (msg.op === "check") return { ok: true };
   if (msg.op === "main") return requestMain(msg.confirmed);
   if (
@@ -903,10 +1098,10 @@ function handle(msg) {
     (["insert", "cancel", "clear_field"].includes(msg.op) ||
       msg.key === "Enter")
   )
-    return { note: "Choose an editor first." };
+    return { status: "no_effect", note: "Choose an editor first." };
   if (msg.op === "cancel" || msg.op === "clear_field")
     return erase(el, msg.op === "clear_field", msg.confirmed);
-  if (msg.op === "insert") return insert(el, msg.text, true);
+  if (msg.op === "insert") return insert(el, msg.text, msg.dictated);
   if (msg.op === "key") return keyCheck(el, msg);
   const ref = active.refs[msg.target];
   if (!ref || !ref.el.isConnected || nameOf(ref.el) !== ref.label) return {};
@@ -919,7 +1114,7 @@ function handle(msg) {
   if (ref.kind === "pane" && ["hide", "close", "toggle"].includes(msg.op))
     return paneAction(target, msg.op);
   if (!visible(target) || target.matches(":disabled,[aria-disabled=true]"))
-    return {};
+    return { status: "no_effect", note: "Control unavailable." };
   if (msg.op === "focus") return focusEditor(target);
   if (
     msg.op === "select" &&
@@ -933,12 +1128,14 @@ function handle(msg) {
         (msg.op === "toggle" && panelToggle(target, ref.label));
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
+  const step = stepFor(target);
+  highlightClick(target);
   target.click();
-  return { note: "Click issued. Check the result." };
+  return { note: "Click issued. Check the result.", status: "dispatched", step };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (["off", "lost", "starting"].includes(msg.state)) confirmedMain = null;
+  if (["off", "lost"].includes(msg.state)) recentEditors = [];
   if (msg.state && lesson && msg.lesson !== lesson.id) discardLesson();
   if (!msg.op) return;
   const result = handle(msg);

@@ -4,7 +4,7 @@ import espeakng_loader
 import imageio_ffmpeg
 
 
-def synthesize(phrase):
+def synthesize(phrase, voice="en-us"):
     lib = c.CDLL(espeakng_loader.get_library_path())
     rate = lib.espeak_Initialize(
         2, 0, espeakng_loader.get_data_path().encode(), 0
@@ -18,7 +18,7 @@ def synthesize(phrase):
         return 0
 
     lib.espeak_SetSynthCallback(collect)
-    lib.espeak_SetVoiceByName(b"en-us")
+    lib.espeak_SetVoiceByName(voice.encode())
     lib.espeak_SetParameter(1, 145, 0)
     data = phrase.encode()
     lib.espeak_Synth(data, len(data) + 1, 0, 1, 0, 0, None, None)
@@ -49,4 +49,4 @@ def synthesize(phrase):
 if __name__ == "__main__":
     import sys
 
-    sys.stdout.buffer.write(synthesize(sys.argv[1]))
+    sys.stdout.buffer.write(synthesize(*sys.argv[1:]))

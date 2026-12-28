@@ -1,21 +1,82 @@
 """Native messaging entry point for a single disposable browser."""
 
 import hashlib
+import http.client
 import json
 import sys
+import time
 from pathlib import Path
+
+from voice_trace import trace, without_images
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "iris1"))
 import controller
 import haiku
+import jev
 
 root = Path(sys.argv[1])
 mode = sys.argv[2]
 controller.ROOT = root
-calls = []
+# A scenario can restart the native host. Resume this test’s recording
+# and replay position across reconnects in the same disposable profile.
+calls_path = root / "calls"
+calls = json.loads(calls_path.read_text()) if calls_path.exists() else []
+
+
+log = root / "voice.jsonl" if (root / "voice.jsonl").exists() else None
+if log:
+
+    class TracedSession(controller.Session):
+        def report(self, epoch, transcript):
+            if transcript is not None:
+                trace(log, "recognised", transcript)
+            return super().report(epoch, transcript)
+
+        def control(self, action):
+            trace(log, "extension_to_host", action)
+            return super().control(action)
+
+    emit = controller.emit
+
+    def traced_emit(message):
+        trace(log, "host_to_extension", message)
+        return emit(message)
+
+    controller.Session = TracedSession
+    controller.emit = traced_emit
 
 
 def transport(body):
+    trace(log, "haiku_request", body)
+    try:
+        response = exchange(body)
+    except Exception as error:
+        trace(log, "transport_error", type(error).__name__)
+        raise
+    if log:
+        trace(
+            log,
+            "haiku_response",
+            [block for block in response if block["type"] in ("text", "tool_use")],
+        )
+    return response
+
+
+def decision(body):
+    trace(log, "jev_request", body)
+    response = exchange(body)
+    trace(log, "jev_response", response)
+    return response
+
+
+if len(sys.argv) == 4:
+    transport.decision = decision
+
+
+def exchange(body):
+    # Delay the first model call, including when Jev goes first.
+    if (root / "slow-response").exists() and not calls:
+        time.sleep(6)
     # Lesson failures can fall back to a fixed command. Fail the test even if
     # the browser still reaches its destination after a transport failure.
     failed = root / "transport-error"
@@ -29,15 +90,37 @@ def transport(body):
         if digest != expected["sha256"]:
             raise haiku.Failure("Synthetic request changed")
         response = expected["response"]
+    elif mode in ("record", "live") and body["model"] == jev.MODEL:
+        try:
+            response = jev.post(body, Path(sys.argv[3]).read_text().strip())
+        except (
+            OSError,
+            http.client.HTTPException,
+            LookupError,
+            TypeError,
+            ValueError,
+        ) as exc:
+            # Allow a live Haiku fallback. Never record an incomplete exchange.
+            if mode == "live":
+                failed.rename(root / "jev-error")
+                trace(log, "jev_error", type(exc).__name__)
+            raise
     elif mode in ("record", "live"):
         response = haiku.post(body)
     else:
         raise haiku.Failure("Unknown test mode")
     calls.append(
-        {"sha256": digest, "messages": body["messages"].copy(), "response": response}
+        {
+            "sha256": digest,
+            "messages": without_images(body["messages"])
+            if "messages" in body
+            else [{"role": "user", "content": body["state"]}],
+            "response": response,
+        }
     )
-    if mode != "live":
-        (root / "calls").write_text(json.dumps(calls))
+    # Keep synthetic requests available to the same privacy checks in all
+    # modes. Only --record can publish them to the replay fixture.
+    calls_path.write_text(json.dumps(calls))
     (root / "used-model").touch()
     failed.unlink()
     return response
@@ -52,4 +135,16 @@ if (root / "aliases").exists():
         )
     db.close()
 
-controller.main(["/usr/bin/cat", str(root / "audio")], lambda: None, transport)
+
+class TestKeyboard:
+    def press(self, request):
+        with (root / "key-sent").open("a") as log:
+            print(request["key"], file=log)
+        return "blocked"
+
+
+controller.main(
+    ["/usr/bin/cat", str(root / "audio")],
+    TestKeyboard if (root / "simulate-keyboard").exists() else lambda: None,
+    transport,
+)

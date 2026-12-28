@@ -1,10 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Iris 1 Beta",
-  "version": "1.0.0.169",
-  "permissions": ["nativeMessaging", "contextMenus", "activeTab"],
+  "name": "Iris 2.0.0 Beta 1",
+  "version": "2.0.0.9",
+  "version_name": "2.0.0b1 debug",
+  "permissions": ["nativeMessaging", "contextMenus", "activeTab", "storage"],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
   "background": { "service_worker": "worker.js" },
-  "action": { "default_title": "Iris 1 Beta · Click to listen" },
+  "action": { "default_title": "Iris 2.0.0 Beta 1 · Click to listen" },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

@@ -28,7 +28,7 @@ They also check dictation beginning with “Close” or “Hide” and repeating
 a dismissal after the pane disappears. Other cases cover global speech
 corrections and renaming and forgetting commands in Help.
 Each runs locked eSpeak NG and FFmpeg builds in memory, resamples to 16 kHz and pipes audio to the
-real Beta 4 native host, Silero and Parakeet. Headless Chromium loads the
+real native host from the checkout, Silero and Parakeet. Headless Chromium loads the
 checkout extension in a temporary profile. The tests invoke the toolbar
 handler, intercept page requests, disable desktop keys and use a disposable
 database. Check the resulting tab title or editor value.
@@ -44,6 +44,16 @@ For either paid mode, configure `CLAUDE_API_KEY` in your home directory's
 Never put it in the repository. Use only synthetic pages and speech.
 CI rejects both flags. Environment variables cannot opt you in.
 The older test scripts remain for reference outside default discovery.
+
+For local debugging, add `--voice-trace` to any of the three modes above.
+For example, `uv run pytest --live --voice-trace -k goal_directed` uses Haiku.
+The flag alone keeps replay offline and never refreshes recordings.
+Pytest prints the path to each private `voice.jsonl` in its temporary
+directory, even on failure. Each event is appended immediately. Compare the
+synthetic phrase, recognition, host and extension messages, model request
+bodies (including history and tool definitions), replies and test outcomes.
+The log omits HTTP headers, audio and screenshot data. Keep it local and use
+only synthetic inputs. CI rejects tracing.
 
 After recording, inspect `git diff -- tests/haiku.json`. Review synthetic
 messages and actual tool responses for sensitive content and correct
