@@ -239,3 +239,27 @@ def test_resize_then_open(browser):
     expect(page).to_have_title("History", timeout=25000)
     assert abs(page.locator("aside").bounding_box()["width"] - 360) <= 5
     expect_badge(page, "ON")
+
+
+def test_clarified_steps(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<main><h1>Reports</h1>
+    <button onclick="this.textContent='River opened'">Open River</button>
+    <button onclick="this.textContent='Engine opened'">Open Engine</button></main>""")
+    say("Iris, ask me which report to open")
+    expect_badge(page, "?")
+    say("Open River and then open Engine")
+    expect(page.get_by_text("River opened")).to_be_visible(timeout=20000)
+    expect(page.get_by_text("Engine opened")).to_be_visible(timeout=20000)
+    expect_badge(page, "ON")
+    calls = json.loads((tmp_path / "calls").read_text())
+    checks = [
+        json.loads(call["messages"][0]["content"])
+        for call in calls
+        if isinstance(call["response"], dict)
+    ]
+    assert any(
+        "engine" in receipt.get("spoken_reply_from_user", "").lower()
+        for check in checks
+        for receipt in check.get("receipts", [])
+    )

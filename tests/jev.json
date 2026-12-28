@@ -4541,5 +4541,368 @@
         }
       }
     }
+  ],
+  "test_clarified_steps": [
+    {
+      "sha256": "eab0a1a118f443d9a87158f91cabd44860859045f05601813406727f4a92a5c7",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris, ask me which report to open.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"Reports\", \"bounds\": [8, 8, 1264, 79], \"operations\": [\"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Reports\", \"region\": \"Reports\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"button\", \"label\": \"Open River\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"button\", \"label\": \"Open Engine\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "handoff",
+          "probabilities": {
+            "handoff": 0.95,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "keyboard": 0,
+            "dictate": 0.05,
+            "v1e2": 0,
+            "v1e3": 0
+          },
+          "confidence": 0.95
+        }
+      }
+    },
+    {
+      "sha256": "d72cf3c231511447ecd3eedd39b33ddcd6b7d0a3c2895456822231bb85ae8479",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, ask me which report to open.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reports\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reports\",\"region\":\"Reports\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Open River\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Open Engine\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSoggKEAgkGAI4AUIIdGhpbmtpbmcSDK062YM8yl9T1A48GhoMP0CQeMni3YL/f3QzIjAhu8nYY0EnbLamrQsTAyyxXhuMoBjs0afGEEH06CotZ0YvvPhNsRdRMVAr7LoOASEqvwcT9GUnN4NcfYPQCZoMpugFiNMchkhrMHXelMUcjpN6P0pigXRceMrJDV4nv9m3nlLZLmrlSKBxUCmtB7ozKoHBqdhzN5Z/jwN8mmhtgB9dTsIOEYQLqO1RpizZownXQYXEFqdSAB7YcfMQP/YzM+iGLYLM8AO19V43VC0Nu/yn3tddcqOsaM0HnnsYK/izyAZ0YzQv7ZrKfkzI8m3fH3Q68By5PPHGFlbAFge58KFZbOjPEfBJ1jGudNUajqiP/rj7+aTirTQLV8ZQEBjy3jUJRTYmJktQXzrnpH9QaBzzVfNCa2ogEmAt8uwFF6YRtkaGtzTNq5SU2AEMctpaMU1cP8RHxYijv7ZQP0ljGZ/KYCf713pKpFTc0KnS33GzJ6So/8CD7R+wwnFwsr7UfdJ0y8VGCA+emduEC8UdYei7OrKLh5XUV1oblGcnoJ5cqOoAkun2RMZiC31K1yvEFNybYTQMjj06uVNiI7rgAITlFugaq69O14p8R76WTHRsjHCjlUVumpL1MgYjdAa13l2fwxbtOE1hW88BWFiAc7r02DyMbGKRPiiq8gRullhCJf/CMMDvS2RzVpvwkFzy/cpPjU612v7h2Flgm3Eytr5luI+g2kYC5ddkwiGncb3eu2vR+UYZw+CCDdGJIBVlMWqwnWvqYvGtbrwDpMjj58OVKm9pyYzY4CfLOMm1GhW1bk29VDwB/L6qgv0hoXvMBVNnqo4ujvIMTKbA6yD/y2gZ/vJyjY6x6A1Yf/mg9DKTjTCP0o2rRtpmj0IYDu57jSaSkaD9ZmwlvcfzEIXuK4IOlJEkjtdsMy+t+aTINzv5fVqsod1XlFYe2u0G3AzAGkUZGWqXCjOI8rLCistofprHN4wLiLrBpN0DdhO5zjbbVzHHWWOxoIywZ/sOsMVHJUgNgGtYrRp2T0yDpXMUl9b4Lsy5bAPPBsrdfebQpfd9WFck0QJl/8CZJcM1HbJgngDCUj0ZicE+Qr+X18eBSQSNF9Ih0+KWTwk+75wTNTb6nJFFhEyEUzwteJ7GB0ockUl4EPit4x6tQlCzgKfJuEEs7ooiDq9XBonwFBDhLwUShercUu10vH53O1CjV5r5UVifRggbtA8pKGn0Z8rsVugb3LuHaiUNWPWSaAfotT2uIy975IathncEHdWn9rPj90m0z/llt2HIFlp8i+1hJqs1GhJDyEKwTX2ty4NGodKD2oJdHBg5YgkE3MYuenckueH+RV+NvED+USpPPU6+EdAgaufOnZwBgZ8WvlYv4ew2ZhgB"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01PAH46dRu3rNqNaYgRmnow1",
+          "name": "ask",
+          "input": {
+            "question": "Which report should I open?",
+            "choices": [
+              "Open River",
+              "Open Engine"
+            ]
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "f41245b1ca0beea5d20bd92c5fc912a2e8fbe65ef94b78e8c284f9fa8e9daa86",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, ask me which report to open.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to control Iris, the page or the browser, the words are for the editor, even if phrased as instructions. Use dictate.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01PAH46dRu3rNqNaYgRmnow1",
+              "name": "ask",
+              "input": {
+                "question": "Which report should I open?",
+                "choices": [
+                  "Open River",
+                  "Open Engine"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01PAH46dRu3rNqNaYgRmnow1",
+              "content": "{\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reports\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reports\",\"region\":\"Reports\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Open River\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Open Engine\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]}}"
+            },
+            {
+              "type": "text",
+              "text": "Open river, and then open engine."
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSjQcKEAgkGAI4AUIIdGhpbmtpbmcSDKjFmeiteEhO1ocBMRoMMmdGL4h6E7l95BxFIjAnTbzL3Xj5XfC/hBUHLxBJR30zXYvC3euu7M4gLhSzyQI2vKltsuxTw106ltN7PaUqqgb533VmW/BGdURU/NnyXfeQwXY2ImazofGTSEtaamNVG+GbqAgwxD8Dj1rUgbARmTttr9h4QwDXQP7nMVD/3m6tPitqo3pzeMOHMvD5h3Z/JIwHgcQY46gnZwj6dMq1oJTQRps/T8Ee4KVYps+VQvq9dPap71dxSxGaB+iD+gFpP5CcaNMHgTTMClnxFum3m2krQKKEWZi6yDlbU8O4TtnIvNP4HO4smbOdonhRI+g8O80crIeJGPzl3/QEk+4FpmusxJrU5cuEKhPwiAtn7W0eOnJg9L4fpMERlmcqFuSwMq7UDHmt6RNvZgfLNeku+ZUhcfR2nytOsenO4SKiPkGvcj9TN/pZhCjEfHoY1sHxG10YYFDjHGDjZ6Kpm382IrlQlG6eHeVfKJ0brp5MdCyz/noviaZAbkdoOe9xiThSmfR8oDgb+D2wospgoja4CbuC7xo9AI2trLUeuAMnM4IY0YlngwQ9gEWAivXO67um2dy/0GaAdi5IAO6no3VfqayGOI98wMwWD9E+V2/fUaO4bexpMKZXrBXLq/IQ0y+WKF0I8yJoOmFCMSwiFNaJG9RpI0V7quaaPKWR81hKrd438ithy31Xfvw8XGQfFZeh16HH+xsDZR8ggF0+MLwiCnNP1xsONtypUClsSF6U4e0ntHErN8tk/EfS+uwMu7xQSXg1tRSHB+hreOXGAx9gLMpby6FZ2fbkHitex3o+2wxNYA646faEVkXCXkdQOEuigziElUfbFn7yWfZ1rkYgvWnDi/Hz2QzAZ5aLCWLB3HhuxuA9ou8Dt+lHHiIDdFxZd0zwiRzs+tuE38aj6YmW7BvnjuHOfZxsQE5imM0Yq2TyUygtTVHdwxcd7UVgiNc6sZz5xzm975PHZ9BwOgVVGzOZCm1xtymi4ceZpsUH7nDkSgQLZJrndSwLa60KZfdz5qFO8eAKZqEDRCL8HfD6D7GjfhS7L9cVns42J4nv3xQY9Ib6vBEu7pzF3r9cGxHGexDeI25vrdC/amlKG2QYybzcAcOsfwCRqyNpWIe/crC09//POoFdu8CgND6YLQyoAEgppPokVmAEAQ8YAQ=="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01DWwJWnKUgB16uXibgUu9wF",
+          "name": "act",
+          "input": {
+            "args": {
+              "target": "v1e2"
+            },
+            "operation": "click"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "61ee8bd19604b68090521ab59c07c37e809f161dcabd390f2ff019021f49b0c4",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris, ask me which report to open.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"browser\": {\"view\": \"v2\", \"title\": \"\", \"rows\": [{\"id\": \"v2e0\", \"role\": \"main\", \"label\": \"Reports\", \"bounds\": [8, 8, 1264, 79], \"operations\": [\"move\"]}, {\"id\": \"v2e1\", \"role\": \"h1\", \"label\": \"Reports\", \"region\": \"Reports\", \"operations\": [], \"parent\": \"v2e0\"}, {\"id\": \"v2e2\", \"role\": \"button\", \"label\": \"River opened\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v2e0\"}, {\"id\": \"v2e3\", \"role\": \"button\", \"label\": \"Open Engine\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v2e0\"}]}, \"receipts\": [{\"spoken_reply_from_user\": \"Open river, and then open engine.\"}, {\"status\": \"dispatched\", \"step\": {\"role\": \"button\", \"label\": \"Open River\", \"context\": [\"main\", \"\"]}, \"observed_target\": {\"role\": \"button\", \"label\": \"Open River\", \"region\": \"Reports\"}, \"view\": \"v2\"}], \"before\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"Reports\", \"bounds\": [8, 8, 1264, 79], \"operations\": [\"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Reports\", \"region\": \"Reports\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"button\", \"label\": \"Open River\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"button\", \"label\": \"Open Engine\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}]}, \"actions\": [{\"question\": \"Which report should I open?\", \"choices\": [\"Open River\", \"Open Engine\"]}, {\"args\": {\"target\": \"v1e2\"}, \"operation\": \"click\"}]}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "done",
+          "probabilities": {
+            "done": 0.59,
+            "handoff": 0.41
+          },
+          "confidence": 0.18
+        }
+      }
+    },
+    {
+      "sha256": "00ebd386c61c26a0bd3e806a2f3f86100f8b4e2d511b5be66755a05931a47562",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, ask me which report to open.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01PAH46dRu3rNqNaYgRmnow1",
+              "name": "ask",
+              "input": {
+                "question": "Which report should I open?",
+                "choices": [
+                  "Open River",
+                  "Open Engine"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01PAH46dRu3rNqNaYgRmnow1",
+              "content": "{}"
+            },
+            {
+              "type": "text",
+              "text": "Open river, and then open engine."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01DWwJWnKUgB16uXibgUu9wF",
+              "name": "act",
+              "input": {
+                "args": {
+                  "target": "v1e2"
+                },
+                "operation": "click"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01DWwJWnKUgB16uXibgUu9wF",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Open River\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"button\",\"label\":\"Open River\",\"region\":\"Reports\"},\"view\":\"v2\",\"browser_before_action\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reports\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Reports\",\"region\":\"Reports\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Open River\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Open Engine\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]},\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Reports\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Reports\",\"region\":\"Reports\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"button\",\"label\":\"River opened\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"button\",\"label\":\"Open Engine\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS3gUKEAgkGAI4AUIIdGhpbmtpbmcSDO2dHxfyYmVfb8Zz4BoM9vL6GNfjHjhgEtDAIjAZG5NLsF3Wsvu3rlv3fiuSqJ1OIv5GneT5HKG2DqF6Yd/IpFkMBbTLbxFGm25wQ08q+wRPyj7/wbEPbyvkK8rlj2Ip1Tj8vVXG0sl6I4pzn4TiTudI6kL2EZZRJHTsRn6arZLbO7PR773VG1ye3TDrSt5bLDQ0qx9yp4ScxJuHVPUqX2kd2b1ndJ6FRhkHDLJ6IZSE0XCHg4voncGPPK5AGZiu0qdOCVFSXNSsnee9W8Km8kvIWIyrRoaveIc3QFeKDoNdZ7SeQwhOmE5+EPoLfwAO/Ti8+9tbfyRWq7S4XNArCXcmGFZaSJ+KNM+Wi2TC9/A1ckyd8LkyK+bx7V3EREsSvxiz23acLcsf8YU646LBef/EbVLrZPo/l8Vv9e3CpGz5IlHyAzBNSmNsWFubM4EWwLA6rhP1gQKb0iCnwHXvGD3A7UhNUH2PJ4+aJC3Va4JhRwvQdX7HkUwMy+jRbYSJiysnM30Og7gLQvbmUVvqgEpruK6+okYj0VPsryAQDX92gHgkQMEUDeVRGp/SfnlMgFU3PRtIX2J0PCVXsHCTpxyp1UOl+dLKuC/xlpb0FaxUNzORT+8X2zNU9idJQykSxke7CeEN/53W2m6IdecJ3CbiiRU1s/DzoUwsVEwnB7Xd4+xBShSmqOQtKZmDMDPIo+v9ZMrgVHd9J0TYJD92k3vbZQaZ71yelYocxl6Lml+ivva8Y1DZdoUS3822MpUaGHJiOBaitv7I7oI0Gt6jZ7gh1Jk0ofhwHrPG+IBSCkfQvXnWIxnzXCOmX/3XLW/dphH2JYTaQ30IeJcD40L1LXwoq/2dkqjjlNLJLsjuQL3mW9EkgO6nCd/YGHAdBo2XOBwB2ReO4PkX5uzTsTIpS4p+vT10pblocw5s7H8xukcpz9PgHThUqulEcBgB"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01BDh3XaugP1haeSUu3Wpyh2",
+          "name": "act",
+          "input": {
+            "args": {
+              "target": "v2e3"
+            },
+            "operation": "click"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "060830865383d66764f12807e604e6abbc037a3359ba56b1052232fe609a7a6c",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris, ask me which report to open.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"browser\": {\"view\": \"v3\", \"title\": \"\", \"rows\": [{\"id\": \"v3e0\", \"role\": \"main\", \"label\": \"Reports\", \"bounds\": [8, 8, 1264, 79], \"operations\": [\"move\"]}, {\"id\": \"v3e1\", \"role\": \"h1\", \"label\": \"Reports\", \"region\": \"Reports\", \"operations\": [], \"parent\": \"v3e0\"}, {\"id\": \"v3e2\", \"role\": \"button\", \"label\": \"River opened\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}, {\"id\": \"v3e3\", \"role\": \"button\", \"label\": \"Engine opened\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}]}, \"receipts\": [{\"spoken_reply_from_user\": \"Open river, and then open engine.\"}, {\"status\": \"dispatched\", \"step\": {\"role\": \"button\", \"label\": \"Open River\", \"context\": [\"main\", \"\"]}, \"observed_target\": {\"role\": \"button\", \"label\": \"Open River\", \"region\": \"Reports\"}, \"view\": \"v2\"}, {\"status\": \"dispatched\", \"observed_target\": {\"role\": \"button\", \"label\": \"Open Engine\", \"region\": \"Reports\"}, \"view\": \"v3\"}], \"before\": {\"view\": \"v2\", \"title\": \"\", \"rows\": [{\"id\": \"v2e0\", \"role\": \"main\", \"label\": \"Reports\", \"bounds\": [8, 8, 1264, 79], \"operations\": [\"move\"]}, {\"id\": \"v2e1\", \"role\": \"h1\", \"label\": \"Reports\", \"region\": \"Reports\", \"operations\": [], \"parent\": \"v2e0\"}, {\"id\": \"v2e2\", \"role\": \"button\", \"label\": \"River opened\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v2e0\"}, {\"id\": \"v2e3\", \"role\": \"button\", \"label\": \"Open Engine\", \"region\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v2e0\"}]}, \"actions\": [{\"question\": \"Which report should I open?\", \"choices\": [\"Open River\", \"Open Engine\"]}, {\"args\": {\"target\": \"v1e2\"}, \"operation\": \"click\"}, {\"args\": {\"target\": \"v2e3\"}, \"operation\": \"click\"}]}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "done",
+          "probabilities": {
+            "done": 0.71,
+            "handoff": 0.29
+          },
+          "confidence": 0.42
+        }
+      }
+    },
+    {
+      "sha256": "9fc44bc02f835218ed4c9a23d34f10830f1e424d42fd8936030f657fd605a6f6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, ask me which report to open.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01PAH46dRu3rNqNaYgRmnow1",
+              "name": "ask",
+              "input": {
+                "question": "Which report should I open?",
+                "choices": [
+                  "Open River",
+                  "Open Engine"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01PAH46dRu3rNqNaYgRmnow1",
+              "content": "{}"
+            },
+            {
+              "type": "text",
+              "text": "Open river, and then open engine."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01DWwJWnKUgB16uXibgUu9wF",
+              "name": "act",
+              "input": {
+                "args": {
+                  "target": "v1e2"
+                },
+                "operation": "click"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01DWwJWnKUgB16uXibgUu9wF",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Open River\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"button\",\"label\":\"Open River\",\"region\":\"Reports\"},\"view\":\"v2\"}"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01BDh3XaugP1haeSUu3Wpyh2",
+              "name": "act",
+              "input": {
+                "args": {
+                  "target": "v2e3"
+                },
+                "operation": "click"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01BDh3XaugP1haeSUu3Wpyh2",
+              "content": "{\"status\":\"dispatched\",\"observed_target\":{\"role\":\"button\",\"label\":\"Open Engine\",\"region\":\"Reports\"},\"view\":\"v3\",\"browser_before_action\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Reports\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Reports\",\"region\":\"Reports\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"button\",\"label\":\"River opened\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"button\",\"label\":\"Open Engine\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"}]},\"browser\":{\"view\":\"v3\",\"title\":\"\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"main\",\"label\":\"Reports\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v3e1\",\"role\":\"h1\",\"label\":\"Reports\",\"region\":\"Reports\",\"operations\":[],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"button\",\"label\":\"River opened\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"},{\"id\":\"v3e3\",\"role\":\"button\",\"label\":\"Engine opened\",\"region\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01LZS2mhdjpchJf6rJydgmxU",
+          "name": "done",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
   ]
 }

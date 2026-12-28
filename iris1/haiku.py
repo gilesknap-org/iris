@@ -522,11 +522,14 @@ class Conversation:
                 state["iris"] = self.iris
             if result is not None:
                 state["browser"] = browser_context(self.view)
-                state["receipts"] = [
-                    json.loads(m["content"][0]["content"])
-                    for m in self.messages
-                    if m["role"] == "user"
-                ]
+                state["receipts"] = []
+                for message in self.messages:
+                    if message["role"] == "user":
+                        result_block, *spoken = message["content"]
+                        entry = json.loads(result_block["content"])
+                        if spoken:
+                            entry["spoken_reply_from_user"] = spoken[0]["text"]
+                        state["receipts"].append(entry)
             if verify:
                 state["before"] = browser_context(before)
                 state["actions"] = [
