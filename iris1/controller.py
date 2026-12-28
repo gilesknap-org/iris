@@ -116,6 +116,7 @@ class Session:
     def __init__(self, store, keyboard, boundary=None, *, transport=haiku.post):
         self.store, self.keyboard, self.boundary = store, keyboard, boundary
         self.transport = transport
+        self.decision = getattr(transport, "decision", None)
         self.debug = DebugLog(ROOT, BUILD)
         self.history = History(store.disabled, haiku.safe)
         # Wait for the extension's saved preference before retaining any speech.
@@ -969,11 +970,15 @@ class Session:
             self.drafts.pop()
         scope = view.get("scope")
         local = recognize(initial.transcript, self.store.corrections)
+        model_first = self.decision is not None and dialogue.allowed(
+            self, initial.transcript, view
+        )
         intent = route(
             initial.transcript,
             awake,
             lambda phrase: self.store.alias(view.get("scope", ""), phrase),
             local=local,
+            model_first=model_first,
         )
         self.pending_speech = None
         op, arg = intent.state, intent.command
@@ -999,7 +1004,12 @@ class Session:
                 )
             bound = self.commands.resolve(scope, spoken)
             variant = False
-            if not bound and op != "switch" and self.match_threshold < 1:
+            if (
+                not model_first
+                and not bound
+                and op != "switch"
+                and self.match_threshold < 1
+            ):
                 # Fuzzy wording cannot supply an explicit Send or clear request.
                 fixed = BUILTINS | STANDALONE
                 names = {
@@ -1073,7 +1083,11 @@ class Session:
                 r["field"] and normalize(r["name"]) == arg for r in compatible
             ):
                 compatible = [r for r in compatible if "toggle" not in r["ops"]]
-            row = match(arg, compatible, ambiguous=False)
+            if model_first and op != "main":
+                exact = {r["id"]: r for r in compatible if normalize(r["name"]) == arg}
+                row = next(iter(exact.values())) if len(exact) == 1 else None
+            else:
+                row = match(arg, compatible, ambiguous=False)
             if op == "click" and row:
                 # A longer label quoting the whole command may just be discussing it.
                 label = normalize(row["name"])
@@ -1098,6 +1112,8 @@ class Session:
             self.route = "model"
             return (yield from dialogue.run(self, intent.transcript, view))
         if op == "boundary":
+            if model_first and not self.store.clean_prose(intent.transcript):
+                return ""
             if self.boundary is None:
                 self.pending_speech = intent.transcript
                 if intent.state in ("main", "clarify"):
@@ -1126,7 +1142,9 @@ class Session:
             op, arg = "insert", intent.transcript
         if op == "insert":
             # Only clean ordinary prose after command and lesson resolution.
-            if intent.state == "insert" and arg == intent.transcript:
+            if (
+                intent.state == "insert" or (model_first and intent.state == "boundary")
+            ) and arg == intent.transcript:
                 arg = self.store.clean_prose(arg)
                 if not arg:
                     return ""

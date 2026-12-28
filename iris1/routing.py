@@ -154,7 +154,15 @@ def recognize(transcript, corrections):
     return words, wake, command
 
 
-def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=None):
+def route(
+    transcript,
+    awake,
+    alias=lambda phrase: None,
+    pending=False,
+    *,
+    local=None,
+    model_first=False,
+):
     words, wake, command = local or recognize(transcript, {})
 
     def result(state, value=""):
@@ -194,7 +202,7 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=
         return result(action)
     verb, _, arg = command.partition(" ")
     switch = re.fullmatch(r"switch (?:from .+? )?to (?:the )?(.+)", command)
-    if switch:
+    if switch and not model_first:
         target = switch[1]
         if target in ("main chat", "main pane", "main editor"):
             return result("main")
@@ -203,6 +211,12 @@ def route(transcript, awake, alias=lambda phrase: None, pending=False, *, local=
         return Result("scroll", transcript, command, scroll=scroll)
     if verb in ("press", "hit") and (key := key_name(arg)):
         return result("key", key)
+    if model_first:
+        # Keep exact shortcuts. Leave ordinary navigation and the
+        # command/dictation distinction to the decision model.
+        if verb in {"click", "hide", "close", "toggle"} and arg:
+            return result(verb, arg)
+        return result("boundary", command)
     for prefix, op in (
         ("go to ", "destination"),
         ("goto ", "destination"),

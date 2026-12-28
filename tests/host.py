@@ -11,6 +11,7 @@ from voice_trace import trace, without_images
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "iris1"))
 import controller
 import haiku
+import jev
 
 root = Path(sys.argv[1])
 mode = sys.argv[2]
@@ -62,6 +63,17 @@ def transport(body):
     return response
 
 
+def decision(body):
+    trace(log, "jev_request", body)
+    response = exchange(body)
+    trace(log, "jev_response", response)
+    return response
+
+
+if len(sys.argv) == 4:
+    transport.decision = decision
+
+
 def exchange(body):
     # Lesson failures can fall back to a fixed command. Fail the test even if
     # the browser still reaches its destination after a transport failure.
@@ -76,6 +88,8 @@ def exchange(body):
         if digest != expected["sha256"]:
             raise haiku.Failure("Synthetic request changed")
         response = expected["response"]
+    elif mode in ("record", "live") and body["model"] == jev.MODEL:
+        response = jev.post(body, Path(sys.argv[3]).read_text().strip())
     elif mode in ("record", "live"):
         response = haiku.post(body)
     else:
@@ -83,7 +97,9 @@ def exchange(body):
     calls.append(
         {
             "sha256": digest,
-            "messages": without_images(body["messages"]),
+            "messages": without_images(body["messages"])
+            if "messages" in body
+            else [{"role": "user", "content": body["state"]}],
             "response": response,
         }
     )

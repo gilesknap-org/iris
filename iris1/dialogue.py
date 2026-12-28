@@ -382,6 +382,8 @@ def run(
         recovery=recovery,
         screenshots=session.store.screenshots,
     )
+    if not (failure or read_only or recovery or attempted or uncertain):
+        conversation.decision = session.decision
     result = selected = None
     if session.pending_speech and not failure:
         conversation.dictate = "focused" if capture.get("editing") else "draft"
@@ -445,6 +447,9 @@ def run(
             "activity": activity,
             "result": result,
         }
+        if name == "handoff":
+            # Repeat cloudCheck after Jev, before sending anything to Haiku.
+            continue
         calls += 1
         activity = "checking the page"
         click_dispatched = False

@@ -7,6 +7,8 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
+import jev
+
 PROMPT = """You are Iris, a voice assistant that enables the user to operate a browser without a mouse or keyboard. The user may address you by name.
 
 You are given a simplified representation of the browser's DOM containing visible elements, their relationships, current states and available operations. Interacting with elements may reveal additional content that is currently hidden.
@@ -392,6 +394,7 @@ class Conversation:
         self.keys = keys
         self.dictate = None
         self.transport = transport
+        self.decision = None
         self.screenshots = screenshots
         self.view = snapshot(view)
         self.context = {
@@ -492,17 +495,33 @@ class Conversation:
             or "focus" not in self.context
             or "response_error" in self.context,
         )
-        content = self.transport(
-            {
-                "model": "claude-haiku-5-5",
-                "max_tokens": 2048,
-                "system": PROMPT,
-                "messages": messages,
-                "tools": schemas,
-                "tool_choice": {"type": "auto", "disable_parallel_tool_use": True},
-                "output_config": {"effort": "low"},
-            }
-        )
+        if self.decision:
+            decide, self.decision = self.decision, None
+            proposal = jev.choose(decide, context, {item["name"] for item in schemas})
+            if proposal is None:
+                return "handoff", {}
+            name, arguments = proposal
+            # Route through the same schema, approval and receipt handling.
+            content = [
+                {
+                    "type": "tool_use",
+                    "id": "toolu_jev",
+                    "name": name,
+                    "input": arguments,
+                }
+            ]
+        else:
+            content = self.transport(
+                {
+                    "model": "claude-haiku-5-5",
+                    "max_tokens": 2048,
+                    "system": PROMPT,
+                    "messages": messages,
+                    "tools": schemas,
+                    "tool_choice": {"type": "auto", "disable_parallel_tool_use": True},
+                    "output_config": {"effort": "low"},
+                }
+            )
         calls = (
             [
                 part

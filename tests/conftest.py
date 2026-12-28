@@ -25,6 +25,7 @@ def pytest_addoption(parser):
         action="store_true",
         help="Log synthetic voice exchanges locally in pytest temporary files",
     )
+    parser.addoption("--jev", action="store_true", help="Trial Jev on disposable pages")
     parser.addoption("--live", action="store_true")
     parser.addoption("--record", action="store_true")
 
@@ -39,6 +40,16 @@ def pytest_configure(config):
     ):
         raise pytest.UsageError("Use one explicit paid flag locally, outside CI")
     config.mode = flags[0][2:] if flags else "replay"
+    config.cassette = CASSETTE
+    if config.getoption("--jev"):
+        if config.mode != "replay" and (
+            "--jev" not in config.invocation_params.args
+            or not os.environ.get("IRIS_TRIAL_KEY_FILE")
+        ):
+            raise pytest.UsageError(
+                "Paid Jev trials require --jev and IRIS_TRIAL_KEY_FILE"
+            )
+        config.cassette = HERE / "jev.json"
     config.recordings = {}
     config.voice_logs = {}
     if config.getoption("--voice-trace") and (
@@ -61,12 +72,14 @@ def pytest_terminal_summary(terminalreporter):
 def pytest_sessionfinish(session, exitstatus):
     config = session.config
     if config.mode == "record" and exitstatus == 0 and config.recordings:
-        existing = json.loads(CASSETTE.read_text()) if CASSETTE.exists() else {}
+        existing = (
+            json.loads(config.cassette.read_text()) if config.cassette.exists() else {}
+        )
         existing.update(config.recordings)
         with tempfile.NamedTemporaryFile(dir=HERE, mode="w", delete=False) as temp:
             json.dump(existing, temp, indent=2, ensure_ascii=False)
             temp.write("\n")
-        os.replace(temp.name, CASSETTE)
+        os.replace(temp.name, config.cassette)
 
 
 @pytest.fixture
@@ -80,7 +93,7 @@ def browser(tmp_path, request):
         config.voice_logs[request.node.nodeid] = log
         trace(log, "start", {"test": request.node.nodeid, "mode": config.mode})
     if config.mode == "replay":
-        expected = json.loads(CASSETTE.read_text())[name]
+        expected = json.loads(config.cassette.read_text())[name]
         (tmp_path / "expected").write_text(json.dumps(expected))
     (tmp_path / "models").symlink_to((HERE.parent / ".models").resolve(strict=True))
     if "haiku" not in request.keywords:
@@ -94,6 +107,10 @@ def browser(tmp_path, request):
     command = [sys.executable, "-E", "-s", HERE / "host.py", tmp_path, config.mode]
     if config.mode != "replay":
         command = ["env", f"HOME={Path.home()}", *command]
+    if config.getoption("--jev"):
+        command.append(
+            "replay" if config.mode == "replay" else os.environ["IRIS_TRIAL_KEY_FILE"]
+        )
     host.write_text("#!/bin/sh\nexec " + shlex.join(map(str, command)) + "\n")
     host.chmod(0o700)
     native = "org.gilesknap.iris1_beta"

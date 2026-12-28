@@ -1586,7 +1586,7 @@ def test_local_debug_controls(browser, tmp_path):
 
 
 @pytest.mark.haiku
-def test_focused_navigation(browser, tmp_path):
+def test_focused_navigation(browser, tmp_path, request):
     page, visit, say = browser
     visit(
         """<title>Home</title><nav aria-label="Threads">
@@ -1611,6 +1611,10 @@ def test_focused_navigation(browser, tmp_path):
     box.focus()
     say("Dictate close side panel")
     expect(box).to_have_value(re.compile("close side panel", re.I), timeout=15000)
+    if request.config.getoption("--jev"):
+        # The opt-in comparison sends ordinary prose to Jev, but
+        # explicit dictation above must still be completely local.
+        (tmp_path / "local-only").unlink()
     say("Flowers are blue today")
     expect(box).to_have_value(re.compile("flowers are blue today", re.I), timeout=15000)
 

@@ -1,0 +1,233 @@
+{
+  "test_dismissal_prose[close]": [
+    {
+      "sha256": "b91c743f53cb3fab89a3915f747a78a5df6d4796460fdb4bf123fab7a8258900",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 36], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"textarea\", \"label\": \"Notes\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e0\"}]}, \"request\": \"Close 29, 85, and 109.\"}"
+        }
+      ],
+      "response": {
+        "type": "choice",
+        "choice": "dictate",
+        "probabilities": {
+          "handoff": 0.03,
+          "dictate": 0.97
+        },
+        "confidence": 0.94
+      }
+    }
+  ],
+  "test_dismissal_prose[hide]": [
+    {
+      "sha256": "1ee93fa1f130de2de47c5d3f09e7373fe387cd6ed8f812583d832642158b5ac0",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"article\", \"label\": \"\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"input\", \"label\": \"Title\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e0\"}]}, \"request\": \"Hide and seek is fun.\"}"
+        }
+      ],
+      "response": {
+        "type": "choice",
+        "choice": "dictate",
+        "probabilities": {
+          "handoff": 0,
+          "dictate": 1
+        },
+        "confidence": 1
+      }
+    }
+  ],
+  "test_explicit_click_with_duplicate_labels": [
+    {
+      "sha256": "e43e1c1f49791840e35588b774c0fd71f61f61262523cd666d6a82014d92a866",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris click open report.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 1264, 156], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"article\", \"label\": \"Engine\", \"bounds\": [8, 8, 1264, 68], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"h2\", \"label\": \"Engine\", \"region\": \"Engine\", \"operations\": [], \"parent\": \"v1e1\"}, {\"id\": \"v1e3\", \"role\": \"button\", \"label\": \"Open report\", \"region\": \"Engine\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e1\"}, {\"id\": \"v1e4\", \"role\": \"article\", \"label\": \"River\", \"bounds\": [8, 96, 1264, 68], \"operations\": [\"resize\", \"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e5\", \"role\": \"h2\", \"label\": \"River\", \"region\": \"River\", \"operations\": [], \"parent\": \"v1e4\"}, {\"id\": \"v1e6\", \"role\": \"button\", \"label\": \"Open report\", \"region\": \"River\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e4\"}], \"controls_with_same_label\": {\"Open report\": [\"v1e3\", \"v1e6\"]}}}"
+        }
+      ],
+      "response": {
+        "type": "choice",
+        "choice": "handoff",
+        "probabilities": {
+          "handoff": 0.83,
+          "dictate": 0.04,
+          "v1e3": 0.08,
+          "v1e6": 0.05
+        },
+        "confidence": 0.77
+      }
+    },
+    {
+      "sha256": "66d124e1f4c70ac0646629321ba7f2a6750d12dde1b4446d6c0f1d31e6ea49ff",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris click open report.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. Dictation stays in a local draft. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,156],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v1e1\",\"role\":\"article\",\"label\":\"Engine\",\"bounds\":[8,8,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"h2\",\"label\":\"Engine\",\"region\":\"Engine\",\"operations\":[],\"parent\":\"v1e1\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"Engine\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e1\"},{\"id\":\"v1e4\",\"role\":\"article\",\"label\":\"River\",\"bounds\":[8,96,1264,68],\"operations\":[\"resize\",\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"h2\",\"label\":\"River\",\"region\":\"River\",\"operations\":[],\"parent\":\"v1e4\"},{\"id\":\"v1e6\",\"role\":\"button\",\"label\":\"Open report\",\"region\":\"River\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e4\"}],\"controls_with_same_label\":{\"Open report\":[\"v1e3\",\"v1e6\"]}}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSnggKEAgkGAI4AUIIdGhpbmtpbmcSDCIIoFwyOHyQw6HgIxoMRRrsGEgHhglli1oBIjBo5mf0hXmkVwzNExbo+qQUoc8DcEJgRRkseL1kQMhYuhDtRdy08O4kZKgeMKWS544quwdHrQ2IeJ1Qoq5MHVOXTmP0RpYOjSik+mH8vlloRoHAa0M0mw6x4j+zjAOrF5XCUFj8wqXvc+YYIL+wgEa6sT9jfLthCi1YWMxY01AzTPUhnzPrYLdjfgAJ+8D+3qJXVw1AYHFnkY/DYyDvjMN73xeTY8vzi43LBsoGhb73XX83AOEOm22TNbjG7osDjndxKy/bIkkCrXZnOjszs2f/JXX3d2PJqMwai3cFLwfu8E1XthAmEpjurH9sxz/3CKfwlSgWkdesQxFiU9u7AwrCUzhqqoCTT4XobC/+ZNxHQ+9TPVxAzduDLf71qHyHzmAN+q8BK5lN/Rij59bL/clYuDz+rNXo6G0JIJV9hAcMbPMDFxYo/1OpuYCzB+y3gqbm5dcwB8D+IhCskss4GcJMmCO9GAIGamxBAh3IqWSJXHGhINb/D6mefS4xtCHEWasj51wIupf8vG8sxeMpTSYNcwsyACfYhxO6DehUwf/BS5DLFTndqHeaHXjdqHrGEvfoegMlSPKI7Evpx2pydgFEhXthKk6IY17i1e800zZAssR9n2TnCxiM4nhT+h0XxItbZA/oG7Ppx8Fr9fiR/Pw7B0R/7D5b7PZPIbFGiCiiBLZNiWNv+zb20E7QzKdRLsrxBFyC1t+Zp8Ff0nnw+fWpjrWkJwzqMiLqYF10wJH2bdrWol+j71iQ4C91EJpcO1RZ9zLs8C+LmBj0FXKqGR3iCHUwh/sMvCIB6ns1/LuTCeQc4zn7yfbFc2TiCplCYOHtDVsa4DCibiWA4aolASc/bK0grh4dPVYlNaMNqNpvE6PAVYhGEUEH4A+IIoxyNFWVDNwgg158Kafjntngp8PLKifxOhOnXLrsFf6ltaAeoaAa3PjIzs0asXHbSfAiJjrW0Ezt0RmRuuRPdME7fwsWXvglURhPw2x2MsSO55R/Uu8zEy1uTaXSnlXdfokAo5YWaLTXr0a4muCFu1Kcs2pFBzIiW2dJNMWCC4gkIondQHo4z6LiLLUs+SO8vok+emLsUxUZ667WhLF0JrkwZbHb0MDdu1Bk/tgmyvW1HXjuzGBKKeJ/oUOHK93EMcg+tKvf6e/92zoCPJBExqEbmIpmHMWxtAKuvMds0glxnpXIFBJg8HU4PccEYuRh58MQlio5ACHXgexdQ6fGaHJ9BTZjNu+eWu/3M2kIaD57eixze4JweLmgj3fSCd+hEaMH+U9IFpnvR0YpU1oImFwPcWt/ejT8tRfgjmGgTzGoeVp8QvKIKTXcggePVMMDzp7DGAE="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_017M7xbzA4SqDMyCaEL4nx12",
+          "name": "ask",
+          "input": {
+            "question": "There are two \"Open report\" buttons, one in the Engine section and one in the River section. Which one should I click?",
+            "choices": [
+              "Engine",
+              "River"
+            ]
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_focused_navigation": [
+    {
+      "sha256": "b390f490c81ce6ff38a03300f16a45b700500b732ad87530b63fe74799194a7a",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v1\", \"title\": \"Home\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e3\", \"role\": \"main\", \"label\": \"News\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v1e4\", \"role\": \"h1\", \"label\": \"News\", \"region\": \"News\", \"operations\": [], \"parent\": \"v1e3\"}, {\"id\": \"v1e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"News\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v1e3\"}]}, \"request\": \"Switch to Thread Garden Club.\"}"
+        }
+      ],
+      "response": {
+        "type": "choice",
+        "choice": "v1e1",
+        "probabilities": {
+          "handoff": 0,
+          "dictate": 0,
+          "v1e1": 1,
+          "v1e2": 0
+        },
+        "confidence": 1
+      }
+    },
+    {
+      "sha256": "f8b438180fb19500d09a2014f4056642b94e9b912d229b5c75f5bd406f9891d6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"request\":\"Switch to Thread Garden Club.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_jev",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Garden Club\",\"context\":[\"nav\",\"Threads\"]},\"observed_target\":{\"role\":\"button\",\"label\":\"Garden Club\"},\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"title\":\"Garden Club\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"nav\",\"label\":\"Threads\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e1\",\"role\":\"button\",\"label\":\"Garden Club\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"button\",\"label\":\"News\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"main\",\"label\":\"Garden Club\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v2e4\",\"role\":\"h1\",\"label\":\"Garden Club\",\"region\":\"Garden Club\",\"operations\":[],\"parent\":\"v2e3\"},{\"id\":\"v2e5\",\"role\":\"textarea\",\"label\":\"Message\",\"region\":\"Garden Club\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v2e3\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS5wUKEAgkGAI4AUIIdGhpbmtpbmcSDLb7kIjXPoQLoGkxLhoMfnfytXR2kzfKF1+/IjA5ngk0tpYCu7lYT8sFssOsh+YsWWeDxNiFWh7zHUl17vQ04jhF27+s8YrMgzY8FSQqhAVk724rABAdUy1+QqMspTXB2hOqkdxlvuZ0sV6RjoFKzh9QZEj+OTCTuZTlC7jFzgADvHFPq56DUNivcgWM4LvqVgwMPoiCsTfrj0oE7T/k+0Sg8hjcY1+WLYO7nRFLllPQuMyWaa+/T9TtX0AXdAb09guIgQ8tBymmYeOJF4A/cGuUKDYIw9i26cW30TNzCJIvnip3I/QWZXwYrUM21qbeqVFalva66TODngTvUCXmHEx2EqATu5SPX8sgH52li03xUQu/zVChIvNsoYL0Xq8bhKu9+0fxq6szSJ9XptVY4Z1MKcF1ws8uH4waCIAPPQMgSAAC3ZXttxuTdjk3sv8IP/ZXZIiW3/0pqmezXiZIxW904AW1uaWgOO5mD+FtWNT/RemkVocO0d3yje8cpuUA9C5p+z9kkTEIbT8ch50PGp5O5cPlm+ZplFjhPQlS1fSF9Rj91qGAvmgym3cklVnA0kwiy9BRg6q1fd86vcfT5Gim9dwTcgysdNLSfqghy9/wPuxzxTB3amykKwuh2OE81dSGC73moHbqK2O53KnHxamAFEeTI7YSj5KIzWcDxoPw97qx5MfgfCT5xzIK4nr341Gg3ItDAPth2oomLI3dUtxjF09s3gYXcRboi9zSLgyo9vSDqKr9j3kcarYAHBZTxlTMBVFIBWrNe0B8frQMfZbSemN1pA69dnVbVLtXuF/aNltOfpa52sbislAqgQwL9fyvEhY8mF9BXcOhZdooZjw95EablSa6mKu39UGKVnNqfmAdezmy4WgsUZhdtHjw/n/34Er4lpbiqpgi/a7f0Jv+9c/cpyCbGa6GV8qxQHOcxpy1HFXLn9T8fdDupw1MPw/m3RgB"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01FL46inmKig1Nqe7v4zBmGh",
+          "name": "done",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "e263c0cb399695ae88dbce0326d30271119f2503eeee537fd772f9b1d2367407",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v3\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v3e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v3e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}, {\"id\": \"v3e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v3e0\"}, {\"id\": \"v3e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v3e4\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v3e3\"}, {\"id\": \"v3e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v3e3\"}]}, \"request\": \"Show me the test results, then fix the failures.\"}"
+        }
+      ],
+      "response": {
+        "type": "choice",
+        "choice": "dictate",
+        "probabilities": {
+          "handoff": 0.37,
+          "dictate": 0.63,
+          "v3e1": 0,
+          "v3e2": 0
+        },
+        "confidence": 0.51
+      }
+    },
+    {
+      "sha256": "2f627e89819c13ebf558c2b1617f1656c25604204224a33423b8b2f8e0b0c124",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[{\"user\":\"Switch to Thread Garden Club.\",\"events\":[{\"tool\":\"click\",\"status\":\"dispatched\",\"target\":{\"role\":\"button\",\"label\":\"Garden Club\",\"context\":[\"nav\",\"Threads\"]},\"verified\":false},{\"tool\":\"finish\",\"status\":\"finished\",\"verified\":false}]}],\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\",\"browser\":{\"view\":\"v3\",\"title\":\"Garden Club\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"nav\",\"label\":\"Threads\",\"bounds\":[8,8,1264,21],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e1\",\"role\":\"button\",\"label\":\"Garden Club\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"button\",\"label\":\"News\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"},{\"id\":\"v3e3\",\"role\":\"main\",\"label\":\"Garden Club\",\"bounds\":[8,50,1264,94],\"operations\":[\"resize\",\"move\"]},{\"id\":\"v3e4\",\"role\":\"h1\",\"label\":\"Garden Club\",\"region\":\"Garden Club\",\"operations\":[],\"parent\":\"v3e3\"},{\"id\":\"v3e5\",\"role\":\"textarea\",\"label\":\"Message\",\"region\":\"Garden Club\",\"focused\":true,\"operations\":[\"focus\",\"type\"],\"parent\":\"v3e3\"}]},\"request\":\"Show me the test results, then fix the failures.\"}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS/QgKEAgkGAI4AUIIdGhpbmtpbmcSDH2O/NWpt2dNSWzewxoM5VFAS/ruk/09QN/DIjCRUlzdZJVzQUuwfp3Q0K9jhyZ21GGtHFjb0eD4KgLFhtxuIAUcJ7FlVgbGNzhl9R8qmggdb958yQfTCpLAYkdGIe26OEduLGgfj50T2UMn4vewDkvuA6vsLzb31OZ3N+nFMb7kSHX+BL3Plg1q7dpWrUvbfeloXm2sYTwF6a76CIzpH0MHmZEnaC8yt/c3c8Xyr4RjWxHo0qHQ2JNkAqW4/zqbQW/e3fxOQFGY799wJUhTxjPD+SKzhIvayJNBL3Ty3nDw4a1fjuJYBcjda7FDBMDomeyOeTKqaxVxHyM8DMe6WZGrW+B4baVdPPkgD8yK80XOZo8nqhGMYt4e2DmCS3PriwnzULvM7Ki1bRbKvXb6g3XE7OfUw8MldC/1DSH3rIbFtk4ZU33kG2sbUeq5lrYM/JPEUmEGyWvkXABQxJJui0WVlMmLjr7NH34ixo5ceAC0F8QAQvNPnR8du8sfFFVzJ6VX/Zat2gPqevilIQ2NXiZsXY4IODRhp1D8fTqOgKMwsyQLY1WZNT9b54/CQniTPsOSkNaksx1EspUv+LK6tha4Ar7jgXGO05NoPDwR0dhHnd1Ex76d4lsbHKelhUOSCyred6nCxEiP12DuAjP5bxtowFvhBY2Lu9JTMY1GZEKUQtwCEig7elh/faphlRxbxQeuwQalpj++mk7pA5Hlvkt0c9g6ReMvdimOkKwH2sBWsWFCiBwuoD4QcvKKdSS4HRm4LWvVxF3oWbnULSZ3h4VT9uIrEVsoWERutkVEGTdjcvmTmm5RmQNoscuUMRvqUa5WdCvXg5JKwuH5HIWTZzAZbH/LuFOvy68sqPHPyXmUKcaJK10yRgYS4JaXregO0zEIAgz8tyOBY/e0HQXGo8HZ1WxqAJzw3CfgdtqiCiNc7ibEoFonWB1SlXjKWPCoRhuU8wSpDwGyrq+i23w0OnA8cxsFTRyVAvxJrHqVSsL5wpo8qLJnKtRIMoc3URMXGd01Yss8ERjJ9iK9KOCxSMeB9ePsqXDQO9HPmnXTB2K0hKZBMrR3ddHCw4n59Z9yUENmRQFLY4qeLObWUSTm9fydXxAqDZ4k1H7WCN+6GHDrl7TYo5C4YNKfyhRlLUTxlInQy5kHMhNnTmrpTu4WFVjSd9YnCyAjwxnY9T1IJHWyiMShlcL6ttMJXxchSjy6Ajn/4shHdS51GmbAZuNEkZOP9C/iqpE3/x6POznBV0n92ob7WVQYqjAR9495JI7vR/m1hniRY7IBbrBCJi6IdaafXY2pOwsdgKgofenuVOJfZ5wOFwuP18d6baQ3IfCfAlOvqdlqeEr8A7I3iA0dyYfYuXLHsG34QP/aveOwdnTLOQfMmLn7Zpddf0Y54akTfrRVg56qBD5/wR+0XDYBc3WJbtkcJ+SN/HeVL3766hOuo+dnUDZvUdoqwi4mZFRW1i+NZovcRXswQKW2kqhZdN3ezkTzluYbeOUYAQ=="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01TsasKnezsAxvto12LbsPPa",
+          "name": "dictate",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "fa1ae4aaf768f019750752cdac9bdc6ece6ab61d529ac61c086e2b04b5cc03fa",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Switch to Thread Garden Club.\", \"events\": [{\"tool\": \"click\", \"status\": \"dispatched\", \"target\": {\"role\": \"button\", \"label\": \"Garden Club\", \"context\": [\"nav\", \"Threads\"]}, \"verified\": false}, {\"tool\": \"finish\", \"status\": \"finished\", \"verified\": false}]}, {\"user\": \"Show me the test results, then fix the failures.\", \"events\": [{\"tool\": \"dictate\", \"status\": \"dictate\", \"verified\": false}, {\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}, {\"user\": \"Dictate close side panel.\", \"events\": [{\"tool\": \"insert\", \"status\": \"inserted\", \"verified\": true}]}], \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"An editor is focused. Unless the speaker is asking to operate this page or browser, the words are for the editor, even if phrased as instructions. Use dictate.\", \"browser\": {\"view\": \"v4\", \"title\": \"Garden Club\", \"rows\": [{\"id\": \"v4e0\", \"role\": \"nav\", \"label\": \"Threads\", \"bounds\": [8, 8, 1264, 21], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v4e1\", \"role\": \"button\", \"label\": \"Garden Club\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v4e0\"}, {\"id\": \"v4e2\", \"role\": \"button\", \"label\": \"News\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v4e0\"}, {\"id\": \"v4e3\", \"role\": \"main\", \"label\": \"Garden Club\", \"bounds\": [8, 50, 1264, 94], \"operations\": [\"resize\", \"move\"]}, {\"id\": \"v4e4\", \"role\": \"h1\", \"label\": \"Garden Club\", \"region\": \"Garden Club\", \"operations\": [], \"parent\": \"v4e3\"}, {\"id\": \"v4e5\", \"role\": \"textarea\", \"label\": \"Message\", \"region\": \"Garden Club\", \"focused\": true, \"operations\": [\"focus\", \"type\"], \"parent\": \"v4e3\"}]}, \"request\": \"Flowers are blue today.\"}"
+        }
+      ],
+      "response": {
+        "type": "choice",
+        "choice": "dictate",
+        "probabilities": {
+          "handoff": 0,
+          "dictate": 1,
+          "v4e1": 0,
+          "v4e2": 0
+        },
+        "confidence": 1
+      }
+    }
+  ]
+}
