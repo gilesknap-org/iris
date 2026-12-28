@@ -48,8 +48,6 @@ if log:
 
 def transport(body):
     trace(log, "haiku_request", body)
-    if (root / "slow-response").exists() and not calls:
-        time.sleep(6)
     try:
         response = exchange(body)
     except Exception as error:
@@ -76,6 +74,9 @@ if len(sys.argv) == 4:
 
 
 def exchange(body):
+    # Delay the first model call, including when Jev goes first.
+    if (root / "slow-response").exists() and not calls:
+        time.sleep(6)
     # Lesson failures can fall back to a fixed command. Fail the test even if
     # the browser still reaches its destination after a transport failure.
     failed = root / "transport-error"

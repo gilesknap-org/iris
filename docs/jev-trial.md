@@ -1,8 +1,8 @@
 # Jev voice trial
 
-This isolated comparison starts at Iris beta candidate `81ecaf4`. Only the
-disposable native host opts in. Normal Iris and its installed listener keep
-their existing routing. Use synthetic material exclusively. In this trial
+This isolated comparison starts at Iris beta candidate `81ecaf4`. The disposable
+test host and an explicitly enabled owner trial launcher can opt in.
+Normal Iris keeps its existing routing. Use synthetic material for tests. In this trial
 ordinary focused speech, current page context and recent history may go to
 OpenRouter and TypeSafe, including words previously handled entirely locally.
 
@@ -31,10 +31,10 @@ Keep direct handoff as the baseline. If failed tasks reveal missing visual
 information, compare a Jev image retry with immediate Haiku handoff on
 the same synthetic cases, measuring success, latency and screen exposure.
 
-Run the six recorded cases offline from the trial worktree with models set up.
+Run the seven recorded cases offline from the trial worktree with models set up.
 
 ```sh
-uv run pytest --jev -k 'focused_navigation or dismissal_prose or explicit_click_with_duplicate_labels or goal_directed or open_both_reports'
+uv run pytest --jev -k 'focused_navigation or slow_answer or dismissal_prose or explicit_click_with_duplicate_labels or goal_directed or open_both_reports'
 ```
 
 Paid runs require explicit local `--live --jev` or `--record --jev` and

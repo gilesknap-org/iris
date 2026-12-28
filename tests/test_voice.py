@@ -1617,6 +1617,19 @@ def test_focused_navigation(browser, tmp_path, request):
         (tmp_path / "local-only").unlink()
     say("Flowers are blue today")
     expect(box).to_have_value(re.compile("flowers are blue today", re.I), timeout=15000)
+    if request.config.getoption("--jev"):
+        # A question about the conversation belongs in the editor even
+        # when the page already contains enough information to answer it.
+        page.locator("main").evaluate(
+            """main => main.insertAdjacentHTML('afterbegin',
+            '<p>We are trying Jev for our project.</p>')"""
+        )
+        box.fill("")
+        say("Are we currently using Jev to do this work?")
+        expect(box).to_have_value(
+            re.compile(r"Are we currently using .+ to do this work", re.I), timeout=15000
+        )
+        expect_badge(page, "ON")
 
 
 def test_unavailable_keyboard(browser):
