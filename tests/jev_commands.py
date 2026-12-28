@@ -195,3 +195,47 @@ def test_conversation_followup(browser, tmp_path):
         assert step["threshold"] == (0.65 if step["choice"] == "dictate" else 0.8)
         assert event["handoff"] or step["choice"] == "dictate"
         assert "garden club" not in json.dumps(event).lower()
+
+
+@pytest.mark.parametrize("stuck", [False, True])
+def test_close_document(browser, stuck, tmp_path):
+    page, visit, say = browser
+    visit("""<main><article><h1>Notes</h1>
+    <button onclick="window.clicks=(window.clicks||0)+1; if (!window.stuck) this.parentElement.remove()">Close notes</button>
+    </article><button>Open file</button></main>""")
+    page.evaluate("value => window.stuck = value", stuck)
+    say("Iris, close notes")
+    if stuck:
+        page.wait_for_function("window.clicks === 1", timeout=15000)
+        status_reader(page)(r"Answer|Finished|Check the result|Say yes")
+        expect(page.get_by_role("heading")).to_be_visible()
+        assert page.evaluate("window.clicks") == 1
+    else:
+        expect(page.get_by_role("heading")).to_have_count(0, timeout=15000)
+        expect_badge(page, "ON")
+        calls = json.loads((tmp_path / "calls").read_text())
+        assert all(isinstance(call["response"], dict) for call in calls)
+
+
+def test_resize_then_open(browser):
+    page, visit, say = browser
+    visit(r"""<style>body{display:flex;margin:0;height:560px}main{flex:1}
+    aside{width:400px}#bar{width:10px;cursor:col-resize}</style>
+    <main>Document</main><div id="bar" role="separator" aria-label="Right pane divider"></div>
+    <aside aria-label="Right pane">Notes</aside>
+    <script>
+    const pane = document.querySelector('aside');
+    bar.onpointerdown = e => {
+      document.onpointermove = m => {
+        if (m.buttons) pane.style.flexBasis = (400 - (m.clientX - e.clientX)) + 'px';
+      };
+      document.onpointerup = () => {
+        document.onpointermove = document.onpointerup = null;
+        pane.innerHTML = '<button onclick="document.title=\'History\'">Open history</button>';
+      };
+    };
+    </script>""")
+    say("Iris, decrease the right pane size by ten percent and then open history")
+    expect(page).to_have_title("History", timeout=25000)
+    assert abs(page.locator("aside").bounding_box()["width"] - 360) <= 5
+    expect_badge(page, "ON")

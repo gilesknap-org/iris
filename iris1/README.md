@@ -165,7 +165,13 @@ browser operations, Haiku request bodies and tool replies, timings, and
 the host and running worker builds. In the Jev trial, decision events include
 choice IDs, confidence scores, thresholds, option counts, elapsed time and
 the reason for any handoff to Haiku. Jev can choose dictation at 65%
-confidence when an editor has focus. Other choices still require 80%. The worker reports its own embedded
+confidence when an editor has focus. Other choices still require 80%.
+After a Jev click, a confident done decision finishes the request even when
+the other scores are low. Continuing to another click still requires evidence
+that the previous click worked and the goal remains incomplete. After a
+Haiku action reports dispatched or changed with a fresh view, Jev can compare
+the previous and current browser views to decide whether to finish. Haiku
+handles further steps and uncertainty. The worker reports its own embedded
 version. Bump it alongside the manifest when changing the build.
 Private or excluded captures omit speech. Some control events record
 only the route. Logs can contain dictation, earlier conversation history,

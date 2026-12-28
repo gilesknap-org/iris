@@ -394,6 +394,8 @@ class Conversation:
         self.dictate = None
         self.transport = transport
         self.decision = None
+        self.haiku_active = False
+        self.handoff_result = None
         self.decision_log = None
         self.iris = None
         self.screenshots = screenshots
@@ -417,6 +419,7 @@ class Conversation:
         previous = self.tool
         self.tool = "failed"
         image = None
+        before = self.view
         if result is not None:
             if not self.call_id or not isinstance(result, dict):
                 raise Failure("Unexpected tool result.")
@@ -453,7 +456,7 @@ class Conversation:
         context = dict(self.context)
         if not safe(self.view) or not safe(context) or not history_safe(context):
             raise Failure("Sensitive request withheld locally.")
-        if result is None:
+        if result is None and self.handoff_result is None:
             context["browser"] = browser_context(self.view)
         # When typing is possible, present the potential dictation last.
         # Keep the usual navigation context order outside the editor.
@@ -479,6 +482,10 @@ class Conversation:
                 "content": compact({**receipt, "browser": browser_context(self.view)}),
             }
             messages[-1] = {"role": "user", "content": [block, *replies]}
+        elif self.handoff_result is not None:
+            # Keep the fresh DOM beside the action receipt across a handoff.
+            messages[-1] = self.handoff_result
+            self.handoff_result = None
         if image:
             pixels = {
                 "type": "image",
@@ -496,15 +503,20 @@ class Conversation:
             or "focus" not in self.context
             or "response_error" in self.context,
         )
-        if self.decision:
-            # Only continue a Jev chain on a fresh, dispatched click receipt.
-            # All other outcomes go through the existing Haiku recovery path.
-            if result is not None and (
-                receipt.get("status") != "dispatched"
-                or "observed_target" not in receipt
-            ):
-                self.decision = None
-        if self.decision:
+        # Once Haiku takes over, Jev may finish a successful action but
+        # can never choose another action in this request.
+        verify = (
+            self.haiku_active
+            and previous == "act"
+            and result is not None
+            and "rows" in result
+            and receipt.get("status") in ("dispatched", "changed")
+        )
+        if result is not None and (
+            receipt.get("status") != "dispatched" or "observed_target" not in receipt
+        ):
+            self.haiku_active = True
+        if self.decision and (not self.haiku_active or verify):
             state = dict(context)
             if self.iris is not None and not self.messages:
                 state["iris"] = self.iris
@@ -515,15 +527,32 @@ class Conversation:
                     for m in self.messages
                     if m["role"] == "user"
                 ]
+            if verify:
+                state["before"] = browser_context(before)
+                state["actions"] = [
+                    m["content"][0]["input"]
+                    for m in self.messages
+                    if m["role"] == "assistant"
+                ]
             proposal = jev.choose(
                 self.decision,
                 state,
                 {item["name"] for item in schemas},
                 self.decision_log,
                 focused=self.dictate == "focused",
+                done_only=verify,
             )
             if proposal is None:
-                self.decision = None
+                self.haiku_active = True
+                if result is not None:
+                    block["content"] = compact(
+                        {
+                            **receipt,
+                            "browser_before_action": browser_context(before),
+                            "browser": browser_context(self.view),
+                        }
+                    )
+                    self.handoff_result = messages[-1]
                 return "handoff", {}
             name, arguments = proposal
             if name == "shortcut":

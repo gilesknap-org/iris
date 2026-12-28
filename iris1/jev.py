@@ -59,7 +59,7 @@ class Handoff(Exception):
     pass
 
 
-def choose(transport, state, tools, debug=None, *, focused=False):
+def choose(transport, state, tools, debug=None, *, focused=False, done_only=False):
     start = time.monotonic()
     scores = {}
     counts = {}
@@ -95,13 +95,32 @@ def choose(transport, state, tools, debug=None, *, focused=False):
                 "threshold": threshold,
             }
             result[name] = choice
-        if any(a["confidence"] < a["threshold"] for a in scores.values()):
+        required = [scores["step"]] if result.get("step") == "done" else scores.values()
+        if any(a["confidence"] < a["threshold"] for a in required):
             raise Handoff("low_confidence")
         return result
 
     reason = None
     try:
-        proposal = step(query, state, tools)
+        if done_only:
+            answer = parameters(
+                query,
+                {
+                    "step": (
+                        "Compare the browser before and after the actions. Is every step of the request complete? "
+                        "Use the observed effects as evidence.",
+                        {
+                            "done": "All requested actions succeeded",
+                            "handoff": "A step remains or success is unclear",
+                        },
+                    )
+                },
+            )
+            if answer["step"] != "done":
+                raise Handoff("model_handoff")
+            proposal = "done", {}
+        else:
+            proposal = step(query, state, tools)
     except Handoff as exc:
         reason = str(exc)
     except (
@@ -240,10 +259,10 @@ def step(query, state, tools):
     choice = answers["step"]
     if choice == "handoff":
         raise Handoff("model_handoff")
-    if verifying:
+    if verifying and choice != "done":
         if answers["effect"] != "yes":
             raise Handoff("effect_unverified")
-        if answers["goal"] != ("yes" if choice == "done" else "no"):
+        if answers["goal"] != "no":
             raise Handoff("goal_mismatch")
     if choice in commands:
         return shortcut(query, state, choice)
