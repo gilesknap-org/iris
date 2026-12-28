@@ -667,7 +667,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     answerHost = answerBox = null;
   } else if (msg.state && answerHost) {
     answerHost.style.display =
-      msg.lesson || ["question", "help"].includes(msg.state) ? "none" : "block";
+      ["question", "help"].includes(msg.state) ? "none" : "block";
   }
 });
 

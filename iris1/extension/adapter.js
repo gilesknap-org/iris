@@ -965,14 +965,6 @@ function handle(msg) {
       progress.box.dataset.text = "Working… Say Stop.";
     }
   }
-  if (["learn", "finish", "interpret"].includes(msg.op)) {
-    if (!document.hasFocus() || protectedFocus()) return {};
-    if (msg.op === "learn") return beginLesson(msg);
-    if (lesson?.id !== msg.lesson) return {};
-    lesson.finished = true;
-    lesson.box.textContent = msg.text || "Interpreting recorded steps…";
-    return msg.op === "interpret" ? { ok: true } : { steps: lesson.steps };
-  }
   if (msg.op === "progress") {
     showProgress(msg);
     return {};
@@ -1136,7 +1128,6 @@ function handle(msg) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (["off", "lost"].includes(msg.state)) recentEditors = [];
-  if (msg.state && lesson && msg.lesson !== lesson.id) discardLesson();
   if (!msg.op) return;
   const result = handle(msg);
   if (result instanceof Promise) {
