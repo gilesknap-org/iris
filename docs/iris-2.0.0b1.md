@@ -295,3 +295,17 @@ and release checks to the settled Beta 1 layout. Keep the voice suite end-to-end
 Choose the similarity threshold and ambiguity margin from measured examples.
 Verify how local execution can bind a clearly authorised action to its target
 without inferring intent from labels. If permission is unclear, ask.
+
+### Accepted progress feedback, 28 December 2026
+
+Giles accepted the progress box after live use of `5394f6f5a36388ecc1ea0f9280c190706712b6bd`
+(tree `a3957d135923feea469a9c06bcc007c50c2e2d50`). Preserve the progress change
+from `7c7a6ba9f35aa357ac771be0ab46dbe57552a8e1`
+(tree `76331cded0552c2260c3e042bfeba7919c35aad3`, base `dbbc54b0f9d339cfad8ecc67010c1507990e7dfd`)
+when preparing production commits. This acceptance covers only the progress box.
+
+Show one box at bottom right after 800 ms. It starts with “Checking…” for
+pending editor speech and continues with “Working: … (step N). Say Stop.”
+The step count and Stop reminder were useful during a long command.
+Short requests finish without flashing a box. The reviewed trial passed
+five offline and six live checks, including delay, placement and slow replies.
