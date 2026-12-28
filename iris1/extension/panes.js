@@ -114,45 +114,6 @@ function bounds(el) {
 }
 
 const paint = () => new Promise((resolve) => setTimeout(resolve, 80));
-async function resizePane(el, args) {
-  const before = bounds(el);
-  const original = new Map();
-  for (const [i, key] of ["width", "height"].entries()) {
-    if (!(key in args) || before[i + 2] === args[key]) continue;
-    original.set(key, [
-      el.style.getPropertyValue(key),
-      el.style.getPropertyPriority(key),
-    ]);
-    const content = parseFloat(getComputedStyle(el)[key]);
-    el.style.setProperty(
-      key,
-      Math.max(0, args[key] + content - before[i + 2]) + "px",
-    );
-  }
-  if (!original.size)
-    return { status: "satisfied", effect: { bounds: before } };
-  await paint();
-  if (!el.isConnected) return {};
-  const after = bounds(el);
-  const ineffective = [...original.keys()].filter((key) => {
-    const i = key === "width" ? 2 : 3;
-    return before[i] === after[i];
-  });
-  for (const key of ineffective)
-    el.style.setProperty(key, ...original.get(key));
-  if (ineffective.length) await paint();
-  if (!el.isConnected) return {};
-  const measured = bounds(el);
-  if (ineffective.length === original.size) {
-    if (String(measured) !== String(before)) return {};
-    return {
-      status: "no_effect",
-      effect: { bounds: measured, restored: true },
-    };
-  }
-  return { status: "changed", effect: { before, after: measured } };
-}
-
 function inside({ x, y }) {
   return x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
 }
@@ -206,6 +167,7 @@ async function gesture(handle, op, args, view) {
   window.addEventListener("pagehide", release);
   window.addEventListener("blur", release);
   try {
+    highlight(el);
     pointer(el, "pointerdown", from, 1);
     await paint();
     if (released || active !== view || !el.isConnected) return {};
@@ -224,7 +186,7 @@ async function gesture(handle, op, args, view) {
     view.unsupported.add(el);
     return {
       status: "no_effect",
-      effect: "Synthetic drag unsupported or at limit. Try resize on the pane.",
+      effect: "The divider didn't move. It may be at its limit or require a manual drag.",
     };
   }
   return { status: "changed", effect: { before, after } };

@@ -1,5 +1,6 @@
 """Opt-in Jev voice trials on disposable pages. No desktop keys."""
 
+import json
 import re
 import time
 
@@ -139,3 +140,50 @@ def test_cancel_during_task(browser, tmp_path):
         assert time.monotonic() < deadline
         page.wait_for_timeout(100)
     expect(box).to_have_value(original)
+
+
+def test_conversation_followup(browser, tmp_path):
+    page, visit, say = browser
+    (tmp_path / "slow-response").touch()
+    strip = status_reader(page)
+    visit("""<title>Project discussion</title>
+    <main><h1>Project discussion</h1><p>Can you create a project for the garden club?</p>
+    <p>The new project is ready. Moving this thread would interrupt ongoing work.</p>
+    <button>Thread options</button><textarea aria-label="Message"></textarea></main>""")
+    page.context.unroute("**/*")
+    options = page.context.new_page()
+    worker = page.context.service_workers[0]
+    options.goto(worker.url.rsplit("/", 1)[0] + "/options.html")
+    options.get_by_label("Debug mode").check()
+    expect(options.get_by_role("status").first).to_have_text("Debug mode on")
+    page.bring_to_front()
+    box = page.get_by_role("textbox")
+    for phrase in (
+        "Can you move this thread into that project?",
+        "Move this thread into that project if that's okay to do.",
+    ):
+        box.fill("")
+        say(phrase)
+        if phrase.startswith("Can"):
+            strip("Checking.*move this thread into that project")
+            expect(box).to_be_focused()
+            expect(box).to_have_value("")
+        expect(box).to_have_value(
+            re.compile("move this thread into that project", re.I), timeout=12000
+        )
+        expect_badge(page, "ON")
+        strip("Checking", False)
+        assert box.input_value().lower().count("move this thread") == 1
+    events = [
+        json.loads(line)
+        for log in (tmp_path / "debug").glob("voice-*.jsonl")
+        for line in log.read_text().splitlines()
+    ]
+    decisions = [e for e in events if e["event"] == "jev_decision"]
+    assert len(decisions) == 2
+    for event in decisions:
+        step = event["answers"]["step"]
+        assert 0 <= step["confidence"] <= 1
+        assert step["threshold"] == (0.65 if step["choice"] == "dictate" else 0.8)
+        assert event["handoff"] or step["choice"] == "dictate"
+        assert "garden club" not in json.dumps(event).lower()

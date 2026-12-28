@@ -23,6 +23,13 @@ function clearProgress() {
 }
 function showProgress(msg) {
   if (!msg.progress) return clearProgress();
+  const checking = !!msg.transcript;
+  if (checking && (
+    !document.hasFocus() || protectedFocus() || !writing(active.el) ||
+    active.el !== focusedElement() || active.modelRevision !== revision ||
+    active.url !== location.href
+  )) return clearProgress();
+  if (progress && progress.checking !== checking) clearProgress();
   if (!progress) {
     const host = document.createElement("div");
     host.style.cssText =
@@ -33,15 +40,33 @@ function showProgress(msg) {
       "font:14px/1.4 system-ui;color:white;background:#17273c;padding:8px 12px;border-radius:6px;max-width:360px;overflow-wrap:anywhere";
     privateText(root, box, "");
     root.append(box);
-    const timer = setTimeout(() => {
-      if (
-        active?.token === msg.token &&
-        document.hasFocus() &&
-        !protectedFocus()
-      )
-        document.documentElement.append(host);
-    }, 5000);
-    progress = { host, box, timer };
+    progress = { host, box, checking };
+    if (checking) {
+      const rect = active.el.getBoundingClientRect();
+      const above = rect.top > innerHeight - rect.bottom;
+      const gap = Math.max(rect.top, innerHeight - rect.bottom);
+      host.style.left = Math.max(8, Math.min(rect.left, innerWidth - 392)) + "px";
+      host.style.right = host.style.bottom = "auto";
+      host.style[above ? "bottom" : "top"] =
+        Math.max(8, Math.min(innerHeight - 90, innerHeight - gap + 6)) + "px";
+      box.style.maxHeight = "min(25vh, 130px)";
+      box.style.maxWidth = "min(360px, 100vw - 40px)";
+      box.style.overflow = "hidden";
+      document.documentElement.append(host);
+    } else {
+      progress.timer = setTimeout(() => {
+        if (
+          active?.token === msg.token &&
+          document.hasFocus() &&
+          !protectedFocus()
+        )
+          document.documentElement.append(host);
+      }, 5000);
+    }
+  }
+  if (checking) {
+    progress.box.dataset.text = `Checking… ${msg.transcript}`;
+    return;
   }
   progress.box.dataset.text = `Working: ${msg.activity} (step ${msg.progress}). Say Stop.`;
 }
@@ -276,8 +301,6 @@ function describe(el) {
   const scrollable =
     el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
   if (scrollable) operations.push("scroll");
-  if (el.matches(panes + ",article,nav") || verticalPane(el))
-    operations.push("resize");
   if (typeof PointerEvent === "function") {
     operations.push("move");
     if (
@@ -451,10 +474,13 @@ function modelView({ inspect, more } = {}) {
     const offscreen = !inView(el);
     if (offscreen && !reachable(el)) continue;
     const row = describe(el);
+    // Keep pane geometry available for planning a drag on the page's divider.
+    const pane = el.matches(panes + ",article,nav") || verticalPane(el);
     if (
+      !pane &&
       !row.label &&
       !row.operations.some((op) =>
-        ["resize", "scroll", "drag", "click"].includes(op),
+        ["scroll", "drag", "click"].includes(op),
       )
     )
       continue;
@@ -484,7 +510,7 @@ function modelView({ inspect, more } = {}) {
     if (row.state === null) delete row.state;
     if (
       offscreen ||
-      !row.operations.some((op) => ["resize", "drag", "scroll"].includes(op))
+      (!pane && !row.operations.some((op) => ["drag", "scroll"].includes(op)))
     ) {
       delete row.bounds;
       row.operations = row.operations.filter((op) => op !== "move");
@@ -760,7 +786,7 @@ async function modelAct(msg) {
         ? "Set state " + desired
         : op === "scroll"
           ? "Scroll " + args.dx + ", " + args.dy
-          : ["move", "resize", "drag"].includes(op)
+          : ["move", "drag"].includes(op)
             ? op + " " + JSON.stringify(args)
             : op;
   const subject = ["click", "set_state"].includes(op)
@@ -771,7 +797,6 @@ async function modelAct(msg) {
     !consent(subject, description, msg.confirmed)
   )
     return msg.confirmed ? {} : { confirm: true };
-  if (op === "resize") return resizePane(el, args);
   if (op === "drag" || op === "move") return gesture(handle, op, args, view);
   if (op === "scroll") {
     const x = el.scrollLeft,
@@ -840,6 +865,7 @@ async function modelAct(msg) {
         });
     }
   }
+  highlightClick(el);
   el.click();
   if (msg.closing && (op === "click" || !desired)) await returnToEditor(view);
   // Give intermediate controls a chance to mount before the next observation.

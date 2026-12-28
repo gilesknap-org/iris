@@ -408,6 +408,7 @@ function sendOverlay(message) {
           op: "progress",
           progress: message.progress,
           activity: message.activity,
+          transcript: message.preview,
           token: viewTab.token,
         },
         { frameId: 0 },

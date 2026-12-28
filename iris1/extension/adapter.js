@@ -124,6 +124,7 @@ function remember(el) {
   else savedCarets.delete(el);
 }
 function changedFocus() {
+  if (progress?.checking) clearProgress();
   pendingKey = null;
   draft = null;
   lastChange = Date.now();
@@ -195,10 +196,23 @@ document.addEventListener(
 );
 
 function highlight(el) {
-  el.animate(
+  return el.animate(
     [{ outline: "4px solid #ff9d00" }, { outline: "4px solid transparent" }],
     { duration: 1400 },
   );
+}
+// Mark the click position even if the page immediately removes the control.
+function highlightClick(el) {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  if (!width || !height) return;
+  const ring = document.createElement("div");
+  ring.setAttribute("aria-hidden", "true");
+  ring.style.cssText =
+    "all:initial;position:fixed;pointer-events:none;z-index:2147483647;" +
+    `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
+  document.documentElement.append(ring);
+  const animation = highlight(ring);
+  animation.onfinish = animation.oncancel = () => ring.remove();
 }
 function focusEditor(el) {
   const returning = focusedElement() !== el && el.isContentEditable;
@@ -486,6 +500,7 @@ async function paneAction(pane, op) {
       toggle.getAttribute("aria-expanded") !== String(open))
   )
     return { status: "no_effect", note: "No safe dismissal available." };
+  highlightClick(toggle);
   toggle.click();
   if (open) await returnToEditor(view);
   return { note: open ? "Hidden" : "Opened" };
@@ -943,6 +958,8 @@ function handle(msg) {
     };
   }
   if (!active || active.token !== msg.token) return {};
+  if (progress?.checking && !["cloudCheck", "progress"].includes(msg.op))
+    clearProgress();
   if (["learn", "finish", "interpret"].includes(msg.op)) {
     if (!document.hasFocus() || protectedFocus()) return {};
     if (msg.op === "learn") return beginLesson(msg);
@@ -1107,6 +1124,7 @@ function handle(msg) {
   if ((msg.confirmed || !ordinary) && !consent(target, msg.op, msg.confirmed))
     return msg.confirmed ? {} : { confirm: true };
   const step = stepFor(target);
+  highlightClick(target);
   target.click();
   return { note: "Click issued. Check the result.", status: "dispatched", step };
 }

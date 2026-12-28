@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import time
 from itertools import combinations
 
 from virtual_keyboard import KEYS, MODIFIERS
@@ -54,33 +55,82 @@ KEY_SHORTCUTS = {
 }
 
 
-def parameters(transport, state, fields):
+class Handoff(Exception):
+    pass
+
+
+def choose(transport, state, tools, debug=None, *, focused=False):
+    start = time.monotonic()
+    scores = {}
+    counts = {}
+
+    def query(questions):
+        counts.update({k: len(q["criteria"]) for k, q in questions.items()})
+        # The provider accepts at most 255 choices. Never truncate targets.
+        if any(not 2 <= n <= 255 for n in counts.values()):
+            raise Handoff("choice_count")
+        answers = transport(
+            {
+                "model": MODEL,
+                "state": json.dumps(state, ensure_ascii=False),
+                "questions": questions,
+            }
+        )
+        result = {}
+        for name, question in questions.items():
+            choice = answers[name]["choice"]
+            score = answers[name]["confidence"]
+            if (
+                choice not in question["criteria"]
+                or type(score) not in (float, int)
+                or not 0 <= score <= 1
+            ):
+                raise Handoff("invalid_answer")
+            threshold = (
+                0.65 if focused and name == "step" and choice == "dictate" else 0.8
+            )
+            scores[name] = {
+                "choice": choice,
+                "confidence": score,
+                "threshold": threshold,
+            }
+            result[name] = choice
+        if any(a["confidence"] < a["threshold"] for a in scores.values()):
+            raise Handoff("low_confidence")
+        return result
+
+    reason = None
+    try:
+        proposal = step(query, state, tools)
+    except Handoff as exc:
+        reason = str(exc)
+    except (
+        OSError,
+        http.client.HTTPException,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        reason = type(exc).__name__
+    if debug:
+        debug(
+            answers=scores,
+            counts=counts,
+            handoff=reason,
+            elapsedMs=round((time.monotonic() - start) * 1000),
+        )
+    return None if reason else proposal
+
+
+def parameters(query, fields):
     questions = {
         name: {"type": "choice", "instructions": instruction, "criteria": options}
         for name, (instruction, options) in fields.items()
     }
-    if any(not 2 <= len(q["criteria"]) <= 255 for q in questions.values()):
-        return None
-    answers = transport(
-        {
-            "model": MODEL,
-            "state": json.dumps(state, ensure_ascii=False),
-            "questions": questions,
-        }
-    )
-    result = {}
-    for name, q in questions.items():
-        answer = answers[name]
-        if (
-            not 0.8 <= answer["confidence"] <= 1
-            or answer["choice"] not in q["criteria"]
-        ):
-            return None
-        result[name] = answer["choice"]
-    return result
+    return query(questions)
 
 
-def shortcut(transport, state, choice):
+def shortcut(query, state, choice):
     if choice in state["commands"]:
         return "act", {"operation": "run", "args": {"command_id": choice}}
     if choice in KEY_SHORTCUTS:
@@ -92,15 +142,12 @@ def shortcut(transport, state, choice):
             for group in combinations(MODIFIERS, i)
         }
         parts = parameters(
-            transport,
-            state,
+            query,
             {
                 "key": ("Which base key did the user request?", {k: k for k in KEYS}),
                 "modifiers": ("Which modifiers go with that key?", modifiers),
             },
         )
-        if not parts:
-            return None
         prefix = parts["modifiers"]
         return "shortcut", {
             "key": ("" if prefix == "none" else prefix + "+") + parts["key"]
@@ -140,16 +187,14 @@ def shortcut(transport, state, choice):
                 "Which pane? Continue in the selected pane unless a new one is requested.",
                 targets,
             )
-        parts = parameters(transport, state, fields)
-        if not parts:
-            return None
+        parts = parameters(query, fields)
         if len(targets) == 1:
             parts["pane"] = next(iter(targets))
         return "shortcut", {"scroll": parts}
     return "shortcut", {"command": choice}
 
 
-def choose(transport, state, tools):
+def step(query, state, tools):
     choices = {"handoff": "Use the general model for anything else"}
     verifying = bool(state.get("receipts"))
     commands = {}
@@ -169,9 +214,6 @@ def choose(transport, state, tools):
     for row in state["browser"]["rows"]:
         if "click" in row.get("operations", []):
             choices[row["id"]] = f"Click {row.get('label', '')} ({row['id']})"
-    # The provider accepts at most 255 choices. Never truncate targets.
-    if not 2 <= len(choices) <= 255:
-        return None
     questions = {
         "step": {"type": "choice", "instructions": PROMPT, "criteria": choices}
     }
@@ -194,30 +236,17 @@ def choose(transport, state, tools):
                 "unknown": "Cannot tell",
             },
         }
-    try:
-        answers = transport(
-            {
-                "model": MODEL,
-                "state": json.dumps(state, ensure_ascii=False),
-                "questions": questions,
-            }
-        )
-        if any(not 0.8 <= answers[q]["confidence"] <= 1 for q in questions):
-            return None
-        answer = answers["step"]
-        if verifying:
-            if answers["effect"]["choice"] != "yes":
-                return None
-            goal = answers["goal"]["choice"]
-            if goal != ("yes" if answer["choice"] == "done" else "no"):
-                return None
-        choice = answer["choice"]
-        if choice not in choices or choice == "handoff":
-            return None
-        if choice in commands:
-            return shortcut(transport, state, choice)
-    except (OSError, http.client.HTTPException, LookupError, TypeError, ValueError):
-        return None
+    answers = query(questions)
+    choice = answers["step"]
+    if choice == "handoff":
+        raise Handoff("model_handoff")
+    if verifying:
+        if answers["effect"] != "yes":
+            raise Handoff("effect_unverified")
+        if answers["goal"] != ("yes" if choice == "done" else "no"):
+            raise Handoff("goal_mismatch")
+    if choice in commands:
+        return shortcut(query, state, choice)
     if choice in ("dictate", "done"):
         return choice, {}
     return "act", {"operation": "click", "args": {"target": choice}}

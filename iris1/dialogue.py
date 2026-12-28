@@ -66,20 +66,10 @@ def validate(action, rows, keys):
         return type(value) in (int, float) and math.isfinite(value)
 
     check(op in haiku.OPERATIONS, code="unknown_operation")
-    if op == "resize":
-        check(
-            {"target"} < args.keys() <= {"target", "width", "height"},
-            code="resize_fields",
-        )
-        check(
-            all(number(v) and v > 0 for k, v in args.items() if k != "target"),
-            code="resize_size",
-        )
-    else:
-        check(
-            set(args) == set(haiku.OPERATIONS[op].split(",")),
-            code="operation_fields",
-        )
+    check(
+        set(args) == set(haiku.OPERATIONS[op].split(",")),
+        code="operation_fields",
+    )
     if op == "run":
         check(
             isinstance(args["command_id"], str)
@@ -386,6 +376,7 @@ def run(
     )
     if not (failure or read_only or recovery or attempted or uncertain):
         conversation.decision = session.decision
+        conversation.decision_log = session.debug.decision_logger(session.request)
         if shortcuts and session.decision:
             conversation.iris = {
                 "keyboard": keys,
@@ -406,7 +397,9 @@ def run(
             else "operate this page or browser"
         )
         conversation.context["focus"] = (
-            "An editor is focused. "
+            "An editor is focused. Consider whether the speaker is continuing their "
+            "conversation with someone through that editor, even when discussing "
+            "the application itself. "
             if capture.get("editing")
             else "No editor is focused. Dictation stays in a local draft. "
         ) + (
@@ -463,6 +456,11 @@ def run(
             "op": "network",
             "conversation": conversation,
             "activity": activity,
+            "preview": speech
+            if not calls
+            and conversation.dictate == "focused"
+            and "focus" in conversation.context
+            else None,
             "result": result,
         }
         if name == "shortcut":
@@ -657,6 +655,8 @@ def run(
                 status=status,
                 effect=str(result.get("effect", "")),
             )
+            if op == "drag" and status == "no_effect":
+                return "Divider didn't move."
             if op == "run":
                 check(
                     status == "requested",

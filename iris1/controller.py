@@ -75,6 +75,7 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
+    "Divider didn't move.": "The divider didn't move. Try dragging it manually.",
     "Inserted. Automatic send unavailable.": "Draft inserted. Auto-send unavailable. Check the keyboard.",
     "Key not pressed. Target unavailable.": "Key not pressed. Target unavailable.",
     "Keyboard unavailable. No key pressed.": "Iris keyboard unavailable. No key pressed.",
@@ -499,6 +500,14 @@ class Session:
                 return
             local = recognize(transcript, self.store.corrections)
             words, wake, command = local
+            # Reserved even inside explicit dictation. Discard this transcript
+            # before it can become a reply, a draft, a model request or a send.
+            if self.awake and " iris abort " in f" {words} ":
+                self.debug.write("control", route="abort")
+                self.scrolling = None
+                self.interrupt()
+                self.status("stopped")
+                return
             fresh = bool(wake) or words.startswith("dictate ")
             intent = None
             if (
@@ -808,6 +817,7 @@ class Session:
                     "request": self.request,
                     "progress": self.model_calls,
                     "activity": action["activity"],
+                    "preview": action.get("preview"),
                 }
             )
             result = action["result"] or {}

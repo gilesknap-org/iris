@@ -162,7 +162,10 @@ has no submit action. Use Ctrl+C in the fixture terminal when finished.
 immediately and persists across restarts. On this machine, hourly files in
 `~/.local/share/iris1-beta/debug/` record recognised requests, routing,
 browser operations, Haiku request bodies and tool replies, timings, and
-the host and running worker builds. The worker reports its own embedded
+the host and running worker builds. In the Jev trial, decision events include
+choice IDs, confidence scores, thresholds, option counts, elapsed time and
+the reason for any handoff to Haiku. Jev can choose dictation at 65%
+confidence when an editor has focus. Other choices still require 80%. The worker reports its own embedded
 version. Bump it alongside the manifest when changing the build.
 Private or excluded captures omit speech. Some control events record
 only the route. Logs can contain dictation, earlier conversation history,
@@ -243,11 +246,19 @@ navigation commands and keys when available. An observation replaces old
 handles. Iris suppresses repeat clicks on the same role and name within
 that request. When a click detaches the page, Iris ends the request quietly.
 Check the page before repeating a consequential action.
-After five seconds a small progress message shows the step and reminds you
+While Iris decides what to do with speech in a focused editor, a “Checking…”
+preview shows the recognised words beside the editor. It leaves the draft
+and selection alone. Changing focus or stopping Iris clears the preview.
+For other steps, after five seconds a small progress message shows the step and reminds you
 to say Stop. Iris asks whether to continue after 15 calls by default. You
 can change this in Options. Each wait lasts at most 30 seconds.
 Haiku uses ask to request speech. Final answers close the dialogue immediately.
 Only answer when Iris says it is waiting. Leave auto-send off during trials.
+Say “Iris abort” anywhere in the same breath to discard the entire utterance,
+even during explicit dictation. Those two words together are reserved.
+Iris checks them locally when recognition finishes. They also stop pending
+work, just like a standalone “Stop”. Earlier insertions stay in place.
+
 Stop invalidates pending work and queued speech. A new “Iris, …” command
 or explicit dictation takes priority. Other speech waits in order with
 its original target. Answers belong to the question active at speech onset.
@@ -290,12 +301,11 @@ say “Dictate” before the text or say “Done” first. Other commands and
 longer speech leave the mode and run normally. A lone filler is
 ignored unless it matches a whole phrase in the SQLite `scroll` alias scope.
 
-For “Resize the right pane”, Haiku can request CSS width or height changes.
-Iris measures the result and restores an ineffective inline override.
-A page with an accessible separator may also accept a synthetic pointer
-drag. Iris reports the separator and adjacent elements’ bounds. A move
-delivers a pointer event to the specified element. Synthetic events cannot
-move the desktop pointer or reproduce native hover. Pages that require
+For “Resize the right pane”, Iris can drag the page’s own divider with
+synthetic pointer events. The page controls the layout. Iris measures the
+divider and neighbouring elements and reports when nothing moves.
+A move delivers a pointer event to the specified element. Synthetic events
+cannot move the desktop pointer or reproduce native hover. Pages that require
 trusted input or use custom drag handles may need manual adjustment.
 Iris does not learn resize preferences in this build.
 

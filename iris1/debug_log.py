@@ -91,6 +91,19 @@ class DebugLog:
                 # Logging must never cause an action to fail or be repeated.
                 self.enabled = False
 
+    def decision_logger(self, request):
+        with self.lock:
+            if not self.enabled:
+                return None
+            generation = self.generation
+
+        def record(**fields):
+            with self.lock:
+                if generation == self.generation:
+                    self.write("jev_decision", request=request, **fields)
+
+        return record
+
     def wrap(self, transport, request):
         if not self.enabled:
             return transport

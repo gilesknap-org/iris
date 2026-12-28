@@ -49,7 +49,6 @@ OPERATIONS = {
     "set_state": "target,state",
     "scroll": "region,dx,dy",
     "move": "point",
-    "resize": "target,width?,height?",
     "drag": "from,to",
     "type": "target,text",
     "run": "command_id",
@@ -170,7 +169,7 @@ def tools(keys, rows, *, screenshots=False, dictate=None, done=True):
         for op in OPERATIONS
         if (op != "press" or keys)
         and (
-            op not in ("drag", "move", "resize")
+            op not in ("drag", "move")
             or any(op in row.get("operations", []) for row in rows)
         )
     ]
@@ -182,7 +181,7 @@ def tools(keys, rows, *, screenshots=False, dictate=None, done=True):
             "text": string,
             "key": string,
             "command_id": {**string, "enum": list(COMMANDS)},
-            **{k: number for k in ("dx", "dy", "width", "height")},
+            **{k: number for k in ("dx", "dy")},
             "point": point,
             "from": point,
             "to": fields(coordinates, "x", "y"),
@@ -395,6 +394,7 @@ class Conversation:
         self.dictate = None
         self.transport = transport
         self.decision = None
+        self.decision_log = None
         self.iris = None
         self.screenshots = screenshots
         self.view = snapshot(view)
@@ -516,7 +516,11 @@ class Conversation:
                     if m["role"] == "user"
                 ]
             proposal = jev.choose(
-                self.decision, state, {item["name"] for item in schemas}
+                self.decision,
+                state,
+                {item["name"] for item in schemas},
+                self.decision_log,
+                focused=self.dictate == "focused",
             )
             if proposal is None:
                 self.decision = None

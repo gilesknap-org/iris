@@ -363,6 +363,7 @@ async function replay({ steps, start, confirmed, variant }) {
     if (!consent(subject, "click", confirmed))
       return confirmed ? {} : { confirm: true };
   }
+  highlightClick(el);
   const phase = step.phase;
   if (phase) {
     const EventType = phase === "pointerdown" ? PointerEvent : MouseEvent;

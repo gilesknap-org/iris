@@ -1560,6 +1560,12 @@ def test_local_debug_controls(browser, tmp_path):
     page.bring_to_front()
     say("Iris, click open report")
     expect(page).to_have_title("Opened", timeout=15000)
+    button = page.get_by_role("button", name="Open report")
+    ring = page.locator('html > [aria-hidden="true"]')
+    expect(ring).to_be_visible(timeout=1000)
+    assert ring.bounding_box() == button.bounding_box()
+    expect(ring).to_have_css("pointer-events", "none")
+    expect(ring).to_have_count(0, timeout=3000)
     expect_badge(page, "ON")
     log = next(folder.glob("voice-*.jsonl"))
     assert log.stat().st_mode & 0o077 == 0
@@ -1627,7 +1633,8 @@ def test_focused_navigation(browser, tmp_path, request):
         box.fill("")
         say("Are we currently using Jev to do this work?")
         expect(box).to_have_value(
-            re.compile(r"Are we currently using .+ to do this work", re.I), timeout=15000
+            re.compile(r"Are we currently using .+ to do this work", re.I),
+            timeout=15000,
         )
         expect_badge(page, "ON")
 
@@ -1763,3 +1770,68 @@ def test_navigation_while_waiting_for_saved_step(browser, tmp_path):
     expect(page.get_by_role("button", name="Settings")).to_be_visible()
     expect_badge(page, "ON")
     expect(page).not_to_have_title("Wrong workspace")
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize("fixed", [False, True])
+def test_page_divider(browser, fixed):
+    page, visit, say = browser
+    visit("""
+    <style>
+      body {display:flex;margin:0;height:600px}
+      main {flex:1}
+      aside {width:400px}
+      #bar {width:10px;cursor:col-resize}
+    </style>
+    <main>Document</main>
+    <div id="bar" role="separator" aria-label="Right pane divider"></div>
+    <aside aria-label="Right pane">Notes</aside>
+    <script>
+      const pane = document.querySelector('aside');
+      bar.onpointerdown = e => {
+        document.onpointermove = m => {
+          if (m.buttons && !window.fixedPane)
+            pane.style.flexBasis = (400 - (m.clientX - e.clientX)) + 'px';
+        };
+        document.onpointerup = () => {
+          document.onpointermove = null;
+          document.title = 'Released';
+        };
+      };
+    </script>""")
+    page.evaluate("fixed => window.fixedPane = fixed", fixed)
+    say("Iris, decrease the right pane size by ten percent")
+    expect(page).to_have_title("Released", timeout=20000)
+    pane = page.locator("aside")
+    if fixed:
+        status_reader(page)("divider didn't move")
+        expect(pane).to_have_css("width", "400px")
+    else:
+        assert abs(pane.bounding_box()["width"] - 360) <= 5
+    expect_badge(page, "ON")
+    assert pane.evaluate("p => p.style.width") == ""
+
+
+def test_abort_utterance(browser):
+    page, visit, say = browser
+    visit('<textarea aria-label="Message">Original</textarea>')
+    box = page.get_by_role("textbox")
+    box.focus()
+    box.press("End")
+    worker = page.context.service_workers[0]
+    for phrase in (
+        "Dictate blue sky, Iris abort, wrong window",
+        "Dictate no thanks Iris abort",
+    ):
+        before = worker.evaluate("current.request")
+        say(phrase)
+        deadline = time.monotonic() + 8
+        while not worker.evaluate(
+            "before => current.state === 'stopped' && current.request !== before",
+            before,
+        ):
+            assert time.monotonic() < deadline
+            page.wait_for_timeout(100)
+        expect(box).to_have_value("Original")
+    say("Dictate please stop at the station")
+    expect(box).to_have_value(re.compile("Original.*stop at the station", re.I))
