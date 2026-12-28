@@ -670,6 +670,7 @@ function activationTarget(el) {
 
 function needsReview(el) {
   el = activationTarget(el);
+  if (el.matches("a[href]") && ordinaryClick(el)) return false;
   return (
     formAction(el) ||
     /\b(send|submit|delete|remove|erase|discard|publish|buy|pay|reset|clear|destroy)\b/i.test(

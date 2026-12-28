@@ -21,7 +21,7 @@ KEYS = {
         "PageDown",
     ]
 }
-KEYS["Escape"] = "ESC"
+KEYS.update(Escape="ESC", Equal="EQUAL", Minus="MINUS")
 for direction in ("Left", "Right", "Up", "Down"):
     KEYS["Arrow" + direction] = direction.upper()
 SENSITIVE = {"Ctrl+W", "Ctrl+Q", "Ctrl+Shift+W", "Ctrl+Shift+Q", "Alt+F4", "Ctrl+F4"}

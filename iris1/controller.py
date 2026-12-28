@@ -634,6 +634,8 @@ class Session:
                         self.reset()
                     self.status(note="Cancelled")
                     self.drain()
+                elif words in ("okay", "ok"):
+                    self.advance("yes")
                 elif answer == "yes" or self.at_limit:
                     self.advance(answer)
                 else:
@@ -871,7 +873,13 @@ class Session:
         self.route = "model"
         return (
             yield from dialogue.run(
-                self, reply, view, failure="Previous action not approved."
+                self,
+                reply,
+                view,
+                failure=(
+                    "The speaker was replying to a confirmation, not dictating. "
+                    "The previous action was not approved. They may request a different action."
+                ),
             )
         )
 
@@ -1029,7 +1037,9 @@ class Session:
             # This exact command requests learning even in a focused editor.
             # It has no dictation fallback. “Dictate remember that” still types.
             self.route = "model"
-            return (yield from dialogue.run(self, intent.transcript, view))
+            return (
+                yield from dialogue.run(self, intent.transcript, view, learning=True)
+            )
         if op == "learn":
             op = "boundary"
         elif (
@@ -1188,9 +1198,10 @@ class Session:
             op == "insert"
             and intent.state != "recover"
             and view.get("editing") is False
-            and local[2].partition(" ")[0] != "dictate"
             and dialogue.allowed(self, intent.transcript, view)
         ):
+            if phrase.startswith("dictate "):
+                return (yield from dialogue.choose_editor(self, arg, view))
             if not self.store.clean_prose(intent.transcript):
                 return ""
             self.pending_speech = intent.transcript

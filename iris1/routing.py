@@ -105,11 +105,13 @@ STARTERS = {
 KEY_NAMES = {key.lower(): key for key in KEYS}
 KEY_NAMES.update({d: "Arrow" + d.capitalize() for d in ("left", "right", "up", "down")})
 KEY_NAMES.update({"return": "Enter", "esc": "Escape", "spacebar": "Space"})
+KEY_NAMES.update({"plus": "Equal", "equals": "Equal", "zero": "0"})
 MODS = {"control": "Ctrl", "ctrl": "Ctrl", "shift": "Shift", "alt": "Alt"}
 
 
 def key_name(words):
-    parts = [p for p in words.split() if p != "plus"]
+    parts = words.split()
+    parts = [p for p in parts[:-1] if p != "plus"] + parts[-1:]
     mods = set()
     while parts and parts[0] in MODS:
         mods.add(MODS[parts.pop(0)])

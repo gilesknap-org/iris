@@ -269,6 +269,9 @@ def command(session, scope, tool, data, dispatched):
             "user_notified": False,
             "reply_options": ["Okay", "Rename", "Delete"],
         }
+    if status == "forgotten":
+        shown = yield {"op": "notice", "text": f"Forgot “{name}”.", "final": True}
+        return {"status": status, "name": name, "user_notified": bool(shown.get("ok"))}
     return {"status": status}
 
 
@@ -344,6 +347,63 @@ def act(session, data, closing):
     return receipt
 
 
+def choose_editor(session, speech, capture, view=None):
+    # Keep one local copy until insertion is verified, including on Cancel.
+    draft = len(session.drafts)
+    session.drafts.append(speech)
+    session.pending_speech = None
+    held = "Draft held."
+    if not allowed(session, speech, capture):
+        return held
+    if view is None:
+        view = haiku.snapshot((yield {"op": "observe"}))
+    boxes = {r["id"]: r for r in view["rows"] if "type" in r.get("operations", [])}
+    if not boxes:
+        return held
+    picker = haiku.Conversation(
+        "No text box is focused. Ask which box should receive the held dictation. "
+        "Include the available names in the question. Allow for speech recognition errors. Use the speaker's reply to "
+        "choose the box, asking again if unclear.",
+        {**view, "rows": list(boxes.values())},
+        False,
+        session.debug.wrap(session.transport, session.request),
+    )
+    picker.choosing_editor = True
+    selected = None
+    result = None
+    for _ in range(session.tool_limit):
+        if not (yield {"op": "cloudCheck"}).get("ok") or session.store.disabled(
+            capture["scope"]
+        ):
+            return held
+        name, data = yield {
+            "op": "network",
+            "conversation": picker,
+            "activity": "choosing a text box",
+            "result": result,
+        }
+        if name == "ask":
+            result, selected = yield from ask(session, data, boxes, speech)
+            if normalize(result["spoken_reply_from_user"]) in ("cancel", "cancel all"):
+                return held
+            continue
+        target = data.get("text_box_id")
+        if (
+            name != "dictate"
+            or target not in boxes
+            or (selected and selected != target)
+        ):
+            return held
+        action = {"operation": "type", "args": {"target": target, "text": speech}}
+        receipt = yield from act(session, action, False)
+        if receipt["status"] == "changed":
+            session.drafts.pop(draft)
+            session.history.record(session.turn, "insert", status="inserted")
+            return "Inserted"
+        return held
+    return held
+
+
 def run(
     session,
     speech,
@@ -352,6 +412,7 @@ def run(
     closing=False,
     scroll_mode=None,
     shortcuts=False,
+    learning=False,
     recovery=None,
     failure=None,
     attempted=None,
@@ -374,6 +435,11 @@ def run(
         recovery=recovery,
         screenshots=session.store.screenshots,
     )
+    if learning:
+        conversation.context["intent"] = (
+            "The speaker asked to save their recent actions as a reusable command. "
+            "History includes local actions, even if the controls are no longer visible."
+        )
     if not (failure or read_only or recovery or attempted or uncertain):
         conversation.decision = session.decision
         conversation.decision_log = session.debug.decision_logger(session.request)
@@ -421,7 +487,8 @@ def run(
         conversation.context["uncertain"] = UNCERTAIN
     if read_only:
         conversation.context["read_only"] = REPORT_ONLY
-    _, _, heard = recognize(speech, session.store.corrections)
+    _, wake, heard = recognize(speech, session.store.corrections)
+    conversation.addressed = bool(wake)
     refused = {"status": "Screenshot unavailable. Use observe."}
     calls = 0
     activity = "interpreting your request"
@@ -530,9 +597,8 @@ def run(
             if name == "dictate":
                 check("focus" in conversation.context, "Dictation unavailable.")
                 if conversation.dictate == "draft":
-                    # reset() retains the original pending speech for Recover draft.
                     record(turn, name, status="held")
-                    return "Draft held."
+                    return (yield from choose_editor(session, speech, capture, view))
                 record(turn, name, status="dictate")
                 return None
             if name == "finish":

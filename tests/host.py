@@ -138,7 +138,8 @@ if (root / "aliases").exists():
 
 class TestKeyboard:
     def press(self, request):
-        (root / "key-sent").touch()
+        with (root / "key-sent").open("a") as log:
+            print(request["key"], file=log)
         return "blocked"
 
 

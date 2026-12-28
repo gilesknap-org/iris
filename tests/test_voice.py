@@ -591,14 +591,15 @@ def test_scroll_short_speech(browser, tmp_path, focused):
     expect(editor).to_have_value("")
     expect_badge(page, "↕")
     say("Flowers are blue today" if focused else "Dictate flowers are blue today")
+    if not focused:
+        expect_badge(page, "?")
+        say("Cancel")
     expect_badge(page, "ON")
     if focused:
         expect(editor).to_have_value("Flowers are blue today.")
     else:
         expect(editor).to_have_value("")
-        status_reader(page)(
-            r"Answer · Finished.*(typed|typing|insert|dictat|draft|copy)"
-        )
+        status_reader(page)("Focus a text box and say Recover draft")
         (tmp_path / "local-only").touch()
         editor.focus()
         say("Iris, recover draft")
@@ -894,8 +895,7 @@ def test_no_editor_no_action(browser, tmp_path, phrase):
         assert "Reading list" in (tmp_path / "calls").read_text()
         assert "Lavender" not in (tmp_path / "calls").read_text()
     if worker.evaluate("current.state") == "question":
-        assert phrase == "Zoom in"
-        status_reader(page)(r"zoom|enlarge")
+        status_reader(page)(r"zoom|enlarge" if phrase == "Zoom in" else "Notes")
         say("Stop")
         expect_badge(page, "ON")
     elif phrase == "Zoom in":
@@ -1666,12 +1666,11 @@ def test_slow_answer(browser, tmp_path):
     expect(setting).not_to_be_checked()
 
 
-@pytest.mark.haiku
 def test_failed_dictation(browser, tmp_path):
     page, visit, say = browser
     visit("""<main><button onclick="document.title='Larger'">Zoom in</button></main>""")
     say("Dictate zoom in")
-    status_reader(page)(r"Answer · Finished.*(typed|typing|insert|dictat|draft|copy)")
+    status_reader(page)("Focus a text box and say Recover draft")
     expect(page).not_to_have_title("Larger")
     (tmp_path / "local-only").touch()
     page.evaluate(
@@ -1709,6 +1708,9 @@ def test_unfocused_speech_warns_and_recovers(browser, tmp_path):
     status_reader(page)("No text box focused")
     expect(notes).not_to_be_focused()
     expect(notes).to_have_value("")
+    expect_badge(page, "?")
+    status_reader(page)("Notes")
+    say("Cancel")
     status_reader(page)("Focus a text box and say Recover draft")
     expect_badge(page, "ON")
     expect(notes).to_have_value("")
@@ -1846,3 +1848,49 @@ def test_abort_utterance(browser):
         page.wait_for_timeout(100)
     expect_badge(page, "ZZ")
     expect(box).to_have_value(previous)
+
+
+@pytest.mark.parametrize("role", ["a", "button"])
+def test_replay_approval(browser, tmp_path, role):
+    page, visit, say = browser
+    visit(
+        '<a href="#notes">Send feedback</a>'
+        if role == "a"
+        else """<button onclick="location.hash='notes'">Send feedback</button>"""
+    )
+    say("Um")
+    wait_state(page, "listening")
+    with sqlite3.connect(tmp_path / "iris.sqlite3") as db:
+        db.execute(
+            "INSERT INTO commands VALUES (?, ?, '[]', ?, NULL)",
+            (
+                page.evaluate("location.origin"),
+                "show my notes",
+                json.dumps([{"role": role, "label": "Send feedback"}]),
+            ),
+        )
+    say("Iris, show my notes")
+    if role == "button":
+        expect_badge(page, "?")
+        expect(page).not_to_have_url(re.compile("#notes$"))
+        say("Okay")
+    expect(page).to_have_url(re.compile("#notes$"), timeout=12000)
+    expect_badge(page, "ON")
+
+
+@pytest.mark.parametrize(
+    "phrase, key",
+    [
+        ("Hit control plus", "Ctrl+Equal"),
+        ("Press control minus", "Ctrl+Minus"),
+        ("Press control zero", "Ctrl+0"),
+        ("Press control plus Z", "Ctrl+Z"),
+    ],
+)
+def test_local_shortcuts(browser, tmp_path, phrase, key):
+    page, visit, say = browser
+    (tmp_path / "simulate-keyboard").touch()
+    visit("<main>Reading list</main>")
+    say(phrase)
+    status_reader(page)("check the keyboard")
+    assert (tmp_path / "key-sent").read_text().splitlines() == [key]

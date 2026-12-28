@@ -263,3 +263,160 @@ def test_clarified_steps(browser, tmp_path):
         for check in checks
         for receipt in check.get("receipts", [])
     )
+
+
+@pytest.mark.parametrize("addressed", [False, True])
+@pytest.mark.parametrize("topic", ["voice", "map"])
+def test_question_destination(browser, addressed, topic):
+    page, visit, say = browser
+    if topic == "voice":
+        visit("""<article><h1>Voice settings</h1>
+        <p>Iris recognises speech locally on your computer.</p>
+        <textarea aria-label="Message"></textarea></article>""")
+        question = "Where does Iris process my voice?"
+        answer = "local|computer|device"
+    else:
+        visit("""<aside><h2>Offline access</h2>
+        <p>Keep a copy of the map on this device without a connection.</p></aside>
+        <main><textarea aria-label="Notes"></textarea></main>""")
+        question = "What does offline access do?"
+        answer = "without|connection|map|device"
+    box = page.get_by_role("textbox")
+    box.focus()
+    say(("Iris, " if addressed else "") + question)
+    if addressed:
+        status_reader(page)(rf"Answer · Finished.*({answer})")
+        expect(box).to_have_value("")
+    else:
+        expect(box).to_have_value(
+            re.compile("process my voice|offline access", re.I), timeout=12000
+        )
+    expect_badge(page, "ON")
+
+
+def test_feedback_and_commands(browser):
+    page, visit, say = browser
+    visit("""<main><textarea aria-label="Message"></textarea></main>
+    <aside aria-label="Right panel"><button onclick="this.parentElement.remove()">Close right panel</button></aside>""")
+    box = page.get_by_role("textbox")
+    box.focus()
+    say(
+        "The new version of Iris is much faster, but why does it keep asking me questions?"
+    )
+    expect(box).to_have_value(
+        re.compile("new version.*faster.*asking.*questions", re.I), timeout=12000
+    )
+    original = box.input_value()
+    say("Close the right panel")
+    expect(page.locator("aside")).to_have_count(0, timeout=12000)
+    expect_badge(page, "ON")
+    expect(box).to_have_value(original)
+
+
+def test_resize_with_editor(browser):
+    page, visit, say = browser
+    visit("""<style>body{display:flex;margin:0;height:560px}main{flex:1}
+    aside{width:400px}#bar{width:10px;cursor:col-resize}</style>
+    <main><textarea aria-label="Message">Draft</textarea></main>
+    <div id="bar" role="separator" aria-label="Right pane divider"></div>
+    <aside aria-label="Right pane">Notes</aside>
+    <script>
+    const pane = document.querySelector('aside');
+    bar.onpointerdown = e => {
+      document.onpointermove = m => {
+        if (m.buttons) pane.style.flexBasis = (400 - (m.clientX - e.clientX)) + 'px';
+      };
+      document.onpointerup = () => {
+        document.onpointermove = document.onpointerup = null;
+        document.title = 'Released';
+      };
+    };
+    </script>""")
+    box = page.get_by_role("textbox")
+    box.focus()
+    say("Decrease the right pane size by ten percent")
+    expect(page).to_have_title("Released", timeout=15000)
+    assert abs(page.locator("aside").bounding_box()["width"] - 360) <= 5
+    expect_badge(page, "ON")
+    expect(box).to_have_value("Draft")
+
+
+def test_choose_box(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<aside><textarea aria-label="Notes"></textarea></aside>
+    <main><textarea aria-label="Chat"></textarea>
+    <input type="password" aria-label="Secret key"></main>""")
+    page.context.service_workers[0].evaluate("port.postMessage({auto:true})")
+    say("My sister planted purple flowers in the garden yesterday afternoon")
+    strip = status_reader(page)
+    strip("Chat.*Notes|Notes.*Chat")
+    expect_badge(page, "?")
+    assert "Secret key" not in (tmp_path / "calls").read_text()
+    say("Chat please")
+    chat = page.get_by_label("Chat")
+    expect(chat).to_have_value(
+        re.compile(
+            "my sister planted purple flowers in the garden yesterday afternoon", re.I
+        ),
+        timeout=18000,
+    )
+    expect(chat).to_be_focused()
+    expect(page.get_by_label("Notes")).to_have_value("")
+    expect_badge(page, "ON")
+    assert not (tmp_path / "key-sent").exists()
+
+
+def test_ordinary_link(browser):
+    page, visit, say = browser
+    visit("""<main><a href="#notes">Send feedback</a></main>""")
+    say("Iris, click Send feedback")
+    expect(page).to_have_url(re.compile("#notes$"), timeout=15000)
+    expect_badge(page, "ON")
+
+
+@pytest.mark.parametrize("reply", ["Okay", "Okay cancel"])
+def test_button_approval(browser, reply):
+    page, visit, say = browser
+    visit(
+        """<article>Meeting note<button onclick="document.title='Activated';this.parentElement.replaceWith('Note deleted')">Delete note</button></article>"""
+    )
+    say("Iris, please delete the note")
+    expect_badge(page, "?")
+    expect(page).not_to_have_title("Activated")
+    say(reply)
+    if reply == "Okay":
+        expect(page).to_have_title("Activated", timeout=12000)
+        expect_badge(page, "ON")
+    else:
+        page.wait_for_timeout(4500)
+        expect(page).not_to_have_title("Activated")
+
+
+@pytest.mark.parametrize(
+    "phrase, key",
+    [
+        ("Zoom in", "Ctrl+Equal"),
+        ("Zoom out", "Ctrl+Minus"),
+    ],
+)
+def test_zoom(browser, tmp_path, phrase, key):
+    page, visit, say = browser
+    visit("<main>Reading list</main>")
+    say(phrase)
+    status_reader(page)("check the keyboard")
+    assert (tmp_path / "key-sent").read_text().splitlines() == [key]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    ["The zoom feature needs work", "Why does the page zoom change so often?"],
+)
+def test_zoom_dictation(browser, tmp_path, phrase):
+    page, visit, say = browser
+    visit('<textarea aria-label="Message"></textarea>')
+    box = page.get_by_role("textbox")
+    box.focus()
+    say(phrase)
+    expect(box).to_have_value(re.compile(phrase.rstrip("?"), re.I), timeout=15000)
+    expect_badge(page, "ON")
+    assert not (tmp_path / "key-sent").exists()
