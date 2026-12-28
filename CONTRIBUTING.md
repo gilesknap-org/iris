@@ -43,7 +43,16 @@ For either paid mode, configure `CLAUDE_API_KEY` in your home directory's
 `.env` using the [normal host setup](iris1/README.md#cloud-boundary).
 Never put it in the repository. Use only synthetic pages and speech.
 CI rejects both flags. Environment variables cannot opt you in.
-The older test scripts remain for reference outside default discovery.
+The default run includes [Jev command replay](tests/jev_commands.py) from
+`tests/jev.json`. Both paid commands above run the Haiku suite only.
+[Separate Jev runs](docs/jev-trial.md) require explicit opt-in. Review
+changes to either recording before committing.
+
+[Spoken safety scenarios](tests/test_safety.py) check confirmation on a
+form-associated component, key delivery to a fake device, dictation when
+focus moves, Stop during a pending response, and privacy across requests
+and local diagnostics. The disposable browser intercepts all form traffic.
+Never enable a physical keyboard or microphone in the suite.
 
 For local debugging, add `--voice-trace` to any of the three modes above.
 For example, `uv run pytest --live --voice-trace -k goal_directed` uses Haiku.

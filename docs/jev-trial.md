@@ -49,11 +49,13 @@ Only exact Stop and Cancel reliably interrupt an ongoing action immediately.
 A paraphrase can wait in the voice queue. A cancellation spoken during a
 task must not remove a previous dictation after that task ends.
 
-Run both recorded sets offline from the trial worktree with models set up.
+With models set up, `uv run pytest` includes Jev command replay in the
+ordinary offline suite and CI. To isolate those commands or replay the
+additional comparisons with Jev enabled, use these commands.
 
 ```sh
 uv run pytest --jev tests/jev_commands.py
-uv run pytest --jev -k 'focused_navigation or slow_answer or dismissal_prose or explicit_click_with_duplicate_labels or goal_directed or open_both_reports'
+uv run pytest --jev -k 'focused_navigation or slow_answer or dismissal_prose or explicit_click_with_duplicate_labels or goal_directed or open_both_reports or page_divider'
 ```
 
 Paid runs require explicit local `--live --jev` or `--record --jev` and

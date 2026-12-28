@@ -7,6 +7,14 @@ import pytest
 from playwright.sync_api import expect
 
 
+def wait_for_key(page, tmp_path):
+    deadline = time.monotonic() + 15
+    while not (tmp_path / "key-sent").exists():
+        assert time.monotonic() < deadline
+        page.wait_for_timeout(50)
+    expect_badge(page, "ON")
+
+
 def status_reader(page):
     client = page.context.new_cdp_session(page)
 
@@ -1892,7 +1900,7 @@ def test_local_shortcuts(browser, tmp_path, phrase, key):
     (tmp_path / "simulate-keyboard").touch()
     visit("<main>Reading list</main>")
     say(phrase)
-    status_reader(page)("check the keyboard")
+    wait_for_key(page, tmp_path)
     assert (tmp_path / "key-sent").read_text().splitlines() == [key]
 
 

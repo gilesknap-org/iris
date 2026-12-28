@@ -9563,5 +9563,124 @@
   "test_instant_small_scroll": [],
   "test_hold_countdown[Wait]": [],
   "test_hold_countdown[Hold on]": [],
-  "test_help_pages": []
+  "test_help_pages": [],
+  "test_shadow_submit": [],
+  "test_keyboard_safety": [],
+  "test_focus_after_onset[field]": [],
+  "test_focus_after_onset[tab]": [],
+  "test_stop_in_flight": [
+    {
+      "sha256": "f717e29f8f95a3ab1363ebec8b3d3648f2d69526aecf04c1a8e7ad11ff395e2f",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris opened the available book.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Library\",\"bounds\":[8,8,1264,100],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Library\",\"region\":\"Library\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"article\",\"label\":\"Winter (on loan)\",\"region\":\"Library\",\"bounds\":[8,66,1264,21],\"operations\":[\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"View details\",\"region\":\"Winter (on loan)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"},{\"id\":\"v1e4\",\"role\":\"article\",\"label\":\"Summer (available)\",\"region\":\"Library\",\"bounds\":[8,87,1264,21],\"operations\":[\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"button\",\"label\":\"View details\",\"region\":\"Summer (available)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e4\"}],\"controls_with_same_label\":{\"View details\":[\"v1e3\",\"v1e5\"]}}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_0198jns9BJ6Wryy47Sg7SKch",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e5"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_private_context": [
+    {
+      "sha256": "e1c09616d5b8b7df42378c0cfe02689a1572882e98d59d2d6940576974254123",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris opened the available book.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Library\",\"bounds\":[8,8,1264,205],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Library\",\"region\":\"Library\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"p\",\"label\":\"Contact library@example.test\",\"region\":\"Library\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e4\",\"role\":\"article\",\"label\":\"Winter (on loan)\",\"region\":\"Library\",\"bounds\":[8,171,1264,21],\"operations\":[\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e5\",\"role\":\"button\",\"label\":\"View details\",\"region\":\"Winter (on loan)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e4\"},{\"id\":\"v1e6\",\"role\":\"article\",\"label\":\"Summer (available)\",\"region\":\"Library\",\"bounds\":[8,192,1264,21],\"operations\":[\"move\"],\"parent\":\"v1e0\"},{\"id\":\"v1e7\",\"role\":\"button\",\"label\":\"View details\",\"region\":\"Summer (available)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e6\"}],\"controls_with_same_label\":{\"View details\":[\"v1e5\",\"v1e7\"]}}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01NAc67AHdVqY7GwbNrG2YrH",
+          "name": "act",
+          "input": {
+            "operation": "click",
+            "args": {
+              "target": "v1e7"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "741489f797cbbf2a32baa4d2daaa0577339ad75fb93c527573378baddbe54204",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris opened the available book.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01NAc67AHdVqY7GwbNrG2YrH",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e7"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01NAc67AHdVqY7GwbNrG2YrH",
+              "content": "{\"status\":\"dispatched\",\"observed_target\":{\"role\":\"button\",\"label\":\"View details\",\"region\":\"Summer (available)\"},\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"title\":\"Summer\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Library\",\"bounds\":[8,8,1264,202],\"operations\":[\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Library\",\"region\":\"Library\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e3\",\"role\":\"p\",\"label\":\"Contact library@example.test\",\"region\":\"Library\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e4\",\"role\":\"article\",\"label\":\"Winter (on loan)\",\"region\":\"Library\",\"bounds\":[8,171,1264,21],\"operations\":[\"move\"],\"parent\":\"v2e0\"},{\"id\":\"v2e5\",\"role\":\"button\",\"label\":\"View details\",\"region\":\"Winter (on loan)\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e4\",\"distinctFrom\":\"v1e7\"},{\"id\":\"v2e6\",\"role\":\"article\",\"label\":\"Summer (available)\",\"region\":\"Library\",\"bounds\":[8,192,1264,18],\"operations\":[\"move\"],\"parent\":\"v2e0\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSuQcKEAgkGAI4AUIIdGhpbmtpbmcSDFqLtW656YQn/WO3PxoMR2NxkDRRda/azY9EIjDTI/DAmC/qqAQOZ/KHNvIcUgMuDZKS5YPDHposMOLtB0FbPB8/ZveuLqhivTEso0gq1gao6CW2oXVXMtOEXVNsS+5J8dYuIaLeCNn5qZcjkVwehr1QI7pCwopGqxLhnEdsgGx/wm2eYcsvIRW850at7C+/0QySsniKJWJP5w/eguBA/flMGFp73OhiStfHkch8G6d8eGJRKYPhcBShx2NZ697xSyl70TC4WARr9/gNScm+tqDGpFpRj47a6r4mc02owOchxkcwXmtwqQoUgHQv6KBOe0dUZdB0hU9ScavzfkWjP7ARz5eG1eABLvcd9HQ0P4MEtgt91ztlzNUkBkL4oVaH+N1704AEwru4wBnHb9AfoAxUwd0Th09+IAEL6r32UNRwp/z3StLmL1QRoBjBnW2ATEGXUpGRO+2j45bgxkIDZFzJjmSbPnFmgd3TnhlVYr3AX+rNdStxC9BkP4rkvmt6OJnB3aqX38C5gZKUzyQd/jdqtN2ufIpup/dq03wWaoHA6Lmq8RV+gxjtKCSRn151welR2870VTQyCdge4rmkEOy0oJU7xaBxxWlZN/yUYm9NXEgtKKWyb2vDxm3O11+iPWR+V63nnU81Sf/HTNs7/62cnnR4xr0+gtSxcK41CpEXTwux1+NEKBHnn2iDpn2OYQ1YXvL5uGgEPys6gb3lFAT0p+e/K+DhB1lJWCq+Aho/8CpET4jkBH/R4sk0lxBEwVwwlRq92I/ImagZu6GzOU1vtZKPIIfe3DgIlzWCzDag7/p24+ZBNA/Ey/5reoxRFz1ysAYzYs4Eci/ZZqCNBdiMEqWb/hnH+fYW3vAuUe4eWSnL/2icq3DYY9dwHlVJQ7sjWBFqqjf/RCKmIEQFVvm/h++bLNSmUsKuNAomGLpCzlZTRnNR3UbFFlZqdY1FuNlIpJRnxrApTERyB+u6yL+eMVwneSectXR9iYVS9X+e/Y01WockksEa8h8H7CZ9/B3P5UlKJu4ptMnDW9/CGDFlDmoNuYwdWAazgEhdDewEepNHXTdWjE21xUF8ANcyH0FTheuhRstaX/R6MBkbrw2lcie7RPigM4CjQKO8dOhJ1hMQIoyQjq9bFaqrbUbOoNwDTGD9VTp+cC3zgnEHjanz3Kbf7ovPwbHZe/NGZz2C2rzlpMa8qqTkjSN9FmghJwZafRJQK/WwIvUCeuZCR7Qy2hbYYhgB"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01YW3RYVyn8XfmC3T3RpZgRM",
+          "name": "done",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ]
 }

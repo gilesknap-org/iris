@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "iris1"))
 import controller
 import haiku
 import jev
+from virtual_keyboard import KEYS, MODIFIERS, Keyboard
 
 root = Path(sys.argv[1])
 mode = sys.argv[2]
@@ -76,6 +77,7 @@ if len(sys.argv) == 4:
 def exchange(body):
     # Delay the first model call, including when Jev goes first.
     if (root / "slow-response").exists() and not calls:
+        (root / "in-flight").touch()
         time.sleep(6)
     # Lesson failures can fall back to a fixed command. Fail the test even if
     # the browser still reaches its destination after a transport failure.
@@ -84,6 +86,12 @@ def exchange(body):
         failed.touch()
         raise haiku.Failure("Unexpected model request")
     failed.touch()
+    if (root / "forbidden").exists():
+        payload = json.dumps(body).lower()
+        if any(
+            word in payload for word in (root / "forbidden").read_text().splitlines()
+        ):
+            raise haiku.Failure("Private data in synthetic request")
     digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
     if mode == "replay":
         expected = json.loads((root / "expected").read_text())[len(calls)]
@@ -136,11 +144,31 @@ if (root / "aliases").exists():
     db.close()
 
 
-class TestKeyboard:
-    def press(self, request):
-        with (root / "key-sent").open("a") as log:
-            print(request["key"], file=log)
-        return "blocked"
+class FakeDevice:
+    def __init__(self):
+        self.held = []
+
+    def write(self, event, code, down):
+        with (root / "key-events").open("a") as events:
+            print(code, down, file=events)
+        if down:
+            self.held.append(code)
+            if code in KEYS:
+                with (root / "key-sent").open("a") as log:
+                    print("+".join(self.held), file=log)
+        else:
+            self.held.remove(code)
+
+    def syn(self):
+        pass
+
+
+class TestKeyboard(Keyboard):
+    def __init__(self):
+        # Use the real key validation and event sequence without opening uinput.
+        self.codes = {name: name for name in MODIFIERS | KEYS}
+        self.event = "key"
+        self.device = FakeDevice()
 
 
 controller.main(

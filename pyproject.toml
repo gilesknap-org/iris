@@ -23,6 +23,7 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+python_files = ["test_*.py", "jev_commands.py"]
 markers = ["haiku: requires at least one model response, recorded by default"]
 
 [tool.ruff]

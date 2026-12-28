@@ -17,6 +17,7 @@ from voice_trace import trace
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent / "iris1/extension"
 CASSETTE = HERE / "haiku.json"
+JEV = HERE / "jev.json"
 
 
 def pytest_addoption(parser):
@@ -49,13 +50,19 @@ def pytest_configure(config):
             raise pytest.UsageError(
                 "Paid Jev trials require --jev and IRIS_TRIAL_KEY_FILE"
             )
-        config.cassette = HERE / "jev.json"
+        config.cassette = JEV
     config.recordings = {}
     config.voice_logs = {}
     if config.getoption("--voice-trace") and (
         "CI" in os.environ or "GITHUB_ACTIONS" in os.environ
     ):
         raise pytest.UsageError("Voice traces are for local debugging only")
+
+
+def pytest_ignore_collect(collection_path, config):
+    # Paid Haiku runs must never silently invoke a second provider.
+    if collection_path.name == "jev_commands.py" and config.mode != "replay":
+        return not config.getoption("--jev")
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -85,6 +92,12 @@ def pytest_sessionfinish(session, exitstatus):
 @pytest.fixture
 def browser(tmp_path, request):
     config = request.config
+    if (
+        request.path.name == "jev_commands.py"
+        and config.mode != "replay"
+        and not config.getoption("--jev")
+    ):
+        pytest.fail("Paid Jev scenarios require explicit --jev")
     name = request.node.name
     log = None
     if config.getoption("--voice-trace"):
@@ -93,7 +106,8 @@ def browser(tmp_path, request):
         config.voice_logs[request.node.nodeid] = log
         trace(log, "start", {"test": request.node.nodeid, "mode": config.mode})
     if config.mode == "replay":
-        expected = json.loads(config.cassette.read_text())[name]
+        cassette = JEV if request.path.name == "jev_commands.py" else config.cassette
+        expected = json.loads(cassette.read_text())[name]
         (tmp_path / "expected").write_text(json.dumps(expected))
     (tmp_path / "models").symlink_to((HERE.parent / ".models").resolve(strict=True))
     if "haiku" not in request.keywords:
@@ -107,7 +121,7 @@ def browser(tmp_path, request):
     command = [sys.executable, "-E", "-s", HERE / "host.py", tmp_path, config.mode]
     if config.mode != "replay":
         command = ["env", f"HOME={Path.home()}", *command]
-    if config.getoption("--jev"):
+    if config.getoption("--jev") or request.path.name == "jev_commands.py":
         command.append(
             "replay" if config.mode == "replay" else os.environ["IRIS_TRIAL_KEY_FILE"]
         )
@@ -156,7 +170,7 @@ def browser(tmp_path, request):
                 page.goto("https://garden.test/")
                 worker.evaluate("toggle()")
 
-            def say(phrase, voice="en-us"):
+            def say(phrase, voice="en-us", *, after_onset=None):
                 trace(log, "say", phrase)
                 # eSpeak maintains synthesis state across phrases.
                 audio = subprocess.check_output(
@@ -164,6 +178,21 @@ def browser(tmp_path, request):
                 )
                 # VAD backdates onset. Leave room after navigation and focus changes.
                 page.wait_for_timeout(800)
+                if after_onset:
+                    # Hold the trailing silence until the worker has bound the
+                    # document and focus for this utterance.
+                    previous = worker.evaluate("onsets.size")
+                    write_audio(audio[:-32768])
+                    deadline = time.monotonic() + 10
+                    while worker.evaluate("onsets.size") == previous:
+                        assert time.monotonic() < deadline
+                        page.wait_for_timeout(20)
+                    assert worker.evaluate("Array.from(onsets.values()).at(-1)")
+                    after_onset()
+                    audio = audio[-32768:]
+                write_audio(audio)
+
+            def write_audio(audio):
                 deadline = time.monotonic() + 15
                 while audio:
                     try:

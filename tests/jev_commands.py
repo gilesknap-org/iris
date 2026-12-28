@@ -1,4 +1,4 @@
-"""Opt-in Jev voice trials on disposable pages. No desktop keys."""
+"""Jev voice scenarios on disposable pages. No desktop keys."""
 
 import json
 import re
@@ -7,7 +7,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from test_voice import expect_badge, status_reader
+from test_voice import expect_badge, status_reader, wait_for_key
 
 pytestmark = pytest.mark.haiku
 
@@ -403,7 +403,7 @@ def test_zoom(browser, tmp_path, phrase, key):
     page, visit, say = browser
     visit("<main>Reading list</main>")
     say(phrase)
-    status_reader(page)("check the keyboard")
+    wait_for_key(page, tmp_path)
     assert (tmp_path / "key-sent").read_text().splitlines() == [key]
 
 
