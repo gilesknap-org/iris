@@ -708,6 +708,7 @@ def test_scroll_disappearing(browser):
     """)
     say("Scroll left pane")
     expect_badge(page, "↕")
+    wait_state(page, "listening")
     page.evaluate("small.style.height='350px'")
     say("Page down")
     page.wait_for_function("large.scrollTop === 200")
@@ -726,7 +727,10 @@ def test_scroll_disappearing(browser):
     expect_badge(page, "ON")
     before = page.evaluate("large.scrollTop")
     say("Scroll left down")
-    page.wait_for_function("start => large.scrollTop === start + 200", arg=before)
+    # The remaining pane should move down even if speech goes via Haiku,
+    # which can choose a different scroll distance.
+    page.wait_for_function("start => large.scrollTop > start", arg=before)
+    expect_badge(page, "ON")
 
 
 def test_scroll_from_focus(browser):

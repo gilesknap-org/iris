@@ -7,14 +7,15 @@ import pytest
 from playwright.sync_api import expect
 
 
-def wait_for_toolbar(page, pattern):
+def wait_for_toolbar(page, pattern, previous=None):
     # A silent finish and a spoken clarification both update the toolbar tooltip.
     worker = page.context.service_workers[0]
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         title = worker.evaluate("chrome.action.getTitle({})")
-        if re.search(pattern, title, re.S):
-            return
+        assert "Request timed out" not in title, title
+        if title != previous and re.search(pattern, title, re.S):
+            return title
         page.wait_for_timeout(100)
     pytest.fail(f"Expected {pattern!r} in Iris toolbar, got {title!r}")
 
@@ -46,10 +47,16 @@ def test_remember_local_clicks(browser, tmp_path):
     notes = page.get_by_label("Notes")
     notes.focus()
     say("Remember that")
-    wait_for_toolbar(page, "Waiting for your answer")
+    offer = wait_for_toolbar(page, "Waiting for your answer")
     expect(notes).to_have_value("Meeting notes")
     say("Call those two steps morning routine")
-    wait_for_toolbar(page, r"Listening.*Haiku attempts [1-9]")
+    # Haiku may save a new two-step command and offer its name again.
+    state = wait_for_toolbar(
+        page, r"Listening.*Haiku attempts [1-9]|Waiting for your answer", previous=offer
+    )
+    if "Waiting for your answer" in state:
+        say("Okay")
+        wait_for_toolbar(page, r"Listening.*Haiku attempts [1-9]")
     expect(notes).to_have_value("Meeting notes")
 
     (tmp_path / "local-only").touch()

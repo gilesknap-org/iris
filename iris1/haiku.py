@@ -405,6 +405,7 @@ class Conversation:
             self.context["recovery"] = recovery
         self.context = deepcopy(self.context)
         self.messages = []
+        self.retry_text = None
         self.call_id = None
         self.tool = None
 
@@ -454,7 +455,18 @@ class Conversation:
         # Keep the usual navigation context order outside the editor.
         if self.dictate == "focused":
             context["request"] = context.pop("request")
+        error = context.pop("response_error") if self.retry_text else None
         messages = [{"role": "user", "content": compact(context)}, *self.messages]
+        # Let the model see the reply that Iris could not deliver. Keep only
+        # the latest plain text for this retry, outside the saved history.
+        if error:
+            messages.extend(
+                [
+                    {"role": "assistant", "content": self.retry_text},
+                    {"role": "user", "content": error},
+                ]
+            )
+        self.retry_text = None
         # Put the current observation beside the latest receipt, never in the
         # retained tool log. Older receipts only refer to their view number.
         if result is not None:
@@ -511,14 +523,23 @@ class Conversation:
             or not re.fullmatch(r"[a-zA-Z0-9_-]+", call_id)
             or not isinstance(args, dict)
         ):
-            # No usable tool call to pair with a receipt. Don't echo malformed data.
+            if not calls and isinstance(content, list):
+                text = "\n".join(
+                    part["text"]
+                    for part in content
+                    if isinstance(part, dict)
+                    and part.get("type") == "text"
+                    and isinstance(part.get("text"), str)
+                ).strip()
+                if text and safe(text):
+                    self.retry_text = text
             outcome = (
                 "Your last reply had no usable tool call. Earlier tool results still apply."
                 if self.messages
                 else "Nothing executed."
             )
             self.context["response_error"] = (
-                f"{outcome} The user cannot see text. Use one tool. If nothing is needed, use done."
+                f"{outcome} The user cannot see plain text. Reply using one tool."
             )
             return "invalid", {}
         self.context.pop("response_error", None)
