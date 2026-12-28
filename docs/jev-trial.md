@@ -47,7 +47,9 @@ keyboard in the command scenarios is simulated and never sends desktop keys.
 
 Only exact Stop and Cancel reliably interrupt an ongoing action immediately.
 A paraphrase can wait in the voice queue. A cancellation spoken during a
-task must not remove a previous dictation after that task ends.
+task must not remove a previous dictation after that task ends. Iris blocks
+model-proposed undo and redo shortcuts for speech that began during another
+task, including after a handoff to Haiku. Direct “Undo” and “Redo” still work.
 
 With models set up, `uv run pytest` includes Jev command replay in the
 ordinary offline suite and CI. To isolate those commands or replay the

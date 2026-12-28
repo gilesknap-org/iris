@@ -773,6 +773,15 @@ class Session:
                         action = self.task.send(reply)
                 else:
                     action = self.task.send(value)
+            # A queued cancellation can become an editor undo through either
+            # Jev or Haiku. Explicit local shortcuts do not involve a model.
+            if (
+                self.during_task
+                and self.model_calls
+                and action["op"] == "key"
+                and action["key"] in ("Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+Y")
+            ):
+                raise haiku.Failure("Task already ended.", "stale_task")
         except (
             haiku.Failure,
             KeyError,
@@ -930,6 +939,7 @@ class Session:
         previous_scroll=None,
         during_task=False,
     ):
+        self.during_task = during_task
         # A failed capture can still handle Help and retain spoken text.
         # Retain provisional prose if another transcript interrupts capture.
         # A scoped alias can still claim it once the origin is known.

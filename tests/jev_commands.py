@@ -140,6 +140,11 @@ def test_cancel_during_task(browser, tmp_path):
         assert time.monotonic() < deadline
         page.wait_for_timeout(100)
     expect(box).to_have_value(original)
+    # A fake device cannot change the page. Check actual output as well.
+    assert not (tmp_path / "key-events").exists()
+    say("Undo")
+    wait_for_key(page, tmp_path)
+    assert (tmp_path / "key-sent").read_text().splitlines() == ["Ctrl+Z"]
 
 
 def test_conversation_followup(browser, tmp_path):
