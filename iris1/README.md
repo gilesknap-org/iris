@@ -10,8 +10,9 @@ editor and say “Recover draft”.
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
 reply until answered, cancelled or timed out after 30 seconds. Requested
-answers stay in the current document until Stop, replacement, disconnect
-or the start of a learned command.
+answers close on Stop, disconnect or the next request, except when scrolling
+through an answer. Say “Cancel” once to dismiss an answer and again to
+remove the last unchanged dictation.
 Help and questions take priority while open.
 
 ## Learned commands
@@ -121,8 +122,6 @@ still listens. This build only locks out a second copy of itself. Switching betw
   well than in Beta 1. Say “Scroll Notices down”, not “move Notices down”.
 - Iris can open a section to answer a question, then finish without showing
   the answer. Ask again once the section is open.
-- “Cancel” after an answer can also remove your latest unchanged dictation.
-  Use Undo in the editor to restore it.
 - Iris can report success when the result is wrong. Check the page.
 - A command without “Iris” in front can be taken as dictation while a text
   box has focus.

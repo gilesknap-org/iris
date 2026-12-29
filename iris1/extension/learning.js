@@ -148,7 +148,6 @@ async function replay({ steps, start, confirmed, variant }) {
   const view = active;
   const step = steps[start];
   if (!Number.isInteger(start) || !step) return replayBlocked;
-  if (start === 0 && !confirmed) dismissAnswer();
   let el;
   // A later step may still be waiting when the user navigates elsewhere.
   const leftView = () =>

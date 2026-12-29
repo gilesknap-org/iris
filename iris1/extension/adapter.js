@@ -931,13 +931,14 @@ function handle(msg) {
     if (!marked) return {};
     clearProgress();
     dismissNotice();
-    if (
-      msg.scroll === "ordinary" &&
-      answerBox?.scrollHeight > answerBox?.clientHeight
-    )
+    // An ordinary scroll can still belong to the completed answer.
+    const dismissedAnswer = !!answerHost && msg.scroll !== "ordinary";
+    if (dismissedAnswer) dismissAnswer();
+    else if (answerBox?.scrollHeight > answerBox?.clientHeight)
       noticeBox = answerBox;
     active = {
       ...observe(),
+      dismissedAnswer,
       unsupported: new WeakSet(),
       token: msg.token,
       el,
@@ -1092,6 +1093,8 @@ function handle(msg) {
       msg.key === "Enter")
   )
     return { status: "no_effect", note: "Choose an editor first." };
+  if (msg.op === "cancel" && active.dismissedAnswer)
+    return { status: "changed", note: "Cancelled" };
   if (msg.op === "cancel" || msg.op === "clear_field")
     return erase(el, msg.op === "clear_field", msg.confirmed);
   if (msg.op === "insert") return insert(el, msg.text, msg.dictated);

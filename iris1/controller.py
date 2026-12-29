@@ -76,13 +76,13 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
-    "Replay blocked.": "Step blocked. Check the page and try again.",
     "Refresh cancelled.": "Page or focus changed. Refresh cancelled.",
     "Divider didn't move.": "The divider didn't move. Try dragging it manually.",
     "Inserted. Automatic send unavailable.": "Draft inserted. Auto-send unavailable. Check the keyboard.",
     "Key not pressed. Target unavailable.": "Key not pressed. Target unavailable.",
     "Keyboard unavailable. No key pressed.": "Iris keyboard unavailable. No key pressed.",
     "Key delivery unverified.": "Iris couldn't verify the keypress. Check the keyboard.",
+    "Replay blocked.": "Step blocked. Check the page and try again.",
     "Scroll pane unavailable.": "Scroll pane unavailable.",
     "No dictation to remove.": "No dictation to remove.",
     "Draft held.": "Focus a text box and say Recover draft.",
