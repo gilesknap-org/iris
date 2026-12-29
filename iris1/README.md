@@ -4,7 +4,9 @@ The Chrome extension uses build 2.0.0.10 for release `2.0.0b2`.
 
 If you speak for about two seconds without a text box focused, Iris shows
 “No text box focused”. You can keep talking. When Iris recognises dictation
-without a focused editor, it keeps the words locally. Focus the intended
+without a focused editor, it keeps the words locally. If Iris asks which
+box to use, you can name the box or give a new browser command. The new
+command leaves the draft available. To retrieve it, focus the intended
 editor and say “Recover draft”.
 
 Commands finish silently. A failure shows one short line for four seconds.

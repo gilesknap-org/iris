@@ -387,7 +387,12 @@ def choose_editor(session, speech, capture, view=None):
             result, selected = yield from ask(session, data, boxes, speech)
             if normalize(result["spoken_reply_from_user"]) in ("cancel", "cancel all"):
                 return held
+            # Restore the page around the original boxes without rebinding their IDs.
+            result.update(view)
             continue
+        if name == "new_command" and result:
+            # Use the actual reply as the request. Leave the held draft intact.
+            return (yield from run(session, result["spoken_reply_from_user"], capture))
         target = data.get("text_box_id")
         if (
             name != "dictate"
