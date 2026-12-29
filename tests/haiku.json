@@ -8375,6 +8375,36 @@
       ]
     }
   ],
+  "test_voice_history_links": [],
+  "test_voice_history_spa": [],
+  "test_voice_history_limits": [],
+  "test_model_history_back": [
+    {
+      "sha256": "3179439b252c9e17ab1f33fa0e8a351bbaf56e671d5ff27377906499a013b23e",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[{\"user\":\"I risk click settings.\",\"events\":[{\"tool\":\"click\",\"status\":\"dispatched\",\"target\":{\"role\":\"a\",\"label\":\"Settings\"},\"verified\":false}]}],\"request\":\"Iris, take me back one page in the browser history.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"a\",\"label\":\"Settings\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_019XckpT1MxGgYFzgw8Z2uYV",
+          "name": "act",
+          "input": {
+            "operation": "run",
+            "args": {
+              "command_id": "back"
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
   "test_remember_local_clicks": [
     {
       "sha256": "2b5d395466826ded39fe2f3e099cac8c01d28771f65246ce2e62e9877adf3a2f",

@@ -332,6 +332,9 @@ out of logs and conversation history.
 
 “Go back”, “Go forward”, “Go help” and “Show help” work immediately.
 You can also say “Iris” instead of “Go”. Bare navigation words go to the model.
+Back and Forward move one history entry at a time, including entries created
+by voice clicks. At the end of history or during a slow load, Iris may say
+the move is unconfirmed. Check the page before repeating the command.
 “Down a bit” and “Up a bit” work even before you start scrolling.
 If the toolbar warns that Iris cannot reach a tab, save any unsent work before
 saying “Iris, refresh”. Restricted pages may still block extensions.

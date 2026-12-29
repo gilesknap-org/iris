@@ -275,6 +275,13 @@ def command(session, scope, tool, data, dispatched):
     return {"status": status}
 
 
+def check_history_receipt(command, receipt):
+    # Losing the reply can mean the document already left. End the turn
+    # instead of offering the model another chance to navigate.
+    if command in ("back", "forward") and receipt.get("status") != "dispatched":
+        raise haiku.Failure(f"{command.title()} unconfirmed.", "action_uncertain")
+
+
 def act(session, data, closing, *, explicit_click=False):
     op, args = data["operation"], data["args"]
     if op == "run":
@@ -287,6 +294,7 @@ def act(session, data, closing, *, explicit_click=False):
                 raise haiku.Failure("Cancelled")
         session.pending_speech = None
         receipt = yield {"op": args["command_id"], "model": True}
+        check_history_receipt(args["command_id"], receipt)
         return {
             "status": "requested" if receipt.get("note") else "unknown",
             "note": receipt.get("note", "Navigation outcome unknown. Check the page."),

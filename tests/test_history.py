@@ -113,3 +113,75 @@ def test_two_argument_forecast(browser, tmp_path):
         expect(page).to_have_title("Forecasts")
         say(f"Iris, show {season} in {city}")
         expect(page).to_have_title(f"{season} in {city}", timeout=15000)
+
+
+def test_voice_history_links(browser):
+    page, visit, say = browser
+    page.route(
+        "https://library.test/**",
+        lambda route: route.fulfill(
+            content_type="text/html",
+            body='<main><a href="/display">Display</a></main>',
+        ),
+    )
+    visit('<nav><a href="https://library.test/settings">Settings</a></nav>')
+    # Even Playwright assertions that evaluate in the page can prime Chrome's
+    # Back button. Observe navigation events only until traversal is complete.
+    say("Iris, click settings")
+    page.wait_for_url("https://library.test/settings")
+    say("Iris, click display")
+    page.wait_for_url("https://library.test/display")
+    for url in ("https://library.test/settings", "https://garden.test/"):
+        say("Go back")
+        page.wait_for_url(url)
+    for url in ("https://library.test/settings", "https://library.test/display"):
+        say("Go forward", "en-gb")
+        page.wait_for_url(url)
+
+
+def test_voice_history_spa(browser):
+    page, visit, say = browser
+    visit("""
+    <main>
+      <h1>Home</h1>
+      <button onclick="history.pushState('Settings', '', '/settings'); render()">Settings</button>
+      <button onclick="history.pushState('Display', '', '/display'); render()">Display</button>
+    </main>
+    <script>
+      function render() { document.querySelector('h1').textContent = history.state || 'Home' }
+      window.onpopstate = render
+    </script>
+    """)
+    say("Iris, click settings")
+    page.wait_for_url("https://garden.test/settings")
+    say("Iris, click display")
+    page.wait_for_url("https://garden.test/display")
+    say("Go back")
+    page.wait_for_url("https://garden.test/settings")
+    say("Go forward", "en-gb")
+    page.wait_for_url("https://garden.test/display")
+    expect(page.get_by_role("heading")).to_have_text("Display")
+    say("Go back", after_onset=lambda: page.evaluate("location.hash = 'other'"))
+    wait_for_toolbar(page, "Interrupted|Back unconfirmed")
+    expect(page).to_have_url("https://garden.test/display#other")
+
+
+def test_voice_history_limits(browser):
+    page, visit, say = browser
+    visit("<main>Only page</main>")
+    page.context.new_cdp_session(page).send("Page.resetNavigationHistory")
+    say("Go back")
+    wait_for_toolbar(page, "Back unconfirmed")
+    say("Go forward", "en-gb")
+    wait_for_toolbar(page, "Forward unconfirmed")
+    page.wait_for_url("https://garden.test/")
+
+
+@pytest.mark.haiku
+def test_model_history_back(browser):
+    page, visit, say = browser
+    visit('<article><a href="#settings">Settings</a></article>')
+    say("Iris, click settings")
+    page.wait_for_url("https://garden.test/#settings")
+    say("Iris, take me back one page in the browser history")
+    page.wait_for_url("https://garden.test/", timeout=30000)

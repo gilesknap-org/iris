@@ -882,6 +882,33 @@ function rebind(view, modal) {
   view.modelModal = modal;
 }
 
+// Chrome's toolbar history skips entries made without a user gesture.
+// Page history takes one step, even across origins hidden from navigation.entries().
+function traverseHistory(direction) {
+  return new Promise((resolve) => {
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    function finish(result) {
+      listeners.abort();
+      clearTimeout(timer);
+      resolve(result);
+    }
+    function moved(event) {
+      if (
+        event.isTrusted &&
+        (event.type === "pagehide" || event.navigationType === "traverse")
+      )
+        finish({ status: "dispatched", note: "Navigation requested" });
+    }
+    // No event at a history boundary. A slow or cancelled load can look
+    // identical, so never retry or claim there was no destination.
+    const timer = setTimeout(() => finish({ status: "uncertain" }), 1500);
+    window.addEventListener("pagehide", moved, options);
+    window.navigation?.addEventListener("currententrychange", moved, options);
+    history[direction]();
+  });
+}
+
 function handle(msg) {
   const el = focusedElement();
   if (msg.op === "site") return location.origin;
@@ -1084,6 +1111,7 @@ function handle(msg) {
   }
   if (msg.op === "scroll") return scrollPane(msg);
   if (msg.op === "check") return { ok: true };
+  if (msg.op === "back" || msg.op === "forward") return traverseHistory(msg.op);
   if (msg.op === "main") return requestMain(msg.confirmed);
   if (
     el === unresolvedEditor &&

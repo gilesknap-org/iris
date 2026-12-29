@@ -393,16 +393,16 @@ async function dispatch(session, msg) {
         !tabs.some((t) => t.id === target.id && t.active)
       )
         return;
-      if (msg.op === "back") await chrome.tabs.goBack(tab.id);
-      else if (msg.op === "forward") await chrome.tabs.goForward(tab.id);
-      else {
+      if (msg.op === "back" || msg.op === "forward") {
+        result = await send(msg);
+      } else {
         const offset = msg.op === "next_tab" ? 1 : -1;
         await chrome.tabs.update(
           tabs[(tab.index + offset + tabs.length) % tabs.length].id,
           { active: true },
         );
+        result = { note: "Navigation requested" };
       }
-      result = { note: "Navigation requested" };
     } else {
       if (msg.op === "capture") {
         try {
