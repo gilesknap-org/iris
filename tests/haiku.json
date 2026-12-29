@@ -341,6 +341,90 @@
       ]
     }
   ],
+  "test_scroll_limit": [
+    {
+      "sha256": "66b470c5ad5ee0ebd7b7d7ea2d8c8e1e1f745b166e4177d34b1790b7bde2508a",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, please scroll the reading list down another page.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,240],\"operations\":[\"scroll\",\"move\"],\"scroll\":[0,978,1264,1218]},{\"id\":\"v1e1\",\"role\":\"article\",\"label\":\"Books\",\"region\":\"Reading list\",\"bounds\":[8,-970,1264,1200],\"operations\":[\"move\"],\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01F2rqKd6umfKcyqjP13aXYU",
+          "name": "act",
+          "input": {
+            "operation": "scroll",
+            "args": {
+              "region": "v1e0",
+              "dx": 0,
+              "dy": 240
+            }
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    },
+    {
+      "sha256": "1adef6498c690b51629d6b3aa96df0096ed2fae2735633f62ad0c3938867109a",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, please scroll the reading list down another page.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01F2rqKd6umfKcyqjP13aXYU",
+              "name": "act",
+              "input": {
+                "operation": "scroll",
+                "args": {
+                  "region": "v1e0",
+                  "dx": 0,
+                  "dy": 240
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01F2rqKd6umfKcyqjP13aXYU",
+              "content": "{\"status\":\"no_effect\",\"note\":\"Already at the bottom.\",\"effect\":\"Do not retry this direction in this pane. Continue other requested steps or explain the limit briefly.\",\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,240],\"operations\":[\"scroll\",\"move\"],\"scroll\":[0,978,1264,1218]},{\"id\":\"v2e1\",\"role\":\"article\",\"label\":\"Books\",\"region\":\"Reading list\",\"bounds\":[8,-970,1264,1200],\"operations\":[\"move\"],\"parent\":\"v2e0\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_012tqpc4QNazF1ewC1U67MBN",
+          "name": "answer",
+          "input": {
+            "message": "The reading list is already at the bottom, so there's nothing further to scroll to."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
   "test_scroll_mode": [],
   "test_scroll_navigation": [],
   "test_catalogue": [
@@ -9561,90 +9645,6 @@
           "id": "toolu_01YW3RYVyn8XfmC3T3RpZgRM",
           "name": "done",
           "input": {},
-          "caller": {
-            "type": "direct"
-          }
-        }
-      ]
-    }
-  ],
-  "test_scroll_limit": [
-    {
-      "sha256": "66b470c5ad5ee0ebd7b7d7ea2d8c8e1e1f745b166e4177d34b1790b7bde2508a",
-      "messages": [
-        {
-          "role": "user",
-          "content": "{\"history\":[],\"request\":\"Iris, please scroll the reading list down another page.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,240],\"operations\":[\"scroll\",\"move\"],\"scroll\":[0,978,1264,1218]},{\"id\":\"v1e1\",\"role\":\"article\",\"label\":\"Books\",\"region\":\"Reading list\",\"bounds\":[8,-970,1264,1200],\"operations\":[\"move\"],\"parent\":\"v1e0\"}]}}"
-        }
-      ],
-      "response": [
-        {
-          "type": "tool_use",
-          "id": "toolu_01F2rqKd6umfKcyqjP13aXYU",
-          "name": "act",
-          "input": {
-            "operation": "scroll",
-            "args": {
-              "region": "v1e0",
-              "dx": 0,
-              "dy": 240
-            }
-          },
-          "caller": {
-            "type": "direct"
-          }
-        }
-      ]
-    },
-    {
-      "sha256": "1adef6498c690b51629d6b3aa96df0096ed2fae2735633f62ad0c3938867109a",
-      "messages": [
-        {
-          "role": "user",
-          "content": "{\"history\":[],\"request\":\"Iris, please scroll the reading list down another page.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\"}"
-        },
-        {
-          "role": "assistant",
-          "content": [
-            {
-              "type": "tool_use",
-              "id": "toolu_01F2rqKd6umfKcyqjP13aXYU",
-              "name": "act",
-              "input": {
-                "operation": "scroll",
-                "args": {
-                  "region": "v1e0",
-                  "dx": 0,
-                  "dy": 240
-                }
-              }
-            }
-          ]
-        },
-        {
-          "role": "user",
-          "content": [
-            {
-              "type": "tool_result",
-              "tool_use_id": "toolu_01F2rqKd6umfKcyqjP13aXYU",
-              "content": "{\"status\":\"no_effect\",\"note\":\"Already at the bottom.\",\"effect\":\"Do not retry this direction in this pane. Continue other requested steps or explain the limit briefly.\",\"view\":\"v2\",\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Reading list\",\"bounds\":[8,8,1264,240],\"operations\":[\"scroll\",\"move\"],\"scroll\":[0,978,1264,1218]},{\"id\":\"v2e1\",\"role\":\"article\",\"label\":\"Books\",\"region\":\"Reading list\",\"bounds\":[8,-970,1264,1200],\"operations\":[\"move\"],\"parent\":\"v2e0\"}]}}"
-            }
-          ]
-        }
-      ],
-      "response": [
-        {
-          "type": "thinking",
-          "thinking": "",
-          "signature": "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"
-        },
-        {
-          "type": "tool_use",
-          "id": "toolu_012tqpc4QNazF1ewC1U67MBN",
-          "name": "answer",
-          "input": {
-            "message": "The reading list is already at the bottom, so there's nothing further to scroll to."
-          },
           "caller": {
             "type": "direct"
           }

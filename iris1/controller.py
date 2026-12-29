@@ -74,10 +74,6 @@ QUIET = {
     "Click issued. Check the result.",
 }
 TOASTS = {
-    "Already at the top.": "Already at the top.",
-    "Already at the bottom.": "Already at the bottom.",
-    "Already at the limit.": "The pane didn’t scroll.",
-    "Field already empty.": "Field already empty.",
     "Refresh cancelled.": "Page or focus changed. Refresh cancelled.",
     "Divider didn't move.": "The divider didn't move. Try dragging it manually.",
     "Inserted. Automatic send unavailable.": "Draft inserted. Auto-send unavailable. Check the keyboard.",
@@ -97,6 +93,10 @@ TOASTS = {
     "I couldn’t find that.": "I couldn’t find that.",
     "I can’t do that.": "I can’t do that.",
     "That’s blocked.": "That’s blocked.",
+    "Already at the top.": "Already at the top.",
+    "Already at the bottom.": "Already at the bottom.",
+    "Already at the limit.": "The pane didn’t scroll.",
+    "Field already empty.": "Field already empty.",
 }
 
 
