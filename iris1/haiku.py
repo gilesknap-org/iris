@@ -543,6 +543,12 @@ class Conversation:
                         fields({"text_box_id": {"type": "string"}}, "text_box_id"),
                     )
                 )
+                schemas.append(
+                    tool(
+                        "new_command",
+                        "Handle the speaker’s reply as a new browser command and keep the draft.",
+                    )
+                )
         # Once Haiku takes over, Jev may finish a successful action but
         # can never choose another action in this request.
         verify = (
