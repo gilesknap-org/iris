@@ -554,8 +554,19 @@ def run(
                 )
             return Result(data["command"], speech)
         if name == "handoff":
-            # The conversation has already consumed this receipt. Recheck
-            # the page before handing the history and latest view to Haiku.
+            # A link can finish rendering while Jev checks the click. Refresh
+            # the same bound document before the usual cloud check.
+            if click_dispatched and result.get("observed_target", {}).get("role") in (
+                "a",
+                "link",
+            ):
+                observation = yield {"op": "observe"}
+                if not observation:
+                    session.history.record(
+                        session.turn, "observe", status="observation_unavailable"
+                    )
+                    return ""
+                view = conversation.view = haiku.snapshot(observation)
             result = None
             continue
         calls += 1

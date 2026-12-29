@@ -18,6 +18,10 @@ exploratory. There is no claim that the scores are calibrated.
 
 The original session checks page eligibility again before Haiku. The
 existing receipt, permission, Stop and duplicate-action paths still apply.
+When Jev hands off after a dispatched link click, Iris observes the bound
+document once more. Haiku sees the pre-click view and that latest snapshot,
+including changes made during verification. There is no extra settling
+delay. A later render can still require another observation.
 After a Jev click, the next request includes the updated DOM, the original
 request, recent history and the sequence of click receipts. Jev answers three
 questions in parallel. Did the last action work? Is the goal complete?
