@@ -6994,6 +6994,10 @@
   "test_editor_key_cancel[Ctrl+Y-Control+y-False]": [],
   "test_editor_key_cancel[Tab-Tab-False]": [],
   "test_document_scroll": [],
+  "test_document_with_navigation": [],
+  "test_document_with_focused_panel": [],
+  "test_document_behind_dialog": [],
+  "test_document_scroll_locked": [],
   "test_workspace_shortcut_cancel": [],
   "test_local_debug_controls": [],
   "test_focused_navigation": [

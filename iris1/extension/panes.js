@@ -25,16 +25,28 @@ function verticalPane(el) {
   );
 }
 
+function scrollablePage(page) {
+  if (page.scrollHeight <= page.clientHeight) return false;
+  // Visible root overflow lets the body control viewport scrolling.
+  const root = getComputedStyle(document.documentElement);
+  const overflow =
+    root.overflow === "visible" && document.body
+      ? getComputedStyle(document.body).overflowY
+      : root.overflowY;
+  return overflow !== "hidden" && overflow !== "clip";
+}
+
 function scrollRegions(mode) {
   const area = active.modal || document;
+  const viewport = document.scrollingElement;
   active.regions = noticeBox
     ? [noticeBox]
-    : [...area.querySelectorAll("*")].filter(verticalPane);
+    : [...area.querySelectorAll("*")].filter(
+        (el) => el !== viewport && verticalPane(el),
+      );
   if (!noticeBox && active.modal && verticalPane(active.modal))
     active.regions.push(active.modal);
-  if (!active.regions.length && !active.modal)
-    active.regions.push(document.scrollingElement);
-  // For an initial unnamed scroll, use the nearest group containing a pane.
+  // Focus narrows the inner panes, but the page still competes by area.
   if (mode === "ordinary" && active.regions.length > 1) {
     for (let node = active.el; node; node = parentOf(node)) {
       const nearby = active.regions.filter((el) => node.contains(el));
@@ -44,8 +56,15 @@ function scrollRegions(mode) {
       }
     }
   }
+  if (
+    !noticeBox &&
+    !active.modal &&
+    viewport &&
+    (!active.regions.length || scrollablePage(viewport))
+  )
+    active.regions.push(viewport);
   return active.regions.map((el, id) => {
-    const page = el === document.scrollingElement;
+    const page = el === viewport;
     const b = el.getBoundingClientRect();
     const clip = clipBox(el);
     const center = (b.left + b.right) / 2 / innerWidth;
@@ -74,9 +93,10 @@ function scrollRegions(mode) {
       names,
       selected: selectedPane?.deref() === el,
       side: page || noticeBox ? null : side,
-      area:
-        (Math.min(clip.right, b.right) - Math.max(clip.left, b.left)) *
-        (Math.min(clip.bottom, b.bottom) - Math.max(clip.top, b.top)),
+      area: page && active.regions.length > 1
+        ? innerWidth * innerHeight
+        : (Math.min(clip.right, b.right) - Math.max(clip.left, b.left)) *
+          (Math.min(clip.bottom, b.bottom) - Math.max(clip.top, b.top)),
     };
   });
 }
