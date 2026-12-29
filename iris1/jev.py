@@ -108,6 +108,10 @@ def choose(transport, state, tools, debug=None, *, focused=False, done_only=Fals
             }
             result[name] = choice
         required = [scores["step"]] if result.get("step") == "done" else scores.values()
+        if result.get("direction") in ("top", "bottom", "select"):
+            # Distance has no effect on a destination or pane selection.
+            required = [score for name, score in scores.items() if name != "size"]
+            result["size"] = "normal"
         if any(a["confidence"] < a["threshold"] for a in required):
             raise Handoff("low_confidence")
         return result

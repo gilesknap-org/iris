@@ -72,10 +72,10 @@ QUIET = {
     "Navigation requested",
     "Refresh requested",
     "Click issued. Check the result.",
-    "Already at the limit.",
-    "Field already empty.",
 }
 TOASTS = {
+    "Already at the limit.": "The pane didn’t scroll.",
+    "Field already empty.": "Field already empty.",
     "Refresh cancelled.": "Page or focus changed. Refresh cancelled.",
     "Divider didn't move.": "The divider didn't move. Try dragging it manually.",
     "Inserted. Automatic send unavailable.": "Draft inserted. Auto-send unavailable. Check the keyboard.",

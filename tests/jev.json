@@ -6230,5 +6230,89 @@
         }
       ]
     }
+  ],
+  "test_scroll_destination": [
+    {
+      "sha256": "f97d29d746476c394c7132f0c4c4fd4b1224d375e669da59f22f59a13196697a",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Scroll right pane down a bit.\", \"events\": [{\"tool\": \"scroll\", \"status\": \"completed\", \"detail\": \"down\", \"effect\": \"Pane bounds [956, 8, 316, 300], scrollTop 60, moved 60 pixels\", \"verified\": false}]}], \"request\": \"Up to the top.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. When asked to control Iris, the page or the browser, act. Use dictate to hold other speech in a local draft.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"aside\", \"label\": \"\", \"bounds\": [956, 8, 316, 300], \"operations\": [\"scroll\", \"move\"], \"scroll\": [0, 60, 316, 3000]}, {\"id\": \"v1e1\", \"role\": \"article\", \"label\": \"Notes\", \"bounds\": [956, -52, 316, 3000], \"operations\": [\"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 948, 300], \"operations\": [\"scroll\", \"move\"], \"scroll\": [0, 0, 948, 3000]}, {\"id\": \"v1e3\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 8, 948, 3000], \"operations\": [\"move\"], \"parent\": \"v1e2\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": {\"direction\": \"down\", \"distance_in_panes\": 0.2, \"selected_bounds\": [956, 8, 316, 300]}, \"panes\": [{\"id\": 0, \"names\": [\"sidebar\"], \"selected\": true, \"side\": \"right\", \"area\": 94800}, {\"id\": 1, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 284400}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "scroll",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0.99,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "zoom_in": 0,
+            "zoom_out": 0,
+            "keyboard": 0,
+            "ignore": 0,
+            "dictate": 0.01
+          },
+          "confidence": 0.99
+        }
+      }
+    },
+    {
+      "sha256": "8ee2e8f03f7b3a8284d69f1a886c8150b1de2e5a9fd9d4878626810ab74622e1",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [{\"user\": \"Scroll right pane down a bit.\", \"events\": [{\"tool\": \"scroll\", \"status\": \"completed\", \"detail\": \"down\", \"effect\": \"Pane bounds [956, 8, 316, 300], scrollTop 60, moved 60 pixels\", \"verified\": false}]}], \"request\": \"Up to the top.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. When asked to control Iris, the page or the browser, act. Use dictate to hold other speech in a local draft.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"aside\", \"label\": \"\", \"bounds\": [956, 8, 316, 300], \"operations\": [\"scroll\", \"move\"], \"scroll\": [0, 60, 316, 3000]}, {\"id\": \"v1e1\", \"role\": \"article\", \"label\": \"Notes\", \"bounds\": [956, -52, 316, 3000], \"operations\": [\"move\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"main\", \"label\": \"\", \"bounds\": [8, 8, 948, 300], \"operations\": [\"scroll\", \"move\"], \"scroll\": [0, 0, 948, 3000]}, {\"id\": \"v1e3\", \"role\": \"article\", \"label\": \"News\", \"bounds\": [8, 8, 948, 3000], \"operations\": [\"move\"], \"parent\": \"v1e2\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": {\"direction\": \"down\", \"distance_in_panes\": 0.2, \"selected_bounds\": [956, 8, 316, 300]}, \"panes\": [{\"id\": 0, \"names\": [\"sidebar\"], \"selected\": true, \"side\": \"right\", \"area\": 94800}, {\"id\": 1, \"names\": [\"main\"], \"selected\": false, \"side\": \"middle\", \"area\": 284400}]}}"
+        }
+      ],
+      "response": {
+        "direction": {
+          "type": "choice",
+          "choice": "top",
+          "probabilities": {
+            "up": 0,
+            "down": 0,
+            "top": 1,
+            "bottom": 0,
+            "select": 0
+          },
+          "confidence": 1
+        },
+        "size": {
+          "type": "choice",
+          "choice": "normal",
+          "probabilities": {
+            "normal": 0.49,
+            "small": 0.16,
+            "large": 0.35
+          },
+          "confidence": 0.24
+        },
+        "pane": {
+          "type": "choice",
+          "choice": "current",
+          "probabilities": {
+            "1": 0,
+            "current": 1
+          },
+          "confidence": 1
+        }
+      }
+    }
   ]
 }

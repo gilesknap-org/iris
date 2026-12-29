@@ -494,6 +494,7 @@ def run(
     activity = "interpreting your request"
     click_dispatched = False
     performed = False
+    scroll_limit = None
     while True:
         if calls >= session.tool_limit:
             answer = yield {
@@ -615,7 +616,8 @@ def run(
                     and not (read_only or recovery or uncertain)
                 )
                 if echo:
-                    message = f"I couldn’t find a match for “{speech}”."
+                    outcome = scroll_limit or "No action taken."
+                    message = f"Heard “{speech}”\n{outcome}"
                 if message:
                     notice = {"op": "notice", "text": message, "final": True}
                     if echo or "error" in data:
@@ -696,6 +698,9 @@ def run(
                     view = haiku.snapshot((yield {"op": "observe"}))
                     result.update(view)
                 continue
+            # Keep the original tool call intact for history and replay.
+            if data["operation"] == "scroll" and {"dx", "dy"} & data["args"].keys():
+                data = {**data, "args": {"dx": 0, "dy": 0, **data["args"]}}
             target = validate(data, rows, keys)
             if selected:
                 check(target == selected, "Choice changed. Try again.")
@@ -726,6 +731,7 @@ def run(
                 raise
             status = result["status"]
             performed |= status != "no_effect"
+            scroll_limit = result.get("note") if op == "scroll" else None
             record(
                 turn,
                 op,

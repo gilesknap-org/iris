@@ -604,7 +604,11 @@ async function erase(el, all, confirmed) {
   )
     return { status: "no_effect", note: "Focus an editable field." };
   const text = fieldText(el);
-  if (!text) return { status: "no_effect", note: "Field already empty." };
+  if (!text)
+    return {
+      status: all ? "satisfied" : "no_effect",
+      note: "Field already empty.",
+    };
   let start = 0,
     end = text.length;
   if (all) {

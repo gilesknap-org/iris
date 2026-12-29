@@ -794,11 +794,22 @@ async function modelAct(msg) {
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
     );
-    return {
-      status:
-        x === el.scrollLeft && y === el.scrollTop ? "no_effect" : "changed",
-      effect: [el.scrollLeft - x, el.scrollTop - y],
-    };
+    const effect = [el.scrollLeft - x, el.scrollTop - y];
+    if (effect[0] || effect[1]) return { status: "changed", effect };
+    // No movement alone can also mean scroll snapping or a small delta.
+    if (
+      !args.dx &&
+      ((args.dy < 0 && y === 0) ||
+        (args.dy > 0 && y + el.clientHeight >= el.scrollHeight - 1))
+    ) {
+      return {
+        status: "no_effect",
+        note: args.dy < 0 ? "Already at the top." : "Already at the bottom.",
+        effect:
+          "Do not retry this direction in this pane. Continue other requested steps or explain the limit briefly.",
+      };
+    }
+    return { status: "no_effect", effect };
   }
   if (op === "focus" || op === "type") {
     if (
