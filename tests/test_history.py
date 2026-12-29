@@ -115,6 +115,7 @@ def test_two_argument_forecast(browser, tmp_path):
         expect(page).to_have_title(f"{season} in {city}", timeout=15000)
 
 
+@pytest.mark.parametrize("browser", ["default", "bfcache"], indirect=True)
 def test_voice_history_links(browser):
     page, visit, say = browser
     page.route(
@@ -131,12 +132,18 @@ def test_voice_history_links(browser):
     page.wait_for_url("https://library.test/settings")
     say("Iris, click display")
     page.wait_for_url("https://library.test/display")
-    for url in ("https://library.test/settings", "https://garden.test/"):
-        say("Go back")
-        page.wait_for_url(url)
-    for url in ("https://library.test/settings", "https://library.test/display"):
-        say("Go forward", "en-gb")
-        page.wait_for_url(url)
+
+    for command, voice, url in (
+        ("Go back", "en-us", "https://library.test/settings"),
+        ("Go back", "en-us", "https://garden.test/"),
+        ("Go forward", "en-gb", "https://library.test/settings"),
+        ("Go forward", "en-gb", "https://library.test/display"),
+    ):
+        say(command, voice)
+        # A restored document does not fire another load event.
+        page.wait_for_url(url, wait_until="commit")
+        title = wait_for_toolbar(page, "Listening.*Haiku attempts 0")
+        assert not re.search("Interrupted|unconfirmed", title), title
 
 
 def test_voice_history_spa(browser):

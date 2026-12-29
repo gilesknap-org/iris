@@ -8375,7 +8375,8 @@
       ]
     }
   ],
-  "test_voice_history_links": [],
+  "test_voice_history_links[default]": [],
+  "test_voice_history_links[bfcache]": [],
   "test_voice_history_spa": [],
   "test_voice_history_limits": [],
   "test_model_history_back": [

@@ -394,7 +394,18 @@ async function dispatch(session, msg) {
       )
         return;
       if (msg.op === "back" || msg.op === "forward") {
-        result = await send(msg);
+        try {
+          result = await send(msg);
+        } catch (error) {
+          // Chrome can cache the outgoing page before its pagehide reply.
+          // This signals departure, not verification of the destination.
+          if (
+            error.message !==
+            "The page keeping the extension port is moved into back/forward cache, so the message channel is closed."
+          )
+            throw error;
+          result = { status: "dispatched", note: "Navigation requested" };
+        }
       } else {
         const offset = msg.op === "next_tab" ? 1 : -1;
         await chrome.tabs.update(
