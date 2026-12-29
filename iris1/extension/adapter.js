@@ -889,6 +889,7 @@ function handle(msg) {
     if (msg.token === active?.token) {
       clearProgress();
       dismissNotice();
+      if (active.pendingAnswer && active.pendingAnswer === answerHost) dismissAnswer();
       active.release?.();
       active.preview?.remove();
       active.highlight?.cancel();
@@ -931,13 +932,18 @@ function handle(msg) {
     if (!marked) return {};
     clearProgress();
     dismissNotice();
-    if (
-      msg.scroll === "ordinary" &&
-      answerBox?.scrollHeight > answerBox?.clientHeight
-    )
-      noticeBox = answerBox;
+    // A continuation already has a selected pane. A model decision may
+    // still choose the answer, so defer its dismissal until the action.
+    const overflow = answerBox?.scrollHeight > answerBox?.clientHeight;
+    const pendingAnswer = msg.scroll === "decision" && overflow ? answerHost : null;
+    const dismissedAnswer =
+      !!answerHost && !msg.continueScroll && msg.scroll !== "ordinary" && !pendingAnswer;
+    if (dismissedAnswer) dismissAnswer();
+    else if (overflow) noticeBox = answerBox;
     active = {
       ...observe(),
+      dismissedAnswer,
+      pendingAnswer,
       unsupported: new WeakSet(),
       token: msg.token,
       el,
@@ -957,7 +963,8 @@ function handle(msg) {
       private: marked.private || protectedFocus(),
     };
   }
-  if (!active || active.token !== msg.token) return {};
+  if (!active || active.token !== msg.token)
+    return msg.op === "replay" ? replayBlocked : {};
   if (progress?.checking && !["cloudCheck", "progress"].includes(msg.op)) {
     if (msg.op === "insert" || protectedFocus()) clearProgress();
     else {
@@ -1001,7 +1008,7 @@ function handle(msg) {
       active.modelURL !== location.href ||
       active.modelModal !== modal)
   )
-    return {};
+    return msg.op === "replay" ? replayBlocked : {};
   if (msg.op === "viewport" && msg.view === active.view) {
     if (visualViewport.scale !== 1 || document.designMode === "on") return {};
     return { width: innerWidth, height: innerHeight, x: scrollX, y: scrollY };
@@ -1023,7 +1030,14 @@ function handle(msg) {
     active.observedRevision = revision;
     return modelView(msg);
   }
-  if (!document.hasFocus()) return {};
+  if (active.pendingAnswer) {
+    if (msg.op !== "scroll" && active.pendingAnswer === answerHost) {
+      dismissAnswer();
+      active.dismissedAnswer = true;
+    }
+    active.pendingAnswer = null;
+  }
+  if (!document.hasFocus()) return msg.op === "replay" ? replayBlocked : {};
   if (model) {
     if (
       msg.op === "key" &&
@@ -1091,6 +1105,8 @@ function handle(msg) {
       msg.key === "Enter")
   )
     return { status: "no_effect", note: "Choose an editor first." };
+  if (msg.op === "cancel" && active.dismissedAnswer)
+    return { status: "changed", note: "Cancelled" };
   if (msg.op === "cancel" || msg.op === "clear_field")
     return erase(el, msg.op === "clear_field", msg.confirmed);
   if (msg.op === "insert") return insert(el, msg.text, msg.dictated);

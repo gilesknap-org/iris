@@ -82,6 +82,7 @@ TOASTS = {
     "Key not pressed. Target unavailable.": "Key not pressed. Target unavailable.",
     "Keyboard unavailable. No key pressed.": "Iris keyboard unavailable. No key pressed.",
     "Key delivery unverified.": "Iris couldn't verify the keypress. Check the keyboard.",
+    "Replay blocked.": "Step blocked. Check the page and try again.",
     "Scroll pane unavailable.": "Scroll pane unavailable.",
     "No dictation to remove.": "No dictation to remove.",
     "Draft held.": "Focus a text box and say Recover draft.",
@@ -920,6 +921,8 @@ class Session:
                     "completed": start,
                     "error": "Control unavailable before dispatch.",
                 }
+            if result.get("status") == "no_effect":
+                raise haiku.Failure("Replay blocked.", "replay_blocked")
             if end != start + 1:
                 return {"status": "uncertain", "completed": start}
             self.history.record(
@@ -951,10 +954,12 @@ class Session:
             self.pending_speech = initial.transcript
         capture = {"op": "capture", "started": started}
         move = initial.scroll
-        if move and move.pane is not None:
+        if move and move.pane is None:
+            capture["continueScroll"] = True
+        elif move:
             capture["scroll"] = "named" if move.pane else "ordinary"
         elif self.decision and initial.state in ("insert", "boundary"):
-            capture["scroll"] = "named"
+            capture["scroll"] = "decision"
         view = yield capture
         if initial.state == "refresh":
             if not (view.get("scope") or view.get("unreachable")):

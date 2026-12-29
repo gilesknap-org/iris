@@ -978,18 +978,21 @@ def test_unusual_editor_stays_local(browser, tmp_path):
         '<input type=password>'
     </script>
     """)
-    worker = page.context.service_workers[0]
+    (tmp_path / "forbidden").write_text("lavender garden")
+    strip = status_reader(page)
     for name in ("count", "plain", "drawn", "badge"):
         page.locator("#" + name).evaluate("el => el.focus()")
         assert page.evaluate("document.activeElement.id") == name
         if name == "badge":
             (tmp_path / "local-only").touch()
-        worker.evaluate("current.toast = ''")
+        # A previous answer’s dictation footer could satisfy the next check
+        # before recognition and let recovery steal focus from this field.
+        strip("Check your draft|Answer · Finished", False)
         say("Zoom in")
         if name == "badge":
-            status_reader(page)("Check your draft")
+            strip("Check your draft")
         else:
-            status_reader(page)(
+            strip(
                 r"Check your draft|Answer · Finished.*(typ|insert|draft|writ|text|field|dictat)"
             )
         expect_badge(page, "ON")
@@ -1658,7 +1661,7 @@ def test_unavailable_keyboard(browser):
 
 
 @pytest.mark.haiku
-def test_slow_answer(browser, tmp_path):
+def test_slow_answer(browser, tmp_path, request):
     (tmp_path / "slow-response").touch()
     page, visit, say = browser
     visit("""<main><h1>Settings</h1><label><input type=checkbox>Offline access</label>
@@ -1672,6 +1675,47 @@ def test_slow_answer(browser, tmp_path):
     strip(r"Working: .*Say Stop", False)
     strip(r"Answer · Finished.*(offline|without|map|internet|connection)")
     expect(setting).not_to_be_checked()
+
+    # A small viewport makes the finished answer longer than its card.
+    page.set_viewport_size({"width": 270, "height": 245})
+    page.evaluate("document.body.style.height = '3000px'")
+    client = page.context.new_cdp_session(page)
+
+    def answer_top():
+        # Measure the rendered answer text inside the closed shadow root.
+        nodes = client.send("Accessibility.getFullAXTree")["nodes"]
+        answer = next(
+            n
+            for n in nodes
+            if n["role"]["value"] == "StaticText"
+            and n.get("name", {}).get("value") == "Answer · Finished"
+        )
+        node = client.send(
+            "DOM.resolveNode", {"backendNodeId": answer["backendDOMNodeId"]}
+        )
+        return client.send(
+            "Runtime.callFunctionOn",
+            {
+                "objectId": node["object"]["objectId"],
+                "functionDeclaration": "function(){return this.parentElement.nextElementSibling.firstElementChild.getBoundingClientRect().top}",
+            },
+        )["result"]["value"]
+
+    first = (
+        "Iris, could you scroll down please"
+        if request.config.getoption("--jev") and request.config.mode == "live"
+        else "Scroll down"
+    )
+    for phrase in (first, "More"):
+        before = answer_top()
+        say(phrase)
+        deadline = time.monotonic() + 15
+        while answer_top() >= before:
+            assert time.monotonic() < deadline
+            page.wait_for_timeout(100)
+        expect_badge(page, "↕")
+        assert page.evaluate("window.scrollY") == 0
+    strip("Answer · Finished")
 
 
 def test_failed_dictation(browser, tmp_path):
@@ -1756,6 +1800,88 @@ def test_rename_collision_preserves_both_commands(browser, tmp_path):
     expect(page).to_have_title("News", timeout=15000)
     say("Blue sky")
     expect(page).to_have_title("Weather", timeout=15000)
+
+
+@pytest.mark.haiku
+@pytest.mark.parametrize(
+    "opener, phase",
+    [
+        ('<nav><button aria-haspopup="menu">Options</button></nav>', "click"),
+        ('<aside><div role="button" tabindex="0">Options</div></aside>', "pointerdown"),
+    ],
+    ids=["menu", "sidebar"],
+)
+def test_saved_opener_after_card(browser, tmp_path, opener, phase):
+    page, visit, say = browser
+    visit(f"""
+    <main>Offline access keeps a copy of the map on this device without a connection.</main>
+    <button onclick="document.title+='B'">Browse</button>
+    <style>nav, aside, #cover {{position:fixed;top:40px;right:40px}}
+    #cover {{width:120px;height:40px;background:silver}}</style>
+    {opener}
+    <div id="cover" hidden></div>
+    <button hidden id="send" onclick="document.title+='S'">Send feedback</button>
+    <input type="password" id="privateField">
+    <script>
+      const trigger = document.querySelector("nav button, aside div");
+      trigger.addEventListener("{phase}", () => {{
+        document.title += "O";
+        send.hidden = false;
+        if (window.moveFocus) privateField.focus();
+      }});
+    </script>""")
+    say("Iris, what does offline access do?")
+    strip = status_reader(page)
+    strip("Answer · Finished")
+    expect_badge(page, "ON")
+    assert page.evaluate("""() => {
+      const r = trigger.getBoundingClientRect();
+      return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) !== trigger;
+    }""")
+    (tmp_path / "local-only").touch()
+    steps = [
+        {"role": "button", "label": "Browse"},
+        {"role": "button", "label": "Options"},
+        {"role": "button", "label": "Send feedback"},
+    ]
+    if phase != "click":
+        steps[1]["phase"] = phase
+    with sqlite3.connect(tmp_path / "iris.sqlite3") as db:
+        db.execute(
+            "INSERT INTO commands VALUES (?, ?, '[]', ?, NULL)",
+            (page.evaluate("location.origin"), "show my settings", json.dumps(steps)),
+        )
+    say("Iris, show my settings")
+    expect(page).to_have_title("BO", timeout=15000)
+    expect_badge(page, "?")
+    strip("Waiting for approval")
+    say("Okay")
+    expect(page).to_have_title("BOS")
+    expect_badge(page, "ON")
+    strip("Answer · Finished", False)
+
+    # A page overlay still blocks the opener. Don't repeat Browse.
+    page.evaluate("cover.hidden=false")
+    say("Iris, show my settings")
+    strip("Step blocked")
+    expect(page).to_have_title("BOSB")
+    expect_badge(page, "ON")
+    turns = tmp_path / "turns.jsonl"
+    assert json.loads(turns.read_text().splitlines()[-1])["actions"] == [
+        "dispatched",
+        "no_effect",
+    ]
+
+    # Focus changes inside the handler, after dispatch. Never retry or continue.
+    page.evaluate("cover.hidden=true; window.moveFocus=true")
+    say("Iris, show my settings")
+    expect(page.locator("#privateField")).to_be_focused(timeout=15000)
+    expect_badge(page, "ON")
+    expect(page).to_have_title("BOSBBO")
+    assert json.loads(turns.read_text().splitlines()[-1])["actions"] == [
+        "dispatched",
+        "empty_receipt",
+    ]
 
 
 def test_navigation_while_waiting_for_saved_step(browser, tmp_path):
@@ -2035,3 +2161,105 @@ def test_help_pages(browser, tmp_path):
     say("Iris, cancel")
     strip("This site", False)
     expect(page.get_by_role("textbox")).to_be_focused()
+
+
+def test_saved_opener_in_overflow(browser, tmp_path):
+    page, visit, say = browser
+    visit("""
+    <style>
+      nav {display:flex;width:320px;overflow-x:auto;scroll-behavior:smooth}
+      nav button {flex:none;width:110px}
+    </style>
+    <button onclick="document.title+='B'">Browse</button>
+    <nav role="tablist">
+      <button>Home</button><button>News</button><button>Trips</button>
+      <button id="options" aria-haspopup="menu">Options</button>
+      <button>Books</button><button>Tools</button>
+    </nav>
+    <div hidden id="menu" role="menu">
+      <button role="menuitem" onclick="document.title+='S';menu.hidden=true">Settings</button>
+    </div>
+    <textarea>Draft</textarea>
+    <script>
+      options.onpointerdown = () => {
+        document.title += "O";
+        menu.hidden = false;
+      };
+    </script>""")
+    say("Um")
+    wait_state(page, "listening")
+    steps = [
+        {"role": "button", "label": "Browse"},
+        {"role": "button", "label": "Options", "phase": "pointerdown"},
+        {"role": "menuitem", "label": "Settings"},
+    ]
+    with sqlite3.connect(tmp_path / "iris.sqlite3") as db:
+        db.execute(
+            "INSERT INTO commands VALUES (?, ?, '[]', ?, NULL)",
+            (page.evaluate("location.origin"), "show my settings", json.dumps(steps)),
+        )
+    target = page.get_by_role("button", name="Options")
+    draft = page.get_by_role("textbox")
+    for visible in (True, False):
+        page.reload()
+        draft.focus()
+        if visible:
+            target.scroll_into_view_if_needed()
+            expect(target).to_be_in_viewport()
+        else:
+            page.evaluate(
+                "document.querySelector('nav').scrollTo({left:0,behavior:'instant'})"
+            )
+            expect(target).not_to_be_in_viewport()
+        say("Iris, show my settings")
+        expect(page).to_have_title("BOS", timeout=15000)
+        expect_badge(page, "ON")
+        expect(target).to_be_in_viewport()
+        expect(draft).to_be_focused()
+        expect(draft).to_have_value("Draft")
+
+    # A new node with the same label is not the target that Iris scrolled.
+    page.evaluate("""() => {
+      const nav = document.querySelector('nav');
+      nav.scrollTo({left:0,behavior:'instant'});
+      nav.onscroll = () => {
+        if (nav.scrollLeft) options.replaceWith(options.cloneNode(true));
+      };
+    }""")
+    expect(target).not_to_be_in_viewport()
+    say("Iris, show my settings")
+    status_reader(page)("Step blocked")
+    expect(page).to_have_title("BOSB")
+    expect(draft).to_be_focused()
+
+
+@pytest.mark.haiku
+def test_cancel_finished_answer(browser, tmp_path):
+    page, visit, say = browser
+    visit("""<main>Offline access keeps a copy of the map on this device without a connection.</main>
+    <textarea aria-label="Notes"></textarea>
+    <button onclick="document.title='News'">News</button>""")
+    box = page.get_by_role("textbox")
+    box.focus()
+    say("Dictate blue sky")
+    expect(box).to_have_value(re.compile("blue sky", re.I), timeout=15000)
+    text = box.input_value()
+    strip = status_reader(page)
+    say("Iris, what does offline access do?")
+    strip("Answer · Finished")
+    expect_badge(page, "ON")
+    say("Cancel")
+    strip("Answer · Finished", False)
+    expect_badge(page, "ON")
+    expect(box).to_have_value(text)
+    say("Cancel")
+    expect(box).to_have_value("")
+
+    say("Iris, what does offline access do?")
+    strip("Answer · Finished")
+    expect_badge(page, "ON")
+    (tmp_path / "local-only").touch()
+    say("Iris, click news")
+    expect(page).to_have_title("News", timeout=15000)
+    expect_badge(page, "ON")
+    strip("Answer · Finished", False)

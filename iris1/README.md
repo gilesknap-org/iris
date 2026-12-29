@@ -10,7 +10,9 @@ editor and say “Recover draft”.
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
 reply until answered, cancelled or timed out after 30 seconds. Requested
-answers stay in the current document until Stop, replacement or disconnect.
+answers close on Stop, disconnect or the next request, except when scrolling
+through an answer. Say “Cancel” once to dismiss an answer and again to
+remove the last unchanged dictation.
 Help and questions take priority while open.
 
 ## Learned commands
@@ -41,7 +43,9 @@ actions and replies to questions. A site in local-only mode cannot send
 a new lesson. Existing exact matches replay locally. Iris uses the current
 page to find each control and waits briefly for the next one to appear.
 A missing control can interrupt replay. Where permitted, Iris can ask
-Haiku to help recover. Stop cancels without undoing completed clicks.
+Haiku to help recover. If a step is blocked before input, Iris stops and
+reports it. Check any earlier clicks before repeating the command.
+Stop cancels without undoing completed clicks.
 
 ## Remember recent steps
 
@@ -118,8 +122,6 @@ still listens. This build only locks out a second copy of itself. Switching betw
   well than in Beta 1. Say “Scroll Notices down”, not “move Notices down”.
 - Iris can open a section to answer a question, then finish without showing
   the answer. Ask again once the section is open.
-- “Cancel” after an answer can also remove your latest unchanged dictation.
-  Use Undo in the editor to restore it.
 - Iris can report success when the result is wrong. Check the page.
 - A command without “Iris” in front can be taken as dictation while a text
   box has focus.
