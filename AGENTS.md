@@ -1,5 +1,7 @@
 Build the simplest Iris that works for Giles. Trust Haiku for ordinary decisions. Protect a small number of explicit safety boundaries. Let actual use guide additional complexity.
 
+When Iris fails, first ask **“What information or capability was Haiku missing?”** Check what Haiku could see and do before adding another rule in Python or JavaScript.
+
 Keep Iris application-independent. Follow [.agents/skills/iris-generic/SKILL.md](.agents/skills/iris-generic/SKILL.md) for browser changes.
 
 See [claw.md](claw.md) for task and development privacy guidance.
@@ -14,6 +16,8 @@ See [claw.md](claw.md) for task and development privacy guidance.
 ## Voice testing
 
 - Keep one small end-to-end suite in `tests/`. No unit tests. Keep legacy suites outside default discovery for reference. Exercise eSpeak audio, local recognition, the real native host and extension in disposable Chromium. Check visible outcomes.
+- Write scenarios in terms of what the user says and what actually happens. A change of architecture alone should leave the scenarios intact. Keep setup and replay plumbing in the harness. Avoid assertions about private state, helper functions or the exact sequence of tools. Verify external guarantees such as no cloud call for local replay and no protected data leaving the browser or host.
+- Keep exploratory trials on real T3 separate from the automated suite. Turn worthwhile discoveries into end-to-end regressions on synthetic pages, preserving the behaviour without copying live content.
 - After [setup](CONTRIBUTING.md), use `uv run pytest` for offline replay and CI. Never fall back to live requests. Never use credentials in CI, even with flags or environment overrides.
 - Use only synthetic pages and speech. Exclude secrets, personal profiles, microphones, desktop keys and real submissions.
 - For routing, prompts, tools, observations, learning or dialogue changes, establish a live baseline and rerun `uv run pytest --live` locally on the final candidate without asking each time. Review that exact SHA.

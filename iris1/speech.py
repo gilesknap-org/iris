@@ -21,7 +21,7 @@ def blocks(source, generation):
     yield from iter(incoming.get, None)
 
 
-def listen(source, models, generation, report, onset):
+def listen(source, models, generation, report, onset, sustained=None):
     import numpy as np
     import sherpa_onnx as so
 
@@ -63,10 +63,16 @@ def listen(source, models, generation, report, onset):
         vad.accept_waveform(samples)
         if vad.is_speech_detected() and not talking:
             talking = True
-            onset(
-                epoch,
-                received - (end - vad.current_segment.start) // 16,
-            )
+            first_sample = vad.current_segment.start
+            started = received - (end - first_sample) // 16
+            onset(epoch, started)
+            warned = False
+        # VAD includes up to 650 ms of trailing silence. Give short commands
+        # time to finish without waiting for a transcript of longer speech.
+        if talking and not warned and end - first_sample >= 40000 and vad.empty():
+            warned = True
+            if sustained:
+                sustained(epoch, started)
         while not vad.empty():
             talking = False
             # Keep the beginning and final syllable of short wake phrases.

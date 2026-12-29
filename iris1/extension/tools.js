@@ -9,9 +9,45 @@ const protectedFields =
   'iframe,input[type=password],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
 function protectedFocus() {
   return (
-    !!closestAcrossRoots(focusedElement(), protectedFields) ||
+    !!closestAcrossRoots(innermostFocus(), protectedFields) ||
     chrome.extension.inIncognitoContext
   );
+}
+// A task indicator is independent of the question and answer cards.
+let progress;
+function clearProgress() {
+  if (!progress) return;
+  clearTimeout(progress.timer);
+  progress.box.remove();
+  progress = null;
+  updateCorner();
+}
+function canShowProgress(token, checking) {
+  return active?.token === token && document.hasFocus() && !protectedFocus() &&
+    (!checking || (writing(active.el) && active.el === focusedElement() &&
+      active.modelRevision === revision && active.url === location.href));
+}
+function showProgress(msg) {
+  const checking = !!msg.transcript;
+  if (!msg.progress || !canShowProgress(msg.token, checking))
+    return clearProgress();
+  if (!progress) {
+    const box = document.createElement("div");
+    box.style.cssText =
+      "font:14px/1.4 system-ui;color:white;background:#17273c;padding:8px 12px;border-radius:6px;max-width:min(360px, 100vw - 48px);overflow-wrap:anywhere;max-height:min(25vh, 130px);overflow:hidden";
+    privateText(cornerRoot, box, "");
+    progress = { box };
+    const token = msg.token;
+    progress.timer = setTimeout(() => {
+      if (!canShowProgress(token, progress.checking)) return clearProgress();
+      cornerRoot.prepend(box);
+      updateCorner();
+    }, 800);
+  }
+  progress.checking = checking;
+  progress.box.dataset.text = checking
+    ? `Checking… ${msg.transcript}`
+    : `Working: ${msg.activity} (step ${msg.progress}). Say Stop.`;
 }
 function dismissNotice() {
   notice?.remove();
@@ -241,14 +277,20 @@ function describe(el) {
       operations.push("set_state");
   }
   if (el.matches(editors) && !el.readOnly) operations.push("type");
+  const style = getComputedStyle(el);
+  const canScroll = (overflow) =>
+    el === document.scrollingElement || /^(auto|scroll|overlay)$/.test(overflow);
   const scrollable =
-    el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+    (el.scrollHeight > el.clientHeight && canScroll(style.overflowY)) ||
+    (el.scrollWidth > el.clientWidth && canScroll(style.overflowX));
   if (scrollable) operations.push("scroll");
-  if (el.matches(panes + ",article,nav") || verticalPane(el))
-    operations.push("resize");
   if (typeof PointerEvent === "function") {
     operations.push("move");
-    if (el.matches("[role=separator]") && !active.unsupported.has(el))
+    if (
+      (el.matches("[role=separator]") ||
+        /-resize$/.test(getComputedStyle(el).cursor)) &&
+      !active.unsupported.has(el)
+    )
       operations.push("drag");
   }
   const dest = destination(el);
@@ -318,6 +360,7 @@ function reachable(el) {
 function drawnEditors() {
   const found = new Set();
   for (const el of descendants(document)) {
+    if (customEditor(el)) found.add(el);
     if (!el.matches("textarea") || !el.getClientRects().length) continue;
     const box = el.getBoundingClientRect();
     if (visible(el) && box.width > 2 && box.height > 2) continue;
@@ -327,6 +370,14 @@ function drawnEditors() {
     if (p && !p.matches("body,html")) found.add(p);
   }
   return found;
+}
+
+// A custom editor can render its draft as ordinary paragraphs.
+function customDraft(el) {
+  if (el.matches(editors)) return false;
+  for (let p = parentOf(el); p; p = parentOf(p))
+    if (customEditor(p)) return true;
+  return false;
 }
 
 function inDraft(el, end) {
@@ -374,10 +425,15 @@ function modelView({ inspect, more } = {}) {
         editors + ",[contenteditable],select,button,a[href]",
       ) ||
       el.matches(":disabled,[aria-disabled=true]") ||
+      customDraft(el) ||
       !visible(el)
     )
       continue;
-    if (!el.matches(candidates) && !verticalPane(el)) {
+    if (
+      !el.matches(candidates) &&
+      !verticalPane(el) &&
+      !(el === document.scrollingElement && el.scrollHeight > el.clientHeight)
+    ) {
       // Expose an anonymous prose block once, never individual fragments.
       // CSS can turn a label and its value into separate flex/grid items.
       if (prose.has(el.parentElement)) {
@@ -405,10 +461,13 @@ function modelView({ inspect, more } = {}) {
     const offscreen = !inView(el);
     if (offscreen && !reachable(el)) continue;
     const row = describe(el);
+    // Keep pane geometry available for planning a drag on the page's divider.
+    const pane = el.matches(panes + ",article,nav") || verticalPane(el);
     if (
+      !pane &&
       !row.label &&
       !row.operations.some((op) =>
-        ["resize", "scroll", "drag", "click"].includes(op),
+        ["scroll", "drag", "click"].includes(op),
       )
     )
       continue;
@@ -438,11 +497,14 @@ function modelView({ inspect, more } = {}) {
     if (row.state === null) delete row.state;
     if (
       offscreen ||
-      !row.operations.some((op) => ["resize", "drag", "scroll"].includes(op))
+      (!pane && !row.operations.some((op) => ["drag", "scroll"].includes(op)))
     ) {
       delete row.bounds;
       row.operations = row.operations.filter((op) => op !== "move");
     }
+    const peer = active.clickPeers?.get(activationTarget(el));
+    if (peer && peer.role === row.role && peer.label === row.label)
+      row.distinctFrom = peer.clicked;
     active.handles.set(id, {
       el,
       row,
@@ -510,7 +572,9 @@ function modelView({ inspect, more } = {}) {
   }
   return {
     view,
+    title: document.title,
     rows: page,
+    partial: !!root || start > 0,
     selected,
     remaining: output.length - end,
   };
@@ -537,6 +601,14 @@ function lookup(id) {
   )
     return;
   return h;
+}
+// Page scripts can search and select text, even in a closed shadow root.
+// They cannot do either with generated content.
+function privateText(root, el, text) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync("[data-text]::before{content:attr(data-text)}");
+  root.adoptedStyleSheets = [sheet];
+  el.dataset.text = text;
 }
 function showNotice(msg) {
   dismissNotice();
@@ -571,7 +643,9 @@ function showNotice(msg) {
     "font:16px/1.5 system-ui;color:white;background:#17273c;padding:14px;max-width:420px;max-height:65vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
   for (const line of lines) {
     const item = document.createElement("div");
-    item.textContent = line;
+    // An answer can be copied. Questions and failures may repeat speech.
+    if (msg.final && !msg.private) item.textContent = line;
+    else privateText(root, item, line);
     item.style.padding = "5px";
     box.append(item);
   }
@@ -593,7 +667,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     answerHost = answerBox = null;
   } else if (msg.state && answerHost) {
     answerHost.style.display =
-      msg.lesson || ["question", "help"].includes(msg.state) ? "none" : "block";
+      ["question", "help"].includes(msg.state) ? "none" : "block";
   }
 });
 
@@ -604,6 +678,7 @@ function activationTarget(el) {
 
 function needsReview(el) {
   el = activationTarget(el);
+  if (el.matches("a[href]") && ordinaryClick(el)) return false;
   return (
     formAction(el) ||
     /\b(send|submit|delete|remove|erase|discard|publish|buy|pay|reset|clear|destroy)\b/i.test(
@@ -617,7 +692,6 @@ async function modelAct(msg) {
     { operation: op, args } = msg;
   const handle = lookup(
     args.target ??
-      args.field ??
       args.region ??
       args.from?.target ??
       args.point?.target,
@@ -640,7 +714,7 @@ async function modelAct(msg) {
       protectedFocus() ||
       location.href !== view.modelURL ||
       !inView(el) ||
-      lookup(args.target ?? args.field ?? args.region) !== handle
+      lookup(args.target ?? args.region) !== handle
     )
       return {
         status: "no_effect",
@@ -654,6 +728,7 @@ async function modelAct(msg) {
     (op === "focus" && el === focusedElement()) ||
     (op === "set_state" && state === desired) ||
     (op === "click" &&
+      !msg.explicitClick &&
       state &&
       (selected || el.hasAttribute("aria-expanded") || el.matches("summary")))
   )
@@ -667,9 +742,31 @@ async function modelAct(msg) {
       status: "no_effect",
       effect: "Choose a different option instead.",
     };
+  // Focus handlers can select the entire value. Inspect the actual selection
+  // after focus, before asking for consent or dispatching any input.
+  if (op === "type" && el !== focusedElement()) {
+    if (msg.confirmed) return {};
+    focusEditor(el);
+    if (
+      active !== view ||
+      el !== focusedElement() ||
+      protectedFocus() ||
+      !document.hasFocus() ||
+      location.href !== view.modelURL ||
+      lookup(args.target) !== handle
+    )
+      return { status: "no_effect", effect: "Field changed on focus." };
+    view.observedFocus = el;
+    view.observedRevision = revision;
+  }
   const review =
     msg.review ||
-    op === "type" ||
+    (op === "type" &&
+      (el.isContentEditable
+        ? !document.getSelection()?.isCollapsed
+        : el.selectionStart == null
+          ? !!el.value
+          : el.selectionStart !== el.selectionEnd)) ||
     (["click", "set_state"].includes(op) && needsReview(el));
   const description =
     op === "type"
@@ -678,7 +775,7 @@ async function modelAct(msg) {
         ? "Set state " + desired
         : op === "scroll"
           ? "Scroll " + args.dx + ", " + args.dy
-          : ["move", "resize", "drag"].includes(op)
+          : ["move", "drag"].includes(op)
             ? op + " " + JSON.stringify(args)
             : op;
   const subject = ["click", "set_state"].includes(op)
@@ -689,7 +786,6 @@ async function modelAct(msg) {
     !consent(subject, description, msg.confirmed)
   )
     return msg.confirmed ? {} : { confirm: true };
-  if (op === "resize") return resizePane(el, args);
   if (op === "drag" || op === "move") return gesture(handle, op, args, view);
   if (op === "scroll") {
     const x = el.scrollLeft,
@@ -719,9 +815,50 @@ async function modelAct(msg) {
       effect: op === "focus" ? "Focused" : "Inserted",
     };
   }
+  // A step is reported only if a learned command could repeat this click.
+  // Replay starts at the furthest step it can find. It would skip an earlier
+  // click that did not make this control available.
+  const step =
+    review || msg.confirmed || desired === false || alreadyActive(el)
+      ? null
+      : stepFor(el);
+  const key = (s) => JSON.stringify([s.role, s.label]);
+  const repeats =
+    step && findStep(step) === el && !view.available?.has(key(step));
+  view.available ??= new Set();
+  for (const node of descendants(document)) {
+    const other = node.matches(controls + "," + rowControls) && stepFor(node);
+    if (other) view.available.add(key(other));
+  }
+  // Two same-named controls may be separate choices. Only the original
+  // nodes seen together can prove this. A redraw loses that evidence.
+  if (review || msg.confirmed) {
+    view.clickPeers = null;
+  } else if (handle.row.distinctFrom) {
+    // Shrink the original set. Never admit a replacement after a redraw.
+    view.clickPeers.delete(subject);
+  } else {
+    view.clickPeers = new WeakMap();
+    for (const other of view.handles.values()) {
+      const node = activationTarget(other.el);
+      if (
+        node !== subject &&
+        other.row.role === handle.row.role &&
+        other.row.label === handle.row.label &&
+        inView(other.el)
+      )
+        view.clickPeers.set(node, {
+          clicked: args.target,
+          role: other.row.role,
+          label: other.row.label,
+        });
+    }
+  }
+  highlightClick(el);
   el.click();
+  if (msg.closing && (op === "click" || !desired)) await returnToEditor(view);
   // Give intermediate controls a chance to mount before the next observation.
   if (msg.more && !msg.confirmed)
     await new Promise((resolve) => setTimeout(resolve, 120));
-  return { status: "dispatched" };
+  return { status: "dispatched", ...(repeats ? { step } : {}) };
 }

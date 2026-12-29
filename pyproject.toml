@@ -1,6 +1,6 @@
 [project]
 name = "iris"
-version = "1.0.0b4"
+version = "2.0.0b2"
 description = "Voice control for Chromium on Linux"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -23,6 +23,7 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+python_files = ["test_*.py", "jev_commands.py"]
 markers = ["haiku: requires at least one model response, recorded by default"]
 
 [tool.ruff]

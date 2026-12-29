@@ -12,12 +12,21 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 
+from voice_trace import trace
+
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent / "iris1/extension"
 CASSETTE = HERE / "haiku.json"
+JEV = HERE / "jev.json"
 
 
 def pytest_addoption(parser):
+    parser.addoption(
+        "--voice-trace",
+        action="store_true",
+        help="Log synthetic voice exchanges locally in pytest temporary files",
+    )
+    parser.addoption("--jev", action="store_true", help="Trial Jev on disposable pages")
     parser.addoption("--live", action="store_true")
     parser.addoption("--record", action="store_true")
 
@@ -32,26 +41,73 @@ def pytest_configure(config):
     ):
         raise pytest.UsageError("Use one explicit paid flag locally, outside CI")
     config.mode = flags[0][2:] if flags else "replay"
+    config.cassette = CASSETTE
+    if config.getoption("--jev"):
+        if config.mode != "replay" and (
+            "--jev" not in config.invocation_params.args
+            or not os.environ.get("IRIS_TRIAL_KEY_FILE")
+        ):
+            raise pytest.UsageError(
+                "Paid Jev trials require --jev and IRIS_TRIAL_KEY_FILE"
+            )
+        config.cassette = JEV
     config.recordings = {}
+    config.voice_logs = {}
+    if config.getoption("--voice-trace") and (
+        "CI" in os.environ or "GITHUB_ACTIONS" in os.environ
+    ):
+        raise pytest.UsageError("Voice traces are for local debugging only")
+
+
+def pytest_ignore_collect(collection_path, config):
+    # Paid Haiku runs must never silently invoke a second provider.
+    if collection_path.name == "jev_commands.py" and config.mode != "replay":
+        return not config.getoption("--jev")
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = (yield).get_result()
+    trace(item.config.voice_logs.get(item.nodeid), report.when, report.outcome)
+
+
+def pytest_terminal_summary(terminalreporter):
+    for name, path in terminalreporter.config.voice_logs.items():
+        terminalreporter.write_line(f"{name} voice trace: {path}")
 
 
 def pytest_sessionfinish(session, exitstatus):
     config = session.config
     if config.mode == "record" and exitstatus == 0 and config.recordings:
-        existing = json.loads(CASSETTE.read_text()) if CASSETTE.exists() else {}
+        existing = (
+            json.loads(config.cassette.read_text()) if config.cassette.exists() else {}
+        )
         existing.update(config.recordings)
         with tempfile.NamedTemporaryFile(dir=HERE, mode="w", delete=False) as temp:
             json.dump(existing, temp, indent=2, ensure_ascii=False)
             temp.write("\n")
-        os.replace(temp.name, CASSETTE)
+        os.replace(temp.name, config.cassette)
 
 
 @pytest.fixture
 def browser(tmp_path, request):
     config = request.config
+    if (
+        request.path.name == "jev_commands.py"
+        and config.mode != "replay"
+        and not config.getoption("--jev")
+    ):
+        pytest.fail("Paid Jev scenarios require explicit --jev")
     name = request.node.name
+    log = None
+    if config.getoption("--voice-trace"):
+        log = tmp_path / "voice.jsonl"
+        log.touch(mode=0o600, exist_ok=False)
+        config.voice_logs[request.node.nodeid] = log
+        trace(log, "start", {"test": request.node.nodeid, "mode": config.mode})
     if config.mode == "replay":
-        expected = json.loads(CASSETTE.read_text())[name]
+        cassette = JEV if request.path.name == "jev_commands.py" else config.cassette
+        expected = json.loads(cassette.read_text())[name]
         (tmp_path / "expected").write_text(json.dumps(expected))
     (tmp_path / "models").symlink_to((HERE.parent / ".models").resolve(strict=True))
     if "haiku" not in request.keywords:
@@ -65,6 +121,10 @@ def browser(tmp_path, request):
     command = [sys.executable, "-E", "-s", HERE / "host.py", tmp_path, config.mode]
     if config.mode != "replay":
         command = ["env", f"HOME={Path.home()}", *command]
+    if config.getoption("--jev") or request.path.name == "jev_commands.py":
+        command.append(
+            "replay" if config.mode == "replay" else os.environ["IRIS_TRIAL_KEY_FILE"]
+        )
     host.write_text("#!/bin/sh\nexec " + shlex.join(map(str, command)) + "\n")
     host.chmod(0o700)
     native = "org.gilesknap.iris1_beta"
@@ -110,13 +170,29 @@ def browser(tmp_path, request):
                 page.goto("https://garden.test/")
                 worker.evaluate("toggle()")
 
-            def say(phrase):
+            def say(phrase, voice="en-us", *, after_onset=None):
+                trace(log, "say", phrase)
                 # eSpeak maintains synthesis state across phrases.
                 audio = subprocess.check_output(
-                    [sys.executable, HERE / "voice.py", phrase]
+                    [sys.executable, HERE / "voice.py", phrase, voice]
                 )
                 # VAD backdates onset. Leave room after navigation and focus changes.
                 page.wait_for_timeout(800)
+                if after_onset:
+                    # Hold the trailing silence until the worker has bound the
+                    # document and focus for this utterance.
+                    previous = worker.evaluate("onsets.size")
+                    write_audio(audio[:-32768])
+                    deadline = time.monotonic() + 10
+                    while worker.evaluate("onsets.size") == previous:
+                        assert time.monotonic() < deadline
+                        page.wait_for_timeout(20)
+                    assert worker.evaluate("Array.from(onsets.values()).at(-1)")
+                    after_onset()
+                    audio = audio[-32768:]
+                write_audio(audio)
+
+            def write_audio(audio):
                 deadline = time.monotonic() + 15
                 while audio:
                     try:
@@ -133,13 +209,14 @@ def browser(tmp_path, request):
                 os.close(fd)
         finally:
             context.close()
-    assert not (tmp_path / "transport-error").exists(), (
-        "Failed or unexpected Haiku call"
-    )
+    assert not (tmp_path / "jev-error").exists(), "Jev unavailable during comparison"
+    failure = tmp_path / "transport-error"
+    if failure.exists():
+        pytest.fail(failure.read_text() or "Failed or unexpected model call")
     assert (tmp_path / "used-model").exists() == ("haiku" in request.keywords)
     path = tmp_path / "calls"
     calls = json.loads(path.read_text()) if path.exists() else []
-    if config.mode == "replay":
-        assert calls == expected
+    if config.mode == "replay" and calls != expected:
+        pytest.fail(f"Replay differed: {len(calls)} calls, expected {len(expected)}")
     if config.mode == "record":
         config.recordings[name] = calls

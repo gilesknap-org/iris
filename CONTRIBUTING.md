@@ -28,7 +28,7 @@ They also check dictation beginning with “Close” or “Hide” and repeating
 a dismissal after the pane disappears. Other cases cover global speech
 corrections and renaming and forgetting commands in Help.
 Each runs locked eSpeak NG and FFmpeg builds in memory, resamples to 16 kHz and pipes audio to the
-real Beta 4 native host, Silero and Parakeet. Headless Chromium loads the
+real native host from the checkout, Silero and Parakeet. Headless Chromium loads the
 checkout extension in a temporary profile. The tests invoke the toolbar
 handler, intercept page requests, disable desktop keys and use a disposable
 database. Check the resulting tab title or editor value.
@@ -43,7 +43,26 @@ For either paid mode, configure `CLAUDE_API_KEY` in your home directory's
 `.env` using the [normal host setup](iris1/README.md#cloud-boundary).
 Never put it in the repository. Use only synthetic pages and speech.
 CI rejects both flags. Environment variables cannot opt you in.
-The older test scripts remain for reference outside default discovery.
+The default run includes [Jev command replay](tests/jev_commands.py) from
+`tests/jev.json`. Both paid commands above run the Haiku suite only.
+[Separate Jev runs](docs/jev-trial.md) require explicit opt-in. Review
+changes to either recording before committing.
+
+[Spoken safety scenarios](tests/test_safety.py) check confirmation on a
+form-associated component, key delivery to a fake device, dictation when
+focus moves, Stop during a pending response, and privacy across requests
+and local diagnostics. The disposable browser intercepts all form traffic.
+Never enable a physical keyboard or microphone in the suite.
+
+For local debugging, add `--voice-trace` to any of the three modes above.
+For example, `uv run pytest --live --voice-trace -k goal_directed` uses Haiku.
+The flag alone keeps replay offline and never refreshes recordings.
+Pytest prints the path to each private `voice.jsonl` in its temporary
+directory, even on failure. Each event is appended immediately. Compare the
+synthetic phrase, recognition, host and extension messages, model request
+bodies (including history and tool definitions), replies and test outcomes.
+The log omits HTTP headers, audio and screenshot data. Keep it local and use
+only synthetic inputs. CI rejects tracing.
 
 After recording, inspect `git diff -- tests/haiku.json`. Review synthetic
 messages and actual tool responses for sensitive content and correct
@@ -54,6 +73,27 @@ tool schemas. No HTTP headers are recorded. Model responses can vary,
 and changes to recognition or browser layout can invalidate a recording.
 Replay checks the recorded path only. It cannot predict current model
 quality, microphone performance, desktop key delivery or real site behaviour.
+
+## Check the installed host
+
+After changing host imports, test a clean installation outside the checkout.
+From the repository root, use a disposable home and the verified models.
+This checks packaging without starting Chromium or the listener.
+
+```sh
+(
+  set -eu
+  home=$(mktemp -d)
+  trap 'rm -rf "$home"' EXIT
+  lab="$home/.local/share/iris1-beta"
+  mkdir -p "$lab"
+  ln -s "$PWD/.models" "$lab/models"
+  UV_PYTHON_INSTALL_DIR="$(uv python dir)" UV_CACHE_DIR="$(uv cache dir)" \
+    HOME="$home" .venv/bin/python -E -s iris1/install
+  cd "$lab"
+  HOME="$home" venv/bin/python -E -s -c 'import controller; print(controller.BUILD)'
+)
+```
 
 ## Maintaining the template
 

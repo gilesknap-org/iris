@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Iris Options</title>
+    <script src="options.js" defer></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 1rem/1.5 system-ui, sans-serif;
+        accent-color: #b14116;
+      }
+      main {
+        max-width: 36rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+      }
+      label { font-weight: 600; }
+      input, button {
+        font: inherit;
+        padding: 0.35rem 0.75rem;
+      }
+      output { margin-inline-start: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Iris Options</h1>
+      <h2>Local debugging</h2>
+      <p id="debugHelp">
+        Logs can contain dictation, drafts, recent history, page text, Haiku
+        requests and replies, actions and timings. No audio or screenshots.
+        Keep this off around sensitive information. Stored on this computer
+        in <code>~/.local/share/iris1-beta/debug/</code> (100 MB maximum).
+        Iris removes logs older than seven days at startup and while logging.
+      </p>
+      <label><input type="checkbox" id="debugMode" aria-describedby="debugHelp" disabled />
+        Debug mode (applies immediately and persists)</label>
+      <button type="button" id="deleteDebug" disabled>Stop and delete debug logs</button>
+      <output id="debugStatus" role="status"></output>
+      <h2>Screenshots for Haiku</h2>
+      <p>
+        Off by default. While Iris is connected, right-click its toolbar icon
+        to allow or disable unmasked screenshots. This choice persists.
+        When Haiku requests a screenshot, it can see everything in the visible
+        page, including drafts, passwords shown in clear text and QR codes.
+        Text filters cannot protect pixels. Turn this off before viewing
+        private material.
+      </p>
+      <form>
+        <label for="historyLength">Conversation history length</label>
+        <p id="help">
+          Iris can share recent speech, dictation, replies and actions with Haiku
+          across sites. History stays in memory until Iris disconnects. Each
+          utterance counts once, regardless of how many actions it triggers.
+        </p>
+        <p id="range">Choose 0–100 utterances (default 20). Set 0 to clear and disable history.</p>
+        <input id="historyLength" type="number" min="0" max="100" required
+          aria-describedby="help range" disabled />
+        <p><label for="toolLimit">Tool calls per request</label></p>
+        <p id="toolHelp">
+          Choose a positive whole number (default 15). Iris pauses at this
+          limit and asks whether to continue.
+        </p>
+        <input id="toolLimit" type="number" min="1" step="1" required
+          aria-describedby="toolHelp" disabled />
+        <p><label for="matchThreshold">Command similarity threshold (%)</label></p>
+        <p id="matchHelp">Higher values require closer wording. The default is 90%.
+          Choose 100% for exact matches only. Lower values may mistake dictation for a command.</p>
+        <input id="matchThreshold" type="number" min="1" max="100" step="1"
+          required aria-describedby="matchHelp" disabled />
+        <button disabled>Save</button>
+        <output role="status"></output>
+      </form>
+    </main>
+  </body>
+</html>

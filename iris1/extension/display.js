@@ -7,7 +7,14 @@ root.innerHTML = `
     section { background:#17273c;color:white;font:16px/1.45 system-ui;
       padding:16px;border-radius:10px;width:min(390px,100vw - 64px);
       box-shadow:0 3px 15px #0004;border-top:5px solid var(--tone) }
-    section.wide { width:min(940px,100vw - 64px) }
+    section.guide { width:390px }
+    section.guide.wide { width:1000px }
+    .guide main { max-height:none;overflow:visible;grid-template-columns:1fr;gap:12px }
+    .wide main { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    .wide main > div { display:grid;gap:12px;align-content:start }
+    .guide article { padding:8px 10px }
+    .guide p { margin:4px 0 }
+    .guide footer { margin-top:12px;padding-top:8px }
     button { float:right;margin-left:12px;font:inherit;cursor:pointer }
     header, b { color:var(--tone);font-weight:700 }
     main { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));
@@ -49,61 +56,93 @@ function messageCard(root, box, final, confirmation = false) {
     ? "Say Yes to approve or Cancel to dismiss."
     : final
       ? "Normal dictation resumed. Say Stop to dismiss."
-      : "Speak your reply or say Back to dismiss.";
+      : "Speak your reply or say Stop to dismiss.";
   card.append(stop, title, box, footer);
   root.append(card);
 }
 
+const basics = [
+  ["Scroll down", "or Down a bit"],
+  ["Click …", "Press a named button or link"],
+  ["Go back", "or Go to next tab"],
+  ["Press …", "Use a key, such as Press Escape"],
+  ["Send it", "Send your message"],
+  ["Cancel", "Remove your last dictation"],
+  ["Iris …", "Ask for anything else"],
+  ["Stop", "Stop, or close Help"],
+];
 const topics = {
-  "learned commands": [
-    ["Iris learn …", "Teach a command"],
-    ["Help learned commands", "See commands saved on this site"],
+  Typing: [
+    ["Dictate …", "Type the exact words"],
+    ["Wait", "Hold auto-send, keep the draft"],
+    ["Cancel all", "Clear the box after confirmation"],
+    ["Undo · Redo", "Step back or forward"],
+    ["Recover draft", "Bring back unsent words"],
   ],
-  voice: [
-    ["Iris off", "Standby · mic stays on"],
-    ["Iris on", "Wake"],
-    ["Stop", "Dismiss and keep listening"],
-    ["Click the ON icon", "Disconnect the microphone"],
+  Moving: [
+    ["Go forward", "Next page"],
+    ["Go to previous tab", "One tab left"],
+    ["Open …", "Follow a link"],
+    ["Iris, refresh", "Reload this tab. Save drafts first"],
+    ["Focus main chat", "Return to writing"],
   ],
-  drafts: [
-    ["Dictate …", "Insert literal words"],
-    ["Wait", "Cancel ↵ and keep the draft"],
-    ["Cancel", "Remove unchanged dictation"],
-    ["Cancel all", "Confirm clearing the focused field"],
-    ["Recover draft", "Restore unsent words without sending"],
-    ["Send it", "Press Enter now"],
+  Panels: [
+    ["Scroll left pane down", "Move one panel"],
+    ["Scroll to top", "or bottom"],
+    ["More · Again", "Repeat the last scroll"],
+    ["Hide … · Close …", "Or Toggle, Collapse"],
+    ["Resize left panel", "Say how much, e.g. 20% smaller"],
   ],
-  navigation: [
-    ["Click …", "Activate a labelled control"],
-    ["Next tab", "Move one tab right"],
-    ["Back", "Previous page"],
-    ["Press Tab", "Move focus"],
+  Keys: [
+    ["Press control plus", "Zoom in"],
+    ["Press control zero", "Normal zoom"],
+    ["Press Tab", "Next control"],
   ],
-  panes: [
-    ["Focus main editor", "Return to writing"],
-    ["Toggle side chat", "Show or hide a pane"],
-    ["Scroll right pane down", "Move one pane"],
-    ["Scroll to top", "Return to the start"],
+  Learned: [
+    ["Remember that", "Save what you just did"],
+    ["Learned commands", "See, rename or forget"],
   ],
-  replies: [
-    ["One", "Choose the first numbered item"],
-    ["Yes", "Approve a reviewed action"],
-    ["Cancel", "Dismiss the question"],
-    ["Resume", "Continue after Hold on"],
-  ],
-  privacy: [
-    ["Iris describe this page", "Share visible context with Haiku"],
-    [
-      "Right-click the icon",
-      "Set local-only mode for a site, screenshot access or auto-send",
-    ],
+  Listening: [
+    ["Iris off · Iris on", "Sleep and wake"],
+    ["Yes · One", "Answer a question"],
+    ["Right-click the icon", "Privacy, screenshots, auto-send"],
   ],
 };
 
+function helpCard(examples, title) {
+  const card = document.createElement("article");
+  if (title) {
+    const heading = document.createElement("b");
+    heading.textContent = title;
+    card.append(heading);
+  }
+  for (const [phrase, effect] of examples) {
+    const row = document.createElement("p");
+    const note = document.createElement("em");
+    note.textContent = " · " + effect;
+    row.append(phrase, note);
+    card.append(row);
+  }
+  return card;
+}
+
+// Keep the complete page in the viewport, including at high browser zoom.
+function fitHelp() {
+  section.style.zoom = "";
+  if (!helpOpen || !panel.isConnected) return;
+  const rect = section.getBoundingClientRect();
+  section.style.zoom = Math.min(1, (innerWidth - 24) / rect.width, (innerHeight - 24) / rect.height);
+}
+window.addEventListener("resize", fitHelp);
+
 // Each timer owns just its own node. A ready message cannot restart its lifetime.
 let toast;
-function showToast(text, until) {
+function showToast(text, until, offer) {
   toast?.remove();
+  if (offer) {
+    text = `Heard “${offer}”. Say “Remember that” to keep this.`;
+    until = Infinity; // The next utterance removes it.
+  }
   const remaining = until - Date.now();
   if (!text || !(remaining > 0)) return;
   const host = document.createElement("div");
@@ -114,8 +153,12 @@ function showToast(text, until) {
   line.setAttribute("role", "status");
   line.style.cssText =
     "background:#17273c;color:white;border-radius:8px;padding:8px;white-space:nowrap;font:16px system-ui";
-  line.textContent = text;
-  host.attachShadow({ mode: "open" }).append(line);
+  if (offer) line.style.whiteSpace = "normal";
+  line.style.overflowWrap = "anywhere";
+  const root = host.attachShadow({ mode: offer ? "closed" : "open" });
+  if (offer) privateText(root, line, text);
+  else line.textContent = text;
+  root.append(line);
   document.documentElement.append(host);
   if (host.offsetWidth > innerWidth - 16)
     line.style.fontSize =
@@ -123,7 +166,7 @@ function showToast(text, until) {
         1,
         Math.floor((16 * (innerWidth - 32)) / (host.offsetWidth - 16)),
       ) + "px";
-  setTimeout(() => host.remove(), remaining);
+  if (!offer) setTimeout(() => host.remove(), remaining);
 }
 
 const section = root.querySelector("section");
@@ -134,7 +177,12 @@ const listHost = document.createElement("div");
 const list = listHost.attachShadow({ mode: "closed" });
 listHost.style.overflowWrap = "anywhere";
 
+let commandPage = 0;
+const pageSize = 6;
 function showCommands(commands, note) {
+  const pages = Math.max(1, Math.ceil(commands.length / pageSize));
+  commandPage = Math.min(commandPage, pages - 1);
+  const start = commandPage * pageSize;
   list.replaceChildren();
   if (note) {
     const prompt = document.createElement("b");
@@ -144,18 +192,20 @@ function showCommands(commands, note) {
   }
   if (!commands.length)
     list.append(
-      "No learned commands here. Say “Iris learn open files”, click the controls, then say Done and Save.",
+      "No learned commands here. Close Help, navigate by voice, then say “Remember that”.",
     );
-  for (const [index, [phrase, slot]] of commands.entries()) {
+  if (pages > 1) list.append("Page " + (commandPage + 1) + " of " + pages);
+  for (const [index, [phrase, slot]] of commands.slice(start, start + pageSize).entries()) {
     const row = document.createElement("div");
     row.style.marginTop = "10px";
-    row.append(index + 1 + ". Iris " + phrase);
+    row.append(start + index + 1 + ". Iris " + phrase);
     if (slot) {
       const example = slot === "number" ? "forty two" : "blue sky";
       row.append(" [" + slot + "] · e.g. Iris " + phrase + " " + example);
     }
     list.append(row);
   }
+  fitHelp();
 }
 
 // Help status is broadcast to every tab. Keep the return target in the
@@ -191,35 +241,40 @@ function helpFocus(open, activeTab) {
   }
 }
 
-function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUntil }) {
+function show({ state, activeTab, help = "", helpScroll, toast, toastUntil, offer }) {
   if (!state) return;
-  showToast(toast, toastUntil);
+  // Neither another site nor its dictation should meet an offer from this one.
+  if (offer && offer[0] !== location.origin) {
+    chrome.runtime.sendMessage("offerLeft");
+    offer = null;
+  }
+  showToast(toast, toastUntil, offer?.[1]);
   const guide = state === "help";
   helpFocus(guide, activeTab);
   const waiting = state === "question";
-  if (waiting && !paused && (notice || active?.preview?.isConnected))
+  if (waiting && (notice || active?.preview?.isConnected))
     return panel.remove();
   if (guide && help === "learned commands" && listHost.isConnected) {
-    if (helpScroll) body.scrollBy(0, helpScroll * body.clientHeight * 0.85);
-    else {
-      list.querySelector("b")?.remove();
-      if (document.hasFocus()) chrome.runtime.sendMessage("commands");
-    }
+    if (helpScroll) commandPage = Math.max(0, commandPage + helpScroll);
+    list.querySelector("b")?.remove();
+    if (document.hasFocus()) chrome.runtime.sendMessage("commands");
     return;
   }
   if (!guide && !waiting) return panel.remove();
   body.replaceChildren();
-  section.classList.toggle("wide", guide && !help);
+  section.classList.toggle("guide", guide);
+  section.classList.toggle("wide", guide && !!help && help !== "learned commands");
   section.style.setProperty(
     "--tone",
     guide ? "#83ede1" : waiting ? "#ffda83" : "#ffadad",
   );
   root.querySelector("header").textContent = guide
-    ? "Iris 1 Beta · Help"
+    ? "Iris 2.0.0 Beta 2 · Help"
     : "Waiting for you";
   const footer = root.querySelector("footer");
   footer.textContent = "";
   if (guide && help === "learned commands") {
+    commandPage = 0;
     body.append(listHost);
     list.replaceChildren(
       "Learned commands · Open Help on this site to see your list.",
@@ -228,41 +283,32 @@ function show({ state, activeTab, help = "", helpScroll, paused, toast, toastUnt
     footer.textContent =
       "Rename one to … · Forget one · Next · Previous · Back · Cancel edit or close Help";
     if (document.hasFocus()) chrome.runtime.sendMessage("commands");
-  } else if (guide) {
-    for (const [name, examples] of Object.entries(topics)) {
-      if (help && help !== name) continue;
-      const card = document.createElement("article");
-      const title = document.createElement("b");
-      title.textContent = "Help " + name;
-      card.append(title);
-      for (const [phrase, effect] of examples) {
-        const row = document.createElement("p");
-        const note = document.createElement("em");
-        note.textContent = " · " + effect;
-        row.append(phrase, note);
-        card.append(row);
-      }
-      body.append(card);
+  } else if (guide && help) {
+    root.querySelector("header").textContent = "Iris · More help";
+    for (const pair of [["Typing", "Learned"], ["Moving", "Listening"], ["Panels", "Keys"]]) {
+      const column = document.createElement("div");
+      for (const title of pair) column.append(helpCard(topics[title], title));
+      body.append(column);
     }
-    footer.textContent = help
-      ? "Say Back for all topics, or Stop or Cancel to dismiss."
-      : "Say Help drafts or another topic. Back, Stop or Cancel dismisses Help.";
+    footer.textContent = "Say Back, or Stop to close.";
+  } else if (guide) {
+    body.append(helpCard(basics));
+    footer.textContent = "Say “More help” for everything else.";
   } else {
     body.textContent = help;
-    footer.textContent = paused
-      ? "Say Resume or Cancel."
-      : "Speak your reply or say Cancel.";
+    footer.textContent = "Speak your reply or say Stop.";
   }
   if (!panel.isConnected) document.documentElement.append(panel);
+  fitHelp();
 }
 
 let displayRevision = 0;
 chrome.runtime.onMessage.addListener((message) => {
   if (
     message.editCommands &&
-    marks.has(message.token) &&
     listHost.isConnected &&
-    document.hasFocus()
+    takeMark(message.token, message.editCommands, focusedElement())?.private === false &&
+    !protectedFocus()
   )
     chrome.runtime.sendMessage(message);
   if (message.commands && listHost.isConnected)
@@ -278,75 +324,27 @@ window.addEventListener("pageshow", async () => {
   if (revision === displayRevision) show(message);
 });
 
-// Keep the share indicator independent of listening and dialogue updates.
-let shares = 0,
-  shareTimer;
-const share = document.createElement("div");
-share.style.cssText =
-  "all:initial;position:fixed;bottom:12px;right:12px;z-index:2147483647;padding:10px;background:#17273c;color:white;font:16px system-ui";
-const shareLabel = document.createElement("strong");
-share.attachShadow({ mode: "open" }).append(shareLabel);
-function indicateShare() {
-  shareLabel.textContent = "Sharing masked screenshot " + ++shares;
-  document.documentElement.append(share);
-  clearTimeout(shareTimer);
-  shareTimer = setTimeout(() => share.remove(), 3500);
-  return { ok: true };
+// Stack independent notices so a long task cannot cover the privacy notice.
+const corner = document.createElement("div");
+corner.style.cssText =
+  "all:initial;position:fixed;bottom:12px;right:12px;z-index:2147483647;pointer-events:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px";
+const cornerRoot = corner.attachShadow({ mode: "closed" });
+function updateCorner() {
+  if (!cornerRoot.childElementCount) corner.remove();
+  else if (!corner.isConnected) document.documentElement.append(corner);
 }
-
-// Mask text runs even outside editor boxes (rich text and overflowing drafts).
-// Only rectangles, never the strings under them, go to the worker.
-function maskPlan() {
-  if (visualViewport.scale !== 1 || document.designMode === "on") return {};
-  const masks = [];
-  function mask(r) {
-    if (
-      r.width &&
-      r.height &&
-      r.bottom > 0 &&
-      r.right > 0 &&
-      r.top < innerHeight &&
-      r.left < innerWidth
-    )
-      masks.push([r.x, r.y, r.width, r.height]);
-  }
-  const range = document.createRange();
-  // A shadow host may have no box, or its children can escape it.
-  const scopes = [document];
-  for (const scope of scopes) {
-    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      range.selectNodeContents(walker.currentNode);
-      for (const r of range.getClientRects()) mask(r);
-    }
-    for (const el of scope.querySelectorAll("*")) {
-      const shadow = chrome.dom.openOrClosedShadowRoot(el);
-      if (shadow) scopes.push(shadow);
-      for (const pseudo of ["::before", "::after"]) {
-        const style = getComputedStyle(el, pseudo);
-        if (["none", "normal", '""'].includes(style.content)) continue;
-        // Generated text has no Range. Its host cannot mask a detached box.
-        if (
-          ["fixed", "absolute"].includes(style.position) ||
-          style.float !== "none"
-        )
-          return {};
-        mask(el.getBoundingClientRect());
-      }
-      if (
-        shadow ||
-        getComputedStyle(el).backgroundImage.includes("url(") ||
-        el.localName.includes("-") ||
-        el.matches(
-          protectedFields +
-            ",input,select,textarea,[contenteditable],[role=textbox],pre,canvas,video,img,svg,object,embed,[aria-hidden=true]",
-        ) ||
-        el === answerHost ||
-        el === notice ||
-        el === active.preview
-      )
-        mask(el.getBoundingClientRect());
-    }
-  }
-  return { width: innerWidth, height: innerHeight, masks };
+let shares = 0, shareTimer;
+const shareLabel = document.createElement("strong");
+shareLabel.style.cssText =
+  "padding:10px;background:#17273c;color:white;font: bold 16px system-ui";
+function indicateShare() {
+  shareLabel.textContent = "Sharing unmasked screenshot " + ++shares;
+  cornerRoot.append(shareLabel);
+  updateCorner();
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => {
+    shareLabel.remove();
+    updateCorner();
+  }, 3500);
+  return { ok: true };
 }

@@ -18,7 +18,7 @@ let current = { state: "off" };
 const labels = {
   off: ["", "Click to listen"],
   starting: ["…", "Starting local speech"],
-  listening: ["ON", "Listening · Say Help"],
+  listening: ["ON", "Listening · Say Show help"],
   stopped: ["ON", "Stopped · Listening"],
   help: ["ON", "Listening · Help"],
   question: ["?", "Waiting for your answer"],
@@ -31,6 +31,7 @@ const labels = {
 function display({ calls, elapsedMs, trace = [], ...message }) {
   if (message.toast) message.toastUntil = Date.now() + 4000;
   current = message;
+  if (!message.scrolling) scrollTab = undefined;
   if (message.screenshots !== undefined)
     chrome.contextMenus.update("screenshots", {
       checked: message.screenshots,
@@ -46,8 +47,9 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
     chrome.contextMenus.update("screenshots", { enabled: false });
     chrome.contextMenus.update("auto", { enabled: false });
   }
+  if (message.offer && changed > lastView.started) leavePage();
   const [text, title] = labels[message.state];
-  chrome.action.setBadgeText({ text });
+  chrome.action.setBadgeText({ text: message.scrolling ? "↕" : text });
   const timing =
     calls === undefined
       ? ""
@@ -55,7 +57,7 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
   const detail = message.toast ? " · " + message.toast : "";
   const tools = trace.length ? "\n" + trace.join(" → ") : "";
   chrome.action.setTitle({
-    title: "Iris 1 Beta · " + title + detail + tools + timing,
+    title: "Iris 2.0.0 Beta 2 · " + title + detail + tools + timing,
   });
   chrome.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
@@ -65,8 +67,25 @@ function display({ calls, elapsedMs, trace = [], ...message }) {
 }
 
 function view(tab) {
-  return { ...current, activeTab: tab?.active, title: labels[current.state][1] };
+  return {
+    ...current,
+    // These are the user's words. Other tabs do not need them.
+    offer: tab?.id === lastView?.id ? current.offer : null,
+    activeTab: tab?.active,
+    title: labels[current.state][1],
+  };
 }
+
+const defaults = { debugMode: false, historyLength: 20, toolLimit: 15, matchThreshold: 90 };
+const revisions = { debugMode: 0, historyLength: 0, toolLimit: 0, matchThreshold: 0 };
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  for (const key of Object.keys(defaults)) {
+    if (!changes[key]) continue;
+    revisions[key]++;
+    port?.postMessage({ [key]: changes[key].newValue ?? defaults[key] });
+  }
+});
 
 function toggle() {
   if (port) {
@@ -79,10 +98,23 @@ function toggle() {
   display({ state: "starting" });
   const session = chrome.runtime.connectNative("org.gilesknap.iris1_beta");
   port = session;
+  // Embedded in the running script so a cached worker cannot claim a newer manifest.
+  session.postMessage({ workerBuild: "2.0.0.10" });
+  const initial = { ...revisions };
+  chrome.storage.local.get(defaults).then((settings) => {
+    if (port !== session) return;
+    for (const key of Object.keys(defaults)) {
+      if (initial[key] === revisions[key])
+        session.postMessage({ [key]: settings[key] });
+    }
+  });
   refreshSite();
   session.onMessage.addListener((message) => {
     if (session !== port) return;
-    if (message.editCommands) {
+    if ("debugDeleted" in message) {
+      debugReply?.(message.debugDeleted);
+      debugReply = undefined;
+    } else if (message.editCommands) {
       const started = message.editCommands;
       onsets.get(started)?.then((tab) => {
         if (tab && port === session && changed <= started)
@@ -105,9 +137,16 @@ function toggle() {
           checked: message.disabled,
           enabled: true,
         });
-    } else if (message.dialogScroll) scrollDialog(message);
+    } else if ("progress" in message) sendOverlay(message);
     else if ("onset" in message) markOnset(message.onset);
-    else if ("reset" in message) {
+    else if ("focusHint" in message) {
+      onsets.get(message.focusHint)?.then((tab) => {
+        if (tab && port === session && changed <= tab.started)
+          chrome.tabs
+            .sendMessage(tab.id, { op: "focusHint", token: tab.token }, { frameId: 0 })
+            .catch(() => {});
+      });
+    } else if ("reset" in message) {
       clearView();
       request = message.reset;
     } else if (message.op) {
@@ -124,7 +163,23 @@ function toggle() {
 }
 
 chrome.action.onClicked.addListener(toggle);
+let debugReply;
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message === "deleteDebug") {
+    if (sender.url !== chrome.runtime.getURL("options.html") || !port || debugReply) {
+      reply(false);
+      return;
+    }
+    debugReply = reply;
+    port.postMessage({ debugMode: false, deleteDebug: true });
+    setTimeout(() => {
+      if (debugReply === reply) {
+        debugReply = undefined;
+        reply(false);
+      }
+    }, 3000);
+    return true;
+  }
   if (
     (message === "commands" || message.editCommands) &&
     sender.tab?.active &&
@@ -136,12 +191,31 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       document: sender.documentId,
       tab: sender.tab.id,
     });
+  if (message === "pageLeft" && sender.tab?.id === scrollTab) leavePage();
+  if (message === "offerLeft") leavePage();
   if (message === "stop") port?.postMessage("stop");
   if (message === "ready") {
+    if (sender.tab && sender.frameId === 0) tabConnection(sender.tab.id, false);
     reply(view(sender.tab));
     refreshSite();
   }
 });
+
+const unreachable = new Set();
+chrome.tabs.onRemoved.addListener((id) => unreachable.delete(id));
+
+function tabConnection(tabId, missing) {
+  if (missing === unreachable.has(tabId)) return;
+  if (missing) unreachable.add(tabId);
+  else unreachable.delete(tabId);
+  chrome.action.setBadgeText({ tabId, text: missing ? "!" : null });
+  chrome.action.setTitle({
+    tabId,
+    title: missing
+      ? "Iris cannot reach this tab. Save your work, then say Iris, refresh. Some pages block extensions."
+      : "",
+  });
+}
 
 let menuSite;
 async function refreshSite() {
@@ -174,7 +248,7 @@ chrome.runtime.onInstalled.addListener(() => {
   });
   chrome.contextMenus.create({
     id: "screenshots",
-    title: "Allow masked screenshots for Haiku",
+    title: "Allow unmasked screenshots for Haiku (includes visible secrets)",
     contexts: ["action"],
     type: "checkbox",
     enabled: false,
@@ -205,12 +279,31 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
 let request,
   viewTab,
+  lastView, // The tab of the finished request, where an offer belongs.
+  scrollTab,
   lastStep = 0,
   changed = 0;
-chrome.tabs.onActivated.addListener(() => (changed = Date.now()));
-chrome.windows.onFocusChanged.addListener(() => (changed = Date.now()));
+function leavePage() {
+  if (!current.scrolling && !current.offer) return;
+  current.scrolling = false;
+  current.offer = null;
+  chrome.action.setBadgeText({ text: labels[current.state][0] });
+  port?.postMessage({ pageLeft: true });
+}
+function changeFocus() {
+  changed = Date.now();
+  leavePage();
+}
+chrome.tabs.onActivated.addListener(changeFocus);
+chrome.windows.onFocusChanged.addListener(changeFocus);
+let lastActiveLoad = 0;
+chrome.tabs.onUpdated.addListener((id, change, tab) => {
+  if (tab.active && change.status === "loading") lastActiveLoad = Date.now();
+  if (id === scrollTab && change.status === "loading") leavePage();
+});
 
 function clearView() {
+  lastView = viewTab ?? lastView;
   if (viewTab)
     chrome.tabs
       .sendMessage(viewTab.id, { op: "clear", token: viewTab.token })
@@ -257,6 +350,7 @@ async function dispatch(session, msg) {
       const binding = await onsets.get(msg.started);
       if (!valid() || binding?.started !== msg.started) return;
       viewTab = binding;
+      if (msg.scroll) scrollTab = tab.id;
     }
     const target = viewTab;
     if (!target || target.id !== tab.id || changed > target.started) return;
@@ -266,7 +360,18 @@ async function dispatch(session, msg) {
         { ...data, token: target.token },
         { frameId: 0 },
       );
-    if (msg.op === "screenshot") {
+    if (msg.op === "refresh" && !msg.model) {
+      if (lastActiveLoad > target.started) return;
+      await chrome.tabs.reload(tab.id);
+      result = { note: "Refresh requested" };
+    } else if (msg.op === "replyCheck") {
+      if (tab.incognito || !(msg.started > target.started)) return;
+      const binding = await onsets.get(msg.started);
+      if (!valid() || binding?.id !== target.id || changed > target.started)
+        return;
+      const reply = await send({ ...msg, replyToken: binding.token });
+      if (changed <= target.started) result = reply;
+    } else if (msg.op === "screenshot") {
       result = await screenshot(
         tab,
         msg,
@@ -299,9 +404,17 @@ async function dispatch(session, msg) {
       }
       result = { note: "Navigation requested" };
     } else {
-      result = await send(msg);
-      if (msg.op === "capture" && result)
-        result.private = tab.incognito || result.private;
+      if (msg.op === "capture") {
+        try {
+          result = await send(msg);
+          tabConnection(tab.id, false);
+          if (result) result.private = tab.incognito || result.private;
+        } catch (error) {
+          if (!error.message.includes("Receiving end does not exist")) throw error;
+          tabConnection(tab.id, true);
+          result = { unreachable: true, private: true };
+        }
+      } else result = await send(msg);
       if (msg.op === "cloudCheck" && tab.incognito) result = null;
       if (
         result?.expires &&
@@ -317,15 +430,17 @@ async function dispatch(session, msg) {
   }
 }
 
-function scrollDialog(message) {
+function sendOverlay(message) {
   if (viewTab && message.request === request)
     return chrome.tabs
       .sendMessage(
         viewTab.id,
         {
-          op: "dialogScroll",
+          op: "progress",
+          progress: message.progress,
+          activity: message.activity,
+          transcript: message.preview,
           token: viewTab.token,
-          direction: message.dialogScroll,
         },
         { frameId: 0 },
       )
@@ -345,41 +460,40 @@ async function screenshot(tab, msg, send, valid) {
       new URL(now.url).origin === msg.scope
     );
   };
-  const plan = () => send({ op: "mask", model: true, view: msg.view });
+  const viewport = () => send({ op: "viewport", model: true, view: msg.view });
   if (!(await permitted())) return;
-  const before = await plan();
-  if (!before?.masks || !(await permitted())) return;
+  const before = await viewport();
+  if (!before?.width || !before.height || !(await permitted())) return;
   const url = await chrome.tabs.captureVisibleTab(tab.windowId, {
     format: "png",
   });
-  if (
-    !(await permitted()) ||
-    JSON.stringify(before) !== JSON.stringify(await plan())
-  )
+  if (!(await permitted()) || JSON.stringify(before) !== JSON.stringify(await viewport()))
     return;
+
   const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-  const scale = bitmap.width / before.width;
-  if (Math.abs(bitmap.height - before.height * scale) > 2) {
+  let image = url.split(",")[1];
+  let width = bitmap.width;
+  try {
+    if (Math.abs(bitmap.height - before.height * (width / before.width)) > 2)
+      return;
+    // Keep the full viewport within the native message limit, including base64.
+    while (image.length > 1024 * 1024 - 4096) {
+      width = Math.floor(width * 0.75);
+      if (!width || !valid()) return;
+      const height = Math.max(1, Math.round(bitmap.height * width / bitmap.width));
+      const canvas = new OffscreenCanvas(width, height);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+      const png = await canvas.convertToBlob({ type: "image/png" });
+      image = new Uint8Array(await png.arrayBuffer()).toBase64();
+    }
+  } finally {
     bitmap.close();
-    return;
   }
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  ctx.scale(scale, scale);
-  for (const [x, y, w, h] of before.masks)
-    ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
-  const bytes = new Uint8Array(
-    await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
-  );
-  // Leave room for the JSON envelope under the native host’s 1 MiB limit.
-  if (4 * Math.ceil(bytes.length / 3) > 1024 * 1024 - 4096) return;
   if (
     !(await permitted()) ||
     !(await send({ op: "shared", model: true, view: msg.view }))?.ok ||
     !valid()
   )
     return;
-  return { view: msg.view, scale, image: bytes.toBase64() };
+  return { view: msg.view, scale: width / before.width, image };
 }

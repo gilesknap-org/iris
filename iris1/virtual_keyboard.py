@@ -21,10 +21,17 @@ KEYS = {
         "PageDown",
     ]
 }
-KEYS["Escape"] = "ESC"
+KEYS.update(Escape="ESC", Equal="EQUAL", Minus="MINUS")
 for direction in ("Left", "Right", "Up", "Down"):
     KEYS["Arrow" + direction] = direction.upper()
 SENSITIVE = {"Ctrl+W", "Ctrl+Q", "Ctrl+Shift+W", "Ctrl+Shift+Q", "Alt+F4", "Ctrl+F4"}
+
+
+SENSITIVE.update(
+    prefix + "Arrow" + direction
+    for prefix in ("Alt+Ctrl+", "Alt+Ctrl+Shift+")
+    for direction in ("Left", "Right", "Up", "Down")
+)
 
 
 def risky_key(key):
