@@ -1920,6 +1920,8 @@ def test_instant_navigation(browser):
     other.wait_for_function("document.hasFocus()")
     say("Go help", "en-gb")
     status_reader(other)("Beta 2 · Help")
+    say("More")
+    status_reader(other)("Resize left panel")
 
 
 def test_unreachable_refresh(browser):
@@ -2006,6 +2008,19 @@ def test_help_pages(browser, tmp_path):
             }""")
 
     fits()
+    say("Next")
+    expect(guide).to_contain_text("Resize left panel", timeout=10000)
+    say("Go back")
+    strip("Beta 2 · Help")
+    say("Dictate blue sky")
+    strip("Try Next or Stop")
+    expect(page.get_by_role("textbox")).to_have_value("")
+    say("More")
+    strip("Resize left panel")
+    say("Next")
+    strip("Try Back or Stop")
+    say("Go back")
+    strip("Beta 2 · Help")
     say("More, help", "en-gb")
     strip("Resize left panel")
     fits()

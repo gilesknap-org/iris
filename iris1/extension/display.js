@@ -293,7 +293,7 @@ function show({ state, activeTab, help = "", helpScroll, toast, toastUntil, offe
     footer.textContent = "Say Back, or Stop to close.";
   } else if (guide) {
     body.append(helpCard(basics));
-    footer.textContent = "Say “More help” for everything else.";
+    footer.textContent = "Say “Next” or “More” for more help.";
   } else {
     body.textContent = help;
     footer.textContent = "Speak your reply or say Stop.";
