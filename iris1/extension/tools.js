@@ -325,33 +325,45 @@ function describe(el) {
 }
 // Only include offscreen boxes reachable by scrolling. A clipped drawer or
 // an absolutely positioned label outside the document is not a list item.
-function reachable(el) {
+function reachable(el, ancestors) {
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height) return false;
   let x = rect,
     y = rect;
-  for (let p = el; p; p = clipParent(p)) {
-    const css = getComputedStyle(p);
+  for (let p = el; p; ) {
+    let clip = ancestors?.get(p);
+    if (!clip) {
+      const css = getComputedStyle(p);
+      clip = {
+        parent: clipParent(p),
+        fixed: css.position === "fixed",
+        overflowX: css.overflowX,
+        overflowY: css.overflowY,
+        box: p === el ? rect : p.getBoundingClientRect(),
+      };
+      ancestors?.set(p, clip);
+    }
+    const { parent, fixed, overflowX, overflowY, box } = clip;
     if (p !== el && p !== document.scrollingElement) {
-      const box = p.getBoundingClientRect();
       if (
-        (/hidden|clip/.test(css.overflowY) &&
+        (/hidden|clip/.test(overflowY) &&
           (y.bottom <= box.top || y.top >= box.bottom)) ||
-        (/hidden|clip/.test(css.overflowX) &&
+        (/hidden|clip/.test(overflowX) &&
           (x.right <= box.left || x.left >= box.right))
       )
         return false;
       // A scrollable ancestor can bring its children into its own box.
-      if (/auto|scroll/.test(css.overflowY)) y = box;
-      if (/auto|scroll/.test(css.overflowX)) x = box;
+      if (/auto|scroll/.test(overflowY)) y = box;
+      if (/auto|scroll/.test(overflowX)) x = box;
     }
-    if (css.position === "fixed" && !clipParent(p))
+    if (fixed && !parent)
       return (
         y.bottom > 0 &&
         y.top < innerHeight &&
         x.right > 0 &&
         x.left < innerWidth
       );
+    p = parent;
   }
   return y.bottom + scrollY > 0 && x.right + scrollX > 0;
 }
@@ -407,6 +419,8 @@ function modelView({ inspect, more } = {}) {
   const area =
     root || (visible(active.modelModal) ? active.modelModal : document);
   const parents = new Map();
+  // Share geometry only during this synchronous read. Actions recheck the DOM.
+  const ancestors = new Map();
   const candidates = [
     controls,
     editors,
@@ -459,7 +473,7 @@ function modelView({ inspect, more } = {}) {
       prose.add(el);
     }
     const offscreen = !inView(el);
-    if (offscreen && !reachable(el)) continue;
+    if (offscreen && !reachable(el, ancestors)) continue;
     const row = describe(el);
     // Keep pane geometry available for planning a drag on the page's divider.
     const pane = el.matches(panes + ",article,nav") || verticalPane(el);
