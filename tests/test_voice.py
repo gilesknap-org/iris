@@ -372,7 +372,7 @@ def test_hide_repeat(browser, tmp_path):
     expect(notes).to_have_value("")
     notice = status_reader(page)("Answer · Finished")
     assert "find a match" not in notice
-    if "No action taken" in notice:
+    if "No action confirmed" in notice:
         assert re.search("Heard .*hide side panel", notice, re.I)
         assert not page.evaluate("window.find('hide side panel')")
 

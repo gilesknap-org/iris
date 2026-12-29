@@ -616,7 +616,7 @@ def run(
                     and not (read_only or recovery or uncertain)
                 )
                 if echo:
-                    outcome = scroll_limit or "No action taken."
+                    outcome = scroll_limit or "No action confirmed."
                     message = f"Heard “{speech}”\n{outcome}"
                 if message:
                     notice = {"op": "notice", "text": message, "final": True}

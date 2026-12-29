@@ -54,7 +54,7 @@ never sends desktop keys.
 For a single-axis scroll, Iris treats the omitted distance as zero. It
 still requires at least one distance and validates both before dispatch.
 If the model finishes silently without acting, Iris shows what it heard
-privately with the last known scroll limit or a neutral “No action taken.”
+privately with the last known scroll limit or a neutral “No action confirmed.”
 Explicit failures keep the model’s explanation.
 
 Only exact Stop and Cancel reliably interrupt an ongoing action immediately.
