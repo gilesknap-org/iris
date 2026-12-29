@@ -93,7 +93,7 @@ function scrollRegions(mode) {
       names,
       selected: selectedPane?.deref() === el,
       side: page || noticeBox ? null : side,
-      area: page
+      area: page && active.regions.length > 1
         ? innerWidth * innerHeight
         : (Math.min(clip.right, b.right) - Math.max(clip.left, b.left)) *
           (Math.min(clip.bottom, b.bottom) - Math.max(clip.top, b.top)),
