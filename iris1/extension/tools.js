@@ -424,7 +424,6 @@ function modelView({ inspect, more } = {}) {
         parentOf(el),
         editors + ",[contenteditable],select,button,a[href]",
       ) ||
-      el.matches(":disabled,[aria-disabled=true]") ||
       customDraft(el) ||
       !visible(el)
     )
@@ -461,6 +460,10 @@ function modelView({ inspect, more } = {}) {
     const offscreen = !inView(el);
     if (offscreen && !reachable(el)) continue;
     const row = describe(el);
+    if (el.matches(":disabled,[aria-disabled=true]")) {
+      row.disabled = true;
+      row.operations = [];
+    }
     // Keep pane geometry available for planning a drag on the page's divider.
     const pane = el.matches(panes + ",article,nav") || verticalPane(el);
     if (
@@ -519,6 +522,8 @@ function modelView({ inspect, more } = {}) {
   for (const row of rows) {
     const dest = destination(active.handles.get(row.id).el);
     if (parents.has(dest)) row.controls = parents.get(dest);
+    // A disabled row is context only, even if the page enables it later.
+    if (row.disabled) active.handles.delete(row.id);
   }
   const output = [];
   for (let i = 0; i < rows.length;) {

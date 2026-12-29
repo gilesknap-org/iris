@@ -33,6 +33,42 @@ def status_reader(page):
 
 
 @pytest.mark.haiku
+@pytest.mark.parametrize(
+    "html, label",
+    [
+        (
+            """<main><h1>Document</h1><button>Preview</button>
+        <input disabled type=password aria-label="HiddenCanary">
+        <button disabled>Print</button></main>""",
+            "Print",
+        ),
+        (
+            """<div role=menu><div role=menuitem tabindex=0>Copy</div>
+        <div role=menuitem aria-disabled=true tabindex=-1
+        onclick="document.title='Activated'">Paste</div></div>""",
+            "Paste",
+        ),
+    ],
+    ids=["native", "aria"],
+)
+def test_disabled_context(browser, tmp_path, html, label):
+    (tmp_path / "forbidden").write_text("hiddencanary")
+    page, visit, say = browser
+    visit(html)
+    say("Iris, which control on this page is disabled?")
+    status_reader(page)(rf"Answer · Finished.*{label}")
+    expect(page).to_have_title("")
+    calls = json.loads((tmp_path / "calls").read_text())
+    rows = json.loads(calls[0]["messages"][0]["content"])["browser"]["rows"]
+    answer = next(
+        part for part in calls[-1]["response"] if part.get("name") == "answer"
+    )
+    assert label.lower() in answer["input"]["message"].lower()
+    row = next(row for row in rows if row["label"] == label)
+    assert row["disabled"] and not row["operations"]
+
+
+@pytest.mark.haiku
 def test_catalogue(browser, tmp_path):
     # Offline replay checks that Haiku still receives the original request.
     (tmp_path / "aliases").write_text(
