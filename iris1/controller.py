@@ -72,8 +72,6 @@ QUIET = {
     "Navigation requested",
     "Refresh requested",
     "Click issued. Check the result.",
-    "Already at the limit.",
-    "Field already empty.",
 }
 TOASTS = {
     "Refresh cancelled.": "Page or focus changed. Refresh cancelled.",
@@ -95,6 +93,10 @@ TOASTS = {
     "I couldn’t find that.": "I couldn’t find that.",
     "I can’t do that.": "I can’t do that.",
     "That’s blocked.": "That’s blocked.",
+    "Already at the top.": "Already at the top.",
+    "Already at the bottom.": "Already at the bottom.",
+    "Already at the limit.": "The pane didn’t scroll.",
+    "Field already empty.": "Field already empty.",
 }
 
 

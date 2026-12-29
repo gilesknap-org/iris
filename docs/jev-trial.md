@@ -42,8 +42,20 @@ is a proposed key press requiring review. Jev cannot approve an action.
 Jev sees whether the last insertion is still removable, whether a keyboard
 is available, and the current scroll mode, selected pane, direction and
 distance. When needed, a second decision chooses the scroll parameters
-or a base key and modifiers. Uncertain decisions pass to Haiku. The
-keyboard in the command scenarios is simulated and never sends desktop keys.
+or a base key and modifiers. Only relative moves need a confident distance.
+For the top, bottom or pane selection, Iris still checks the direction and
+pane. A scroll receipt at a limit tells Haiku which way the pane cannot
+move, so it can explain the limit or continue elsewhere. If it immediately
+tries the same edge of the same pane again, Iris reports the limit locally
+without scrolling again. Uncertain decisions
+pass to Haiku. The keyboard in the command scenarios is simulated and
+never sends desktop keys.
+
+For a single-axis scroll, Iris treats the omitted distance as zero. It
+still requires at least one distance and validates both before dispatch.
+If the model finishes silently without acting, Iris shows what it heard
+privately with the last known scroll limit or a neutral “No action confirmed.”
+Explicit failures keep the model’s explanation.
 
 Only exact Stop and Cancel reliably interrupt an ongoing action immediately.
 A paraphrase can wait in the voice queue. A cancellation spoken during a

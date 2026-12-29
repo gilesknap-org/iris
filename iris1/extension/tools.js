@@ -699,6 +699,8 @@ async function modelAct(msg) {
   if (!handle || !describe(handle.el).operations.includes(op))
     return { status: "no_effect", effect: "Stale target. Observe again." };
   const el = handle.el;
+  const lastLimit = view.scrollLimit;
+  view.scrollLimit = null;
   if (!inView(el)) {
     el.scrollIntoView({
       block: "center",
@@ -790,15 +792,37 @@ async function modelAct(msg) {
   if (op === "scroll") {
     const x = el.scrollLeft,
       y = el.scrollTop;
+    // Row IDs change on every observation. Only suppress a repeat on the
+    // same element if the requested edge has not moved.
+    const atLimit = () =>
+      !args.dx &&
+      ((args.dy < 0 && y === 0) ||
+        (args.dy > 0 && y + el.clientHeight >= el.scrollHeight - 1));
+    const note = args.dy < 0 ? "Already at the top." : "Already at the bottom.";
+    if (
+      lastLimit?.el === el &&
+      lastLimit.y === y &&
+      lastLimit.direction === Math.sign(args.dy) &&
+      atLimit()
+    )
+      return { status: "no_effect", note, repeatedLimit: true };
     el.scrollBy({ left: args.dx, top: args.dy, behavior: "instant" });
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
     );
-    return {
-      status:
-        x === el.scrollLeft && y === el.scrollTop ? "no_effect" : "changed",
-      effect: [el.scrollLeft - x, el.scrollTop - y],
-    };
+    const effect = [el.scrollLeft - x, el.scrollTop - y];
+    if (effect[0] || effect[1]) return { status: "changed", effect };
+    // No movement alone can also mean scroll snapping or a small delta.
+    if (atLimit()) {
+      view.scrollLimit = { el, y, direction: Math.sign(args.dy) };
+      return {
+        status: "no_effect",
+        note,
+        effect:
+          "Do not retry this direction in this pane. Continue other requested steps or explain the limit briefly.",
+      };
+    }
+    return { status: "no_effect", effect };
   }
   if (op === "focus" || op === "type") {
     if (

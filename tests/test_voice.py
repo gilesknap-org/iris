@@ -217,6 +217,11 @@ def test_dictation(browser, tmp_path):
     say("Yeah")
     expect(notes).to_have_value(re.compile(r"blue sky.*yeah", re.I))
 
+    notes.fill("")
+    say("Cancel all")
+    strip("Field already empty")
+    expect(reply).to_have_value(re.compile(r"A blue sky\.?B", re.I))
+
     # Opt in at the next listener startup in this disposable profile only.
     worker = page.context.service_workers[0]
     worker.evaluate("toggle()")
@@ -365,6 +370,11 @@ def test_hide_repeat(browser, tmp_path):
     expect_badge(page, "ON")
     expect(page.locator("aside")).to_have_count(0)
     expect(notes).to_have_value("")
+    notice = status_reader(page)("Answer · Finished")
+    assert "find a match" not in notice
+    if "No action confirmed" in notice:
+        assert re.search("Heard .*hide side panel", notice, re.I)
+        assert not page.evaluate("window.find('hide side panel')")
 
 
 @pytest.mark.haiku
@@ -704,6 +714,30 @@ def test_scroll_nested(browser):
     say("More")
     page.wait_for_function("document.querySelector('aside').scrollTop === 540")
     assert page.locator("section").evaluate("el => el.scrollTop") == 192
+
+
+@pytest.mark.haiku
+def test_scroll_limit(browser):
+    page, visit, say = browser
+    visit("""
+    <main aria-label="Reading list" style="height:240px;overflow:auto">
+      <article style="height:1200px">Books</article>End of list
+    </main>
+    <script>document.querySelector('main').scrollTop = 2000</script>
+    """)
+    say("Iris, please scroll the reading list down another page")
+    notice = status_reader(page)(r"bottom|scroll limit|can.t scroll|no further")
+    assert "find a match" not in notice
+    expect_badge(page, "ON")
+    worker = page.context.service_workers[0]
+    title = worker.evaluate("chrome.action.getTitle({})")
+    # A second proposal may be stopped locally before dispatch. Only an
+    # executed scroll can feed a no_effect receipt back to Haiku.
+    assert title.count("no_effect") <= 1, title
+    if title.count("act.scroll") > 1:
+        assert title.count("act.scroll") == 2 and "Already at the bottom" in title
+    assert "rejected:operation_fields" not in title
+    assert page.locator("main").evaluate("el => el.scrollTop > 950")
 
 
 @pytest.mark.haiku
@@ -1966,6 +2000,8 @@ def test_instant_small_scroll(browser):
     expect_badge(page, "ON")
     say("Up, a bit", "en-gb")
     page.wait_for_function("document.querySelector('main').scrollTop === 0")
+    say("Up")
+    status_reader(page)("The pane didn’t scroll")
     say("Dictate down a bit")
     expect(page.get_by_role("textbox")).to_have_value(re.compile("down a bit", re.I))
 

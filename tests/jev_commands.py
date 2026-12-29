@@ -535,3 +535,15 @@ def test_decline_clear(browser, tmp_path):
     say("Iris help learned commands")
     status_reader(page)("This site")
     expect(box).to_have_value("Original")
+
+
+def test_scroll_destination(browser):
+    page, visit, say = browser
+    visit("""<style>main,aside {height:300px;overflow:auto}
+    aside {width:25%;float:right} article {height:3000px}</style>
+    <aside><article>Notes</article></aside><main><article>News</article></main>""")
+    say("Scroll right pane down a bit", "en-us+f2")
+    page.wait_for_function("document.querySelector('aside').scrollTop === 60")
+    say("Up to the top", "en-gb")
+    page.wait_for_function("document.querySelector('aside').scrollTop === 0")
+    expect_badge(page, "↕")
