@@ -889,6 +889,7 @@ function handle(msg) {
     if (msg.token === active?.token) {
       clearProgress();
       dismissNotice();
+      if (active.pendingAnswer && active.pendingAnswer === answerHost) dismissAnswer();
       active.release?.();
       active.preview?.remove();
       active.highlight?.cancel();
@@ -931,14 +932,18 @@ function handle(msg) {
     if (!marked) return {};
     clearProgress();
     dismissNotice();
-    // An ordinary scroll can still belong to the completed answer.
-    const dismissedAnswer = !!answerHost && msg.scroll !== "ordinary";
+    // A continuation already has a selected pane. A model decision may
+    // still choose the answer, so defer its dismissal until the action.
+    const overflow = answerBox?.scrollHeight > answerBox?.clientHeight;
+    const pendingAnswer = msg.scroll === "decision" && overflow ? answerHost : null;
+    const dismissedAnswer =
+      !!answerHost && !msg.continueScroll && msg.scroll !== "ordinary" && !pendingAnswer;
     if (dismissedAnswer) dismissAnswer();
-    else if (answerBox?.scrollHeight > answerBox?.clientHeight)
-      noticeBox = answerBox;
+    else if (overflow) noticeBox = answerBox;
     active = {
       ...observe(),
       dismissedAnswer,
+      pendingAnswer,
       unsupported: new WeakSet(),
       token: msg.token,
       el,
@@ -1024,6 +1029,13 @@ function handle(msg) {
     active.observedFocus = el;
     active.observedRevision = revision;
     return modelView(msg);
+  }
+  if (active.pendingAnswer) {
+    if (msg.op !== "scroll" && active.pendingAnswer === answerHost) {
+      dismissAnswer();
+      active.dismissedAnswer = true;
+    }
+    active.pendingAnswer = null;
   }
   if (!document.hasFocus()) return msg.op === "replay" ? replayBlocked : {};
   if (model) {

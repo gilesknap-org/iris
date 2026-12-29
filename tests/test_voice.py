@@ -1658,7 +1658,7 @@ def test_unavailable_keyboard(browser):
 
 
 @pytest.mark.haiku
-def test_slow_answer(browser, tmp_path):
+def test_slow_answer(browser, tmp_path, request):
     (tmp_path / "slow-response").touch()
     page, visit, say = browser
     visit("""<main><h1>Settings</h1><label><input type=checkbox>Offline access</label>
@@ -1672,6 +1672,47 @@ def test_slow_answer(browser, tmp_path):
     strip(r"Working: .*Say Stop", False)
     strip(r"Answer · Finished.*(offline|without|map|internet|connection)")
     expect(setting).not_to_be_checked()
+
+    # A small viewport makes the finished answer longer than its card.
+    page.set_viewport_size({"width": 270, "height": 245})
+    page.evaluate("document.body.style.height = '3000px'")
+    client = page.context.new_cdp_session(page)
+
+    def answer_top():
+        # Measure the rendered answer text inside the closed shadow root.
+        nodes = client.send("Accessibility.getFullAXTree")["nodes"]
+        answer = next(
+            n
+            for n in nodes
+            if n["role"]["value"] == "StaticText"
+            and n.get("name", {}).get("value") == "Answer · Finished"
+        )
+        node = client.send(
+            "DOM.resolveNode", {"backendNodeId": answer["backendDOMNodeId"]}
+        )
+        return client.send(
+            "Runtime.callFunctionOn",
+            {
+                "objectId": node["object"]["objectId"],
+                "functionDeclaration": "function(){return this.parentElement.nextElementSibling.firstElementChild.getBoundingClientRect().top}",
+            },
+        )["result"]["value"]
+
+    first = (
+        "Iris, could you scroll down please"
+        if request.config.getoption("--jev") and request.config.mode == "live"
+        else "Scroll down"
+    )
+    for phrase in (first, "More"):
+        before = answer_top()
+        say(phrase)
+        deadline = time.monotonic() + 15
+        while answer_top() >= before:
+            assert time.monotonic() < deadline
+            page.wait_for_timeout(100)
+        expect_badge(page, "↕")
+        assert page.evaluate("window.scrollY") == 0
+    strip("Answer · Finished")
 
 
 def test_failed_dictation(browser, tmp_path):

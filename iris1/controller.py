@@ -954,10 +954,12 @@ class Session:
             self.pending_speech = initial.transcript
         capture = {"op": "capture", "started": started}
         move = initial.scroll
-        if move and move.pane is not None:
+        if move and move.pane is None:
+            capture["continueScroll"] = True
+        elif move:
             capture["scroll"] = "named" if move.pane else "ordinary"
         elif self.decision and initial.state in ("insert", "boundary"):
-            capture["scroll"] = "named"
+            capture["scroll"] = "decision"
         view = yield capture
         if initial.state == "refresh":
             if not (view.get("scope") or view.get("unreachable")):
