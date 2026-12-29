@@ -45,7 +45,9 @@ distance. When needed, a second decision chooses the scroll parameters
 or a base key and modifiers. Only relative moves need a confident distance.
 For the top, bottom or pane selection, Iris still checks the direction and
 pane. A scroll receipt at a limit tells Haiku which way the pane cannot
-move, so it can explain the limit or continue elsewhere. Uncertain decisions
+move, so it can explain the limit or continue elsewhere. If it immediately
+tries the same edge of the same pane again, Iris reports the limit locally
+without scrolling again. Uncertain decisions
 pass to Haiku. The keyboard in the command scenarios is simulated and
 never sends desktop keys.
 

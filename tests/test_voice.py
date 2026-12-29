@@ -731,7 +731,11 @@ def test_scroll_limit(browser):
     expect_badge(page, "ON")
     worker = page.context.service_workers[0]
     title = worker.evaluate("chrome.action.getTitle({})")
-    assert title.count("act.scroll") <= 1, title
+    # A second proposal may be stopped locally before dispatch. Only an
+    # executed scroll can feed a no_effect receipt back to Haiku.
+    assert title.count("no_effect") <= 1, title
+    if title.count("act.scroll") > 1:
+        assert title.count("act.scroll") == 2 and "Already at the bottom" in title
     assert "rejected:operation_fields" not in title
     assert page.locator("main").evaluate("el => el.scrollTop > 950")
 

@@ -74,6 +74,8 @@ QUIET = {
     "Click issued. Check the result.",
 }
 TOASTS = {
+    "Already at the top.": "Already at the top.",
+    "Already at the bottom.": "Already at the bottom.",
     "Already at the limit.": "The pane didn’t scroll.",
     "Field already empty.": "Field already empty.",
     "Refresh cancelled.": "Page or focus changed. Refresh cancelled.",

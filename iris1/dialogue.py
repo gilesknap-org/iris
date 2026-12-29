@@ -740,6 +740,9 @@ def run(
                 status=status,
                 effect=str(result.get("effect", "")),
             )
+            if scroll_limit and result.get("repeatedLimit"):
+                session.pending_speech = None
+                return scroll_limit
             if op == "drag" and status == "no_effect":
                 return "Divider didn't move."
             if op == "run":
