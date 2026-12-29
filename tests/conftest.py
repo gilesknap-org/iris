@@ -210,13 +210,13 @@ def browser(tmp_path, request):
         finally:
             context.close()
     assert not (tmp_path / "jev-error").exists(), "Jev unavailable during comparison"
-    assert not (tmp_path / "transport-error").exists(), (
-        "Failed or unexpected Haiku call"
-    )
+    failure = tmp_path / "transport-error"
+    if failure.exists():
+        pytest.fail(failure.read_text() or "Failed or unexpected model call")
     assert (tmp_path / "used-model").exists() == ("haiku" in request.keywords)
     path = tmp_path / "calls"
     calls = json.loads(path.read_text()) if path.exists() else []
-    if config.mode == "replay":
-        assert calls == expected
+    if config.mode == "replay" and calls != expected:
+        pytest.fail(f"Replay differed: {len(calls)} calls, expected {len(expected)}")
     if config.mode == "record":
         config.recordings[name] = calls

@@ -74,6 +74,29 @@ if len(sys.argv) == 4:
     transport.decision = decision
 
 
+def mismatch_field(expected, actual):
+    # Report only fixed field names and indices. Never log message values,
+    # model output or arbitrary keys in CI.
+    if expected == actual:
+        return "outside stored messages (check prompt, tools or image)"
+    for index, (old, new) in enumerate(zip(expected, actual)):
+        if old == new:
+            continue
+        field = f"messages[{index}]"
+        before, after = old["content"], new["content"]
+        if isinstance(before, str) and isinstance(after, str):
+            try:
+                before, after = json.loads(before), json.loads(after)
+            except ValueError:
+                return field
+            if isinstance(before, dict) and isinstance(after, dict):
+                for key in ("request", "history", "browser", "iris", "receipts"):
+                    if before.get(key) != after.get(key):
+                        return f"{field}.{key}"
+        return field
+    return "message count"
+
+
 def exchange(body):
     # Delay the first model call, including when Jev goes first.
     if (root / "slow-response").exists() and not calls:
@@ -93,11 +116,26 @@ def exchange(body):
         ):
             raise haiku.Failure("Private data in synthetic request")
     digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    messages = (
+        without_images(body["messages"])
+        if "messages" in body
+        else [{"role": "user", "content": body["state"]}]
+    )
     if mode == "replay":
-        expected = json.loads((root / "expected").read_text())[len(calls)]
-        if digest != expected["sha256"]:
+        recording = json.loads((root / "expected").read_text())
+        index = len(calls)
+        provider = "Jev" if body["model"] == jev.MODEL else "Haiku"
+        if index >= len(recording) or digest != recording[index]["sha256"]:
+            field = (
+                "unexpected extra request"
+                if index >= len(recording)
+                else mismatch_field(recording[index]["messages"], messages)
+            )
+            failed.write_text(
+                f"{provider} replay mismatch at call {index + 1}: {field}"
+            )
             raise haiku.Failure("Synthetic request changed")
-        response = expected["response"]
+        response = recording[index]["response"]
     elif mode in ("record", "live") and body["model"] == jev.MODEL:
         try:
             response = jev.post(body, Path(sys.argv[3]).read_text().strip())
@@ -120,9 +158,7 @@ def exchange(body):
     calls.append(
         {
             "sha256": digest,
-            "messages": without_images(body["messages"])
-            if "messages" in body
-            else [{"role": "user", "content": body["state"]}],
+            "messages": messages,
             "response": response,
         }
     )

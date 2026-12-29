@@ -90,9 +90,9 @@ def test_two_argument_forecast(browser, tmp_path):
       </section>
     </main>
     """)
-    say("Iris, click London")
+    say("Iris, click London", "en-us+m3")
     expect(page.get_by_role("heading", name="London")).to_be_visible(timeout=15000)
-    say("Iris, click summer")
+    say("Iris, click summer", "en-us+m2")
     expect(page).to_have_title("Summer in London")
     assert not (tmp_path / "used-model").exists()
 

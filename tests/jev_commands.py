@@ -86,7 +86,7 @@ def test_scroll_continuation(browser):
     visit("""<style>main,aside {height:300px;overflow:auto}
     aside {width:25%;float:right} article {height:3000px}</style>
     <aside><article>Notes</article></aside><main><article>News</article></main>""")
-    say("Scroll right pane down a bit")
+    say("Scroll right pane down a bit", "en-us+f2")
     page.wait_for_function(
         "document.querySelector('aside').scrollTop === 60", timeout=10000
     )
@@ -254,7 +254,7 @@ def test_clarified_steps(browser, tmp_path):
     <button onclick="this.textContent='Engine opened'">Open Engine</button></main>""")
     say("Iris, ask me which report to open")
     expect_badge(page, "?")
-    say("Open River and then open Engine")
+    say("Open River and then open Engine", "en-us+f3")
     expect(page.get_by_text("River opened")).to_be_visible(timeout=20000)
     expect(page.get_by_text("Engine opened")).to_be_visible(timeout=20000)
     expect_badge(page, "ON")
@@ -307,7 +307,8 @@ def test_feedback_and_commands(browser):
     box = page.get_by_role("textbox")
     box.focus()
     say(
-        "The new version of Iris is much faster, but why does it keep asking me questions?"
+        "The new version of Iris is much faster, but why does it keep asking me questions?",
+        "en-us+f2",
     )
     expect(box).to_have_value(
         re.compile("new version.*faster.*asking.*questions", re.I), timeout=12000
@@ -501,7 +502,7 @@ def test_collapse_details(browser):
     visit(
         "<article><details open><summary>Summer</summary><p>July</p></details></article>"
     )
-    say("Iris, collapse the summer heading")
+    say("Iris, collapse the summer heading", "en-gb-scotland")
     expect(page.get_by_text("July")).to_be_hidden(timeout=14000)
     expect_badge(page, "ON")
 
