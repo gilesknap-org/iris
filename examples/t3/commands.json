@@ -1,0 +1,536 @@
+[
+ {
+  "name": "open file",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Files F",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show me the files",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Files F",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "open file {value}",
+  "parameters": [
+   "value"
+  ],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Files F",
+    "context": [
+     "menu",
+     ""
+    ]
+   },
+   {
+    "role": "treeitem",
+    "label": "PLAN.md",
+    "context": [
+     "tree",
+     ""
+    ],
+    "variable": "PLAN.md"
+   }
+  ],
+  "sample": "plan dot md"
+ },
+ {
+  "name": "show linked items",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Linked items"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Linked items L",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "open issue {number}",
+  "parameters": [
+   "number"
+  ],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Linked items L",
+    "context": [
+     "menu",
+     ""
+    ]
+   },
+   {
+    "role": "a",
+    "label": "Issue #150: Example issue",
+    "context": [
+     "region",
+     "Workspace panel: Linked items"
+    ],
+    "variable": "150",
+    "numberPrefix": "Issue #"
+   }
+  ],
+  "sample": "one hundred and fifty"
+ },
+ {
+  "name": "show the pull request",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Pull request P",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show the diff view",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Diff D",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "view code changes",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Pull request P",
+    "context": [
+     "menu",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Code",
+    "context": [
+     "group",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show the summary",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Pull request P",
+    "context": [
+     "menu",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Summary",
+    "context": [
+     "group",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show side chat",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Side chat",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show the timeline",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Pull request P",
+    "context": [
+     "menu",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Timeline",
+    "context": [
+     "group",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "open a new browser",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Browser B",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "open a new terminal",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Terminal T",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show sub agents",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Toggle right panel",
+    "context": [
+     "main",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Add panel surface",
+    "context": [
+     "region",
+     "Workspace panel: Files"
+    ],
+    "phase": "mousedown"
+   },
+   {
+    "role": "menuitem",
+    "label": "Subagents A",
+    "context": [
+     "menu",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show keyboard shortcuts",
+  "parameters": [],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Settings",
+    "context": [
+     "ul",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "Keybindings",
+    "context": [
+     "ul",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ },
+ {
+  "name": "show {page} settings",
+  "parameters": [
+   "page"
+  ],
+  "steps": [
+   {
+    "role": "button",
+    "label": "Settings",
+    "context": [
+     "ul",
+     ""
+    ]
+   },
+   {
+    "role": "button",
+    "label": "{page}",
+    "context": [
+     "ul",
+     ""
+    ]
+   }
+  ],
+  "sample": null
+ }
+]
