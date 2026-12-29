@@ -64,8 +64,10 @@ issue real desktop keys.
 The toolbar shows ZZ for standby, ON for listening, … for processing,
 ? for a question and ↵ during the two-second send delay. Say “Wait” to
 keep the draft. Say “Show help” for an overview, “More help” for the second
-page. Older topic phrases such as “Help drafts” also open that page.
-While Help is open, speech only controls Help.
+page. From the overview, “Next” or “More” also opens the second page.
+Older topic phrases such as “Help drafts” also open that page.
+While Help is open, speech only controls Help. If Iris doesn't recognise
+a command, it shows a short hint and stays on the current page.
 Back returns to the overview or dismisses it from there. Stop closes Help.
 Cancel also closes Help unless you are editing a learned command. When
 Help closes, Iris returns focus to the original control on the same page

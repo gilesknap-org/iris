@@ -150,7 +150,7 @@ class Session:
         self.task = self.waiting = self.timer = None
         self.drafts = []
 
-    def status(self, state="listening", note="", *, scroll=0):
+    def status(self, state="listening", note="", *, scroll=0, hint=""):
         timing = {}
         if self.request_start is not None:
             timing = {
@@ -200,7 +200,7 @@ class Session:
                 "helpScroll": scroll,
                 "toast": failure_toast(note, self.actions)
                 if state == "listening"
-                else "",
+                else hint,
                 "trace": list(self.trace),
                 "request": self.request,
                 "auto": self.store.auto_send,
@@ -573,10 +573,20 @@ class Session:
                     self.command_input = self.command_edit = None
                     if back:
                         self.guide = ""
+                    elif not self.guide and command in ("next", "more"):
+                        self.guide = "more help"
                     elif intent.state == "help":
                         self.guide = intent.command
-                    elif (topic := route("help " + command, True)).state == "help":
+                    elif (
+                        command
+                        and (topic := route("help " + command, True)).state == "help"
+                    ):
                         self.guide = topic.command
+                    else:
+                        hint = (
+                            "Try Back or Stop." if self.guide else "Try Next or Stop."
+                        )
+                        return self.status("help", self.guide, hint=hint)
                     self.status("help", self.guide)
                 return
             # The Jev trial can interpret short follow-ups with scroll context.
