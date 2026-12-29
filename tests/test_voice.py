@@ -848,7 +848,7 @@ def test_no_editor_choice(browser, tmp_path):
     if page.title() == "Engine":
         # A reversible guess can need a fresh command if the original
         # turn blocked the second Zoom in as a duplicate.
-        say("Iris, zoom in on River")
+        say("Iris, zoom in on River", "en-gb-scotland")
     expect(page).to_have_title("River", timeout=45000)
     expect_badge(page, "ON")
 
