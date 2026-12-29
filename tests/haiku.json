@@ -9682,5 +9682,63 @@
         }
       ]
     }
+  ],
+  "test_saved_opener_after_card[menu]": [
+    {
+      "sha256": "aa731632dfcb595e6b5ea190d8be003952529b80212ff1dd22bb2ad0ac97b565",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, what does offline access do?\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Offline access keeps a copy of the map on this device without a connection.\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Browse\",\"operations\":[\"focus\",\"click\"]},{\"id\":\"v1e2\",\"role\":\"nav\",\"label\":\"\",\"bounds\":[1178,40,62,21],\"operations\":[\"move\"]},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Options\",\"popup\":\"menu\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01ND7rsLVqgwxiC1B4uJvgfp",
+          "name": "answer",
+          "input": {
+            "message": "According to the page, offline access keeps a copy of the map on this device, so you can use it without a connection."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_saved_opener_after_card[sidebar]": [
+    {
+      "sha256": "e1e355ea6fa6650d89255ad20d595f35ae80c3a1c3a28dd12a54bbeb341c989d",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, what does offline access do?\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Offline access keeps a copy of the map on this device without a connection.\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"button\",\"label\":\"Browse\",\"operations\":[\"focus\",\"click\"]},{\"id\":\"v1e2\",\"role\":\"aside\",\"label\":\"\",\"bounds\":[1189,40,51,18],\"operations\":[\"move\"]},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Options\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e2\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS9wcKEAgkGAI4AUIIdGhpbmtpbmcSDKR3CHAUfMzkdeV5/xoMc2j3uqJ4qdhbzM5iIjARTNTeFftz0hgxnzaNpipX8AtO4nTzUNNSVroSrDevuGo/VIWSE9b/uSAqKTca7gcqlAeCBg/LXYWohhVxza/6mhK/Z5pqyfs9uhFxE6pYlJmTlB2i5QvaJCfFad/jqN91O8eGXUtuKlFFjT74aanlu1NwaNcJM0mCXLEZDLSmkoB4hep45j9QmJSDrXd6FS+GsFcB3HuVulWOMjuUjP7y1wJbG5WDf5heS1Jz0L4AT3LsxQnVyY7MAU2f6Uras0lhZ1U2WwtcfbaxOL+l+T5uU0wDpVnomDFWd19nA75KwpapKipBSj2EXPueYsYIduGXJ1e/eYimIOSvkKekKVK0jdoRkAj6CkbKSSSOKWqImsqLXnVgyyNHp/3ZOGse28Xi+Z+HK+OHHsfqo0yVwhoaSTHWEsMLKpAuxSF5sDxkOZnJTuEAziyuh6cwAjziTE1S9uurchHOMp/05/ftjqncERvCRhKj8bcKxS/u8CPBlFbMKfoimXBidL49LJWfLaYipN/X+RQrkLmCsp24qmMkwLy+BRErpGDtbCvOEYRVeXZSO1Mn9v5AQV5nmN0ubU1WT6CZggoamyYBALzi468FAQ+P+hTcaG5gGUH4g4msu3fE6u4AYyRv1G3PmDmjwx8m18h+299Qu85QJ7jhOfAvGcyFx30Nc1ybEEhYs+6EJ5oYKd7Jdf74kLaMjqh1wscC64oNuUToU9LST1plG1ocfuKI2ty31WXLIRS5AbwAL3S0E5Z7r3HqOaPm8bfvQdBnW6fhyrEhUVckbDBm3HAhFdHL3DTrzUPtSHyN7ZQa3ddgsT1B5V7srZtV4SVKsK+QYuEHs7ugzNI533SZ4FhWkmh6TG5LRi6zGzitJEz3YO60UmcXYVpsULjUU48etid+02XK/zm2Rmg1jORReQ67iI04k5RcqUule+RHUfjTWgf2VrR0HHFMxUXGfmkyOaw7bQtEX96TvBATdIXeIK4TO08+a1KdaUCdt8SoBOqOEJ+/VpFNw4g3zMKiAAPqKjeLvrqoCKgc+686ZE2MJEGI5F+uUeEldk2p4pYvm5T2swk7KTrzuhw7EKR86eKur868FOvgoHRXHMKYdNojKYYOYPdAh3Qe4L1gY4V8qyaBsnBUp+O//f5/LcnZGDXr5DcvX0cdMB4E/2TN4r9ae1tN5Ym2CJIxtkf8SMQvJkqGneHlZT6l//34jxmBhwK3vCr+UlnIPJpbYNi4mA6kH8D6ATtduU992VlCvz4waWqUe7U0Q5j+Z4lMn7IoItvY7PZZfF78a+wGGAE="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01APSxKBkxVXecgYTCXaHfuW",
+          "name": "answer",
+          "input": {
+            "message": "According to this page, offline access keeps a copy of the map on your device so you can use it without a connection."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
   ]
 }

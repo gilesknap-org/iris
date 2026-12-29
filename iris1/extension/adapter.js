@@ -957,7 +957,8 @@ function handle(msg) {
       private: marked.private || protectedFocus(),
     };
   }
-  if (!active || active.token !== msg.token) return {};
+  if (!active || active.token !== msg.token)
+    return msg.op === "replay" ? replayBlocked : {};
   if (progress?.checking && !["cloudCheck", "progress"].includes(msg.op)) {
     if (msg.op === "insert" || protectedFocus()) clearProgress();
     else {
@@ -1001,7 +1002,7 @@ function handle(msg) {
       active.modelURL !== location.href ||
       active.modelModal !== modal)
   )
-    return {};
+    return msg.op === "replay" ? replayBlocked : {};
   if (msg.op === "viewport" && msg.view === active.view) {
     if (visualViewport.scale !== 1 || document.designMode === "on") return {};
     return { width: innerWidth, height: innerHeight, x: scrollX, y: scrollY };
@@ -1023,7 +1024,7 @@ function handle(msg) {
     active.observedRevision = revision;
     return modelView(msg);
   }
-  if (!document.hasFocus()) return {};
+  if (!document.hasFocus()) return msg.op === "replay" ? replayBlocked : {};
   if (model) {
     if (
       msg.op === "key" &&

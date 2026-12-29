@@ -10,7 +10,8 @@ editor and say “Recover draft”.
 Commands finish silently. A failure shows one short line for four seconds.
 Dictation is available immediately. Questions and approvals take the next
 reply until answered, cancelled or timed out after 30 seconds. Requested
-answers stay in the current document until Stop, replacement or disconnect.
+answers stay in the current document until Stop, replacement, disconnect
+or the start of a learned command.
 Help and questions take priority while open.
 
 ## Learned commands
@@ -41,7 +42,9 @@ actions and replies to questions. A site in local-only mode cannot send
 a new lesson. Existing exact matches replay locally. Iris uses the current
 page to find each control and waits briefly for the next one to appear.
 A missing control can interrupt replay. Where permitted, Iris can ask
-Haiku to help recover. Stop cancels without undoing completed clicks.
+Haiku to help recover. If a step is blocked before input, Iris stops and
+reports it. Check any earlier clicks before repeating the command.
+Stop cancels without undoing completed clicks.
 
 ## Remember recent steps
 

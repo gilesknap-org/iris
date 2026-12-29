@@ -76,6 +76,7 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
+    "Replay blocked.": "Step blocked. Check the page and try again.",
     "Refresh cancelled.": "Page or focus changed. Refresh cancelled.",
     "Divider didn't move.": "The divider didn't move. Try dragging it manually.",
     "Inserted. Automatic send unavailable.": "Draft inserted. Auto-send unavailable. Check the keyboard.",
@@ -920,6 +921,8 @@ class Session:
                     "completed": start,
                     "error": "Control unavailable before dispatch.",
                 }
+            if result.get("status") == "no_effect":
+                raise haiku.Failure("Replay blocked.", "replay_blocked")
             if end != start + 1:
                 return {"status": "uncertain", "completed": start}
             self.history.record(

@@ -140,10 +140,15 @@ function alreadyActive(el) {
   );
 }
 
+// Only before input. An empty receipt after focus, insertion or dispatch
+// still means delivery is uncertain and must retain duplicate protection.
+const replayBlocked = { status: "no_effect" };
+
 async function replay({ steps, start, confirmed, variant }) {
   const view = active;
   const step = steps[start];
-  if (!Number.isInteger(start) || !step) return {};
+  if (!Number.isInteger(start) || !step) return replayBlocked;
+  if (start === 0 && !confirmed) dismissAnswer();
   let el;
   // A later step may still be waiting when the user navigates elsewhere.
   const leftView = () =>
@@ -152,12 +157,12 @@ async function replay({ steps, start, confirmed, variant }) {
   const deadline = performance.now() + (start ? 850 : 0);
   do {
     if (view !== active || !document.hasFocus() || protectedFocus() || leftView())
-      return {};
+      return replayBlocked;
     drafts = drawnEditors();
     el = findStep(step, start < steps.length - 1);
-    if (el === null) return {};
+    if (el === null) return replayBlocked;
     if (el) break;
-    if (confirmed) return {};
+    if (confirmed) return replayBlocked;
     if (
       step.role === "menuitem" &&
       !step.argument &&
@@ -169,7 +174,7 @@ async function replay({ steps, start, confirmed, variant }) {
       )
     )
       return { next: start + 1, status: "satisfied" };
-    if (performance.now() >= deadline) return { missing: true };
+    if (performance.now() >= deadline) return { missing: true, status: "no_effect" };
     await new Promise((resolve) => setTimeout(resolve, 60));
   } while (true);
 
@@ -186,13 +191,13 @@ async function replay({ steps, start, confirmed, variant }) {
         el.matches("[role=menuitem],[role=treeitem]")
       ))
   )
-    return {};
-  if (confirmed && view.subject !== subject) return {};
+    return replayBlocked;
+  if (confirmed && view.subject !== subject) return replayBlocked;
   if (step.role === "searchbox") {
     const query = step.query;
-    if (!query || el.value || el.readOnly) return {};
+    if (!query || el.value || el.readOnly) return replayBlocked;
     if (!consent(el, "Search for " + query, confirmed))
-      return confirmed ? {} : { confirm: true };
+      return confirmed ? replayBlocked : { confirm: true };
     el.focus();
     if (active !== view || el.value || focusedElement() !== el) return {};
     if (!(await insert(el, query)).inserted) return {};
@@ -234,11 +239,11 @@ async function replay({ steps, start, confirmed, variant }) {
       !openerExposed(el) ||
       stateOf(el)
     )
-      return {};
+      return replayBlocked;
   }
   if (confirmed || needsReview(el)) {
     if (!consent(subject, "click", confirmed))
-      return confirmed ? {} : { confirm: true };
+      return confirmed ? replayBlocked : { confirm: true };
   }
   highlightClick(el);
   const phase = step.phase;

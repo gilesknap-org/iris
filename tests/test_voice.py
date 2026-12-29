@@ -1758,6 +1758,88 @@ def test_rename_collision_preserves_both_commands(browser, tmp_path):
     expect(page).to_have_title("Weather", timeout=15000)
 
 
+@pytest.mark.haiku
+@pytest.mark.parametrize(
+    "opener, phase",
+    [
+        ('<nav><button aria-haspopup="menu">Options</button></nav>', "click"),
+        ('<aside><div role="button" tabindex="0">Options</div></aside>', "pointerdown"),
+    ],
+    ids=["menu", "sidebar"],
+)
+def test_saved_opener_after_card(browser, tmp_path, opener, phase):
+    page, visit, say = browser
+    visit(f"""
+    <main>Offline access keeps a copy of the map on this device without a connection.</main>
+    <button onclick="document.title+='B'">Browse</button>
+    <style>nav, aside, #cover {{position:fixed;top:40px;right:40px}}
+    #cover {{width:120px;height:40px;background:silver}}</style>
+    {opener}
+    <div id="cover" hidden></div>
+    <button hidden id="send" onclick="document.title+='S'">Send feedback</button>
+    <input type="password" id="privateField">
+    <script>
+      const trigger = document.querySelector("nav button, aside div");
+      trigger.addEventListener("{phase}", () => {{
+        document.title += "O";
+        send.hidden = false;
+        if (window.moveFocus) privateField.focus();
+      }});
+    </script>""")
+    say("Iris, what does offline access do?")
+    strip = status_reader(page)
+    strip("Answer · Finished")
+    expect_badge(page, "ON")
+    assert page.evaluate("""() => {
+      const r = trigger.getBoundingClientRect();
+      return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) !== trigger;
+    }""")
+    (tmp_path / "local-only").touch()
+    steps = [
+        {"role": "button", "label": "Browse"},
+        {"role": "button", "label": "Options"},
+        {"role": "button", "label": "Send feedback"},
+    ]
+    if phase != "click":
+        steps[1]["phase"] = phase
+    with sqlite3.connect(tmp_path / "iris.sqlite3") as db:
+        db.execute(
+            "INSERT INTO commands VALUES (?, ?, '[]', ?, NULL)",
+            (page.evaluate("location.origin"), "show my settings", json.dumps(steps)),
+        )
+    say("Iris, show my settings")
+    expect(page).to_have_title("BO", timeout=15000)
+    expect_badge(page, "?")
+    strip("Waiting for approval")
+    say("Okay")
+    expect(page).to_have_title("BOS")
+    expect_badge(page, "ON")
+    strip("Answer · Finished", False)
+
+    # A page overlay still blocks the opener. Don't repeat Browse.
+    page.evaluate("cover.hidden=false")
+    say("Iris, show my settings")
+    strip("Step blocked")
+    expect(page).to_have_title("BOSB")
+    expect_badge(page, "ON")
+    turns = tmp_path / "turns.jsonl"
+    assert json.loads(turns.read_text().splitlines()[-1])["actions"] == [
+        "dispatched",
+        "no_effect",
+    ]
+
+    # Focus changes inside the handler, after dispatch. Never retry or continue.
+    page.evaluate("cover.hidden=true; window.moveFocus=true")
+    say("Iris, show my settings")
+    expect(page.locator("#privateField")).to_be_focused(timeout=15000)
+    expect_badge(page, "ON")
+    expect(page).to_have_title("BOSBBO")
+    assert json.loads(turns.read_text().splitlines()[-1])["actions"] == [
+        "dispatched",
+        "empty_receipt",
+    ]
+
+
 def test_navigation_while_waiting_for_saved_step(browser, tmp_path):
     page, visit, say = browser
     visit("""<button onclick="other.hidden=false">Browse</button>

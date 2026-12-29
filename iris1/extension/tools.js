@@ -49,6 +49,10 @@ function showProgress(msg) {
     ? `Checking… ${msg.transcript}`
     : `Working: ${msg.activity} (step ${msg.progress}). Say Stop.`;
 }
+function dismissAnswer() {
+  answerHost?.remove();
+  answerHost = answerBox = null;
+}
 function dismissNotice() {
   notice?.remove();
   notice = noticeBox = null;
@@ -663,8 +667,7 @@ function showNotice(msg) {
 chrome.runtime.onMessage.addListener((msg) => {
   if (["off", "lost", "stopped", "standby", "starting"].includes(msg.state)) {
     dismissNotice();
-    answerHost?.remove();
-    answerHost = answerBox = null;
+    dismissAnswer();
   } else if (msg.state && answerHost) {
     answerHost.style.display =
       ["question", "help"].includes(msg.state) ? "none" : "block";
