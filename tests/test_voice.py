@@ -978,7 +978,7 @@ def test_unusual_editor_stays_local(browser, tmp_path):
         '<input type=password>'
     </script>
     """)
-    (tmp_path / "forbidden").write_text("Lavender garden")
+    (tmp_path / "forbidden").write_text("lavender garden")
     strip = status_reader(page)
     for name in ("count", "plain", "drawn", "badge"):
         page.locator("#" + name).evaluate("el => el.focus()")
