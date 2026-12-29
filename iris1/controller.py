@@ -76,6 +76,8 @@ QUIET = {
     "Field already empty.",
 }
 TOASTS = {
+    "Back unconfirmed.": "Back unconfirmed. Check the page.",
+    "Forward unconfirmed.": "Forward unconfirmed. Check the page.",
     "Refresh cancelled.": "Page or focus changed. Refresh cancelled.",
     "Divider didn't move.": "The divider didn't move. Try dragging it manually.",
     "Inserted. Automatic send unavailable.": "Draft inserted. Auto-send unavailable. Check the keyboard.",
@@ -423,6 +425,7 @@ class Session:
                             else status
                             if status
                             in (
+                                "uncertain",
                                 "changed",
                                 "satisfied",
                                 "no_effect",
@@ -1368,6 +1371,7 @@ class Session:
             target=result.get("step") or target,
             status=result.get("status", "attempted"),
         )
+        dialogue.check_history_receipt(op, result)
         if result.get("expires") and action["op"] == "key":
             try:
                 status = self.keyboard.press(

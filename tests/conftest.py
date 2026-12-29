@@ -146,6 +146,9 @@ def browser(tmp_path, request):
             profile,
             channel="chromium",
             headless=True,
+            ignore_default_args=["--disable-back-forward-cache"]
+            if getattr(request, "param", None) == "bfcache"
+            else [],
             env={"HOME": str(tmp_path), "PATH": os.defpath, "LANG": "C.UTF-8"},
             args=[
                 f"--load-extension={EXT}",
