@@ -498,16 +498,18 @@ class Conversation:
         self.retry_text = None
         # Put the current observation beside the latest receipt, never in the
         # retained tool log. Older receipts only refer to their view number.
-        if result is not None:
-            block = {
-                **block,
-                "content": compact({**receipt, "browser": browser_context(self.view)}),
-            }
+        if result is not None or self.handoff_result is not None:
+            current = {"browser": browser_context(self.view)}
+            if self.handoff_result is not None:
+                # A link may have finished rendering during Jev verification.
+                receipt, before = self.handoff_result
+                self.handoff_result = None
+                block, *replies = messages[-1]["content"]
+                receipt["view"] = self.view["view"]
+                block["content"] = compact(receipt)
+                current = {"browser_before_action": browser_context(before), **current}
+            block = {**block, "content": compact({**receipt, **current})}
             messages[-1] = {"role": "user", "content": [block, *replies]}
-        elif self.handoff_result is not None:
-            # Keep the fresh DOM beside the action receipt across a handoff.
-            messages[-1] = self.handoff_result
-            self.handoff_result = None
         if image:
             pixels = {
                 "type": "image",
@@ -588,14 +590,7 @@ class Conversation:
             if proposal is None:
                 self.haiku_active = True
                 if result is not None:
-                    block["content"] = compact(
-                        {
-                            **receipt,
-                            "browser_before_action": browser_context(before),
-                            "browser": browser_context(self.view),
-                        }
-                    )
-                    self.handoff_result = messages[-1]
+                    self.handoff_result = receipt, before
                 return "handoff", {}
             name, arguments = proposal
             if name == "shortcut":

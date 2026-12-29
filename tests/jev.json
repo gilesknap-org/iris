@@ -4541,7 +4541,7 @@
           "type": "choice",
           "choice": "v1e1",
           "probabilities": {
-            "handoff": 0.02,
+            "handoff": 0.04,
             "cancel": 0,
             "clear_field": 0,
             "stopped": 0,
@@ -4561,10 +4561,10 @@
             "zoom_in": 0,
             "zoom_out": 0,
             "keyboard": 0,
-            "dictate": 0.02,
-            "v1e1": 0.95
+            "dictate": 0.03,
+            "v1e1": 0.92
           },
-          "confidence": 0.95
+          "confidence": 0.92
         }
       }
     },
@@ -4581,36 +4581,36 @@
           "type": "choice",
           "choice": "done",
           "probabilities": {
-            "handoff": 0.03,
-            "done": 0.76,
-            "v2e1": 0.21
+            "handoff": 0.05,
+            "done": 0.79,
+            "v2e1": 0.16
           },
-          "confidence": 0.64
+          "confidence": 0.68
         },
         "effect": {
           "type": "choice",
           "choice": "unknown",
           "probabilities": {
-            "yes": 0.06,
+            "yes": 0.04,
             "no": 0.11,
-            "unknown": 0.83
+            "unknown": 0.85
           },
-          "confidence": 0.74
+          "confidence": 0.77
         },
         "goal": {
           "type": "choice",
           "choice": "yes",
           "probabilities": {
-            "yes": 0.51,
-            "no": 0.42,
-            "unknown": 0.07
+            "yes": 0.56,
+            "no": 0.34,
+            "unknown": 0.1
           },
-          "confidence": 0.26
+          "confidence": 0.34
         }
       }
     },
     {
-      "sha256": "d2b9c06edf0dfc74379dc043ff414e985c0d127d7e34b25a2a1e6ed85ec361fd",
+      "sha256": "4e2c22fb6901f4fcfbe20b6ed1835085fac2b1517dc2ebdff74101c04c8d0f90",
       "messages": [
         {
           "role": "user",
@@ -4638,7 +4638,7 @@
             {
               "type": "tool_result",
               "tool_use_id": "toolu_jev_0",
-              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"a\",\"label\":\"Send feedback\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"a\",\"label\":\"Send feedback\"},\"view\":\"v2\",\"browser_before_action\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"a\",\"label\":\"Send feedback\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]},\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v2e1\",\"role\":\"a\",\"label\":\"Send feedback\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"}]}}"
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"a\",\"label\":\"Send feedback\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"a\",\"label\":\"Send feedback\"},\"view\":\"v3\",\"browser_before_action\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"a\",\"label\":\"Send feedback\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]},\"browser\":{\"view\":\"v3\",\"title\":\"\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"main\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v3e1\",\"role\":\"a\",\"label\":\"Send feedback\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"}]}}"
             }
           ]
         }
@@ -4647,11 +4647,398 @@
         {
           "type": "thinking",
           "thinking": "",
-          "signature": "CAQSigcKEAgkGAI4AUIIdGhpbmtpbmcSDG+QN3pnNAovRIxkZRoMQ7Ny9FrHxON6xchQIjDdBczOaIRbU5gZFIIpLlLQrzVN8d6r0VGDTd0Wo6a9xM3XW5NDHFgsP/uIw5anERwqpwYcgvwsIG3W4gwWCjkFoWwAAAZyTN1SK+4blCaTKP2M2ZAXekpiNU/EZMIhuZAVXK/kPzd1OoHeZBzjydHM1oCmQryl8If7C469zRhWd+XjuW8Tm5F8FlM8aqVDEleIfZEUsG8I/iDEc/mKxCshUGYlhabCMa3YlYe8Nq5JEFJhqFFtNIQdx1dDC3NAwbR+ZLR+2aRaJhZlLAPjmKWGXp558lDppBZe/03nSiA9KIzuv2OqjEs54JpZWdE1mNb7JKYv3xgAOC4AO+H2+MravW/zjZfvU/Cw4Y9F24wpt9w/kcqnJolgk+FHkSt3sJiUO1jnAuimzp9CSVEoBKPagrKueBurU2gi5wGvjX9PIppBshfVWNFIvQG76Edx95iIECtCRNqtienSEgEI6yoQ69thHtLY+J8C13XfwLIW29LBOcnTOQpgYFHVBCXgRyrE7GKI3OgJl5iaXnnqdZOoJTimxPZRj7G65ALEPnIKEabD8tSjNBSWYUwaLanYBZWbFLk3B8hTQSbp0L4sQxm8qo9oGhV8debnWURv3PnLAqc49745H9NXNawjYWP6fA4gFg5t/pZZt6PmBlAB6TvnGrqJawPSOEfqDBii7qfj5rbIGE/+/a+5ALwqF/vyyYopC1q+8XK5cJhK82sFS+ZydjIRkuToyFGTn2L/IPuLhGsRiLYi+3/6mVPodx9Rl3busui7WhLwuxcXO9FydLH2c1TQ0Rq12y1qpNioHnHclR30n9Is5sHpsD2u+nZCQY7VxezIjfYpbBku9yX36et1KqRD/5o7Va91E47PpxNPCRVrkS2lyFh2SgElZ13RnSiQmxDirGYN0l15VAPWhf+QISQh9REAq1VEznC9Qig5Uq/QBROuQVAw5sNMTzFRD80FaYoMPbUW786N2UnMl9aljc2VZcNmFn/BQOxl3G3rMQdyOzq3wxhfRIYfZkSw/Lhnz4PrQxLsj1Bv4ws0nIKSKk2g9wu0cgA8EnmuslpZaXRA8rfYo5k/aXFr1rQhnSokM1TooX2epF+iBxe24Xdtv5g5bj/VhDhKquQDkT6rr/rzYEyYeFX5aQwYAQ=="
+          "signature": "CAQS8wYKEAgkGAI4AUIIdGhpbmtpbmcSDKxLjhbQerwtRpkkPhoMMwrbVSK6S8gae+MEIjDANFSh85UJpMlMxhSDtU3BDkyIhhuQL7IoSAfZd9qUAZ1TG5bJ9/eHo51DEeRWVU4qkAZq5DYC41IbpCi24fP54FDnatFV4ANRyiN5rgpPwl6IkQ9J1dgmQhmLS9UztUkv3poxjkuNjZxlw0IAt4U3EHIv1YfsxA+LQKdxChugQRBrmNNnaxjWcpImTaVENnQskridkXPeYq9UiMMz3bGlRNc9V6x2gq8iQC3Q5OFBZhhOUZReEuDF8KT4c4LjAFAjvxoxWivfnBcNZK684EBHA2xHjeirNwnHtc9sI+9pXjU49kX7wpTkPLGxdfX1tQifotD57dmAAIquSWgXiOlUXdH8LJ5wddFiEiaRs+reXBFCymX/LpfmdBtz5Ge517Xg5a0T22Xn6K/vq7osL3fCox3rPXMj02z61W2rvSAKhvfcwZLbKblE1/lmtsIDl3SJ2Wxl9OvfVaP5b0UhTGGwd4MRaRhhOMHO3sJ7FMLkOnXG5vcBohTYiqbCrQZrNclOoiJyRkyd7pLYi45+hZh3P2rtMn3hGhgrKMiuaIWrhF4tq43vrgdYFHdHWAms0GF23OQSbZbKcT4X+W7VOe2NTqGJ9D6tcc3/pNAjdTVUCYPoI/Cvrg2Ef7w4/rQEYvaj4jl4Lv5errzeSrg36X+qexFuJj0G0k9m/aDmXeltjCnZR1xrKiZhG2xMacaV+nB75VnBcY9Kqk/hAkG5W1brpAFcwCrkr5GVMgLxCzRt6oizyRFpAtkb9agC7Y8qNQW+pPQrnc/gB26G8Z7Yt4iwhT9t73GLS8bnpnoviEkV0wgD/ErOJMUIuSh2gJbn3X3xLvcW8AAAsnn4r7ucTicp1VZ9IRur8lLy7e+S3IyD8a3PzoU4Jp+WkPgQcYlI47q3JTJWxoXeBMuraQHgrT3Q1GwdlKs/JYh7MUyXwXElI96UL7UlKSxg/uEUxWJpTjjbVEnaz936O3OvGyUzy1baFP62U3fUKVjgAjYE4sJ1WfR5UHEzms8+bTBEIwA3jyZuKcCGMENQkN0pftlZXiZu3IupvWYhjXMC7T9JFAq3iFNLQQZkCHsIiusICoxAbkg/Cg9rCRl4crHEbE53s9gAlf2GGAE="
         },
         {
           "type": "tool_use",
-          "id": "toolu_019f2o4y7mXEqDioSuqUYfYK",
+          "id": "toolu_014bU6QSyqDxq3eAGcGpkJia",
+          "name": "done",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_navigation[reports]": [
+    {
+      "sha256": "98fcd962a236a9568ecddf92d0a2afe0491fba5d22411ee9c1c6b50fb575c3ab",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris Open Reports\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. When asked to control Iris, the page or the browser, act. Use dictate to hold other speech in a local draft.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"nav\", \"label\": \"\", \"bounds\": [8, 8, 1264, 18], \"operations\": [\"move\"]}, {\"id\": \"v1e1\", \"role\": \"a\", \"label\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"main\", \"label\": \"Overview\", \"bounds\": [8, 47, 1264, 37], \"operations\": [\"move\"]}, {\"id\": \"v1e3\", \"role\": \"h1\", \"label\": \"Overview\", \"region\": \"Overview\", \"operations\": [], \"parent\": \"v1e2\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 872871}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "v1e1",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "zoom_in": 0,
+            "zoom_out": 0,
+            "keyboard": 0,
+            "dictate": 0,
+            "v1e1": 1
+          },
+          "confidence": 1
+        }
+      }
+    },
+    {
+      "sha256": "c813c21e3ef67b795fc15a62b0a2879d207762b3bd63adc7bc9321371b1a4dca",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris Open Reports\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"browser\": {\"view\": \"v2\", \"title\": \"\", \"rows\": [{\"id\": \"v2e0\", \"role\": \"nav\", \"label\": \"\", \"bounds\": [8, 8, 1264, 18], \"operations\": [\"move\"]}, {\"id\": \"v2e1\", \"role\": \"a\", \"label\": \"Reports\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v2e0\"}, {\"id\": \"v2e2\", \"role\": \"main\", \"label\": \"Overview\", \"bounds\": [8, 47, 1264, 37], \"operations\": [\"move\"]}, {\"id\": \"v2e3\", \"role\": \"h1\", \"label\": \"Overview\", \"region\": \"Overview\", \"operations\": [], \"parent\": \"v2e2\"}]}, \"receipts\": [{\"status\": \"dispatched\", \"step\": {\"role\": \"a\", \"label\": \"Reports\", \"context\": [\"nav\", \"\"]}, \"observed_target\": {\"role\": \"a\", \"label\": \"Reports\"}, \"view\": \"v2\"}]}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "v2e1",
+          "probabilities": {
+            "handoff": 0.1,
+            "done": 0.25,
+            "v2e1": 0.65
+          },
+          "confidence": 0.48
+        },
+        "effect": {
+          "type": "choice",
+          "choice": "no",
+          "probabilities": {
+            "yes": 0.02,
+            "no": 0.88,
+            "unknown": 0.1
+          },
+          "confidence": 0.82
+        },
+        "goal": {
+          "type": "choice",
+          "choice": "no",
+          "probabilities": {
+            "yes": 0.1,
+            "no": 0.88,
+            "unknown": 0.02
+          },
+          "confidence": 0.82
+        }
+      }
+    },
+    {
+      "sha256": "0dba9122b0971eed877719727e50f33023d43eb3f2a0f6ac433a5c38c4276632",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris Open Reports\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev_0",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"a\",\"label\":\"Reports\",\"context\":[\"nav\",\"\"]},\"observed_target\":{\"role\":\"a\",\"label\":\"Reports\"},\"view\":\"v3\",\"browser_before_action\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"nav\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"a\",\"label\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"main\",\"label\":\"Overview\",\"bounds\":[8,47,1264,37],\"operations\":[\"move\"]},{\"id\":\"v1e3\",\"role\":\"h1\",\"label\":\"Overview\",\"region\":\"Overview\",\"operations\":[],\"parent\":\"v1e2\"}]},\"browser\":{\"view\":\"v3\",\"title\":\"\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"nav\",\"label\":\"\",\"bounds\":[8,8,1264,18],\"operations\":[\"move\"]},{\"id\":\"v3e1\",\"role\":\"a\",\"label\":\"Reports\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"main\",\"label\":\"Quarterly reports\",\"bounds\":[8,47,1264,37],\"operations\":[\"move\"]},{\"id\":\"v3e3\",\"role\":\"h1\",\"label\":\"Quarterly reports\",\"region\":\"Quarterly reports\",\"operations\":[],\"parent\":\"v3e2\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01PWPpfvmsQPqc9uBeGfzfhn",
+          "name": "done",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_navigation[map]": [
+    {
+      "sha256": "1c051a194bd48b02631309398a7cc8dc4e746f6dd53a77f5ef4f8f31fd0027f3",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris open city map.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. When asked to control Iris, the page or the browser, act. Use dictate to hold other speech in a local draft.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"article\", \"label\": \"Travel guide\", \"bounds\": [8, 8, 1264, 76], \"operations\": [\"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Travel guide\", \"region\": \"Travel guide\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"a\", \"label\": \"City map\", \"region\": \"Travel guide\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "v1e2",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "zoom_in": 0,
+            "zoom_out": 0,
+            "keyboard": 0,
+            "dictate": 0,
+            "v1e2": 1
+          },
+          "confidence": 1
+        }
+      }
+    },
+    {
+      "sha256": "58a10aa4f4d128b9e1519a2366ef51fe71e46f1faba8b49a49d402c63f49d7bc",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris open city map.\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"browser\": {\"view\": \"v2\", \"title\": \"\", \"rows\": [{\"id\": \"v2e0\", \"role\": \"article\", \"label\": \"Travel guide\", \"bounds\": [8, 8, 1264, 76], \"operations\": [\"move\"]}, {\"id\": \"v2e1\", \"role\": \"h1\", \"label\": \"Travel guide\", \"region\": \"Travel guide\", \"operations\": [], \"parent\": \"v2e0\"}, {\"id\": \"v2e2\", \"role\": \"a\", \"label\": \"City map\", \"region\": \"Travel guide\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v2e0\"}]}, \"receipts\": [{\"status\": \"dispatched\", \"step\": {\"role\": \"a\", \"label\": \"City map\", \"context\": []}, \"observed_target\": {\"role\": \"a\", \"label\": \"City map\", \"region\": \"Travel guide\"}, \"view\": \"v2\"}]}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "v2e2",
+          "probabilities": {
+            "handoff": 0,
+            "done": 0.41,
+            "v2e2": 0.59
+          },
+          "confidence": 0.38
+        },
+        "effect": {
+          "type": "choice",
+          "choice": "unknown",
+          "probabilities": {
+            "yes": 0.01,
+            "no": 0.46,
+            "unknown": 0.53
+          },
+          "confidence": 0.3
+        },
+        "goal": {
+          "type": "choice",
+          "choice": "yes",
+          "probabilities": {
+            "yes": 0.49,
+            "no": 0.32,
+            "unknown": 0.19
+          },
+          "confidence": 0.24
+        }
+      }
+    },
+    {
+      "sha256": "7012af0b8282fc5fb74b79b0059f91b3c71869cdbdf84db5ad41ebeeba07680d",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris open city map.\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev_0",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"a\",\"label\":\"City map\",\"context\":[]},\"observed_target\":{\"role\":\"a\",\"label\":\"City map\",\"region\":\"Travel guide\"},\"view\":\"v3\",\"browser_before_action\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"article\",\"label\":\"Travel guide\",\"bounds\":[8,8,1264,76],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Travel guide\",\"region\":\"Travel guide\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"a\",\"label\":\"City map\",\"region\":\"Travel guide\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]},\"browser\":{\"view\":\"v3\",\"title\":\"\",\"rows\":[{\"id\":\"v3e0\",\"role\":\"article\",\"label\":\"City map of Bristol\",\"bounds\":[8,8,1264,76],\"operations\":[\"move\"]},{\"id\":\"v3e1\",\"role\":\"h1\",\"label\":\"City map of Bristol\",\"region\":\"City map of Bristol\",\"operations\":[],\"parent\":\"v3e0\"},{\"id\":\"v3e2\",\"role\":\"a\",\"label\":\"City map\",\"region\":\"City map of Bristol\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v3e0\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01CoffKUGfFr926Ce6BLba31",
+          "name": "done",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_navigation[instant]": [
+    {
+      "sha256": "837aa4337e0523c8b5aac8a0d996bfeb9221f1e6abdca1bb5a6b9bd6f8fde91c",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris Show Details\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"focus\": \"No editor is focused. When asked to control Iris, the page or the browser, act. Use dictate to hold other speech in a local draft.\", \"browser\": {\"view\": \"v1\", \"title\": \"\", \"rows\": [{\"id\": \"v1e0\", \"role\": \"main\", \"label\": \"Home\", \"bounds\": [8, 8, 1264, 79], \"operations\": [\"move\"]}, {\"id\": \"v1e1\", \"role\": \"h1\", \"label\": \"Home\", \"region\": \"Home\", \"operations\": [], \"parent\": \"v1e0\"}, {\"id\": \"v1e2\", \"role\": \"button\", \"label\": \"Show details\", \"region\": \"Home\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v1e0\"}]}, \"iris\": {\"keyboard\": true, \"last_dictation_can_be_cancelled\": false, \"scroll_mode\": null, \"panes\": [{\"id\": 0, \"names\": [], \"selected\": false, \"side\": null, \"area\": 889856}]}}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "v1e2",
+          "probabilities": {
+            "handoff": 0,
+            "cancel": 0,
+            "clear_field": 0,
+            "stopped": 0,
+            "standby": 0,
+            "help": 0,
+            "recover": 0,
+            "main": 0,
+            "scroll": 0,
+            "next_tab": 0,
+            "previous_tab": 0,
+            "back": 0,
+            "forward": 0,
+            "escape": 0,
+            "undo": 0,
+            "redo": 0,
+            "enter": 0,
+            "zoom_in": 0,
+            "zoom_out": 0,
+            "keyboard": 0,
+            "dictate": 0,
+            "v1e2": 1
+          },
+          "confidence": 1
+        }
+      }
+    },
+    {
+      "sha256": "f76be7c7c5e641cd49941cd684b1383860aa7225f8b7d73254638c3c411db673",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\": [], \"request\": \"Iris Show Details\", \"commands\": {\"next_tab\": \"Next tab\", \"previous_tab\": \"Previous tab\", \"back\": \"Back\", \"forward\": \"Forward\"}, \"browser\": {\"view\": \"v2\", \"title\": \"\", \"rows\": [{\"id\": \"v2e0\", \"role\": \"main\", \"label\": \"Item details\", \"bounds\": [8, 8, 1264, 79], \"operations\": [\"move\"]}, {\"id\": \"v2e1\", \"role\": \"h1\", \"label\": \"Item details\", \"region\": \"Item details\", \"operations\": [], \"parent\": \"v2e0\"}, {\"id\": \"v2e2\", \"role\": \"button\", \"label\": \"Show details\", \"region\": \"Item details\", \"operations\": [\"focus\", \"click\"], \"parent\": \"v2e0\"}]}, \"receipts\": [{\"status\": \"dispatched\", \"step\": {\"role\": \"button\", \"label\": \"Show details\", \"context\": [\"main\", \"\"]}, \"observed_target\": {\"role\": \"button\", \"label\": \"Show details\", \"region\": \"Home\"}, \"view\": \"v2\"}]}"
+        }
+      ],
+      "response": {
+        "step": {
+          "type": "choice",
+          "choice": "v2e2",
+          "probabilities": {
+            "handoff": 0.01,
+            "done": 0.38,
+            "v2e2": 0.61
+          },
+          "confidence": 0.42
+        },
+        "effect": {
+          "type": "choice",
+          "choice": "no",
+          "probabilities": {
+            "yes": 0.1,
+            "no": 0.54,
+            "unknown": 0.36
+          },
+          "confidence": 0.31
+        },
+        "goal": {
+          "type": "choice",
+          "choice": "no",
+          "probabilities": {
+            "yes": 0.28,
+            "no": 0.66,
+            "unknown": 0.06
+          },
+          "confidence": 0.49
+        }
+      }
+    },
+    {
+      "sha256": "c0f1057c6164cd641ccc9b5071aa45f93c08c80a59f8185ec251df6263642197",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris Show Details\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_jev_0",
+              "name": "act",
+              "input": {
+                "operation": "click",
+                "args": {
+                  "target": "v1e2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_jev_0",
+              "content": "{\"status\":\"dispatched\",\"step\":{\"role\":\"button\",\"label\":\"Show details\",\"context\":[\"main\",\"\"]},\"observed_target\":{\"role\":\"button\",\"label\":\"Show details\",\"region\":\"Home\"},\"view\":\"v2\",\"browser_before_action\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Home\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Home\",\"region\":\"Home\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Show details\",\"region\":\"Home\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"}]},\"browser\":{\"view\":\"v2\",\"title\":\"\",\"rows\":[{\"id\":\"v2e0\",\"role\":\"main\",\"label\":\"Item details\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v2e1\",\"role\":\"h1\",\"label\":\"Item details\",\"region\":\"Item details\",\"operations\":[],\"parent\":\"v2e0\"},{\"id\":\"v2e2\",\"role\":\"button\",\"label\":\"Show details\",\"region\":\"Item details\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v2e0\"}]}}"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Gq6A2FzDSUVE2finJGA1xf",
           "name": "done",
           "input": {},
           "caller": {

@@ -381,6 +381,54 @@ def test_ordinary_link(browser):
     expect_badge(page, "ON")
 
 
+@pytest.mark.parametrize(
+    "layout,phrase,title,delay",
+    [
+        (
+            '<nav><a href="/reports">Reports</a></nav><main><h1>Overview</h1></main>',
+            "Iris, open reports",
+            "Quarterly reports",
+            220,
+        ),
+        (
+            '<article><h1>Travel guide</h1><footer><a href="/map">City map</a></footer></article>',
+            "Iris, open city map",
+            "City map of Bristol",
+            220,
+        ),
+        (
+            "<main><h1>Home</h1><button>Show details</button></main>",
+            "Iris, show details",
+            "Item details",
+            0,
+        ),
+    ],
+    ids=["reports", "map", "instant"],
+)
+def test_navigation(browser, tmp_path, layout, phrase, title, delay):
+    page, visit, say = browser
+    if delay:
+        (tmp_path / "delayed-navigation").touch()
+    visit(layout)
+    page.evaluate(
+        """([title, delay]) => {
+            window.clicks = 0;
+            document.querySelector('a,button').onclick = e => {
+                e.preventDefault();
+                window.clicks++;
+                const update = () => document.querySelector('h1').textContent = title;
+                if (delay) setTimeout(update, delay);
+                else update();
+            };
+        }""",
+        [title, delay],
+    )
+    say(phrase)
+    expect(page.get_by_role("heading")).to_have_text(title, timeout=15000)
+    expect_badge(page, "ON")
+    assert page.evaluate("clicks") == 1
+
+
 @pytest.mark.parametrize("reply", ["Okay", "Okay cancel"])
 def test_button_approval(browser, reply):
     page, visit, say = browser

@@ -65,6 +65,9 @@ def transport(body):
 
 def decision(body):
     trace(log, "jev_request", body)
+    # Let the synthetic link render during the normally instantaneous replay.
+    if mode == "replay" and len(calls) == 1 and (root / "delayed-navigation").exists():
+        time.sleep(0.2)
     response = exchange(body)
     trace(log, "jev_response", response)
     return response
