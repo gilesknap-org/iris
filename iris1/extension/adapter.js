@@ -492,18 +492,34 @@ async function returnToEditor(view) {
 async function paneAction(pane, op) {
   const view = active;
   const toggle = disclosure(pane);
-  const open = pane.matches("details") ? pane.open : visible(pane);
+  const details = pane.matches("details");
+  const id = pane.id;
+  const open = details ? pane.open : visible(pane);
   if (!open && op !== "toggle") return { note: "Already hidden" };
   if (
     !toggle ||
-    (!pane.matches("details") &&
-      toggle.getAttribute("aria-expanded") !== String(open))
+    (!details && toggle.getAttribute("aria-expanded") !== String(open))
   )
     return { status: "no_effect", note: "No safe dismissal available." };
   highlightClick(toggle);
   toggle.click();
   if (open) await returnToEditor(view);
-  return { note: open ? "Hidden" : "Opened" };
+  const result = { note: open ? "Hidden" : "Opened" };
+  if (active !== view || location.href !== view.url) return result;
+  // Use only the state already available after the click and focus restoration.
+  if (details) {
+    if (pane.isConnected && pane.open !== open) result.status = "changed";
+  } else if (pane.isConnected) {
+    if (
+      visible(pane) !== open &&
+      toggle.isConnected &&
+      toggle.getAttribute("aria-expanded") === String(!open)
+    )
+      result.status = "changed";
+  } else if (open && !toggle.isConnected && !document.getElementById(id)) {
+    result.status = "changed";
+  }
+  return result;
 }
 
 // Keep only the uninterrupted run of Iris text in this document.
