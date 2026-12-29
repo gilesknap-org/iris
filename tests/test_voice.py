@@ -978,18 +978,21 @@ def test_unusual_editor_stays_local(browser, tmp_path):
         '<input type=password>'
     </script>
     """)
-    worker = page.context.service_workers[0]
+    (tmp_path / "forbidden").write_text("Lavender garden")
+    strip = status_reader(page)
     for name in ("count", "plain", "drawn", "badge"):
         page.locator("#" + name).evaluate("el => el.focus()")
         assert page.evaluate("document.activeElement.id") == name
         if name == "badge":
             (tmp_path / "local-only").touch()
-        worker.evaluate("current.toast = ''")
+        # A previous answer’s dictation footer could satisfy the next check
+        # before recognition and let recovery steal focus from this field.
+        strip("Check your draft|Answer · Finished", False)
         say("Zoom in")
         if name == "badge":
-            status_reader(page)("Check your draft")
+            strip("Check your draft")
         else:
-            status_reader(page)(
+            strip(
                 r"Check your draft|Answer · Finished.*(typ|insert|draft|writ|text|field|dictat)"
             )
         expect_badge(page, "ON")
