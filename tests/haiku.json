@@ -9682,5 +9682,63 @@
         }
       ]
     }
+  ],
+  "test_disabled_context[native]": [
+    {
+      "sha256": "58e377d643caf580ec03c6597c3d2e4cb3c38b35f6324d1017ce6943f25a8a00",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, which control on this page is disabled?\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"main\",\"label\":\"Document\",\"bounds\":[8,8,1264,79],\"operations\":[\"move\"]},{\"id\":\"v1e1\",\"role\":\"h1\",\"label\":\"Document\",\"region\":\"Document\",\"operations\":[],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"button\",\"label\":\"Preview\",\"region\":\"Document\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e3\",\"role\":\"button\",\"label\":\"Print\",\"region\":\"Document\",\"operations\":[],\"disabled\":true,\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS0QYKEAgkGAI4AUIIdGhpbmtpbmcSDB1tnYtVwc4f43lVlRoMH/zy8XB1jk/05velIjBvd8QwxBytjj014Qw+1n2cvtD96PpUhnAY3DZyjPDdQWCJKCrWd5H/GCglsDOl/jEq7gWuIVfy93xe9vKRfOD4aUtK3hUw1zPZY6v5qJ4MJ/yOej1yLT1QdsV4UAOCraMyHif6LHCbhraXpki+VzU6j4AL6yPdMbWpAoH2CHn/ZrB5d16tk6pmNt1kdUaWZoPzsX/KxNBYRC0i1xkDA2bJnGyHwqxHhUYOZH/IU1y5V0PxqkcKh0dzoEtER9eaXYfKnJgFVGFLlYDRfeLjNL4cQs2t1OkPBulmaf38SwTG/heqJemruGai9gwRxL7pE3QUeu1BDgBr2PsrxJkk/6EhmlYMe/fXJNo8mYup7/C7CZy5Rn0CKmAjtVt8kYeTNqqKmJtF8n2oX9aehbgsg/NJ2YqlR7qJ7P2SjMjJL11BZkds4IuzMO3VQd4U1ckuiVOYhMzc0RWXE+VWTxrjaeaazSpzcO6KBlCj/j9zdet5D30pPSBwTjA6D2CqaBOsrvk1flAqdTg+RFi1OLSqe+cc7NpqdbIYz+QaWB/F+5jkLZ7agxpAiaYRuP4Oa/FGvlxG4uZkl0g4ly2kNEiEf3pjYdCUa3q2wZuNEA8bDWfsHKKIO9+V2GRW0/wUR/MHEaTtQ72OuSa4x/km51v82oRUUWNTT+u5DP6RXXYD2F+O3bZl/0JpFb42QnZbA8jzCvfFsa0/Z4m+/Cd/KnSs/5sRzkCTdrLbMyW47FwjGeoEIrCuQaL4RX51x16HmLULadGoHai6PulorMSD3lZy3SrvpYxRd5YTnrnBtQjgwugWfNl9dAxg1W8e8e/E3cfsRSy+WVWmIduuWClW/eJxbVMpUx1UaK3cpLmlvRiYYFENzKtr5kfLnh5gLlkI3DiX6p3XoTJD9+HJ/UE7KB1OwWnsiDGBi07e0dtYX06heKp1/oTP/nuieIfGO/I3xtAAXTw3Aga1kCo/0d5zlNxYCehqWSwIp61KWdpa8PCedrLOlrHvOgQRjbeHTpOFPlBWQpfLyFYf8RoXrhoh1IR7K7wi32dfX3ghlOPoN7zvpTHngREYAQ=="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_01EaFoQ87BcXy2D7BjaWoAfd",
+          "name": "answer",
+          "input": {
+            "message": "The Print button is disabled. The Preview button is enabled."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
+  ],
+  "test_disabled_context[aria]": [
+    {
+      "sha256": "6b7e1489a8ec3d74e6849796c64017a29c1436cddd14aa445aa18b460c3f3cbe",
+      "messages": [
+        {
+          "role": "user",
+          "content": "{\"history\":[],\"request\":\"Iris, which control on this page is disabled?\",\"commands\":{\"next_tab\":\"Next tab\",\"previous_tab\":\"Previous tab\",\"back\":\"Back\",\"forward\":\"Forward\"},\"focus\":\"No editor is focused. When asked to operate this page or browser, act. Use dictate to hold other speech in a local draft.\",\"browser\":{\"view\":\"v1\",\"title\":\"\",\"rows\":[{\"id\":\"v1e0\",\"role\":\"menu\",\"label\":\"Copy Paste\",\"operations\":[]},{\"id\":\"v1e1\",\"role\":\"menuitem\",\"label\":\"Copy\",\"operations\":[\"focus\",\"click\"],\"parent\":\"v1e0\"},{\"id\":\"v1e2\",\"role\":\"menuitem\",\"label\":\"Paste\",\"operations\":[],\"disabled\":true,\"parent\":\"v1e0\"}]}}"
+        }
+      ],
+      "response": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSvAYKEAgkGAI4AUIIdGhpbmtpbmcSDFJhn+jhhjxIc3AD5BoMU20PMftIDCRckUyHIjBey8ypmbEPlBeLWYdL928mjzSQHnZFVoBtj4SiX/PkwgZ80IZ+lgKWDkKalR6gRhUq2QW2ehzVHkl7275fwu480UsoBMa7Iqh8FL2MjnLO1ZevHSmF3WUsu6IX491KyvIF0RToeft2ozem+G9pMKhUooKabiZEY8VDEQzHAqw0OQBHXXrT5LEBG9NT64ZR7++p1188/TTcVoAOuA1IzripiIiX5UQ9BMdLsBjsQJ+Towf6CNHWtxFZs2uOlaoXvyhiCGgJwg2Co3mJVA/3KtJ3homl2chaE5Crub4I7XXsrbU8TAyqCoU3zjs6DlqSLqmg9dFWpxW7BCXzHLXhRTzRSvWkA7WC55Y1+d7o7W9GBofcmBWwMEIxD4BMUIq842DpQRfW9wnwq48aTOpaKhZqCBCyFD0ymSMz/JBONEz4HGAXz7WSNqDl1tsrfcXbFjfayS5ixTHuIiuwwS7CEjTd4EbeiKA3VBX2boKofR6t0LgV3FtQwNaiEz9f71s7yFOHwRW0zgef+VcBGbkFYZrAqH3kUfTLzlIG1lK146kbjH0qpWsz+AEZuzDlPf1Em8hh1xAwEJ1ifBvF+4qybqKUCc4W3NE5oF9YzKkBA+mLclbFiE9NGw4Zf6aelpLk5AZXBqslQW3N6WKhVy4y2B8Q22whk1dbIZl5Tw95VqbzuQC/Jn6gcMldzH6T59ZOr7/KktHZy2QnGv4IXcnIfu7DqJHTsNvo5YdlozTWyVYttpJXHi4iciG3t/J6uLDFcvjHQKuqQosG0RjuPzqNT9VZNvUJ7GgsYuOCdC1HT5HRYgfbwL7YwyPHjeAhNgTCxSpcLQS59qVsLL0WMDa7pfJjIPUyW1Q2PUS54zUg7s0eqvBtl/IqwBaPZt0rMfYjnmOgmgTskWZKsfD0HCFq6WwODe2Di5mK2O7if+heCaV71ed6oGxhfrfLFZpHNJpNYkS+sUp+4Yk37PF7MxA4pQJ+zaY0t2TmmiOJPcTYvtg5wbqEFTx2LViSDCv3irJWL8rA/ThMM61GnuK9b9YYAQ=="
+        },
+        {
+          "type": "tool_use",
+          "id": "toolu_017p5yiFnH5jDhXxT4QfbwWz",
+          "name": "answer",
+          "input": {
+            "message": "The Paste menu item is disabled. Copy is still enabled."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ]
+    }
   ]
 }

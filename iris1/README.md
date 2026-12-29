@@ -227,6 +227,7 @@ It uses HTTPS to Anthropic Messages with `claude-haiku-5-5`. Missing keys,
 service failures and timeouts appear locally. Each unresolved task starts
 one conversation with original speech, filtered page rows and known
 navigation commands. This includes rendered offscreen controls and text.
+Disabled controls carry their disabled state and offer no actions.
 Rows point to their parents. Long runs of offscreen siblings show both ends
 and a count. Haiku can inspect that subtree, page through large observations
 or scroll a virtual list. Offscreen actions scroll and recheck the target.
